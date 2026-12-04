@@ -28,7 +28,7 @@ function createSequelize(cfg, override = {}) {
         trustServerCertificate: cfg.DB_TRUST_SERVER_CERTIFICATE,
         useUTC: true,
         enableArithAbort: true,
-        requestTimeout: 30000,
+        requestTimeout: cfg.DB_REQUEST_TIMEOUT_MS || 30000,
       },
     },
     define: { freezeTableName: true },

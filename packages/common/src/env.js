@@ -16,6 +16,13 @@ const duration = () => Joi.string().pattern(DURATION, 'duration like 15m, 30d');
 const absolutePath = () =>
   Joi.string().custom((v, h) => (path.isAbsolute(v) ? v : h.error('any.invalid')), 'absolute path');
 const isProd = (field) => Joi.when('NODE_ENV', { is: 'production', then: field });
+// A timeout may use at most a third of the idempotency abandon threshold, so a request that is
+// merely slow is never treated as abandoned (packages/common/src/idempotency.js, F1).
+const underStale = () =>
+  Joi.number()
+    .integer()
+    .min(1000)
+    .max(Joi.ref('IDEMPOTENCY_STALE_SECONDS', { adjust: (s) => Math.floor((s * 1000) / 3) }));
 
 const parts = {
   base: {
@@ -28,6 +35,13 @@ const parts = {
       .allow('')
       .default('')
       .concat(isProd(Joi.string().required().pattern(/\*/, { invert: true, name: 'no wildcard' }))),
+    // An IN_PROGRESS idempotency key older than this is treated as abandoned and reclaimed.
+    IDEMPOTENCY_STALE_SECONDS: Joi.number().integer().min(30).max(3600).default(300),
+    // Whole-request (Node http server), per-statement (DB) and outbound-call (gateway, SMTP)
+    // timeouts. Each must stay well under the abandon threshold: enforced here at boot.
+    HTTP_REQUEST_TIMEOUT_MS: underStale().default(30000),
+    DB_REQUEST_TIMEOUT_MS: underStale().default(30000),
+    OUTBOUND_TIMEOUT_MS: underStale().default(15000),
   },
   db: {
     DB_HOST: Joi.string().required(),

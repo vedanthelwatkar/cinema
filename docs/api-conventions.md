@@ -62,17 +62,32 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
 2. Insert `IdempotencyKey (TenantId, PrincipalKey, Scope=route, Key, RequestHash,
    Status='IN_PROGRESS', ExpiresAtUtc=+24h)` in its own short transaction.
    - UQ violation → read the existing row:
-     - expired, or IN_PROGRESS for more than 300 s (abandoned) → delete and claim again.
+     - expired, or IN_PROGRESS for longer than `IDEMPOTENCY_STALE_SECONDS` (default 300 s,
+       "abandoned") → compare-and-set delete (`… AND (expired OR (IN_PROGRESS AND stale))`,
+       with a locking read), then re-read and decide again. At most 3 attempts, then 409
+       `IDEMPOTENCY_IN_PROGRESS`; never an unbounded loop.
      - different hash → 409 `IDEMPOTENCY_KEY_REUSED`.
      - same hash + DONE → replay stored status + body, header `Idempotent-Replayed: true`.
      - same hash + IN_PROGRESS → 409 `IDEMPOTENCY_IN_PROGRESS` (client retries later).
    Two concurrent requests with one key: the second INSERT waits on the first's key
    lock and then hits the constraint, so exactly one handler runs.
-3. Run the handler. Write handlers call `respondIdempotent(req, res, status, fn)`,
-   which stores response + DONE in the **same transaction** as the business write.
+3. Run the handler. Write handlers call `respondIdempotent(req, res, status, fn)`. Its
+   business transaction first takes an update lock on the key row (it must still be
+   IN_PROGRESS and ours, or the handler is refused with 409 `IDEMPOTENCY_IN_PROGRESS`
+   because a retry has reclaimed the key). It then stores response + DONE in the
+   **same transaction** as the business write. While that transaction is open, a retry's
+   reclaim DELETE waits on the lock, then finds DONE and replays, so the handler never runs twice.
    Otherwise the response is finalised when it finishes: a 2xx/4xx is stored as DONE,
-   a 5xx deletes the row so the client can retry. Bodies over 64 KB are not replayed
-   (a fixed error body is stored instead).
+   a 5xx deletes the row (only while still IN_PROGRESS) so the client can retry.
+   Bodies over 64 KB are not replayed (a fixed error body is stored instead).
+
+**Timeouts must stay well under the abandon threshold.** Work done between the claim and
+`respondIdempotent`'s lock (validation, outbound calls such as a payment gateway or SMTP)
+is not protected by the row lock. If it outlasted the threshold, a retry could reclaim
+the key. The retry would then run the handler, and the first request would be refused at
+its lock: no double write, but wasted work. So `HTTP_REQUEST_TIMEOUT_MS`,
+`DB_REQUEST_TIMEOUT_MS` and `OUTBOUND_TIMEOUT_MS` are each validated at boot to be at most
+⅓ of `IDEMPOTENCY_STALE_SECONDS` (`@cbp/common/env`). A config that breaks this fails the boot.
 Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`) + route.
 The header must be a UUID (400 otherwise); the key is compared lower-cased.
 
