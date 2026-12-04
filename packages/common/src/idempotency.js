@@ -126,7 +126,6 @@ async function storeDone(handle, code, body) {
   );
   const n = Array.isArray(affected) ? affected[1] : affected;
   if (n !== 1) throw new Error('idempotency: key row was not IN_PROGRESS');
-  handle.finalized = true;
 }
 
 /**
@@ -212,6 +211,9 @@ async function respondIdempotent(req, res, status, fn) {
     if (req.idempotency) await storeDone(req.idempotency, status, out);
     return out;
   });
+  // Only after COMMIT: if the commit fails the row is back to IN_PROGRESS and the
+  // finish handler must still clean it up (5xx → delete).
+  if (req.idempotency) req.idempotency.finalized = true;
   return res.status(status).json(body);
 }
 

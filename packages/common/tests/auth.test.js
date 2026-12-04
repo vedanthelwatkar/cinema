@@ -15,6 +15,9 @@ describe('password policy', () => {
     ['short', 'abc123'],
     ['common', 'password123'],
     ['too many bytes', 'é'.repeat(MAX_BYTES)],
+    ['blank-looking', ' '.repeat(12)],
+    ['short once trimmed', '   abcdefg   '],
+    ['control characters', 'abcdefghij\u0007k'],
   ])('%s → rejected', (_n, pw) => expect(passwordProblems(pw).length).toBeGreaterThan(0));
 
   test('equal to the email → rejected; a long passphrase → ok', () => {

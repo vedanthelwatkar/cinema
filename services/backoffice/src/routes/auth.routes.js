@@ -79,7 +79,7 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    * /api/admin/auth/login:
    *   post:
    *     tags: [Auth]
-   *     summary: Staff login (email + password). Sets the refresh cookie.
+   *     summary: Staff login (email + password). Sets the refresh cookie. Wrong password, unknown, locked or inactive account all return the same 401.
    *     security: []
    *     requestBody:
    *       required: true
@@ -88,7 +88,6 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    *       200: { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
    *       400: { $ref: '#/components/responses/BadRequest' }
    *       401: { $ref: '#/components/responses/Unauthenticated' }
-   *       403: { $ref: '#/components/responses/Forbidden' }
    *       429: { $ref: '#/components/responses/TooManyRequests' }
    */
   router.post('/login', limiters.login, validate(schemas.login), controller.login);
@@ -113,12 +112,12 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    * /api/admin/auth/logout:
    *   post:
    *     tags: [Auth]
-   *     summary: Revoke the refresh cookie's token and clear the cookie.
+   *     summary: Revoke the refresh cookie's whole token family and clear the cookie.
    *     security: []
    *     responses:
    *       204: { description: Signed out }
    */
-  router.post('/logout', limiters.refresh, validate(schemas.logout), controller.logout);
+  router.post('/logout', limiters.logout, validate(schemas.logout), controller.logout);
 
   /**
    * @openapi

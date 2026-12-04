@@ -38,20 +38,32 @@ export const tokenStore = {
 
 const NO_REFRESH = ['/api/admin/auth/login', '/api/admin/auth/refresh', '/api/admin/auth/logout'];
 
-/** Exchange the refresh cookie for a new access token. Concurrent callers share one request. */
+async function doRefresh(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/admin/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+    if (!res.ok) {
+      accessToken = null;
+      return false;
+    }
+    const body = (await res.json()) as { accessToken: string };
+    accessToken = body.accessToken;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exchange the refresh cookie for a new access token. Concurrent callers in this tab share one
+ * request; tabs take turns through a Web Lock, so two tabs never present the same refresh
+ * cookie at once (the server treats that as token reuse and revokes the session). The cookie is
+ * shared, so the tab that waits sends the already-rotated cookie.
+ */
 export function refreshAccessToken(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/admin/auth/refresh', { method: 'POST', credentials: 'same-origin' });
-      if (!res.ok) {
-        accessToken = null;
-        return false;
-      }
-      const body = (await res.json()) as { accessToken: string };
-      accessToken = body.accessToken;
-      return true;
-    } catch {
-      return false;
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      return locks ? await locks.request('cbp-admin-refresh', doRefresh) : await doRefresh();
     } finally {
       refreshing = null;
     }

@@ -4,6 +4,7 @@
 jest.mock('@cbp/db', () => {
   const { UniqueConstraintError, QueryTypes } = require('sequelize');
   const rows = new Map();
+  const state = { failNextCommit: false };
   let nextId = 1;
   const k = (r) => `${r.tenantId}|${r.principalKey}|${r.scope}|${r.key}`;
   const query = async (sql, { replacements: r }) => {
@@ -22,6 +23,10 @@ jest.mock('@cbp/db', () => {
         Stale: 0,
       };
       rows.set(k(r), row);
+      if (state.failCommitAfterClaim) {
+        state.failCommitAfterClaim = false;
+        state.failNextCommit = true; // the claim's own transaction is already running
+      }
       return [{ id: row.Id }];
     }
     if (sql.trim().startsWith('SELECT')) {
@@ -45,7 +50,17 @@ jest.mock('@cbp/db', () => {
     QueryTypes,
     UniqueConstraintError,
     getSequelize: () => ({ query }),
-    withTransaction: async (_ctx, fn) => fn(),
+    __state: state,
+    // Optional failing COMMIT: run fn, then roll the fake table back to its snapshot and throw.
+    withTransaction: async (_ctx, fn) => {
+      if (!state.failNextCommit) return fn();
+      state.failNextCommit = false;
+      const snapshot = new Map([...rows].map(([k, v]) => [k, { ...v }]));
+      await fn();
+      rows.clear();
+      for (const [k, v] of snapshot) rows.set(k, v);
+      throw new Error('commit failed');
+    },
   };
 });
 
@@ -180,4 +195,18 @@ test('keys are scoped per tenant and per principal', async () => {
   const otherUser = await request(app2).post('/things').set('Idempotency-Key', KEY).send({ name: 'c' });
   expect(otherUser.status).toBe(201);
   expect(calls.n).toBe(2);
+});
+
+test('a failed business commit (after DONE was written in it) leaves the key cleanable, not stuck', async () => {
+  const { app, calls } = makeApp();
+  db.__state.failCommitAfterClaim = true;
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
+    500,
+  );
+  await flush();
+  expect(calls.n).toBe(1);
+  expect(db.__rows.size).toBe(0); // 5xx → deleted, so a retry runs again
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
+    201,
+  );
 });

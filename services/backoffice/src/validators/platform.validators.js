@@ -2,19 +2,16 @@
 const Joi = require('joi');
 const { listQuery } = require('@cbp/common/pagination');
 const { TENANT_STATUS } = require('@cbp/common/constants');
+const { timeZones } = require('@cbp/db/global-masters');
 
 const TENANT_SORT = Object.freeze({ code: 'Code', name: 'Name', createdAt: 'CreatedAtUtc' });
 
+// Exactly a name from the TimeZone master (seeded global masters). Intl alone is too loose: it
+// accepts lower-case, legacy aliases ("Asia/Calcutta"), offsets and abbreviations.
+const TIME_ZONES = timeZones.map((z) => z.IanaName);
 const ianaZone = Joi.string()
   .max(64)
-  .custom((v, h) => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: v });
-      return v;
-    } catch {
-      return h.error('any.invalid');
-    }
-  }, 'IANA time zone');
+  .valid(...TIME_ZONES);
 
 const host = Joi.string()
   .trim()
@@ -36,12 +33,17 @@ module.exports = {
         .required(),
       name: Joi.string().trim().min(2).max(150).required(),
       defaultTimeZone: ianaZone.default('Asia/Kolkata'),
-      supportEmail: Joi.string().trim().lowercase().email({ tlds: false }).max(254),
+      supportEmail: Joi.string().trim().lowercase().email({ tlds: false, allowUnicode: false }).max(254),
       primaryColor: hexColor,
       secondaryColor: hexColor,
       domains: Joi.array().items(host).max(10).unique().default([]),
       admin: Joi.object({
-        email: Joi.string().trim().lowercase().email({ tlds: false }).max(254).required(),
+        email: Joi.string()
+          .trim()
+          .lowercase()
+          .email({ tlds: false, allowUnicode: false })
+          .max(254)
+          .required(),
         name: Joi.string().trim().min(2).max(150).required(),
         password: Joi.string().min(1).max(200).required(),
       }).required(),

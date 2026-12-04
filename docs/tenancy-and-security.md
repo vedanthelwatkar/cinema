@@ -110,6 +110,22 @@ never in a body. Rotation is a compare-and-set on the old row; losing that race 
 treated as reuse. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
 
+Race rules (D30):
+- Login: wrong password, unknown, locked **and inactive** accounts all get the same
+  401 (an inactive-specific answer would confirm the password). Passwords over 72
+  bytes are refused (bcrypt would truncate). The session is created by one
+  transaction that compare-and-sets the `User` row on the password hash that was
+  verified (plus active, not locked) and only then inserts the refresh token, so a
+  login racing a password reset never survives it.
+- Refresh rotation locks the `User` row (UPDLOCK), compare-and-sets the old token,
+  then inserts the successor, so a concurrent reset or family revoke always sees it.
+  The admin app serialises refreshes across tabs with a Web Lock.
+- Logout revokes the presented token's whole family.
+- Forgot-password responds before doing any account-dependent work (no timing
+  oracle) and queues at most one email per account per 60 s.
+- Reset passwords must not equal the account email; passwords may not contain
+  control characters and need 10 characters after trimming.
+
 ## Authorization
 
 - Permission = (Module, Action). Actions: `read`, `edit`, `delete`. Modules

@@ -3,7 +3,13 @@
 // through @cbp/db/system (D13); nothing here takes a tenant id from the request.
 const { randomUUID } = require('node:crypto');
 const system = require('@cbp/db/system');
-const { passwordProblems, hashPassword, verifyPassword, dummyHash } = require('@cbp/common/auth/passwords');
+const {
+  passwordProblems,
+  hashPassword,
+  verifyPassword,
+  dummyHash,
+  MAX_BYTES,
+} = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
 const {
   UnauthenticatedError,
@@ -37,8 +43,12 @@ function createAuthService({ tokens, env }) {
 
   async function login({ email, password }, meta) {
     const user = await system.findStaffForLogin(email);
-    // Always do the bcrypt work, so unknown accounts take as long as wrong passwords.
-    const ok = await verifyPassword(password, user ? user.PasswordHash : dummyHash(env.BCRYPT_COST));
+    // bcrypt ignores bytes past 72: such a password can never be the stored one, so refuse it
+    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown
+    // accounts and over-long passwords take as long as wrong passwords.
+    const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
+    const hash = user && !tooLong ? user.PasswordHash : dummyHash(env.BCRYPT_COST);
+    const ok = (await verifyPassword(password, hash)) && !tooLong;
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,
@@ -63,23 +73,26 @@ function createAuthService({ tokens, env }) {
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
     if (user.Status !== 'ACTIVE' || (!user.IsPlatformAdmin && user.TenantStatus !== 'ACTIVE')) {
+      // Same 401 as a wrong password: a distinct answer would confirm the password is right.
       await audit('LOGIN_FAILED', { reason: 'inactive' });
-      throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
-    }
-    if (!(await system.recordLoginSuccess(user.Id))) {
-      // Locked by concurrent failures between our read and this conditional update.
-      await audit('LOGIN_FAILED', { reason: 'locked' });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
 
     const refresh = newOpaqueToken();
-    await system.insertRefreshToken({
-      tenantId: user.TenantId,
+    const completed = await system.completeLogin({
       userId: user.Id,
+      tenantId: user.TenantId,
+      passwordHashRead: user.PasswordHash,
       tokenHash: refresh.hash,
       familyId: randomUUID(),
       ttlSeconds: refreshTtl,
     });
+    if (!completed) {
+      // Between our read and now: locked by concurrent failures, deactivated, or the password
+      // was reset. No session is created.
+      await audit('LOGIN_FAILED', { reason: 'changed_concurrently' });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    }
     await audit('LOGIN_SUCCEEDED');
     const access = issueAccess(user);
     return {
@@ -133,6 +146,13 @@ function createAuthService({ tokens, env }) {
     if (!newId) {
       // Lost a compare-and-set race: the same token was used twice concurrently → reuse.
       await system.revokeRefreshFamily(row.FamilyId, 'REUSE');
+      await system.recordAuthAudit({
+        tenantId: row.TenantId,
+        userId: row.UserId,
+        action: 'REFRESH_REUSE_DETECTED',
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
       throw new UnauthenticatedError();
     }
     const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId });
@@ -147,30 +167,43 @@ function createAuthService({ tokens, env }) {
       await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT');
   }
 
-  /** Always the same answer (no user enumeration). */
-  async function forgotPassword({ email }, meta) {
+  async function issueReset(email, meta) {
     const user = await system.findUserForPasswordReset(email);
-    if (user && user.Status === 'ACTIVE' && (user.TenantId === null || user.TenantStatus === 'ACTIVE')) {
-      const token = newOpaqueToken();
-      const resetUrl = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/reset-password?token=${token.raw}`;
-      await system.createPasswordReset({
-        userId: user.Id,
-        tenantId: user.TenantId,
-        tokenHash: token.hash,
-        ttlMinutes: RESET_TTL_MINUTES,
-        to: user.Email,
-        payload: { name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES },
-      });
-      if (env.NODE_ENV === 'development') {
-        // D18: no email worker until Week 5. Development only.
-        logger.debug('password reset link (development only)', { link: resetUrl, requestId: meta.requestId });
-      }
+    if (!user || user.Status !== 'ACTIVE' || (user.TenantId !== null && user.TenantStatus !== 'ACTIVE'))
+      return;
+    const token = newOpaqueToken();
+    const resetUrl = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/reset-password?token=${token.raw}`;
+    const queued = await system.createPasswordReset({
+      userId: user.Id,
+      tenantId: user.TenantId,
+      tokenHash: token.hash,
+      ttlMinutes: RESET_TTL_MINUTES,
+      to: user.Email,
+      payload: { name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES },
+    });
+    if (queued && env.NODE_ENV === 'development') {
+      // D18: no email worker until Week 5. Development only.
+      logger.debug('password reset link (development only)', { link: resetUrl, requestId: meta.requestId });
     }
+  }
+
+  /**
+   * Always the same answer, returned before any account-dependent work runs, so neither the
+   * body nor the response time tells whether the account exists. Errors are logged only.
+   */
+  async function forgotPassword({ email }, meta) {
+    issueReset(email, meta).catch((err) =>
+      logger.error('forgot-password processing failed', { err, requestId: meta.requestId }),
+    );
     return { message: 'If the account exists, a reset link has been sent.' };
   }
 
   async function resetPassword({ token, newPassword }, meta) {
-    const problems = passwordProblems(newPassword);
+    const tokenHash = sha256(token);
+    const holder = await system.findPasswordResetUser(tokenHash);
+    if (!holder)
+      throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
+    const problems = passwordProblems(newPassword, { email: holder.email });
     if (problems.length) {
       throw new ValidationError(
         'Password does not meet the policy.',
@@ -178,7 +211,7 @@ function createAuthService({ tokens, env }) {
       );
     }
     const hash = await hashPassword(newPassword, env.BCRYPT_COST);
-    const result = await system.consumePasswordReset({ tokenHash: sha256(token), newPasswordHash: hash });
+    const result = await system.consumePasswordReset({ tokenHash, newPasswordHash: hash });
     if (!result)
       throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
     await system.recordAuthAudit({

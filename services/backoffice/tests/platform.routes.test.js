@@ -45,6 +45,13 @@ describe('POST /platform/tenants', () => {
   test.each([
     ['bad code', { code: '-x' }],
     ['bad zone', { defaultTimeZone: 'Mars/Olympus' }],
+    ['lower-case zone', { defaultTimeZone: 'asia/kolkata' }],
+    ['legacy zone alias', { defaultTimeZone: 'Asia/Calcutta' }],
+    ['offset as zone', { defaultTimeZone: '+05:30' }],
+    [
+      'homoglyph admin email',
+      { admin: { email: '\u0430dmin@acme.test', name: 'Boss', password: 'a long enough passphrase' } },
+    ],
     ['bad colour', { primaryColor: 'red' }],
     ['bad host', { domains: ['http://x.test/'] }],
     ['duplicate hosts', { domains: ['a.test', 'A.test'] }],
