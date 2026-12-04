@@ -67,6 +67,11 @@ combined query); never per-component queries.
 
 Let `P` = selling price (paise), GST rate `g` = CGST+SGST for P's slab.
 
+> **Rounding is pending Q4.** `round(...)` below is `@cbp/common/money`
+> `mulDiv`/`applyBp` with an explicit mode (`HALF_UP` default; `HALF_EVEN`, `DOWN`,
+> `UP` available). Confirm the mode against the client's worked examples before
+> golden tests are written.
+
 1. **GST**: `gst = round(P × g / (10000 + g))`; `cgst = round(gst / 2)`, `sgst = gst − cgst`.
 2. **Fixed components** (service charge, TMC, CESS): if Basis = GROSS,
    `gross = amount`, `net = round(amount × 10000 / (10000 + g))`; if NET, the

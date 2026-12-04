@@ -91,10 +91,13 @@ use Windows services / pm2 / NSSM — their call.
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
-| `DB_POOL_MAX` | default 20 per process |
+| `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |
+| `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
 | `JWT_PUBLIC_KEY_PATH` | every service (verify) |
 | `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) | |
+| `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
+| `ADMIN_APP_URL` | base URL of the admin app, used in password-reset links |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; no wildcard in production |
 | `TRUST_PROXY` | default `1` |

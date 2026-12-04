@@ -1,0 +1,111 @@
+'use strict';
+// Re-runnable: inserts only rows whose natural key is missing. Never updates or deletes.
+const { QueryTypes } = require('sequelize');
+const data = require('./data/global-masters');
+
+async function keys(qi, sql) {
+  const rows = await qi.sequelize.query(sql, { type: QueryTypes.SELECT });
+  return rows;
+}
+
+async function insertMissing(qi, table, rows, existingSql, keyOf) {
+  const existing = new Set((await keys(qi, existingSql)).map(keyOf));
+  const missing = rows.filter((r) => !existing.has(keyOf(r)));
+  if (missing.length) await qi.bulkInsert(table, missing);
+  return missing.length;
+}
+
+const idMap = async (qi, sql, keyCol) => new Map((await keys(qi, sql)).map((r) => [r[keyCol], r.Id]));
+
+module.exports = {
+  async up(queryInterface) {
+    const qi = queryInterface;
+    await insertMissing(qi, 'Currency', data.currencies, 'SELECT Code FROM dbo.Currency', (r) => r.Code);
+    await insertMissing(
+      qi,
+      'TimeZone',
+      data.timeZones,
+      'SELECT IanaName FROM dbo.TimeZone',
+      (r) => r.IanaName,
+    );
+    await insertMissing(qi, 'Language', data.languages, 'SELECT Code FROM dbo.Language', (r) => r.Code);
+
+    const currency = await idMap(qi, 'SELECT Id, Code FROM dbo.Currency', 'Code');
+    const tz = await idMap(qi, 'SELECT Id, IanaName FROM dbo.TimeZone', 'IanaName');
+    const lang = await idMap(qi, 'SELECT Id, Code FROM dbo.Language', 'Code');
+
+    const countries = data.countries.map(({ currency: c, timeZone: t, language: l, ...rest }) => ({
+      ...rest,
+      CurrencyId: currency.get(c),
+      TimeZoneId: tz.get(t),
+      LanguageId: lang.get(l),
+    }));
+    await insertMissing(qi, 'Country', countries, 'SELECT Iso2 FROM dbo.Country', (r) => r.Iso2);
+    const country = await idMap(qi, 'SELECT Id, Iso2 FROM dbo.Country', 'Iso2');
+    const india = country.get('IN');
+
+    const states = data.states.map((s) => ({
+      ...s,
+      CountryId: india,
+      TimeZoneId: tz.get('Asia/Kolkata'),
+      CurrencyId: currency.get('INR'),
+    }));
+    await insertMissing(
+      qi,
+      'State',
+      states,
+      'SELECT CountryId, Code FROM dbo.State',
+      (r) => `${r.CountryId}:${r.Code}`,
+    );
+    const stateRows = await keys(qi, 'SELECT Id, CountryId, Code FROM dbo.State');
+    const stateId = new Map(stateRows.filter((r) => r.CountryId === india).map((r) => [r.Code, r.Id]));
+
+    const cities = data.cities.map(({ state, ...c }) => ({
+      ...c,
+      StateId: stateId.get(state),
+      TimeZoneId: tz.get('Asia/Kolkata'),
+    }));
+    await insertMissing(
+      qi,
+      'City',
+      cities,
+      'SELECT StateId, Name FROM dbo.City',
+      (r) => `${r.StateId}:${r.Name}`,
+    );
+
+    await insertMissing(qi, 'Genre', data.genres, 'SELECT Name FROM dbo.Genre', (r) => r.Name);
+    await insertMissing(
+      qi,
+      'CensorRating',
+      data.censorRatings.map((r) => ({ ...r, CountryId: india })),
+      'SELECT CountryId, Code FROM dbo.CensorRating',
+      (r) => `${r.CountryId}:${r.Code}`,
+    );
+    await insertMissing(
+      qi,
+      'MovieFormat',
+      data.movieFormats,
+      'SELECT Code FROM dbo.MovieFormat',
+      (r) => r.Code,
+    );
+    await insertMissing(
+      qi,
+      'SoundFormat',
+      data.soundFormats,
+      'SELECT Code FROM dbo.SoundFormat',
+      (r) => r.Code,
+    );
+    await insertMissing(
+      qi,
+      'UnitOfMeasure',
+      data.unitsOfMeasure,
+      'SELECT Code FROM dbo.UnitOfMeasure',
+      (r) => r.Code,
+    );
+  },
+
+  async down() {
+    // Master data is referenced by tenant data; never removed automatically.
+    throw new Error('global-masters seeder down() is not supported');
+  },
+};
