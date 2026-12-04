@@ -72,8 +72,18 @@ WITH (STATE = ON);
 - `@cbp/db.withSystemContext(reason, fn)` is the same with `TenantId = NULL`,
   `Bypass = 1`, and logs `reason`. Pre-tenant lookups (D13) use it through one
   module of named functions (`@cbp/db/system`).
-- Every request that touches tenant data runs inside `withTransaction`
-  (middleware does this for tenant routes). Reads are cheap under RCSI.
+- There is **no per-request transaction middleware**. The DB work of a request runs in
+  explicit `withTransaction(ctx, fn)` calls:
+  - the principal loader (`loadStaffPrincipal`) runs its user/roles/permissions query in
+    one, under the token's tenant;
+  - each service function opens its own around its reads and writes (re-entrant for the
+    same tenant, so helpers it calls join it);
+  - idempotent writes go through `respondIdempotent`, which opens it and stores DONE inside.
+
+  The tenant guard (`@cbp/db` model hooks) throws on any tenant-model query that runs
+  outside a `withTransaction`/`withSystemContext` transaction, or in a transaction other
+  than the scope's. A forgotten wrapper therefore fails in tests instead of running with
+  no session context (RLS would return nothing anyway, fail closed). Reads are cheap under RCSI.
 - `Bypass` is set only by background jobs and `/platform/*` handlers, and every
   bypass is logged.
 - **Test:** an integration test runs a raw `SELECT * FROM Cinema` with tenant A's
