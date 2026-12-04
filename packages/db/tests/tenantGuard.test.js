@@ -1,0 +1,113 @@
+'use strict';
+// The tenant hook is a programming-error tripwire: it must throw before any SQL is sent.
+const { Sequelize } = require('sequelize');
+const { namespace } = require('../src/cls');
+const { defineModels } = require('../src/models');
+const { withTenant, TenantGuardError } = require('../src/tenantGuard');
+
+const sequelize = new Sequelize('db', 'u', 'p', { dialect: 'mssql', logging: false });
+const models = defineModels(sequelize);
+
+/** Simulate being inside withTransaction/withSystemContext without a database. */
+function inScope(scope, fn) {
+  return namespace.run(() => {
+    namespace.set('transaction', { id: 'fake' });
+    namespace.set('dbScope', scope);
+    return fn();
+  });
+}
+
+const run = (model, hook, ...args) => model.runHooks(hook, ...args);
+
+describe('tenant guard hooks', () => {
+  test('find without TenantId throws (even inside a transaction)', async () => {
+    await inScope({ tenantId: 1, system: false }, async () => {
+      await expect(run(models.User, 'beforeFind', { where: { Id: 5 } })).rejects.toThrow(TenantGuardError);
+      await expect(run(models.User, 'beforeFind', {})).rejects.toThrow(/where lacks TenantId/);
+    });
+  });
+
+  test('find outside any transaction throws, even with TenantId', async () => {
+    await expect(run(models.User, 'beforeFind', { where: { TenantId: 1 } })).rejects.toThrow(
+      /no active withTransaction/,
+    );
+  });
+
+  test.each([
+    ['beforeCount', 'count'],
+    ['beforeBulkUpdate', 'update'],
+    ['beforeBulkDestroy', 'destroy'],
+  ])('%s without TenantId throws', async (hook) => {
+    await inScope({ tenantId: 1, system: false }, async () => {
+      await expect(run(models.Role, hook, { where: { Id: 1 } })).rejects.toThrow(TenantGuardError);
+    });
+  });
+
+  test('withTenant(ctx, where) passes', async () => {
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(
+        run(models.User, 'beforeFind', { where: withTenant({ tenantId: 7 }, { Id: 5 }) }),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  test('TenantId of another tenant than the transaction throws', async () => {
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(run(models.User, 'beforeFind', { where: { TenantId: 8 } })).rejects.toThrow(
+        /does not match/,
+      );
+    });
+  });
+
+  test('Tenant model is guarded on Id', async () => {
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(run(models.Tenant, 'beforeFind', { where: { Code: 'x' } })).rejects.toThrow(
+        /where lacks Id/,
+      );
+      await expect(run(models.Tenant, 'beforeFind', { where: { Id: 7 } })).resolves.toBeUndefined();
+    });
+  });
+
+  test('skipTenantCheck needs a reason and still needs a transaction', async () => {
+    await expect(run(models.User, 'beforeFind', { skipTenantCheck: 'platform:list' })).rejects.toThrow(
+      /no active/,
+    );
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(
+        run(models.User, 'beforeFind', { skipTenantCheck: 'platform:list' }),
+      ).resolves.toBeUndefined();
+      await expect(run(models.User, 'beforeFind', { skipTenantCheck: '  ' })).rejects.toThrow(
+        TenantGuardError,
+      );
+    });
+  });
+
+  test('create: TenantId must match the transaction tenant; any under system context', async () => {
+    await inScope({ tenantId: 3, system: false }, async () => {
+      await expect(
+        run(models.Role, 'beforeCreate', models.Role.build({ TenantId: 4, Name: 'x' }), {}),
+      ).rejects.toThrow(/does not match/);
+      await expect(
+        run(models.Role, 'beforeCreate', models.Role.build({ TenantId: 3, Name: 'x' }), {}),
+      ).resolves.toBeUndefined();
+    });
+    await expect(
+      run(models.Role, 'beforeCreate', models.Role.build({ TenantId: 3, Name: 'x' }), {}),
+    ).rejects.toThrow(/no active/);
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(
+        run(models.Role, 'beforeCreate', models.Role.build({ TenantId: 4, Name: 'x' }), {}),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  test('withTenant requires ctx.tenantId', () => {
+    expect(() => withTenant({}, {})).toThrow(TenantGuardError);
+    expect(withTenant({ tenantId: 2 }, { Id: 1, TenantId: 99 })).toEqual({ Id: 1, TenantId: 2 });
+  });
+
+  test('defaultScope excludes secret columns', () => {
+    expect(models.User.options.defaultScope).toEqual({ attributes: { exclude: ['PasswordHash'] } });
+    expect(models.RefreshToken.options.defaultScope).toEqual({ attributes: { exclude: ['TokenHash'] } });
+  });
+});

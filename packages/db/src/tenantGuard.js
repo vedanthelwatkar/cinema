@@ -1,0 +1,91 @@
+'use strict';
+// Layer-1 tenant guard for tenant-owned models (tenancy-and-security.md → Layer 1).
+// find/count/bulk update/bulk destroy throw unless `where` carries the tenant column, and every
+// operation throws when no CLS transaction is active (so RLS session context is always set).
+// Escape hatch: { skipTenantCheck: '<reason>' } — still requires a transaction.
+const { namespace } = require('./cls');
+
+class TenantGuardError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'TenantGuardError';
+  }
+}
+
+function scope() {
+  return namespace.get('dbScope');
+}
+
+function assertTransaction(model, op, options) {
+  const t = (options && options.transaction) || namespace.get('transaction');
+  if (!t || !scope()) {
+    throw new TenantGuardError(
+      `${model.name}.${op}: no active withTransaction/withSystemContext; tenant data is only touched inside one`,
+    );
+  }
+}
+
+function assertWhere(model, op, options, column) {
+  if (options && typeof options.skipTenantCheck === 'string' && options.skipTenantCheck.trim()) return;
+  const where = options && options.where;
+  const hasKey = where && typeof where === 'object' && Object.prototype.hasOwnProperty.call(where, column);
+  const value = hasKey ? where[column] : undefined;
+  if (!hasKey || value === undefined) {
+    throw new TenantGuardError(`${model.name}.${op}: where lacks ${column}; use withTenant(ctx, where)`);
+  }
+  const s = scope();
+  if (s && !s.system && value !== s.tenantId) {
+    throw new TenantGuardError(`${model.name}.${op}: ${column} does not match the transaction's tenant`);
+  }
+}
+
+function assertInstanceTenant(model, op, instance, column) {
+  const s = scope();
+  if (s && !s.system && instance.get(column) !== s.tenantId) {
+    throw new TenantGuardError(`${model.name}.${op}: row ${column} does not match the transaction's tenant`);
+  }
+}
+
+/**
+ * @param {import('sequelize').ModelStatic<any>} model
+ * @param {string} column 'TenantId' for tenant tables, 'Id' for Tenant itself
+ */
+function applyTenantGuard(model, column = 'TenantId') {
+  model.tenantColumn = column;
+  for (const [hook, op] of [
+    ['beforeFind', 'find'],
+    ['beforeCount', 'count'],
+    ['beforeBulkUpdate', 'update'],
+    ['beforeBulkDestroy', 'destroy'],
+  ]) {
+    model.addHook(hook, 'tenantGuard', (options) => {
+      assertTransaction(model, op, options);
+      assertWhere(model, op, options, column);
+    });
+  }
+  model.addHook('beforeUpdate', 'tenantGuard', (instance, options) => {
+    assertTransaction(model, 'save', options);
+    assertInstanceTenant(model, 'save', instance, column);
+  });
+  model.addHook('beforeDestroy', 'tenantGuard', (instance, options) => {
+    assertTransaction(model, 'destroy', options);
+    assertInstanceTenant(model, 'destroy', instance, column);
+  });
+  model.addHook('beforeCreate', 'tenantGuard', (instance, options) => {
+    assertTransaction(model, 'create', options);
+    assertInstanceTenant(model, 'create', instance, column);
+  });
+  model.addHook('beforeBulkCreate', 'tenantGuard', (instances, options) => {
+    assertTransaction(model, 'bulkCreate', options);
+    for (const i of instances) assertInstanceTenant(model, 'bulkCreate', i, column);
+  });
+}
+
+/** { ...where, TenantId: ctx.tenantId } */
+function withTenant(ctx, where = {}) {
+  if (!ctx || !Number.isSafeInteger(ctx.tenantId))
+    throw new TenantGuardError('withTenant: ctx.tenantId missing');
+  return { ...where, TenantId: ctx.tenantId };
+}
+
+module.exports = { applyTenantGuard, withTenant, TenantGuardError };

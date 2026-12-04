@@ -9,7 +9,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Principal | How it authenticates | Tenant comes from |
 | --- | --- | --- |
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
-| Platform admin | same, role `platform_admin`, `TenantId` NULL | none; acts on a tenant only through `/platform/tenants/:id/*` |
+| Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts on a tenant only through `/platform/tenants/:id/*` |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
 | Anonymous visitor (customer app) | none | request host → `TenantDomain` |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
@@ -64,8 +64,14 @@ WITH (STATE = ON);
   Fail closed.
 - `@cbp/db.withTransaction(ctx, fn)` opens a transaction and first runs
   `EXEC sp_set_session_context @key=N'TenantId', @value=@t;` on that connection,
-  then clears it in `finally`. Uses Sequelize CLS (AsyncLocalStorage) so every
-  query in `fn` uses that connection.
+  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both in
+  `finally`; if clearing fails the connection is closed so the pool discards it.
+  Uses Sequelize CLS — an AsyncLocalStorage adapter in `@cbp/db/cls`, because
+  Sequelize 6 expects a cls-hooked style namespace (D21) — so every query in `fn`
+  uses that connection. Only `packages/db/src/context.js` sets session context (D16).
+- `@cbp/db.withSystemContext(reason, fn)` is the same with `TenantId = NULL`,
+  `Bypass = 1`, and logs `reason`. Pre-tenant lookups (D13) use it through one
+  module of named functions (`@cbp/db/system`).
 - Every request that touches tenant data runs inside `withTransaction`
   (middleware does this for tenant routes). Reads are cheap under RCSI.
 - `Bypass` is set only by background jobs and `/platform/*` handlers, and every
