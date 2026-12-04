@@ -1,0 +1,73 @@
+# Partner / sales channel API (`services/partner`)
+
+For BookMyShow, District, and the client's own POS (and any future channel).
+Base path `/api/partner/v1`. Versioned from day one — partners integrate once
+and we can't break them.
+
+## Authentication & request signing
+Each `PartnerApiKey` has a public **key id** (`pk_live_…`, prefix stored) and a
+**signing secret** (shown once at creation, stored encrypted).
+
+Every request carries:
+```
+X-Api-Key:     pk_live_ab12cd34
+X-Timestamp:   2026-12-04T10:15:30Z
+X-Signature:   hex(HMAC_SHA256(secret, timestamp + "\n" + METHOD + "\n" + path?query + "\n" + sha256hex(body)))
+Idempotency-Key: <uuid>          (all POST/DELETE)
+```
+- Reject if timestamp is outside ±300 s, signature mismatches (constant-time
+  compare), key revoked/expired, or source IP not in `AllowedIps` (when set).
+- Same 401 body for every auth failure; reason only in our logs.
+- Tenant = the key's partner's tenant. Partners can only see shows/cinemas whose
+  sales channel is open for them (`ShowSalesChannel` / `MovieSalesChannel` with the
+  partner's `SalesChannel`).
+- Per-key rate limit (`RateLimitPerMin`), 429 with `Retry-After`.
+- Every request logged to `PartnerRequestLog` (no bodies; ids + status + latency).
+
+If BookMyShow/District require their own spec (they usually push their own
+contract), we write a thin adapter in `services/partner/adapters/<partner>/`
+that maps their calls onto `booking-core`. That work depends on the client
+getting us their docs + sandbox; until then we build our generic API below.
+
+## Endpoints (generic)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/cinemas` | cinemas available to this partner |
+| GET | `/movies?cityId=&date=` | movies with open shows |
+| GET | `/shows?cinemaId=&date=` | shows with format, language, prices per category |
+| GET | `/shows/:showId/seats` | seat map + live status (AVAILABLE/UNAVAILABLE only; never who holds it) |
+| POST | `/holds` | `{ showId, seatIds[] }` → holdId, expiresAt, price + tax breakup |
+| DELETE | `/holds/:holdId` | release |
+| POST | `/holds/:holdId/confirm` | `{ partnerBookingRef, customer: {name?, email?, mobile?}, amountPaise }` → booking |
+| GET | `/bookings/:bookingCode` | status |
+| POST | `/bookings/:bookingCode/cancel` | per partner cancellation rules |
+| GET | `/changes?since=` | shows created/changed/cancelled since a cursor (for partners who sync) |
+
+Rules:
+- `confirm` checks `amountPaise` equals our computed total for the hold; mismatch → 409
+  `PRICE_MISMATCH` (prices changed or partner applied its own discount — we
+  don't accept silently).
+- Hold TTL per key (`HoldTtlSeconds`), default from env.
+- A partner can only act on its own holds/bookings (`PartnerId` check; others → 404).
+- Partner bookings are recorded with `Channel = partner.SalesChannel`,
+  `Payment.Provider = 'PARTNER'`, and the partner's reference.
+- Webhooks **to** partners (show cancelled, etc.) are out of scope unless the
+  partner's spec requires them — note in decisions.md if requested.
+
+## POS usage
+The client's POS uses a key of type POS. Extra endpoints for POS keys only:
+- `POST /holds/:holdId/confirm` with `paymentMode` CASH/CARD/UPI + reference.
+- `GET /bookings/:bookingCode/ticket` — print data.
+- `POST /bookings/:bookingCode/checkin` — mark seats as admitted (idempotent).
+- Inventory POS endpoints (menu, sales) are served by `services/inventory` with the
+  same key + signature middleware from `@cbp/common`.
+
+## Admin
+Backoffice screens to create partners, issue/rotate/revoke keys (secret shown
+once), set IPs, rate limit, hold TTL, and view request logs.
+
+## OpenAPI
+Published as `openapi/partner.json` and rendered by Swagger UI at
+`/api/partner/docs` (disable in production or protect behind auth — client's choice).
+Include a signing example in Node and curl.

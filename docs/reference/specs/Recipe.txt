@@ -1,0 +1,1615 @@
+KSERASERA
+F&B RECIPE / BOM CONFIGURATION DESIGN
+Functional Notes, Practical Review & Recommended System Behaviour
+
+Modern AI Application for Cinema F&B
+
+Design Philosophy:
+Minimum Data Entry + Maximum Mapping + Maximum Automation
+
+
+
+
+1. PURPOSE OF THIS DOCUMENT
+The purpose of this document is to define how Recipe / BOM should work within the Kserasera
+F&B Product flow.
+
+The Recipe / BOM should connect:
+
+Product → Variant → Ingredients → Cost → Nutrition → Allergens → Inventory
+Consumption
+
+The system should minimise repetitive data entry and calculate as much as possible
+automatically.
+
+The main principle is:
+
+Create the Product once, maintain the Recipe once, derive portion consumption
+automatically, and preserve historical recipe versions.
+
+
+
+
+2. PRODUCT MASTER HEADER
+The Product Master should identify the finished product.
+
+Example:
+
+Product Name: Cheese Popcorn
+Display Name: Cheese Popcorn
+Product Code: FNB00045
+Category: Popcorn
+Subcategory: Flavoured Popcorn
+Product Type: Prepared Product
+Food Type: Vegetarian
+Brand: Kserasera
+
+These fields are common to all product variants.
+
+The system should not repeat common details for Regular, Large and Mega variants.
+
+
+
+
+3. RECOMMENDED PRODUCT
+JOURNEY
+The Product Master flow should be:
+
+1. Basic Details
+
+↓
+
+2. Serving & Variants
+
+↓
+
+3. Recipe / BOM
+
+↓
+
+4. Nutrition & Compliance
+
+↓
+
+5. System Behaviour
+
+↓
+
+6. Images & Media
+
+↓
+
+7. Summary
+
+This gives users a logical sequence while keeping each section focused.
+4. RECIPE REQUIRED
+The system should automatically determine whether a Recipe is required based on Product Type.
+
+Examples:
+
+    Product Type                  Recipe Required
+Prepared Product      Yes
+Prepared Beverage     Yes
+Packaged Product      No
+Ingredient            No
+Packaging             No
+Semi-Finished Product Usually Yes
+Combo / Bundle        Component Mapping instead of normal Recipe
+
+Example:
+
+Cheese Popcorn → Recipe Required = Yes
+Cappuccino → Recipe Required = Yes
+Pizza → Recipe Required = Yes
+Himalayan Water → Recipe Required = No
+
+The user should not manually make this decision each time.
+
+
+
+
+5. RECIPE NAME
+Each prepared product should have a Recipe linked to it.
+
+Example:
+
+Product: Cheese Popcorn
+
+Recipe Name: Cheese Popcorn Standard
+
+The Product and Recipe are separate concepts.
+
+The Product defines:
+What is being sold?
+
+The Recipe defines:
+
+How is it produced?
+
+
+
+
+6. RECIPE VERSION
+Recipes must support versioning.
+
+Example:
+
+Cheese Popcorn Standard – V1
+
+Effective:
+01-Apr-2026 to 30-Sep-2026
+
+Later a change occurs.
+
+Instead of editing V1, create:
+
+Cheese Popcorn Standard – V2
+
+Effective:
+01-Oct-2026 onwards
+
+Historical transactions should remain linked to the old Recipe Version.
+
+This is important for:
+
+      Inventory history
+      Food cost history
+      Audit
+      Nutrition history
+      Allergen traceability
+      Operational consistency
+
+
+
+
+7. EFFECTIVE DATE RANGE
+Every Recipe Version should contain:
+Effective From
+
+Effective To
+
+Possible values:
+
+Effective From: 01-Apr-2026
+
+Effective To: No End Date
+
+If a future version is created:
+
+V3:
+01-Apr-2026 to 31-Dec-2026
+
+V4:
+01-Jan-2027 onwards
+
+The system should automatically activate the correct Recipe Version based on the transaction
+date.
+
+
+
+
+8. RECIPE STATUS
+Recommended Recipe lifecycle:
+
+Draft
+
+Recipe is being prepared.
+
+Scheduled
+
+Recipe is approved but will become active in the future.
+
+Active
+
+Recipe is currently applicable.
+
+Expired
+
+Recipe has been replaced or its validity period has ended.
+
+Historical Recipes should remain read-only.
+9. RECIPE TYPE
+The system should support:
+
+Standard Recipe
+
+and
+
+Cinema-Specific / Outlet-Specific Recipe
+
+The recommended approach is:
+
+One Standard Recipe centrally for all cinemas.
+
+Cinema-Specific Recipe should be used only as an exception.
+
+Example:
+
+Cheese Popcorn Standard
+
+used by:
+
+Cinema 1
+Cinema 2
+Cinema 3
+Cinema 4
+
+Cinema 5 uses different equipment and requires a slightly different oil quantity.
+
+Cinema 5 can have:
+
+Cinema Override Recipe
+
+This should be an exception, not the default.
+
+
+
+
+10. RECIPE YIELD BASIS
+The system should support two practical methods.
+
+Option A – Standard Quantity Basis
+Example:
+
+Recipe defines ingredients required to produce:
+
+1 Kg Finished Cheese Popcorn
+
+This makes portion calculations easy.
+
+Example:
+
+Regular = 40g
+
+40 / 1000 = 4%
+
+Large = 90g
+
+90 / 1000 = 9%
+
+Mega = 150g
+
+150 / 1000 = 15%
+
+
+
+
+11. BATCH-BASED RECIPE
+Many actual kitchen operations work using batches.
+
+Example:
+
+Input:
+
+500g Popcorn Kernels
+80ml Oil
+70g Cheese Seasoning
+10g Salt
+
+Expected Finished Yield:
+
+850g Cheese Popcorn
+
+Therefore the Recipe should ideally support:
+
+Recipe Yield Type
+Options:
+
+        Standard Quantity
+        Batch
+
+For Batch:
+
+Batch Size
+
+Expected Finished Yield
+
+This is more realistic for operational kitchens.
+
+
+
+
+12. EXPECTED YIELD
+The Recipe should capture actual expected finished output.
+
+Example:
+
+Total ingredient input:
+
+1.05 Kg
+
+Expected usable finished output:
+
+1.00 Kg
+
+The difference represents:
+
+        Cooking loss
+        Moisture loss
+        Machine loss
+        Spillage
+        Preparation loss
+
+The Recipe should support:
+
+Expected Yield Quantity
+
+or
+
+Process Loss %
+Example:
+
+Input = 1.05 Kg
+
+Output = 1.00 Kg
+
+Yield % = 95.24%
+
+This is important for inventory and costing accuracy.
+
+
+
+
+13. PREPARATION METHOD
+The Recipe should allow a simple Preparation Method summary.
+
+Example:
+
+Popcorn kernels are popped in oil and mixed with cheese seasoning.
+
+This is useful as a quick description.
+
+However, the system should also provide a separate:
+
+Preparation Steps
+
+section.
+
+
+
+
+14. PREPARATION STEPS
+Example:
+
+Step 1
+Preheat popcorn machine.
+
+Step 2
+Add cooking oil.
+
+Step 3
+Add kernels.
+Step 4
+Pop for specified time.
+
+Step 5
+Add cheese seasoning.
+
+Step 6
+Mix uniformly.
+
+Step 7
+Portion into serving tub.
+
+This section may later support:
+
+      Preparation Time
+      Holding Time
+      Equipment Required
+      Kitchen Notes
+
+These should remain optional initially.
+
+
+
+
+15. INGREDIENTS / BOM
+The Recipe must use ingredients from Inventory Product Master.
+
+Ingredients should not be entered as free text.
+
+Example Recipe:
+
+   Ingredient    Quantity
+Popcorn Kernels 550 g
+Cooking Oil      80 ml
+Cheese Seasoning 70 g
+Iodized Salt     10 g
+Butter           20 g
+
+Every ingredient should have its own Inventory Item Code.
+
+Example:
+
+Popcorn Kernels → ING00001
+Cooking Oil → ING00002
+
+Cheese Seasoning → ING00003
+
+
+
+
+16. INGREDIENT UOM
+Ingredients can be purchased in one UOM but consumed in another.
+
+Example:
+
+Popcorn Kernels purchased in:
+
+Kg
+
+Recipe consumes:
+
+Gram
+
+Oil purchased in:
+
+Litre
+
+Recipe consumes:
+
+ml
+
+The UOM system must handle automatic conversion.
+
+Examples:
+
+1 Kg = 1000 g
+
+1 Litre = 1000 ml
+
+The Recipe user should not perform manual conversions.
+
+
+
+
+17. INGREDIENT COST
+Recipe users should not manually enter ingredient cost.
+The cost should come automatically from Inventory / Procurement.
+
+Possible costing methods:
+
+Weighted Average Cost
+
+Standard Cost
+
+Last Purchase Cost
+
+Recommended operational method:
+
+Weighted Average Cost
+
+Example:
+
+Cheese Seasoning:
+
+Recipe Qty = 70 g
+
+Current Cost = ₹180 per Kg
+
+System automatically calculates ingredient cost.
+
+
+
+
+18. TOTAL RECIPE COST
+The system should calculate:
+
+Ingredient Quantity
+
+×
+
+Ingredient Cost
+
+=
+
+Ingredient Consumption Cost
+
+Then all ingredient costs are added to calculate:
+
+Total Recipe Cost
+
+Example:
+Popcorn Kernels = ₹110
+
+Oil = ₹40
+
+Cheese Seasoning = ₹180
+
+Salt = ₹5
+
+Butter = ₹67
+
+Total Recipe Cost = ₹402
+
+This must be system calculated.
+
+
+
+
+19. PACKAGING SHOULD NOT BE
+MIXED INTO BASE RECIPE
+This is an important design correction.
+
+The Base Recipe should represent the food itself.
+
+For example:
+
+Cheese Popcorn Recipe:
+
+      Kernels
+      Oil
+      Seasoning
+      Salt
+      Butter
+
+Packaging should be handled separately by Variant.
+
+This is because different variants use different packaging.
+
+
+
+
+20. VARIANT-SPECIFIC PACKAGING
+Example:
+Regular Tub
+Serving = 40g
+
+Packaging:
+
+1 × Regular Popcorn Tub
+
+Large Tub
+Serving = 90g
+
+Packaging:
+
+1 × Large Popcorn Tub
+
+Mega Tub
+Serving = 150g
+
+Packaging:
+
+1 × Mega Popcorn Tub
+
+This is more accurate than putting Large Tub packaging inside the universal Recipe.
+
+
+
+
+21. VARIANT MAPPING
+The Product Variants should be linked to the Recipe.
+
+Example:
+
+  Variant Serving Qty
+Regular Tub 40 g
+Large Tub 90 g
+Mega Tub 150 g
+
+If Recipe Yield Basis = 1 Kg:
+
+Regular:
+40 / 1000 = 4%
+
+Large:
+
+90 / 1000 = 9%
+
+Mega:
+
+150 / 1000 = 15%
+
+The system should calculate these percentages automatically.
+
+The user should not type them.
+
+
+
+
+22. PROPORTIONAL CONSUMPTION
+Recipe ingredients usually scale with serving size.
+
+Example:
+
+Base Recipe per 1 Kg:
+
+Popcorn Kernels = 550g
+
+Oil = 80ml
+
+Cheese Seasoning = 70g
+
+Large Serving = 90g
+
+System calculates:
+
+Kernel Consumption ≈ 49.5g
+
+Oil Consumption ≈ 7.2ml
+
+Cheese Seasoning ≈ 6.3g
+
+This happens automatically when Large Cheese Popcorn is sold.
+23. FIXED CONSUMPTION
+Some Recipe-related items should not scale proportionally.
+
+Example:
+
+Packaging.
+
+Large Cheese Popcorn always consumes:
+
+1 Large Tub
+
+It should not consume 9% of a Tub.
+
+Therefore the system needs two consumption behaviours:
+
+Proportional Consumption
+
+and
+
+Fixed Quantity Consumption
+
+This is a critical design requirement.
+
+
+
+
+24. RECIPE SUMMARY
+The Recipe screen should show a read-only summary.
+
+Recommended values:
+
+Recipe Version
+
+Total Ingredients
+
+Expected Yield
+
+Total Recipe Cost
+
+Cost per Kg / Litre / Batch
+
+Derived Allergens
+Nutrition Source
+
+Variant Count
+
+Recipe Status
+
+These values should be calculated automatically.
+
+
+
+
+25. ALLERGEN DERIVATION
+Allergens should ideally come from ingredients.
+
+Example:
+
+Cheese Seasoning contains:
+
+        Milk
+        Soy
+
+Butter contains:
+
+        Milk
+
+Final Cheese Popcorn allergens become:
+
+Milk, Soy
+
+Architecture:
+
+Ingredient
+
+↓
+
+Ingredient Allergen
+
+↓
+
+Recipe
+
+↓
+
+Finished Product Allergen
+This avoids repetitive entry.
+
+
+
+
+26. ALLERGEN OVERRIDE
+An authorised user should be able to override or add an allergen if required.
+
+Example:
+
+Calculated allergens:
+
+Milk, Soy
+
+Food Safety team may add:
+
+May contain traces of Nuts
+
+Any override should ideally capture:
+
+      Reason
+      User
+      Date
+      Supporting document if applicable
+
+
+
+
+27. NUTRITION DATA SOURCE
+Nutrition should support multiple sources.
+
+Recommended options:
+
+Recipe Calculated
+
+Manufacturer Provided
+
+Laboratory Tested
+
+Manual Approved
+
+For prepared food, the preferred source should be:
+
+Recipe Calculated
+For packaged products:
+
+Manufacturer Provided
+
+
+
+
+28. NUTRITION CALCULATION
+Ingredient Master should eventually hold nutrition values such as:
+
+Calories per 100g
+
+Protein
+
+Carbohydrates
+
+Fat
+
+Sugar
+
+Sodium
+
+etc.
+
+The Recipe engine can calculate:
+
+Nutrition per Recipe Yield
+
+Then:
+
+Nutrition per Variant Serving
+
+Example:
+
+Recipe Nutrition calculated for 1 Kg
+
+Large Variant = 90g
+
+System derives nutrition for 90g.
+
+
+
+
+29. CALORIES PER VARIANT
+Calories must belong to the actual sellable serving.
+
+Example:
+
+Regular 40g → 180 kcal
+
+Large 90g → 420 kcal
+
+Mega 150g → 700 kcal
+
+The same Product can therefore have different calorie values by Variant.
+
+This is correct and practical.
+
+
+
+
+30. MANUAL NUTRITION OVERRIDE
+There may be cases where approved data differs from recipe-calculated values.
+
+Example:
+
+Recipe Calculated:
+
+420 kcal
+
+Laboratory Approved:
+
+425 kcal
+
+The authorised user should be able to choose:
+
+Nutrition Source = Laboratory Tested
+
+and enter:
+
+425 kcal
+
+The system should preserve the source and audit trail.
+
+
+
+
+31. COST PER SERVING
+The system should automatically calculate cost per Variant.
+
+Example:
+
+Variant Cost per Serving
+Regular ₹16.80
+Large ₹37.80
+Mega ₹63.00
+
+This should include:
+
+Ingredient Cost
+
+plus
+
+Variant Packaging Cost
+
+Later this connects to Menu Pricing.
+
+
+
+
+32. SELLING PRICE SHOULD NOT BE IN
+RECIPE
+Selling Price should not be maintained in Product Master or Recipe.
+
+Selling Price belongs to:
+
+Cinema Menu & Pricing
+
+Example:
+
+Large Cheese Popcorn
+
+Cinema 1 → ₹250
+
+Cinema 2 → ₹270
+
+Cinema 3 → ₹280
+
+The Recipe remains the same.
+33. CUSTOMER PREVIEW
+The Recipe/Product screen can still show a customer-facing preview.
+
+Recommended information:
+
+Product Image
+
+Display Name
+
+Veg / Non-Veg
+
+Serving Size
+
+Calories
+
+Allergens
+
+Example:
+
+Cheese Popcorn – Large
+
+90g
+
+420 kcal
+
+Vegetarian
+
+Contains Milk, Soy
+
+Do not show Selling Price here unless the screen is opened from Menu & Pricing.
+
+
+
+
+34. PREPARATION STEPS TAB
+The Recipe screen should contain a separate tab:
+
+Preparation Steps
+
+This may include:
+
+Step Number
+Instruction
+
+Optional Preparation Time
+
+Optional Equipment
+
+Optional Notes
+
+Keep it simple initially.
+
+
+
+
+35. NUTRITION TAB
+The Nutrition tab should show automatically calculated nutrition.
+
+Possible fields:
+
+Calories
+
+Protein
+
+Carbohydrates
+
+Total Fat
+
+Sugar
+
+Sodium
+
+Fibre
+
+etc.
+
+The final list can be decided later based on compliance requirements.
+
+
+
+
+36. ALLERGEN TAB
+The Allergen tab should show:
+
+Ingredient
+Detected Allergen
+
+Source
+
+Example:
+
+Cheese Seasoning → Milk, Soy
+
+Butter → Milk
+
+Final Product:
+
+Milk, Soy
+
+This provides useful traceability.
+
+
+
+
+37. COSTING DETAILS TAB
+The Costing tab should be role-controlled.
+
+Recommended users:
+
+Finance
+
+F&B Controller
+
+Procurement
+
+Senior Management
+
+Possible values:
+
+Raw Material Cost
+
+Packaging Cost
+
+Total Recipe Cost
+
+Cost per Serving
+
+Standard Cost
+
+Actual Cost
+Cost Variance
+
+Not all of these are required initially.
+
+
+
+
+38. OPTIONAL INGREDIENTS
+The system should distinguish between:
+
+Recipe Optional Ingredient
+
+and
+
+Customer Modifier
+
+These are different concepts.
+
+Example:
+
+Butter may be operationally optional.
+
+But:
+
+Extra Cheese
+
+selected by customer should be handled as:
+
+Modifier / Add-On
+
+because it may affect:
+
+         Price
+         Inventory
+         Calories
+         Allergens
+
+Customer modifiers should be designed separately.
+
+
+
+
+39. RECIPE + VARIANT + INVENTORY
+FLOW
+The complete operational flow should be:
+
+Create Product
+
+↓
+
+Create Variants
+
+↓
+
+Create Recipe
+
+↓
+
+Define Ingredients
+
+↓
+
+Define Recipe Yield
+
+↓
+
+System calculates ingredient cost
+
+↓
+
+System derives allergens
+
+↓
+
+System calculates nutrition
+
+↓
+
+System maps Variant Serving Size
+
+↓
+
+System maps Variant Packaging
+
+↓
+
+Product becomes available for Cinema Menu
+
+↓
+Cinema assigns Selling Price
+
+↓
+
+Customer buys Product
+
+↓
+
+System identifies Variant
+
+↓
+
+System identifies active Recipe Version
+
+↓
+
+System calculates ingredient consumption
+
+↓
+
+System deducts inventory
+
+↓
+
+System deducts packaging
+
+↓
+
+Transaction stores Recipe Version and cost snapshot
+
+
+
+
+40. EXAMPLE – LARGE CHEESE
+POPCORN SALE
+Customer buys:
+
+Large Cheese Popcorn – 90g
+
+System automatically identifies:
+
+Product:
+Cheese Popcorn
+Variant:
+Large
+
+Serving:
+90g
+
+Active Recipe:
+Cheese Popcorn Standard V3
+
+Recipe Base:
+1 Kg
+
+Portion:
+9%
+
+System calculates:
+
+Ingredient consumption
+
+plus:
+
+1 × Large Popcorn Tub
+
+Then:
+
+Inventory is reduced automatically.
+
+
+
+
+41. HISTORICAL RECIPE SNAPSHOT
+Just like the Tax Engine, Recipe history should be preserved.
+
+For every sale, the system should retain enough information to know:
+
+ProductID
+
+VariantID
+
+RecipeID
+
+RecipeVersion
+
+Recipe Effective Date
+Cost per Serving at Sale Time
+
+This prevents historical profitability reports from changing when a new Recipe is created later.
+
+
+
+
+42. RECIPE SHOULD NOT BE EDITED
+AFTER HISTORICAL USE
+Once a Recipe Version has been used in transactions, it should not be freely editable.
+
+Recommended rule:
+
+If Recipe Version has no transactions:
+
+Editable
+
+If Recipe Version has transactions:
+
+Read-only / Create New Version
+
+This protects data integrity.
+
+
+
+
+43. CINEMA-SPECIFIC RECIPE
+OVERRIDE
+Default hierarchy should be:
+
+Standard Recipe
+
+↓
+
+applies to all cinemas
+
+If exception exists:
+
+Cinema-Specific Recipe Override
+
+Only that cinema uses the override.
+This keeps maintenance centralised.
+
+
+
+
+44. RECIPE VALIDATION BEFORE
+ACTIVATION
+Before Recipe becomes Active, the system should validate:
+
+      Product has at least one Variant
+      Recipe has at least one Ingredient
+      Yield is greater than zero
+      Ingredient UOM conversion is valid
+      Ingredient is Active
+      Recipe validity does not overlap
+      Variant Serving Quantity is valid
+      Variant Packaging is mapped where required
+      Recipe costing can be calculated
+      Required allergen data exists where applicable
+
+
+
+
+45. SYSTEM WARNINGS
+Useful warnings may include:
+
+Recipe has no Effective To date
+
+This is allowed but informational.
+
+Ingredient has no current cost
+
+Recipe cost cannot be fully calculated.
+
+Variant has no packaging mapping
+
+Inventory consumption may be incomplete.
+
+Ingredient nutrition data missing
+
+Calories may be incomplete.
+
+Overlapping Recipe Versions found
+Policy cannot be activated.
+
+
+
+
+46. RECOMMENDED RECIPE SCREEN
+SECTIONS
+The final Recipe / BOM screen should contain:
+
+A. Recipe Header
+Recipe Name
+
+Recipe Version
+
+Effective From
+
+Effective To
+
+Status
+
+Recipe Type
+
+
+
+
+B. Yield Information
+Yield Type
+
+Batch Size
+
+Expected Finished Yield
+
+Process Loss %
+
+
+
+
+C. Ingredients / BOM
+Ingredient
+
+Quantity
+UOM
+
+Cost
+
+Allergen
+
+Inventory Item
+
+Consumption Type
+
+
+
+
+D. Variant Mapping
+Variant
+
+Serving Quantity
+
+Serving UOM
+
+Recipe Portion
+
+Ingredient Consumption
+
+Packaging Mapping
+
+Cost per Serving
+
+Calories per Serving
+
+
+
+
+E. Nutrition
+Calculated Nutrition
+
+Source
+
+Override option
+
+
+
+
+F. Allergens
+Derived Allergens
+Source Ingredient
+
+Override option
+
+
+
+
+G. Preparation Steps
+Step-by-step preparation instructions
+
+
+
+
+H. Costing
+Raw Material Cost
+
+Packaging Cost
+
+Recipe Cost
+
+Cost per Serving
+
+
+
+
+47. WHAT SHOULD BE AUTOMATIC
+The user should not manually enter data that can be derived.
+
+Automatic examples:
+
+Recipe Required
+
+derived from Product Type
+
+Recipe Portion %
+
+derived from Variant Serving Quantity
+
+Ingredient Cost
+
+derived from Inventory Cost
+
+Recipe Cost
+calculated
+
+Cost per Serving
+
+calculated
+
+Nutrition
+
+calculated from Recipe
+
+Allergens
+
+derived from Ingredients
+
+Inventory Consumption
+
+calculated from Recipe
+
+Packaging Consumption
+
+mapped from Variant
+
+
+
+
+48. WHAT SHOULD BE MANUAL
+Manual input should be limited to genuine business decisions.
+
+Examples:
+
+Recipe Name
+
+Recipe Version
+
+Effective Dates
+
+Ingredients
+
+Ingredient Quantities
+
+Expected Yield
+
+Preparation Steps
+
+Variant Serving Quantity
+Cinema-specific override if genuinely needed
+
+Nutrition override only when externally approved
+
+Allergen override only when required
+
+
+
+
+49. KEY DESIGN PRINCIPLE
+The Recipe engine should follow:
+
+Enter ingredients once → derive cost → derive nutrition → derive allergens → derive
+inventory consumption → reuse across every cinema unless an exception exists.
+
+
+
+
+50. FINAL RECOMMENDATIONS
+BEFORE LOCKING THE SCREEN
+Before the Recipe / BOM UI is considered final, the following changes are recommended:
+
+1. Add Effective To
+
+Recipe versions need complete validity control.
+
+2. Add Expected Yield / Process Loss
+
+Required for accurate food costing and stock consumption.
+
+3. Separate Packaging from Base Recipe
+
+Packaging belongs primarily at Variant level.
+
+4. Support Proportional and Fixed Consumption
+
+Food ingredients scale with serving size.
+
+Packaging usually does not.
+
+5. Remove Selling Price from Recipe/Product Preview
+
+Selling Price belongs to Cinema Menu & Pricing.
+6. Keep Recipe Version History Immutable
+
+Do not rewrite historical Recipe Versions.
+
+7. Keep Standard Recipe as Default
+
+Cinema-specific Recipes should only be exceptions.
+
+
+
+
+51. FINAL FUNCTIONAL
+ARCHITECTURE
+The complete architecture should work as:
+
+PRODUCT
+Defines what is sold.
+
+↓
+
+VARIANT
+Defines size / serving.
+
+↓
+
+RECIPE
+Defines how it is prepared.
+
+↓
+
+INGREDIENTS
+Define inventory consumption.
+
+↓
+
+YIELD
+Defines actual usable output.
+
+↓
+
+NUTRITION
+Derived automatically.
+
+↓
+
+ALLERGENS
+Derived automatically.
+
+↓
+
+PACKAGING
+Mapped by Variant.
+
+↓
+
+COST
+Calculated automatically.
+
+↓
+
+CINEMA MENU
+Defines availability and price.
+
+↓
+
+SALE
+Triggers inventory consumption.
+
+↓
+
+HISTORICAL SNAPSHOT
+Preserves Recipe Version and Cost.
+52. FINAL DEVELOPMENT PRINCIPLE
+The Recipe / BOM system should not behave like a manual recipe notebook.
+
+It should behave like a:
+
+
+CENTRAL F&B PRODUCTION ENGINE
+It should automatically connect:
+
+Product
+
+Variant
+
+Recipe
+
+Ingredient
+
+Inventory
+
+Costing
+
+Nutrition
+
+Allergens
+
+Packaging
+
+Cinema Menu
+
+Sales
+
+This creates one connected F&B ecosystem rather than separate disconnected masters.
+
+
+
+
+KSERASERA
+Modern AI Application for Cinema F&B
+
+Recipe / BOM Principle:
+Configure Once → Calculate Automatically → Consume Inventory Correctly → Preserve
+History.
+

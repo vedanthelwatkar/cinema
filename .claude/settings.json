@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./**/.env)",
+      "Read(./.keys/**)",
+      "Bash(npx sequelize-cli db:migrate:undo*)",
+      "Bash(npm run db:migrate:undo*)"
+    ]
+  }
+}

@@ -1,0 +1,204 @@
+# Database
+
+Microsoft SQL Server 2019+. One database, shared by every service. Schema lives
+only in `packages/db/migrations`.
+
+The client's draft design (`docs/reference/db-draft/v7_1_*.txt`) is a useful
+field checklist, but **not** the schema. This doc wins where they differ.
+
+## Database-level settings (run once, in the first migration or deploy doc)
+
+```sql
+ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON;  -- readers don't block writers
+ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;
+```
+
+Two logins:
+- `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
+  `db_datawriter` + EXECUTE. **Not** `db_owner`. Subject to RLS.
+- `cbp_reporting` — used by reporting. SELECT on the `rpt` schema views only.
+
+Migrations run with a separate DDL-capable login, never at app boot.
+
+## Naming
+
+| Thing | Convention | Example |
+| --- | --- | --- |
+| Table | PascalCase, singular | `Cinema`, `ShowSeat`, `BookingSeat` |
+| Column | PascalCase | `TenantId`, `StartsAtUtc`, `AmountPaise` |
+| PK | `Id` | `INT IDENTITY` (or `BIGINT` for high-volume tables) |
+| FK | `<Entity>Id` | `CinemaId` |
+| Index | `IX_<Table>_<Cols>` | `IX_Show_TenantId_CinemaId_BusinessDate` |
+| Unique | `UQ_<Table>_<Cols>` | `UQ_Cinema_TenantId_Code` |
+| Check | `CK_<Table>_<Col>` | `CK_Booking_Status` |
+| Money | `<Name>Paise BIGINT` | `TotalPaise` |
+| UTC time | `<Name>AtUtc DATETIME2(3)` | `CreatedAtUtc` |
+| Local date | `DATE` | `BusinessDate` |
+| Status/enum | `VARCHAR(20)` + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
+
+Sequelize models: `freezeTableName: true`, `timestamps: true` with
+`createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`. Soft delete only where
+listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
+
+**Constants mirror CHECK constraints.** Changing an enum = migration +
+`constants.js` in the same commit.
+
+## Standard columns
+
+Every tenant-owned table:
+```
+Id            INT IDENTITY PRIMARY KEY
+TenantId      INT NOT NULL REFERENCES Tenant(Id)
+...
+IsActive      BIT NOT NULL DEFAULT 1          (masters only)
+CreatedAtUtc  DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME()
+CreatedBy     INT NULL                         (UserId)
+UpdatedAtUtc  DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME()
+UpdatedBy     INT NULL
+RowVersion    ROWVERSION                       (editable masters: optimistic concurrency)
+```
+
+Edits to masters send the `RowVersion` they read; mismatch → 409 `STALE_WRITE`.
+Prevents two admins silently overwriting each other.
+
+## Global vs tenant tables
+
+**Global (no TenantId, platform-admin managed, seeded):** `Country`, `State`,
+`City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`,
+`MovieFormat` (2D/3D/IMAX/4DX…), `SoundFormat`, `UnitOfMeasure` (base set),
+`Permission` modules/actions, status lookup tables.
+
+**Everything else is tenant-owned.** If unsure, make it tenant-owned.
+
+## Entity list by domain
+
+Columns listed are the important ones, not exhaustive. Use the mockups in
+`docs/reference/mockups/` for the full field lists of masters.
+
+### Platform & tenancy
+- `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor, DefaultTimeZone, SupportEmail)
+- `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
+- `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
+- `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
+
+### Users & access
+- `User` (TenantId NULL only for platform admins, Email, PasswordHash, Name, Mobile, Status, FailedLoginCount, LockedUntilUtc, LastLoginAtUtc)
+- `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
+- `UserRole` (UserId, RoleId), `UserCinema` (UserId, CinemaId) — restrict staff to cinemas
+- `RefreshToken` (UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
+- `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
+
+### Location & organisation masters (tenant)
+- `Area`, `Region`, `Territory`, `FilmTerritory` (+ state mapping)
+- `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
+- `CompanyContact`, `CompanyDocument` (Type, FilePath, ExpiresOn)
+- `Brand` (CompanyId, Name, LogoPath, colours)
+- `CinemaType`, `CinemaTier`, `SalesChannel` (Code: WEB, APP, POS, BMS, DISTRICT, …), `PaymentMode`
+
+### Cinema & screens
+- `CinemaComplex` (optional grouping), `Cinema` (CompanyId, BrandId, Code, Name, CityId, StateId, Address, Lat/Lng, TimeZone, BusinessDayStartHour default 6, CinemaTypeId, CinemaTierId, GstinOverride, IsActive)
+- `CinemaOperatingHours` (CinemaId, DayOfWeek, OpensAt, ClosesAt)
+- `Screen` (CinemaId, Name, Code, ScreenType, SupportedFormats, Capacity, CleaningMinutes default 15, IsActive)
+- `SeatCategory` (TenantId, Name e.g. Recliner/Gold/Silver, SortOrder, ColorHex)
+- `ScreenLayout` (ScreenId, Version, IsCurrent, PublishedAtUtc) — layouts are versioned
+- `Seat` BIGINT (ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup, IsActive)
+- `SeatBlock` (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL) — broken-seat blocking
+- `OnlineSeatRule` (ScreenId, SeatCategoryId, Channel, ReleaseMinutesBeforeShow / MaxOnlinePercent)
+- `SeatStatusHistory` (SeatId, OldStatus, NewStatus, Reason, ByUserId, AtUtc)
+
+### Movies
+- `Distributor` (Name, GSTIN, contacts, address), `DistributorState`
+- `Movie` (Title, ShortName, Synopsis, DurationMinutes, CensorRatingId, ReleaseDate, PrimaryLanguageId, FilmType for LBET e.g. REGIONAL/HOLLYWOOD/OTHERS, Status, TrailerUrl)
+- `MovieLanguage`, `MovieFormat` (allowed formats), `MovieSoundFormat`, `MovieGenre`
+- `MovieMedia` (Type POSTER/BANNER/STILL, FilePath, SortOrder)
+- `Person` (Name, PhotoPath), `MovieCredit` (MovieId, PersonId, Role ACTOR/DIRECTOR/…, CharacterName, SortOrder)
+- `MovieDistributor` (MovieId, DistributorId, TerritoryId, AgreementFilePath)
+- `MovieShareTerm` (MovieDistributorId, WeekNo, SharePercent)
+- `MovieSalesChannel` (MovieId, SalesChannelId, IsAllowed)
+- `MovieCinemaSetting` (MovieId, CinemaId, IntervalMinutes override)
+- `MovieTaxExemption` (MovieId, StateId, FromDate, ToDate, Type FREE/REBATE, Percent)
+
+### Scheduling & pricing
+- `PriceCard` (TenantId, Name) + `PriceCardLine` (SeatCategoryId, Format, PricePaise) — templates
+- `Show` (CinemaId, ScreenId, MovieId, LanguageId, FormatId, SoundFormatId, ScreenLayoutId, BusinessDate, StartsAtUtc, EndsAtUtc, IntervalMinutes, Status PLANNED/OPEN/CLOSED/CANCELLED, IsPublished, PublishedAtUtc)
+  - CHECK `EndsAtUtc > StartsAtUtc`
+  - overlap prevention: service checks under `sp_getapplock('screen:{ScreenId}:{BusinessDate}')`
+- `ShowPrice` (ShowId, SeatCategoryId, PricePaise)
+- `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen)
+- `ShowSeat` BIGINT — see booking-engine.md
+
+### Tax — see tax-engine.md
+- `TaxPolicy`, `TaxPolicyGstSlab`, `TaxPolicyComponent`, `TaxPolicyLbetRate`, `ShowTaxRule`, `ShowTaxCharge`
+
+### Booking & payments — see booking-engine.md / payments.md
+- `Customer` (TenantId, Email UNIQUE per tenant, PasswordHash, Name, Mobile, Status)
+- `SeatHold` (PublicId, ShowId, CustomerId/PartnerId, Channel, ExpiresAtUtc, Status ACTIVE/CONVERTED/RELEASED/EXPIRED)
+- `Booking` (PublicId, BookingCode, ShowId, CustomerId, Channel, PartnerId, Status, SubtotalPaise, DiscountPaise, TotalPaise, tax totals, VoucherId, CreatedAtUtc, ConfirmedAtUtc, CancelledAtUtc)
+- `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatCategoryId, PricePaise, tax breakup columns, Status CONFIRMED/CANCELLED)
+- `Payment` (BookingId, Provider, GatewayOrderId UNIQUE, GatewayPaymentId, AmountPaise, Status, Method, RawStatus, AtUtc)
+- `PaymentWebhookEvent` (Provider, EventId UNIQUE, Payload, SignatureValid, ProcessedAtUtc)
+- `Refund` (PaymentId, AmountPaise, GatewayRefundId, Status, Reason)
+- `CancellationPolicy` (TenantId, MinutesBeforeShow, RefundPercent, FeePaise)
+- `IdempotencyKey` (TenantId, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, Scope, Key)
+
+### Vouchers
+- `Voucher` (Code UQ per tenant, Type FLAT/PERCENT, ValuePaise / Percent, MaxDiscountPaise, MinOrderPaise, ValidFromUtc, ValidToUtc, TotalLimit, PerCustomerLimit, IsActive)
+- `VoucherScope` (VoucherId, CinemaId/MovieId/SeatCategoryId/SalesChannelId — NULL = any)
+- `VoucherRedemption` (VoucherId, BookingId, CustomerId, DiscountPaise, Status RESERVED/USED/RELEASED)
+
+### Email
+- `EmailTemplate` (TenantId, Key BOOKING_CONFIRMED/…, Subject, BodyHtml)
+- `EmailOutbox` (TenantId, To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
+
+### Partner
+- `Partner` (TenantId, Name, Type BMS/DISTRICT/POS/OTHER, Status)
+- `PartnerApiKey` (PartnerId, KeyPrefix, KeyHash, SigningSecretEncrypted, AllowedIps, RateLimitPerMin, HoldTtlSeconds, ExpiresAtUtc, RevokedAtUtc)
+- `PartnerRequestLog` BIGINT (PartnerId, Method, Path, Status, LatencyMs, RequestId, AtUtc)
+
+### Inventory — see inventory.md
+
+## Index rules
+
+- Every lookup index on tenant data starts with `TenantId`.
+- Index the exact predicates of hot queries. Known hot paths:
+  - show listing: `Show (TenantId, CinemaId, BusinessDate, Status) INCLUDE (MovieId, StartsAtUtc, ScreenId)`
+  - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
+  - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
+  - hold sweeper: filtered `ShowSeat (HoldExpiresAtUtc) WHERE Status = 'HELD'`
+  - customer bookings: `Booking (TenantId, CustomerId, CreatedAtUtc DESC)`
+- FK columns get an index unless already the leading column of another index.
+- Add an index **with** the query that needs it, in the same PR, and note it here
+  if it's a hot path.
+
+## Migrations
+
+- File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
+- **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
+  `sys.columns`, `sys.indexes`, `sys.check_constraints`).
+- **down()** must throw instead of dropping a table/column that holds rows. Never
+  run `down()` against production.
+- Use `sp_rename` for renames (keeps data, indexes, FKs).
+- Name every constraint and index explicitly — no auto-generated names.
+- Large data changes run in batches, not one giant UPDATE.
+- RLS predicate/policy changes go in their own migration (see tenancy-and-security.md).
+- Add new required columns as NULL → backfill → NOT NULL across steps.
+
+## Querying rules (anti-N+1, anti-injection)
+
+1. No `await` of a query inside `for`/`map` over rows. Collect ids → one query →
+   build a `Map`.
+2. `include` only what the response needs; use `separate: true` for has-many
+   includes on paginated lists (avoids row explosion + broken LIMIT).
+3. Always `attributes: [...]`. Never return a model with secrets (`PasswordHash`,
+   `*Encrypted`) — models define `defaultScope` excluding them.
+4. `sequelize.query(sql, { replacements, type: QueryTypes.SELECT })` only. No
+   template strings with variables in SQL. ESLint rule bans it
+   (`no-restricted-syntax` on TaggedTemplate/TemplateLiteral passed to `.query`).
+5. Dynamic `order`/`where` from requests is mapped through an allow-list
+   (`{ name: ['Name', 'ASC'], newest: ['CreatedAtUtc', 'DESC'] }`); unknown → 400.
+6. Never pass a request object directly as a `where` (operator injection via
+   `{"$gt": …}`-style payloads). Joi strips unknown keys and validates scalar types.
+7. Heavy reads (seat maps, reports) may use hand-written parameterised SQL —
+   faster and clearer than a deep ORM include.
+8. **Query-count tests:** `@cbp/common/test/queryCounter` wraps Sequelize logging;
+   each list endpoint test asserts a fixed number of queries regardless of page size.

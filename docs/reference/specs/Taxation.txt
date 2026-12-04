@@ -1,0 +1,1781 @@
+KSERASERA
+CINEMA TAX RULE CONFIGURATION DESIGN
+Developer Functional Specification
+
+Modern AI Application for the Cinema Industry
+
+Design Philosophy:
+Minimum Data Entry + Maximum Mapping + Maximum Automation
+
+
+
+
+1. PURPOSE OF THIS DOCUMENT
+The purpose of this document is to define how taxation related to cinema ticketing should be
+configured and automatically calculated within the Kserasera application.
+
+The intention is not to make cinema managers, cashiers or scheduling teams manually select
+taxes while creating shows or selling tickets.
+
+Taxation should be configured centrally by an authorised Finance/Tax Administrator.
+
+Once configured, the application should automatically determine the correct taxation based on:
+
+Cinema → State → Country → Movie / Film Type → Ticket Selling Price → Transaction
+Date/Time → Applicable Tax Policy Version
+
+The core design principle is:
+
+Configure taxation once, inherit it automatically, calculate it centrally and preserve the
+exact result historically.
+
+
+
+
+2. TAX COMPONENTS
+There are six main taxation/charge areas discussed.
+
+For accounting and calculation purposes, CGST and SGST should remain two separate
+components even though they are part of the same GST rule.
+No.            Component                Primary Scope
+1 CGST + SGST                         India
+2 Service Charge                      State
+3 TMC – Theatre Maintenance Charge State
+4 CESS                                State
+5 LBET – Local Body Entertainment Tax Kerala / Tamil Nadu
+6 Show Tax                            Cinema
+
+
+
+3. COMPONENT 1 – CGST & SGST
+CGST and SGST taxation on cinema tickets is common across India based on the business rules
+provided.
+
+The applicable percentage should be determined from the actual Ticket Price at which the
+ticket is sold to the customer.
+
+The user should never manually select the GST rate during ticket sale.
+
+GST Rules
+
+Ticket Selling Price      CGST          SGST       Total GST
+Up to ₹105.00        2.50%         2.50%           5.00%
+₹105.01 to ₹117.99 To Be Confirmed To Be Confirmed Rule Gap
+₹118.00 and above 9.00%            9.00%           18.00%
+
+Important
+
+The range:
+
+₹105.01 – ₹117.99
+
+has not yet been defined.
+
+The application must not assume a tax percentage for this range.
+
+The Tax Rule Configuration screen should detect this gap and prevent the rule from being
+published until the business rule is confirmed.
+4. COMPONENT 2 – SERVICE CHARGE
+Service Charge varies from state to state.
+
+Some states may have:
+
+Service Charge = ₹0
+
+while other states may have a fixed Service Charge.
+
+The amount may also be defined differently depending on the applicable state policy.
+
+It may be entered as:
+
+NET Amount
+
+or
+
+GROSS / GST-Inclusive Amount
+
+Example
+
+A particular state may define:
+
+Service Charge Gross = ₹9.00
+
+and the corresponding Net amount could be automatically derived by the system.
+
+Another state may specify only the Net amount.
+
+Therefore, the Tax Configuration should ask:
+
+Service Charge Amount
+
+and
+
+Amount Basis
+
+Options:
+
+         NET
+         GROSS / GST Inclusive
+
+The system should automatically calculate the corresponding value.
+Important Design Principle
+
+The user should not be required to maintain both Net and Gross values.
+
+If Gross is entered:
+
+System calculates Net.
+
+If Net is entered:
+
+System calculates Gross.
+
+
+
+
+5. COMPONENT 3 – TMC
+TMC – Theatre Maintenance Charge
+TMC follows a similar concept to Service Charge.
+
+TMC can vary from state to state.
+
+Some states may have:
+
+TMC = ₹0
+
+while others may have a different fixed amount.
+
+TMC can also be defined as either:
+
+       NET Amount
+       GROSS / GST-Inclusive Amount
+
+The user should configure only one amount and specify whether it is Net or Gross.
+
+The application should derive the corresponding value automatically.
+
+Configuration Example
+
+TMC Amount: ₹XX.XX
+
+Amount Basis:
+
+       NET
+      GROSS / GST Inclusive
+
+
+
+
+6. COMPONENT 4 – CESS
+CESS is also state dependent.
+
+Some states may have:
+
+CESS = ₹0
+
+while other states may have a different amount.
+
+CESS should therefore be configured as part of the applicable State Tax Policy.
+
+The taxation engine must also make CESS available as a component that can participate in the
+calculation of another tax.
+
+This becomes particularly important for Kerala LBET.
+
+
+
+
+7. COMPONENT 5 – LBET
+Local Body Entertainment Tax
+LBET currently applies, based on the business requirements discussed, to:
+
+      Kerala
+      Tamil Nadu
+
+However, Kerala and Tamil Nadu calculate LBET differently.
+
+Therefore, LBET should not be hard-coded specifically for Kerala or Tamil Nadu inside
+application code.
+
+Instead, the system should support:
+
+      Configurable LBET percentage
+      Configurable Rate Determination method
+      Configurable calculation base
+      Configurable component deductions
+8. KERALA LBET
+For Kerala, the LBET percentage is a fixed percentage.
+
+The percentage should be configurable in the applicable Kerala Tax Policy.
+
+Kerala LBET Calculation Base
+
+The calculation base is:
+
+Gross Ticket Price
+
+minus:
+
+        CGST
+        SGST
+        Service Charge
+        TMC
+        CESS
+
+Therefore:
+
+Kerala LBET Base
+
+LBET Base = Gross Ticket Price – CGST – SGST – Service Charge – TMC – CESS
+
+The LBET amount is then calculated as:
+
+Formula
+
+LBET = LBET Base × LBET % / (100 + LBET %)
+
+
+
+
+9. TAMIL NADU LBET
+Tamil Nadu also uses LBET, but there are two major differences.
+
+Difference 1 – CESS
+
+CESS is not deducted while calculating the Tamil Nadu LBET base.
+Therefore:
+
+Tamil Nadu LBET Base
+
+LBET Base = Gross Ticket Price – CGST – SGST – Service Charge – TMC
+
+Then:
+
+Formula
+
+LBET = LBET Base × LBET % / (100 + LBET %)
+
+
+
+
+10. TAMIL NADU LBET – FILM TYPE
+Unlike Kerala, the Tamil Nadu LBET percentage is not necessarily one fixed percentage.
+
+The applicable percentage changes depending on the Film Type.
+
+The Film Types discussed are:
+
+       Tamil
+       Hollywood
+       Bollywood & Others
+
+Therefore, Tamil Nadu Tax Policy should contain a Film Type Rate Matrix.
+
+Example:
+
+     Film Type      LBET %
+Tamil              Configured %
+Hollywood          Configured %
+Bollywood & Others Configured %
+
+The actual percentages should remain configurable.
+
+The application should determine Film Type automatically from the Movie Master.
+
+The cinema user should never select the Film Type again during ticket sale.
+11. LBET CONFIGURATION DESIGN
+Instead of hard-coding formulas such as:
+
+IF State = Kerala THEN...
+
+the system should allow the LBET calculation base to be configured.
+
+For example:
+
+Kerala
+
+ Component Treatment
+Gross Ticket Add
+CGST           Deduct
+SGST           Deduct
+Service Charge Deduct
+TMC            Deduct
+CESS           Deduct
+
+Tamil Nadu
+
+ Component Treatment
+Gross Ticket Add
+CGST           Deduct
+SGST           Deduct
+Service Charge Deduct
+TMC            Deduct
+CESS           Not Included
+
+This will make the application flexible if taxation rules change later.
+
+
+
+
+12. COMPONENT 6 – SHOW TAX
+Show Tax is fundamentally different from the ticket-level taxes.
+
+Show Tax is:
+
+Cinema specific
+and
+
+Fixed amount per Show
+
+The amount can change from cinema to cinema.
+
+Example:
+
+Cinema A may have:
+
+Show Tax = ₹100
+
+Cinema B may have:
+
+Show Tax = ₹75
+
+Cinema C may have:
+
+Show Tax = ₹0
+
+
+
+
+13. SHOW TAX CONDITION
+Show Tax should only be charged when at least one ticket has been sold in the show.
+
+Therefore:
+
+If Tickets Sold = 0
+
+Show Tax = ₹0
+
+If Tickets Sold > 0
+
+Show Tax = Configured Fixed Show Tax
+
+Example:
+
+If 1 ticket is sold:
+
+Show Tax = ₹100
+
+If 150 tickets are sold:
+
+Show Tax = ₹100
+It is a per-show amount, not a per-ticket amount.
+
+
+
+
+14. SHOW TAX VALIDITY PERIOD
+Show Tax can change over time.
+
+Therefore, the configuration should contain:
+
+      Cinema
+      Show Tax Amount
+      Effective From
+      Effective To
+      Status
+      Version
+
+Example:
+
+ Cinema Show Tax Effective From Effective To
+Cinema A ₹100    01-Apr-2026 31-Mar-2027
+Cinema A ₹125    01-Apr-2027 No End Date
+
+The old record should never be overwritten.
+
+The new record should become effective automatically from its configured date.
+
+
+
+
+15. SAME VERSIONING PRINCIPLE FOR
+ALL TAXES
+This versioning concept should not be restricted to Show Tax.
+
+It should apply to:
+
+      CGST
+      SGST
+      Service Charge
+      TMC
+      CESS
+      LBET
+        Show Tax
+
+If taxation changes, the existing policy must remain historically preserved.
+
+A new policy/version should be created.
+
+
+
+
+16. TAX POLICY STATUS
+Recommended policy lifecycle:
+
+Draft
+
+The tax rule is being configured.
+
+It can be tested but is not used for actual transactions.
+
+Scheduled
+
+The rule is approved but its Effective From date is in the future.
+
+Active
+
+The rule is currently applicable.
+
+Expired
+
+The Effective To date has passed.
+
+The rule remains available for historical reporting but cannot be edited.
+
+
+
+
+17. FUTURE TAX CONFIGURATION
+The system should allow Finance to configure future taxation policies in advance.
+
+Example:
+
+Today:
+
+December 2026
+Government announces new tax policy effective:
+
+01-Apr-2027
+
+Finance should be able to configure the new policy immediately.
+
+The application stores it as:
+
+Scheduled
+
+Until 31-Mar-2027:
+
+Existing policy continues.
+
+From the new policy's effective time/date:
+
+New policy becomes Active automatically.
+
+The previous policy becomes Expired.
+
+No manual intervention should be required on the effective date.
+
+
+
+
+18. RECOMMENDED CONFIGURATION
+HIERARCHY
+The most important design concept is inheritance.
+
+The application should always maintain a rule at the highest applicable level.
+
+The hierarchy should be:
+
+INDIA
+
+Provides:
+
+       CGST
+       SGST
+
+↓
+
+STATE
+Provides:
+
+       Service Charge
+       TMC
+       CESS
+       LBET
+
+↓
+
+CINEMA
+
+Provides:
+
+       Show Tax
+
+↓
+
+MOVIE
+
+Provides:
+
+       Film Type where required for LBET
+
+↓
+
+SHOW / TICKET
+
+Receives the taxation automatically.
+
+
+
+
+19. EXAMPLE – KERALA CINEMA
+Suppose a ticket is sold in a Kerala cinema.
+
+The Tax Engine should automatically obtain:
+
+From India Policy
+
+       CGST %
+       SGST %
+
+From Kerala Policy
+
+       Service Charge
+      TMC
+      CESS
+      LBET %
+      Kerala LBET Formula
+
+From Cinema
+
+      Show Tax
+
+From Ticket
+
+      Actual Ticket Selling Price
+
+The cashier selects none of these taxes manually.
+
+
+
+
+20. EXAMPLE – TAMIL NADU CINEMA
+When selling a ticket in Tamil Nadu:
+
+The application obtains:
+
+India Policy
+
+      CGST
+      SGST
+
+Tamil Nadu Policy
+
+      Service Charge
+      TMC
+      CESS
+      LBET rules
+
+Movie Master
+
+The engine determines:
+
+      Tamil
+      Hollywood
+      Bollywood & Others
+
+The corresponding Tamil Nadu LBET percentage is then selected automatically.
+21. TAX ENGINE INPUT
+The ticketing application should send only essential transactional information to the Tax Engine.
+
+Recommended inputs:
+
+CinemaID
+
+MovieID
+
+ShowID
+
+Ticket Selling Price
+
+Transaction Date/Time
+
+That should normally be enough.
+
+
+
+
+22. WHAT THE SYSTEM CAN DERIVE
+AUTOMATICALLY
+From CinemaID:
+
+      Company
+      Cinema
+      State
+      Country
+
+From MovieID:
+
+      Film Type
+
+From Ticket Selling Price:
+
+      CGST slab
+      SGST slab
+
+From State:
+         Service Charge
+         TMC
+         CESS
+         LBET policy
+
+From Cinema:
+
+         Show Tax
+
+From Transaction Date/Time:
+
+         Applicable Tax Policy Version
+
+Therefore, none of these should require repeated manual input.
+
+
+
+
+23. TAX CALCULATION FLOW
+The recommended calculation sequence is:
+
+Step 1
+
+Receive:
+
+         Cinema
+         Movie
+         Show
+         Ticket Price
+         Transaction Date/Time
+
+Step 2
+
+Identify:
+
+Country
+
+and
+
+State
+
+from Cinema Master.
+
+Step 3
+Determine the applicable Tax Policy Version based on the effective date/time.
+
+Step 4
+
+Determine the appropriate CGST and SGST slab from the Ticket Selling Price.
+
+Step 5
+
+Calculate Service Charge.
+
+If configured as Gross:
+
+Derive Net automatically.
+
+If configured as Net:
+
+Derive Gross automatically.
+
+Step 6
+
+Calculate TMC.
+
+Again:
+
+Net/Gross conversion should be automatic.
+
+Step 7
+
+Calculate CESS.
+
+Step 8
+
+Determine whether LBET applies.
+
+If State = Kerala:
+
+Use Kerala fixed LBET %.
+
+If State = Tamil Nadu:
+
+Find Film Type and corresponding LBET %.
+
+Step 9
+
+Build the applicable LBET calculation base.
+Step 10
+
+Calculate LBET.
+
+Step 11
+
+Calculate Net Ticket Value and complete taxation breakup.
+
+Step 12
+
+Store the complete taxation snapshot with the ticket transaction.
+
+Step 13
+
+During Show Settlement / Show Closure:
+
+Check:
+
+Tickets Sold > 0?
+
+If Yes:
+
+Apply Show Tax.
+
+If No:
+
+Show Tax = ₹0.
+
+
+
+
+24. SHOW TAX SHOULD NOT BE
+DISTRIBUTED ACROSS TICKETS
+Show Tax should remain a show-level taxation/accounting item.
+
+It should not artificially be divided among individual tickets unless there is a future business
+requirement specifically asking for this.
+
+The system should maintain:
+
+ShowID
+
+Tickets Sold
+Applicable Show Tax
+
+Show Tax Policy Version
+
+
+
+
+25. ONE TAX POLICY CONFIGURATION
+SCREEN
+The application should avoid having many separate tax configuration screens.
+
+The preferred UX is one:
+
+
+TAX POLICY CONFIGURATION
+Suggested fields:
+
+Policy Information
+
+Policy Name
+
+Scope
+
+       India
+       State
+       Cinema
+
+Country
+
+State
+
+Cinema
+
+Only relevant fields should appear depending on the selected Scope.
+
+Validity
+
+Effective From
+
+Effective To
+
+Version
+Status
+
+
+
+
+26. TAX COMPONENT SECTION
+Inside the same policy screen, the administrator can configure relevant components.
+
+Example:
+
+CGST
+
+Type:
+
+Percentage
+
+Rate:
+
+Based on Ticket Price Slab
+
+SGST
+
+Type:
+
+Percentage
+
+Rate:
+
+Based on Ticket Price Slab
+
+Service Charge
+
+Type:
+
+Fixed Amount
+
+Amount:
+
+₹XX.XX
+
+Amount Basis:
+
+        Net
+        Gross / GST Inclusive
+TMC
+
+Type:
+
+Fixed Amount
+
+Amount:
+
+₹XX.XX
+
+Amount Basis:
+
+       Net
+       Gross / GST Inclusive
+
+CESS
+
+Amount:
+
+₹XX.XX
+
+LBET
+
+Applicable:
+
+Yes / No
+
+Rate Determination:
+
+       Fixed %
+       By Film Type
+
+Calculation Method:
+
+Inclusive
+
+Calculation Base:
+
+Selectable components.
+
+Show Tax
+
+Amount:
+
+₹XX.XX
+Trigger:
+
+Tickets Sold > 0
+
+
+
+
+27. TAX RULE ENGINE VS HARD-
+CODING
+The developer should avoid programming logic like:
+
+IF Kerala THEN deduct CESS.
+
+or:
+
+IF Tamil Nadu THEN do not deduct CESS.
+
+Instead, the Tax Policy should define the calculation components.
+
+This gives the application flexibility.
+
+If taxation policy changes in future, Finance should change the configuration rather than
+requiring a new software release.
+
+
+
+
+28. TAX SIMULATOR
+A Tax Simulator should be part of the Tax Configuration.
+
+Before publishing a rule, Finance should be able to test the calculation.
+
+Suggested inputs:
+
+Cinema
+
+Movie / Film Type
+
+Ticket Price
+
+Transaction Date/Time
+
+Button:
+CALCULATE
+
+
+
+
+29. TAX SIMULATOR RESULT
+The simulator should display:
+
+Customer Ticket Selling Price
+
+₹XXX.XX
+
+Tax / Charge Breakup
+
+CGST: ₹XX.XX
+
+SGST: ₹XX.XX
+
+Service Charge Net: ₹XX.XX
+
+Service Charge Gross: ₹XX.XX
+
+TMC Net: ₹XX.XX
+
+TMC Gross: ₹XX.XX
+
+CESS: ₹XX.XX
+
+LBET Rate: XX%
+
+LBET: ₹XX.XX
+
+Net Ticket Value
+
+₹XXX.XX
+
+
+
+
+30. POLICY INFORMATION IN
+SIMULATOR
+The simulator should also display which rules were applied.
+Example:
+
+India GST Policy – Version 4
+
+Kerala Ticket Tax Policy – Version 7
+
+Cinema Show Tax Policy – Version 2
+
+This will make troubleshooting significantly easier.
+
+
+
+
+31. VALIDATION BEFORE PUBLISHING
+The Tax Engine should automatically validate configuration before allowing Finance to publish a
+Tax Policy.
+
+The application should detect:
+
+Overlapping Date Rules
+
+Example:
+
+Rule A:
+
+01-Apr-2026 to 31-Mar-2027
+
+Rule B:
+
+01-Jan-2027 to 31-Dec-2027
+
+These overlap.
+
+The system should warn and prevent accidental publication.
+
+
+
+
+32. PRICE SLAB VALIDATION
+The application should detect:
+
+      Duplicate ranges
+      Overlapping ranges
+      Missing ranges
+Example:
+
+₹0 – ₹105
+
+₹118 onwards
+
+The system should identify:
+
+No Tax Rule exists for ₹105.01 – ₹117.99
+
+This is exactly the current open item in the GST business rule.
+
+
+
+
+33. FILM TYPE VALIDATION
+For Tamil Nadu LBET, if:
+
+Rate Determination = Film Type
+
+the system should ensure that every required Film Type has a configured LBET percentage.
+
+Example:
+
+Tamil – configured
+
+Hollywood – configured
+
+Bollywood & Others – missing
+
+The system should not publish the policy until the missing value is resolved.
+
+
+
+
+34. SHOW TAX VALIDATION
+The application should prevent two active Show Tax configurations for the same:
+
+Cinema + Effective Period
+
+unless a future priority/exception mechanism is intentionally introduced.
+35. HISTORICAL TAXATION MUST
+NEVER CHANGE
+This is one of the most important development requirements.
+
+Once a ticket has been sold, its taxation should never be recalculated using a newer tax policy.
+
+Example:
+
+Ticket sold:
+
+10-May-2026
+
+Applicable policy:
+
+Tax Policy Version 3
+
+Later:
+
+Tax Policy Version 4 becomes active.
+
+If the user opens the May 2026 transaction in 2028, the ticket must still show the taxation
+calculated under:
+
+Version 3
+
+
+
+
+36. TAX TRANSACTION SNAPSHOT
+At ticket sale time, store the actual calculated values.
+
+Recommended information includes:
+
+Ticket Selling Price
+
+CGST Rate
+
+CGST Amount
+
+SGST Rate
+
+SGST Amount
+Service Charge Net
+
+Service Charge Gross
+
+TMC Net
+
+TMC Gross
+
+CESS Amount
+
+LBET Rate
+
+LBET Calculation Base
+
+LBET Amount
+
+Net Ticket Value
+
+Tax Policy ID
+
+Tax Policy Version
+
+Calculated Date/Time
+
+
+
+
+37. WHY THE SNAPSHOT IS IMPORTANT
+Saving only the Tax Policy ID is not enough.
+
+Suppose a developer accidentally changes something inside a configuration later.
+
+Historical ticket reporting must remain unchanged.
+
+Therefore:
+
+Store both the Rule Reference and the Actual Calculated Values.
+
+This gives the system a strong audit trail.
+38. BUSINESS DATE VS STATUTORY TAX
+DATE
+Kserasera's cinema operational/business day has been defined as:
+
+06:00 AM → 06:00 AM next day
+
+This is appropriate for cinema operational reporting.
+
+However, Tax Policy effectiveness should support a separate statutory date/time.
+
+Example:
+
+Government tax change becomes applicable:
+
+01-April at 00:00
+
+A show may still belong operationally to the previous cinema Business Date until 06:00 AM.
+
+Therefore, the application should distinguish:
+
+Business Date
+
+from:
+
+Tax Effective Date/Time
+
+The Tax Engine should use the legally applicable tax effective timestamp where required.
+
+
+
+
+39. RECOMMENDED DATABASE DESIGN
+The physical database schema can be refined by the developer, but conceptually the following
+structure is recommended.
+
+
+
+
+TAX_Component
+Purpose:
+
+Defines the available taxation components.
+Example entries:
+
+        CGST
+        SGST
+        Service Charge
+        TMC
+        CESS
+        LBET
+        Show Tax
+
+Possible fields:
+
+TaxComponentID
+
+ComponentCode
+
+ComponentName
+
+ComponentType
+
+Active
+
+
+
+
+40. TAX_Policy
+Purpose:
+
+Defines the taxation policy header.
+
+Suggested fields:
+
+TaxPolicyID
+
+PolicyName
+
+ScopeType
+
+Possible values:
+
+        Country
+        State
+        Cinema
+
+CountryID
+StateID
+
+CinemaID
+
+VersionNo
+
+EffectiveFrom
+
+EffectiveTo
+
+Status
+
+Possible values:
+
+        Draft
+        Scheduled
+        Active
+        Expired
+
+CreatedBy
+
+CreatedDateTime
+
+ApprovedBy
+
+ApprovedDateTime
+
+
+
+
+41. TAX_PolicyRule
+Purpose:
+
+Stores the actual component rules inside a Tax Policy.
+
+Possible fields:
+
+TaxPolicyRuleID
+
+TaxPolicyID
+
+TaxComponentID
+
+CalculationType
+Examples:
+
+        Percentage
+        Fixed Amount
+        Formula
+
+Rate
+
+Amount
+
+AmountBasis
+
+Examples:
+
+        Net
+        Gross
+
+PriceFrom
+
+PriceTo
+
+FilmTypeID
+
+CalculationSequence
+
+InclusiveFlag
+
+Active
+
+
+
+
+42. TAX RULE CALCULATION BASIS
+For more advanced taxes like LBET, the system needs to know which components form the
+calculation base.
+
+This can be stored through configurable calculation basis details.
+
+Example:
+
+Kerala LBET
+
+Gross Ticket = ADD
+
+CGST = SUBTRACT
+SGST = SUBTRACT
+
+Service Charge = SUBTRACT
+
+TMC = SUBTRACT
+
+CESS = SUBTRACT
+
+Tamil Nadu LBET
+
+Gross Ticket = ADD
+
+CGST = SUBTRACT
+
+SGST = SUBTRACT
+
+Service Charge = SUBTRACT
+
+TMC = SUBTRACT
+
+CESS = IGNORE
+
+The implementation can use a child detail structure or controlled JSON configuration depending
+on the development team's architecture.
+
+The important requirement is:
+
+The LBET base must be configurable and not embedded permanently in application code.
+
+
+
+
+43. TKT_TicketTax
+Purpose:
+
+Stores the immutable taxation snapshot applied to the sold ticket.
+
+Suggested fields include:
+
+TicketTaxID
+
+TicketID
+
+TaxPolicyID
+TaxPolicyVersion
+
+GrossTicketAmount
+
+CGSTRate
+
+CGSTAmount
+
+SGSTRate
+
+SGSTAmount
+
+ServiceChargeNet
+
+ServiceChargeGross
+
+TMCNet
+
+TMCGross
+
+CESSAmount
+
+LBETRate
+
+LBETBase
+
+LBETAmount
+
+NetTicketValue
+
+CalculatedDateTime
+
+
+
+
+44. SHOW TAX TRANSACTION
+Show Tax should preferably be captured at show settlement / show accounting level.
+
+Suggested information:
+
+ShowID
+
+CinemaID
+
+BusinessDate
+TicketsSold
+
+ShowTaxPolicyID
+
+ShowTaxVersion
+
+ShowTaxAmount
+
+If:
+
+TicketsSold = 0
+
+Store:
+
+ShowTaxAmount = ₹0
+
+
+
+
+45. APPLICATION RESPONSIBILITIES
+Finance / Tax Administrator
+Responsible for:
+
+         Creating Tax Policies
+         Entering rates/amounts
+         Setting validity periods
+         Testing policies
+         Scheduling future policies
+         Publishing policies
+
+
+
+
+Cinema Manager
+Should generally not configure taxation.
+
+The cinema manager receives the result automatically.
+
+
+
+
+Cashier
+Should never select:
+        GST %
+        Service Charge
+        TMC
+        CESS
+        LBET
+        Show Tax
+
+The cashier simply sells the ticket.
+
+
+
+
+Schedule Manager
+Should create:
+
+        Movie
+        Screen
+        Show Time
+        Ticket Price
+        3D Price where applicable
+
+Taxation should be completely automatic.
+
+
+
+
+46. DEVELOPMENT ACCEPTANCE
+CRITERIA
+The following requirements should be considered mandatory.
+
+1.
+
+No cashier or show scheduler manually chooses a tax rate.
+
+2.
+
+CGST and SGST are inherited from the India-level policy.
+
+3.
+
+CGST/SGST slab is determined from actual Ticket Selling Price.
+
+4.
+Service Charge supports both Net and Gross configuration.
+
+5.
+
+TMC supports both Net and Gross configuration.
+
+6.
+
+The application derives the corresponding Net/Gross value automatically.
+
+7.
+
+State-level charges can validly be ₹0.
+
+8.
+
+LBET calculation dependencies must be configurable.
+
+9.
+
+Kerala LBET calculation includes CESS deduction.
+
+10.
+
+Tamil Nadu LBET calculation does not include CESS deduction.
+
+11.
+
+Kerala supports a fixed LBET percentage.
+
+12.
+
+Tamil Nadu supports Film Type-based LBET percentages.
+
+13.
+
+Show Tax is cinema specific.
+
+14.
+
+Show Tax is a fixed amount per show.
+
+15.
+
+Show Tax is ₹0 when no tickets are sold.
+16.
+
+Tax policies are version controlled.
+
+17.
+
+Historical policies cannot be overwritten.
+
+18.
+
+Future tax policies can be configured in advance.
+
+19.
+
+Future policies automatically become active on their effective date/time.
+
+20.
+
+The system detects overlapping policy validity periods.
+
+21.
+
+The system detects missing price slabs.
+
+22.
+
+The system validates missing Film Type rates.
+
+23.
+
+Every sold ticket retains the exact taxation applied when it was sold.
+
+24.
+
+Historical transactions are never recalculated using the current policy.
+
+25.
+
+Finance can test the taxation using a Tax Simulator before publication.
+47. RECOMMENDED USER
+EXPERIENCE
+The goal of the taxation module should be:
+
+Finance configures. Operations inherit. Ticketing calculates. Reports explain.
+
+The user should not be presented with unnecessary tax complexity during normal cinema
+operations.
+
+The complexity belongs inside the Tax Rule Engine.
+
+
+
+
+48. FINAL ARCHITECTURE PRINCIPLE
+The complete architecture can be summarised as:
+
+CONFIGURE ONCE
+Finance maintains tax rules centrally.
+
+↓
+
+INHERIT AUTOMATICALLY
+India → State → Cinema → Movie → Show
+
+↓
+
+CALCULATE CENTRALLY
+One Tax Engine calculates all applicable components.
+
+↓
+
+SAVE THE RESULT
+Every ticket stores its complete tax snapshot.
+
+↓
+PRESERVE HISTORY
+Old taxation remains unchanged forever.
+
+↓
+
+VERSION FUTURE CHANGES
+New taxation can be scheduled in advance.
+
+
+
+
+49. SIMPLE SYSTEM FLOW
+Ticket Sale
+
+CinemaID + MovieID + ShowID + Selling Price + Date/Time
+
+↓
+
+Tax Engine
+
+Find Country
+
+↓
+
+Find State
+
+↓
+
+Find Applicable Policy Versions
+
+↓
+
+Determine GST Slab
+
+↓
+
+Calculate Service Charge
+
+↓
+
+Calculate TMC
+↓
+
+Calculate CESS
+
+↓
+
+Determine LBET Rule
+
+↓
+
+Determine Film Type if required
+
+↓
+
+Calculate LBET
+
+↓
+
+Calculate Net Ticket Value
+
+↓
+
+Return Complete Ticket Breakup
+
+↓
+
+Store Tax Snapshot
+
+
+
+
+50. SHOW CLOSURE FLOW
+At show settlement:
+
+Count Tickets Sold
+
+↓
+
+Tickets Sold = 0
+
+Show Tax = ₹0
+
+Tickets Sold > 0
+
+Load Cinema Show Tax Policy
+↓
+
+Apply fixed Show Tax
+
+↓
+
+Store Show Tax Transaction
+
+
+
+
+51. FINAL RECOMMENDATION TO
+DEVELOPMENT TEAM
+The taxation system should not be designed as individual hard-coded taxes.
+
+It should be designed as a:
+
+
+CONFIGURABLE TAX RULE ENGINE
+with:
+
+       Component definitions
+       Policy scope
+       Effective periods
+       Version control
+       Price slabs
+       Fixed charges
+       Net/Gross configuration
+       Film Type conditions
+       Calculation dependencies
+       Calculation sequence
+       Future scheduling
+       Simulation
+       Validation
+       Immutable transaction snapshots
+
+This approach allows the system to handle future taxation changes without redesigning the
+ticketing application.
+52. PENDING BUSINESS
+CONFIRMATION
+Before production implementation, the following item must be confirmed:
+
+CGST / SGST for Ticket Prices ₹105.01 – ₹117.99
+
+Current confirmed rules are:
+
+Price ≤ ₹105
+
+CGST = 2.5%
+SGST = 2.5%
+
+Price ≥ ₹118
+
+CGST = 9%
+SGST = 9%
+
+The rule applicable between:
+
+₹105.01 and ₹117.99
+
+must be clarified before the Tax Policy is activated.
+
+
+
+
+53. IMPORTANT IMPLEMENTATION
+NOTE
+The tax percentages, values, formulas and conditions in this specification reflect the business
+requirements provided for application design.
+
+Before production activation, the final rates, thresholds, statutory interpretation and effective
+dates should be reviewed and approved by the organisation's authorised Finance/Tax team.
+
+
+
+
+KSERASERA
+Modern AI Application for the Cinema Industry
+Less Data Entry. More Intelligence. More Automation.
+
+Tax Configuration Principle:
+
+Configure Once → Calculate Automatically → Preserve Forever.
+

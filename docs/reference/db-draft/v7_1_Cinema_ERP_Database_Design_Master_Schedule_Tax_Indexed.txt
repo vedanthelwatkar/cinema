@@ -1,0 +1,1301 @@
+
+### README (73x6)
+Cinema Industry ERP
+Database Master Design | Opening Masters + Cinema + Screen & Seating + Movie/Content + Finance/Tax + Schedule Manager
+Database | Microsoft SQL Server 2025
+Naming Convention | Functional prefix + PascalCase; no tbl prefix
+Opening Master Prefix | O_
+Cinema Module Prefix | C_
+Hierarchy | O_Country → O_State → O_City; C_CinemaComplex → C_Cinema → S_Screen
+Independent Opening Masters | O_Area, O_Region, O_Territory, O_FilmTerritory, O_Company, O_Brand, O_Currency, O_TimeZone, O_CinemaType, O_CinemaTier
+Design Principle | Opening Masters remain stable/minimal. Cinema-specific operational configuration belongs in C_Cinema or dedicated child modules.
+Company Rule | CINNumber, PANNumber and TANNumber are stored only in O_Company; C_Cinema stores CompanyID.
+Cinema Complex Rule | C_CinemaComplex is a lightweight physical grouping/site only.
+Cinema Rule | C_Cinema is the operational/commercial cinema entity; screens belong to C_Cinema.
+Separation Rule | Pricing, detailed tax, payment configuration, POS devices, F&B configuration and screen configuration are separate modules/tables.
+Master File Rule | This workbook is the single controlled database-design master. All future table additions and approved changes should be made in this workbook.
+Screen & Seating — Locked UX Scope | Approved frontend flow includes Screen Category, Add/Edit Screen Category, Screen List, Add/Edit Screen, Screen Layout Designer, Online Layout Preview, Seat Restriction Rules, Add/Edit Seat Restriction, Broken Seat Management and Seat Status History.
+Seat Capacity Rule | Broken/restricted seats remain in S_ScreenLayout and PlannedSeatCount. They are unavailable for sale but remain part of physical capacity.
+Online Rule Rule | Seat-level online restrictions are configuration/rules. Ticketing/seat inventory remains the final authority for actual sellability.
+Maintenance Rule | S_SeatMaintenance controls temporary physical unavailability. Closing the maintenance record restores eligibility subject to online rules and ticketing.
+Online Image Rule | S_ScreenCategory.SeatTypeImageURL is the reusable visual reference for web/app/external online channels.
+Layout Rule | S_ScreenLayout supports irregular layouts using X/Y position and rotation; it also represents aisles and special non-seat elements.
+History Rule | S_SeatStatusHistory is append-only and records manual/system changes to seat restrictions and maintenance state.
+Master File Rule | This workbook remains the single controlled database-design master for all future modules and approved changes.
+Movie / Content Module – Design Rules
+• Movie Language is an independent master and is displayed alongside Movie Format and Sound Format.
+• Movie does not store a direct DistributorID. Distributor assignment is movie + film territory specific in M_MovieDistributorTerritory.
+• Distributor supports multiple state-wise GST registrations through M_DistributorGST.
+• Distributor territory mapping supports agreed share terms and an uploaded agreement PDF storage reference.
+• Tax Free / Tax Rebate, Sales Channel restrictions, and Event classification belong to separate Movie child tabs/tables and will be added with M_Movie.
+• Movie will support Re-Release Date, Lifetime India Collection, Lifetime Overseas Collection, and OTT Release Date.
+• Movie can be flagged as an Event and assigned an Event Type.
+• Image/PDF binaries should be stored in file/object storage; SQL stores secure references/URLs.
+v5 Revision – Movie Module
+• Sales Channel is an Opening Master (O_SalesChannel), not an M_ table, because it is a cross-module master.
+• M_DistributorGST is intentionally not created in v5; state-wise GST handling will be designed later.
+• M_MovieDistributorTerritory is intentionally not created in v5; movie territory/distributor/share/agreement workflow will be designed later.
+• Distributor master M_Distributor remains available.
+v5.1 Revision – Distributor State
+• M_Distributor now includes StateID linked to O_State for the distributor's primary address/business state.
+v6 — Movie Creation Form Database Blueprint
+• The Movie Creation UI is now represented by M_Movie plus dedicated child/mapping tables.
+• Basic Details stores the movie default interval duration. M_MovieCinemaConfig provides cinema-wise overrides.
+• Movie formats, sound formats, languages and genres are multi-select mappings; the master tables remain independent.
+• Distributor share terms are reusable in M_DistributorTerm; movie territory/distributor assignments are stored in M_MovieDistributor.
+• Sales Channel is the opening master O_SalesChannel and movie-specific allow/disallow is stored in M_MovieSalesChannel.
+• Media files are stored by URL/storage key; binary media is not stored in SQL Server.
+• Tax rebate/tax-free rules are separate movie child records and support date and geography scope.
+• Movie ERPCode remains on M_Movie; finance/accounting references are kept in M_MovieAccounting.
+• Detailed state-wise Distributor GST structure remains intentionally deferred as previously instructed.
+v6: MASTER_INDEX has been updated with the complete Movie Creation database structure and UI-tab mapping.
+MASTER INDEX CONTROL — v7.1 | MASTER_INDEX is the authoritative register. Current database tables are numbered sequentially 1–52. TKT_Show contains show-level sales-channel availability; no separate TKT_ShowSalesChannel table is used.
+MASTER_INDEX is the single authoritative table register. Current database tables are numbered sequentially 1–45.
+Table numbering is not based on worksheet position. UI mockups, README, index and roadmap sheets are not counted as database tables.
+The previously locked first 22 table numbers are preserved; newly added tables continue from Table 23.
+Schedule Manager — UX Rule | TKT_Show is the operational Schedule Manager record. It assigns Movie + Language + Format + Sound + Screen + Date + Start Time and calculates End Time.
+Schedule Status Rule | ShowStatus is limited to OPEN, CLOSE, PLANNED and INACTIVE.
+Show Pricing Rule | TKT_ShowPricing stores manager-entered TicketPrice and optional TicketPrice3D. TicketPrice is always enabled; TicketPrice3D is enabled only for 3D configurations.
+Pricing Channel Rule | Sales-channel availability is stored directly in TKT_Show (box office, website, mobile app, BookMyShow, District and other channel flags). Sales channel does not change ticket pricing.
+Pricing Copy Rule | Schedule copy workflows may explicitly copy ticket pricing. Copied rows retain source pricing lineage.
+Tax Structure Rule | FIN_TaxStructure provides Tax1–Tax10 component flags: Tax1 CGST, Tax2 SGST, Tax3 Service Charge, Tax4 LBET, Tax5 Maintenance Charge, Tax6 SGST Rebate, Tax7–Tax10 generic components.
+Tax Rule Scope | FIN_TaxRule supports gross price ranges, country/state/cinema/seat-category scope, effective dates and priority.
+Tax Calculation Rule | FIN_TaxRuleComponent supports inclusive percentage, percentage-on-net/gross, fixed gross/net, formula, rebate and not-applicable methods. Formula execution must use an approved expression grammar.
+Tax Example Rule | The known ₹105-or-less rule can be configured with Service Charge Gross ₹9 / Net ₹8.67 and CGST 2.5% + SGST 2.5% using inclusive percentage calculation. The known ₹118-and-above rule can be configured with CGST 9% + SGST 9%. The ₹106–₹117 range remains a configuration gap until a business rule is defined.
+Schedule Copy Audit | TKT_ShowCopyBatch and TKT_ShowCopyBatchDetail record Copy & Paste / Bulk Copy actions, selected options, destination dates and outcomes.
+Master File Rule | This workbook remains the single controlled database-design master for all future modules and approved changes.
+MASTER INDEX CONTROL — v7.1 | MASTER_INDEX is the authoritative register. Current database tables are numbered sequentially 1–52. TKT_Show contains show-level sales-channel availability; no separate TKT_ShowSalesChannel table is used.
+
+### MASTER_INDEX (63x5)
+# | Table Name | Module | Purpose | Relationship
+1 | O_Country | Opening Masters | Country master | Parent of O_State
+2 | O_State | Opening Masters | State / Province master | FK → O_Country
+3 | O_City | Opening Masters | City master | FK → O_State
+4 | O_Area | Opening Masters | Area master | Independent
+5 | O_Region | Opening Masters | Business / operational region | Independent
+6 | O_Territory | Opening Masters | Operational territory | Independent
+7 | O_FilmTerritory | Opening Masters | Film distribution territory | Independent
+8 | O_Company | Opening Masters | Legal company/entity | Independent
+9 | O_Brand | Opening Masters | Cinema / consumer brand | Independent
+10 | O_Currency | Opening Masters | Currency master | Independent
+11 | O_TimeZone | Opening Masters | Timezone master | Independent
+12 | O_CinemaType | Opening Masters | Cinema type classification | Independent
+13 | O_CinemaTier | Opening Masters | Cinema tier classification | Independent
+14 | C_CinemaComplex | Cinema | Physical cinema complex/site grouping | Parent of C_Cinema
+15 | C_Cinema | Cinema | Operational / commercial cinema entity | FK → C_CinemaComplex; parent of S_Screen
+16 | S_ScreenType | Screen & Seating | Screen/auditorium technology or experience type | Referenced by S_Screen
+17 | S_ScreenCategory | Screen & Seating | Seat/class category with online presentation image | Referenced by S_ScreenLayout
+18 | S_Screen | Screen & Seating | Physical screen/auditorium master | FK → C_Cinema; FK → S_ScreenType; parent of S_ScreenLayout
+19 | S_ScreenLayout | Screen & Seating | Physical seats and layout elements | FK → S_Screen; FK → S_ScreenCategory
+20 | S_SeatOnlineRule | Screen & Seating | Seat-level online sales restriction/release rules | FK → S_ScreenLayout
+21 | S_SeatMaintenance | Screen & Seating | Temporary broken/damaged/maintenance availability block | FK → S_ScreenLayout
+22 | S_SeatStatusHistory | Screen & Seating | Immutable history of seat restriction/release/maintenance events | FK → S_ScreenLayout
+23 | O_SalesChannel | Opening Masters | Sales channel master | Referenced by M_MovieSalesChannel and future sales-channel mappings.
+24 | M_MovieFormat | Movie / Content | Movie presentation format master | Referenced by M_MovieFormatMap.
+25 | M_SoundFormat | Movie / Content | Movie/show sound format master | Referenced by M_MovieSoundFormatMap.
+26 | M_MovieLanguage | Movie / Content | Movie language master | Referenced by M_MovieLanguageMap.
+27 | M_MovieCensor | Movie / Content | Movie censor certificate master | Referenced by M_Movie.
+28 | M_MovieGenre | Movie / Content | Movie genre master | Referenced by M_MovieGenreMap.
+29 | M_EventType | Movie / Content | Special event type master | Referenced by M_Movie and M_MovieEvent.
+30 | M_Distributor | Movie / Content | Distributor master | Referenced by M_MovieDistributor.
+31 | M_DistributorTerm | Movie / Content | Reusable distributor commercial terms | Referenced by M_MovieDistributor.
+32 | M_Movie | Movie / Content | Core movie master | Parent of movie mappings, credits, distributor assignments, financials, events, media, tax benefits, accounting and cinema configuration.
+33 | M_MovieGenreMap | Movie / Content | Movie-to-genre mapping | FK → M_Movie; FK → M_MovieGenre.
+34 | M_MovieLanguageMap | Movie / Content | Movie-to-language mapping | FK → M_Movie; FK → M_MovieLanguage.
+35 | M_MovieFormatMap | Movie / Content | Movie-to-format mapping | FK → M_Movie; FK → M_MovieFormat.
+36 | M_MovieSoundFormatMap | Movie / Content | Movie-to-sound-format mapping | FK → M_Movie; FK → M_SoundFormat.
+37 | M_MovieCredit | Movie / Content | Movie cast and credits | FK → M_Movie.
+38 | M_MovieDistributor | Movie / Content | Movie territory-wise distributor assignment | FK → M_Movie; O_FilmTerritory; M_Distributor; M_DistributorTerm.
+39 | M_MovieSalesChannel | Movie / Content | Movie sales-channel permissions | FK → M_Movie; O_SalesChannel.
+40 | M_MovieFinancial | Movie / Content | Movie financial reference values | FK → M_Movie; O_Currency.
+41 | M_MovieEvent | Movie / Content | Movie event details | FK → M_Movie; M_EventType; C_Cinema where venue is specified.
+42 | M_MovieMedia | Movie / Content | Movie media asset references | FK → M_Movie; external/object storage references.
+43 | M_MovieTaxBenefit | Movie / Content | Movie tax-free / tax-rebate assignments | FK → M_Movie; O_State; O_Region.
+44 | M_MovieAccounting | Movie / Content | Movie finance and ERP references | FK → M_Movie; future Finance masters where applicable.
+45 | M_MovieCinemaConfig | Movie / Content | Cinema-wise movie operational overrides | FK → M_Movie; C_Cinema.
+46 | FIN_TaxStructure | Finance / Tax | Reusable Tax1–Tax10 component structure. | Referenced by FIN_TaxRule.
+47 | FIN_TaxRule | Finance / Tax | Tax applicability rule by gross amount, geography, cinema, seat category and effective period. | FK → FIN_TaxStructure; O_Country; O_State; C_Cinema; S_ScreenCategory; parent of FIN_TaxRuleComponent.
+48 | FIN_TaxRuleComponent | Finance / Tax | Calculation definition for each Tax1–Tax10 component. | FK → FIN_TaxRule.
+49 | TKT_Show | Ticketing / Schedule Manager | Core scheduled show linking cinema, screen, movie, date/time, show configuration and sales-channel availability. | FK → C_Cinema; S_Screen; M_Movie; M_MovieLanguage; M_MovieFormat; M_SoundFormat; parent of TKT_ShowPricing.
+50 | TKT_ShowPricing | Ticketing / Schedule Manager | Manual ticket pricing by seat category, including optional 3D price and tax-rule reference. | FK → TKT_Show; S_ScreenCategory; FIN_TaxRule; self-reference for copied pricing.
+51 | TKT_ShowCopyBatch | Ticketing / Schedule Manager | Control/audit header for Copy & Paste and Bulk Copy schedule operations. | FK → C_Cinema; parent of TKT_ShowCopyBatchDetail.
+52 | TKT_ShowCopyBatchDetail | Ticketing / Schedule Manager | Line-level source-to-destination audit for copied shows. | FK → TKT_ShowCopyBatch; TKT_Show source/destination; C_Cinema destination.
+INDEX CONTROL
+Last Table Number | 52
+Total Database Tables | 52
+Non-table support sheets excluded | README, MASTER_INDEX, UI_ScreenSeating, MOVIE_MASTER_ROADMAP
+
+### O_Country (20x10)
+O_Country
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CountryID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+ISO2Code | CHAR | 2 | YES |  | NO | NULL | YES | ISO 3166-1 alpha-2 code. | Uppercase when supplied.
+ISO3Code | CHAR | 3 | YES |  | NO | NULL | YES | ISO 3166-1 alpha-3 code. | Uppercase when supplied.
+ISDCode | VARCHAR | 10 | YES |  | NO | NULL | NO | International dialing code. | Store as text, e.g. +91.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Parent of O_State only.
+
+### O_State (20x10)
+O_State
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+StateID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+CountryID | INT |  | NO | FK | NO |  | NO | Parent country. | FK → O_Country.CountryID.
+StateCode | VARCHAR | 20 | YES |  | NO | NULL | NO | Administrative/business state code. | Optional.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Only geographic hierarchy: O_Country → O_State → O_City.
+• CountryID is mandatory FK to O_Country.
+
+### O_City (19x10)
+O_City
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CityID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+StateID | INT |  | NO | FK | NO |  | NO | Parent state/province. | FK → O_State.StateID.
+CityCode | VARCHAR | 20 | YES |  | NO | NULL | NO | Administrative/business city code. | Optional.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• StateID is mandatory FK to O_State.
+
+### O_Area (17x10)
+O_Area
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+AreaID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Independent master; no CityID FK at this stage.
+
+### O_Region (17x10)
+O_Region
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+RegionID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Independent business/operational master; no parent hierarchy.
+
+### O_Territory (17x10)
+O_Territory
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+TerritoryID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Independent operational territory; not a child of Region.
+
+### O_FilmTerritory (17x10)
+O_FilmTerritory
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+FilmTerritoryID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Independent from operational Territory; intended for film/distribution logic.
+
+### O_Company (25x10)
+O_Company
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CompanyID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+CompanyCode | NVARCHAR | 30 | NO |  | NO |  | YES | Short business code for the legal entity. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier for the company. | Unique; not used as primary key.
+LegalName | NVARCHAR | 200 | NO |  | NO |  | NO | Registered/legal entity name. | Required.
+TradeName | NVARCHAR | 200 | YES |  | NO | NULL | NO | Trade or operating name of the company. | Optional.
+CINNumber | NVARCHAR | 30 | YES |  | NO | NULL | YES | Corporate Identity Number, where applicable. | Store only at company level; do not duplicate in C_Cinema.
+PANNumber | NVARCHAR | 20 | YES |  | NO | NULL | YES | Permanent Account Number of the company. | Store only at company level; do not duplicate in C_Cinema.
+TANNumber | NVARCHAR | 20 | YES |  | NO | NULL | YES | Tax Deduction and Collection Account Number. | Store only at company level; do not duplicate in C_Cinema.
+GSTNumber | NVARCHAR | 20 | YES |  | NO | NULL | NO | Primary GST registration reference, if maintained at company level. | Detailed/multiple GST registrations and tax rules belong to the Tax/Finance module.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Legal entity master. Company legal identifiers (CIN/PAN/TAN) are stored only here.
+• C_Cinema stores CompanyID and retrieves legal identifiers through O_Company when required.
+• Detailed/multiple GST registrations, tax profiles and tax rules belong in the Tax/Finance module.
+
+### O_Brand (18x10)
+O_Brand
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+BrandID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+BrandType | VARCHAR | 30 | YES |  | NO | NULL | NO | Optional brand classification. | Controlled values can be introduced later.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Independent brand master. Company-brand relationship can be modeled later if required.
+
+### O_Currency (20x10)
+O_Currency
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CurrencyID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+CurrencyCode | CHAR | 3 | NO |  | NO |  | YES | ISO 4217 currency code. | Uppercase three-character code.
+CurrencySymbol | NVARCHAR | 10 | YES |  | NO | NULL | NO | Display symbol. | Optional.
+DecimalPlaces | TINYINT |  | NO |  | NO | 2 | NO | Currency decimal precision. | Typically 2; configurable.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Referenced later by C_Cinema and finance configuration.
+
+### O_TimeZone (19x10)
+O_TimeZone
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+TimeZoneID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+TimeZoneCode | VARCHAR | 50 | NO |  | NO |  | YES | Standard timezone identifier. | Use application/runtime-compatible identifier.
+UTCOffset | VARCHAR | 10 | YES |  | NO | NULL | NO | Reference UTC offset. | Not sufficient for DST calculations.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Referenced later by C_Cinema. Application should store timestamps in UTC.
+
+### O_CinemaType (17x10)
+O_CinemaType
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CinemaTypeID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Configurable cinema business/type classification.
+
+### O_CinemaTier (17x10)
+O_CinemaTier
+Module | Opening Masters |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CinemaTierID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+Code | VARCHAR | 20 | NO |  | NO |  | YES | Short business code. | Unique within table.
+Name | NVARCHAR | 150 | NO |  | NO |  | NO | Display/business name. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced masters.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Configurable cinema tier classification.
+
+### O_SalesChannel (18x10)
+O_SalesChannel
+Module | Opening Masters
+Purpose | Master for all cinema ERP sales channels used across ticketing, movie availability, F&B and other sales processes.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+SalesChannelID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+SalesChannelCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+ChannelName | NVARCHAR | 100 | No |  |  |  |  | Internal channel name.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description of the channel. | Examples: Box Office, Website, Mobile App, BMS, District, third-party channel.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsExternal | BIT |  | No |  | 0 |  |  | Whether the channel is an external/third-party channel.
+IsActive | BIT |  | No |  | 1 |  |  | Active/inactive flag. | Deactivate instead of physical delete when referenced.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### C_CinemaComplex (20x10)
+C_CinemaComplex
+Module | Cinema |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CinemaComplexID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+CinemaComplexCode | NVARCHAR | 30 | NO |  | NO |  | YES | Short business code for the physical cinema complex/site. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier for the cinema complex. | Unique; not used as primary key.
+CinemaComplexName | NVARCHAR | 150 | NO |  | NO |  | NO | Name of the physical cinema complex/site. | Required.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Optional description of the complex. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether the complex is active. | Deactivate instead of deleting referenced records.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp. | Update on business-field changes.
+Design Notes
+• Lightweight physical grouping/site only.
+• Do not store company, brand, location, tax, payment, pricing, screen or operational configuration here.
+• Example: Cinema Complex 1 can contain Cinema Name 1 and Cinema Name 2.
+
+### C_Cinema (57x10)
+C_Cinema
+Module | Cinema |  | Database | SQL Server 2025
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+CinemaID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+CinemaCode | NVARCHAR | 30 | NO |  | NO |  | YES | Short business code for the operational cinema. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier for the cinema. | Unique; not used as primary key.
+CinemaName | NVARCHAR | 150 | NO |  | NO |  | NO | Operational/commercial cinema name. | Required.
+DisplayName | NVARCHAR | 150 | YES |  | NO | NULL | NO | Customer-facing display name, if different from CinemaName. | Optional.
+CinemaComplexID | INT |  | NO | FK | NO |  | NO | Physical complex containing the cinema. | FK → C_CinemaComplex.
+CompanyID | INT |  | NO | FK | NO |  | NO | Legal company/entity operating or owning the cinema. | FK → O_Company.
+BrandID | INT |  | YES | FK | NO | NULL | NO | Consumer/cinema brand associated with the cinema. | FK → O_Brand; independent from Experience and Screen Type.
+ExperienceID | INT |  | YES | FK* | NO | NULL | NO | Primary cinema experience/class for reporting and classification. | FK → C_Experience; supporting master to be finalized in the Cinema module.
+CountryID | INT |  | NO | FK | NO |  | NO | Country in which the cinema is located. | FK → O_Country.
+StateID | INT |  | NO | FK | NO |  | NO | State/province in which the cinema is located. | FK → O_State.
+CityID | INT |  | NO | FK | NO |  | NO | City in which the cinema is located. | FK → O_City.
+AreaID | INT |  | YES | FK | NO | NULL | NO | Business/local area classification. | FK → O_Area; independent master, not derived hierarchically.
+RegionID | INT |  | YES | FK | NO | NULL | NO | Operational/business region classification. | FK → O_Region.
+TerritoryID | INT |  | YES | FK | NO | NULL | NO | Operational territory classification. | FK → O_Territory.
+AddressLine1 | NVARCHAR | 250 | NO |  | NO |  | NO | Primary street/address line. | Required.
+AddressLine2 | NVARCHAR | 250 | YES |  | NO | NULL | NO | Additional address details. | Optional.
+Landmark | NVARCHAR | 150 | YES |  | NO | NULL | NO | Nearby landmark. | Optional.
+PINCode | NVARCHAR | 15 | YES |  | NO | NULL | NO | Postal/PIN code. | Optional.
+Latitude | DECIMAL | 10,7 | YES |  | NO | NULL | NO | Geographic latitude. | Optional.
+Longitude | DECIMAL | 10,7 | YES |  | NO | NULL | NO | Geographic longitude. | Optional.
+CinemaTypeID | INT |  | YES | FK | NO | NULL | NO | Cinema type classification. | FK → O_CinemaType.
+CinemaTierID | INT |  | YES | FK | NO | NULL | NO | Cinema tier classification. | FK → O_CinemaTier.
+CurrencyID | INT |  | NO | FK | NO |  | NO | Default operating currency for the cinema. | FK → O_Currency.
+TimeZoneID | INT |  | NO | FK | NO |  | NO | Operating timezone for the cinema. | FK → O_TimeZone.
+GSTNumber | NVARCHAR | 20 | YES |  | NO | NULL | NO | Cinema-level GST registration reference. | Required where applicable; detailed/multiple GST registrations belong in Tax/Finance.
+FSSAINumber | NVARCHAR | 20 | YES |  | NO | NULL | NO | Food Safety and Standards Authority of India licence/registration number. | Required where applicable.
+FSSAIExpiryDate | DATE |  | YES |  | NO | NULL | NO | Expiry date of FSSAI licence/registration. | Optional; validate when FSSAINumber is provided.
+Phone | NVARCHAR | 30 | YES |  | NO | NULL | NO | Primary cinema contact number. | Optional.
+AlternatePhone | NVARCHAR | 30 | YES |  | NO | NULL | NO | Alternate cinema contact number. | Optional.
+Email | NVARCHAR | 150 | YES |  | NO | NULL | NO | Primary cinema email address. | Optional.
+Website | NVARCHAR | 250 | YES |  | NO | NULL | NO | Cinema website URL/reference. | Optional.
+OpeningTime | TIME | 0 | YES |  | NO | NULL | NO | General opening time for the cinema. | Optional; operational schedules may vary.
+ClosingTime | TIME | 0 | YES |  | NO | NULL | NO | General closing time for the cinema. | Optional; operational schedules may cross midnight.
+BusinessDayStartTime | TIME | 0 | NO |  | NO | 06:00:00 | NO | Start time used for cinema business-day reporting. | Default 06:00; supports reporting from 6 AM to next-day 6 AM.
+DefaultBookingCutoffMinutes | INT |  | YES |  | NO | NULL | NO | Default booking cutoff in minutes before showtime. | Optional; detailed booking rules belong in Ticketing.
+DefaultCancellationCutoffMinutes | INT |  | YES |  | NO | NULL | NO | Default cancellation cutoff in minutes before showtime. | Optional; detailed cancellation rules belong in Ticketing.
+DefaultAdvanceBookingDays | INT |  | YES |  | NO | NULL | NO | Default number of days available for advance booking. | Optional; detailed booking rules belong in Ticketing.
+Status | NVARCHAR | 30 | NO |  | NO | ACTIVE | NO | Operational status of the cinema. | Controlled values such as ACTIVE, INACTIVE, TEMP_CLOSED, PERMANENTLY_CLOSED.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active in ERP. | Deactivate instead of deleting referenced records.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC modification timestamp.
+Design Notes
+• Cinema is the operational/commercial entity; screens are children of C_Cinema.
+• CINNumber, PANNumber and TANNumber are NOT stored here; retrieve them from O_Company through CompanyID.
+• Do not store ticket pricing, F&B pricing, detailed tax rules, payment modes/gateways/bank configuration, POS devices or screen configuration here.
+• Brand, Experience, Screen Type, Movie Format and Audio Format are independent reporting/configuration dimensions.
+• ExperienceID is reserved for the Cinema Experience/Class master (for example Standard, Gold Class, Premium, VIP); that supporting master will be finalized in the Cinema module.
+• BusinessDayStartTime defaults to 06:00 to support cinema reporting from 6 AM to next-day 6 AM.
+
+### S_ScreenType (21x10)
+S_ScreenType
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Master for physical screen/auditorium technology or experience.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ScreenTypeID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+ScreenTypeCode | NVARCHAR | 30 | NO |  | NO |  | YES | Business code for screen/auditorium experience type. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier. | Unique; not used as primary key.
+ScreenTypeName | NVARCHAR | 100 | NO |  | NO |  | NO | Screen/auditorium technology or experience, e.g. Standard, IMAX, 4DX, EPIC. | Independent of seat class and movie format.
+DisplayName | NVARCHAR | 100 | YES |  | NO | NULL | NO | Customer-facing display name. | Optional.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Description. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced records.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• Examples: Standard, IMAX, 4DX, EPIC, MX4D, ScreenX, Dolby Cinema, PLF.
+• Screen Type is independent from Screen Category, Movie Format and Audio Format.
+
+### S_ScreenCategory (28x10)
+S_ScreenCategory
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Seat/class master used by physical seat layout and online sales presentation.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ScreenCategoryID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+ScreenCategoryCode | NVARCHAR | 30 | NO |  | NO |  | YES | Business code for seat/class category. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier. | Unique; not used as primary key.
+CategoryName | NVARCHAR | 100 | NO |  | NO |  | NO | Seat/class category, e.g. Normal, Executive, Special, Recliner, Couple. | Required.
+DisplayName | NVARCHAR | 100 | YES |  | NO | NULL | NO | Customer-facing seat category name. | Optional; falls back to CategoryName.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Description of the seat/class. | Optional.
+SeatTypeImageURL | NVARCHAR | 1000 | YES |  | NO | NULL | NO | Storage/CDN URL or asset reference for the seat type image. | Do not store image binary in SQL Server; image may be reused by online channels.
+SeatTypeImageAltText | NVARCHAR | 250 | YES |  | NO | NULL | NO | Accessibility/alternate text for seat image. | Recommended when image is enabled.
+DisplayColorHex | VARCHAR | 7 | YES |  | NO | NULL | NO | UI seat color in #RRGGBB format. | Used consistently in layout designer and online preview.
+OnlineCategoryCode | NVARCHAR | 50 | YES |  | NO | NULL | YES | External/online-channel mapping code. | Unique when supplied.
+OnlineDisplayEnabled | BIT |  | NO |  | NO | 1 | NO | Whether category may be displayed on online sales channels. | Does not itself make seats sellable.
+DisplayOrder | INT |  | NO |  | NO | 1 | NO | Display sequence. | Positive value; lower appears first.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record is active. | Deactivate instead of deleting referenced records.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• Examples: Normal, Executive, Special, Recliner, Premium Sofa, Couple Seat.
+• SeatTypeImageURL is the direct visual reference for online sales channels.
+• Category image and display color are category-level attributes; individual seats inherit them unless channel-specific presentation is introduced later.
+
+### S_Screen (29x10)
+S_Screen
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Physical screen/auditorium master belonging to a cinema.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ScreenID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+ScreenCode | NVARCHAR | 30 | NO |  | NO |  | YES | Business code for the physical screen. | Unique within table.
+ERPCode | NVARCHAR | 50 | NO |  | NO |  | YES | ERP/integration identifier. | Unique; not used as primary key.
+CinemaID | INT |  | NO | FK | NO |  | NO | Cinema to which the screen belongs. | FK → C_Cinema.CinemaID.
+ScreenName | NVARCHAR | 100 | NO |  | NO |  | NO | Operational/display name, e.g. Screen 1. | Required.
+ScreenNumber | INT |  | YES |  | NO | NULL | NO | Numeric screen number where applicable. | Optional; useful for ordering.
+ScreenTypeID | INT |  | NO | FK | NO |  | NO | Screen/auditorium technology type. | FK → S_ScreenType.ScreenTypeID.
+PlannedSeatCount | INT |  | NO |  | NO | 0 | NO | Planned physical capacity for the screen. | Capacity is independent of temporary seat availability or broken seats.
+ScreenWidthMeters | DECIMAL | 10,2 | YES |  | NO | NULL | NO | Physical screen/auditorium width reference. | Optional.
+ScreenHeightMeters | DECIMAL | 10,2 | YES |  | NO | NULL | NO | Physical screen/auditorium height reference. | Optional.
+ScreenImageURL | NVARCHAR | 1000 | YES |  | NO | NULL | NO | Optional screen/auditorium image asset reference. | Store URL/storage key, not binary.
+OnlineBookingEnabled | BIT |  | NO |  | NO | 1 | NO | Whether the screen can participate in online booking. | Screen-level master switch.
+Status | VARCHAR | 30 | NO |  | NO | ACTIVE | NO | Operational status. | Suggested values ACTIVE, INACTIVE, UNDER_MAINTENANCE.
+Description | NVARCHAR | 500 | YES |  | NO | NULL | NO | Description. | Optional.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• Screen Type is separate from Seat Category.
+• PlannedSeatCount is the physical/planned capacity and must not decrease merely because seats are temporarily broken or restricted.
+• Screen image is an optional reference asset; individual seat images come from S_ScreenCategory.
+
+### S_ScreenLayout (32x10)
+S_ScreenLayout
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Physical seat/layout definition for each screen and the source for the visual layout designer.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ScreenLayoutID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key for one physical seat/layout element. | System generated; never reused.
+ScreenID | INT |  | NO | FK | NO |  | NO | Screen containing the seat/layout element. | FK → S_Screen.ScreenID.
+ElementType | VARCHAR | 20 | NO |  | NO | SEAT | NO | Physical layout element type. | Suggested values SEAT, AISLE, WHEELCHAIR_SPACE, BLOCKED_SPACE, STAGE/OTHER if later required.
+RowNumber | INT |  | YES |  | NO | NULL | NO | Numeric row position. | Required for seat elements; nullable for non-seat elements.
+RowLabel | NVARCHAR | 10 | YES |  | NO | NULL | NO | Displayed row label, e.g. A, B, AA. | Required for seat elements.
+ColumnNumber | INT |  | YES |  | NO | NULL | NO | Numeric position within row/grid. | Required for seat elements.
+SeatNumber | NVARCHAR | 20 | YES |  | NO | NULL | NO | Seat number/identifier, e.g. 01, 02. | Required for seat elements.
+SeatLabel | NVARCHAR | 30 | YES |  | NO | NULL | NO | Customer-facing seat label, e.g. A01. | Required for seat elements.
+ScreenCategoryID | INT |  | YES | FK | NO | NULL | NO | Seat/class category. | FK → S_ScreenCategory.ScreenCategoryID; required for SEAT.
+XPosition | DECIMAL | 10,2 | YES |  | NO | NULL | NO | Horizontal layout position for rendering. | Supports irregular layouts and drag/drop designer.
+YPosition | DECIMAL | 10,2 | YES |  | NO | NULL | NO | Vertical layout position for rendering. | Supports irregular layouts and drag/drop designer.
+RotationDegrees | DECIMAL | 6,2 | NO |  | NO | 0 | NO | Seat/element rotation. | Used by layout renderer.
+IsAccessibleSeat | BIT |  | NO |  | NO | 0 | NO | Whether seat is designated for accessibility. | Business rules can control online availability later.
+IsCoupleSeat | BIT |  | NO |  | NO | 0 | NO | Whether seat is part of a couple/paired seat. | Does not itself determine pricing.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether layout element is active. | Do not delete historical seat identities used by transactions.
+DisplayOrder | INT |  | YES |  | NO | NULL | NO | Optional render/order sequence. | Optional.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• One SEAT record represents one physical seat. Non-seat elements allow aisles and special spaces to be represented without pretending they are sellable seats.
+• Broken or restricted seats remain in this table and therefore remain part of physical capacity.
+• X/Y/rotation supports real cinema layouts that are not simple rectangular grids.
+• Seat category is assigned here; it is not copied into transaction tables.
+
+### S_SeatOnlineRule (33x10)
+S_SeatOnlineRule
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Rules controlling whether individual seats can be sold through online channels and when they become available.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+SeatOnlineRuleID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key for a seat online-sale rule. | System generated; never reused.
+ScreenLayoutID | BIGINT |  | NO | FK | NO |  | NO | Physical seat to which rule applies. | FK → S_ScreenLayout.ScreenLayoutID.
+RuleType | VARCHAR | 30 | NO |  | NO | ONLINE_BLOCKED | NO | Online availability rule type. | Suggested values ONLINE_BLOCKED, RELEASE_BEFORE_SHOW, MANUAL_RELEASE, ONLINE_ONLY_WINDOW.
+ReleaseMinutesBeforeShow | INT |  | YES |  | NO | NULL | NO | Minutes before show time when seat becomes available online. | Required for RELEASE_BEFORE_SHOW; e.g. 20.
+EffectiveFrom | DATE |  | YES |  | NO | NULL | NO | Date from which rule applies. | Optional for permanent rule.
+EffectiveTo | DATE |  | YES |  | NO | NULL | NO | Date until which rule applies. | Inclusive; must be >= EffectiveFrom when supplied.
+DayMon | BIT |  | NO |  | NO | 1 | NO | Monday applicability. | Used for recurring rules.
+DayTue | BIT |  | NO |  | NO | 1 | NO | Tuesday applicability. | Used for recurring rules.
+DayWed | BIT |  | NO |  | NO | 1 | NO | Wednesday applicability. | Used for recurring rules.
+DayThu | BIT |  | NO |  | NO | 1 | NO | Thursday applicability. | Used for recurring rules.
+DayFri | BIT |  | NO |  | NO | 1 | NO | Friday applicability. | Used for recurring rules.
+DaySat | BIT |  | NO |  | NO | 1 | NO | Saturday applicability. | Used for recurring rules.
+DaySun | BIT |  | NO |  | NO | 1 | NO | Sunday applicability. | Used for recurring rules.
+Priority | INT |  | NO |  | NO | 100 | NO | Rule precedence when multiple rules apply. | Lower number = higher priority.
+ManagerReleaseAllowed | BIT |  | NO |  | NO | 0 | NO | Whether an authorized manager can manually release the restriction before scheduled release. | Requires permission/audit.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether rule is active. | Deactivate instead of deleting historical rules.
+Notes | NVARCHAR | 500 | YES |  | NO | NULL | NO | Operational notes. | Optional.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• Online restriction does not mean the physical seat is unavailable. Capacity remains unchanged.
+• Example: RELEASE_BEFORE_SHOW + ReleaseMinutesBeforeShow=20 means the seat is released to online sales 20 minutes before the show.
+• MANUAL_RELEASE allows an authorized manager to release a seat earlier than the configured rule; the action must be audited.
+• Actual ticket sale availability is finally determined by Ticketing/seat inventory transactions, not by this configuration alone.
+
+### S_SeatMaintenance (27x10)
+S_SeatMaintenance
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Temporary physical/operational unavailability of a seat, such as broken or damaged.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+SeatMaintenanceID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key for a seat maintenance/blocking period. | System generated; never reused.
+ScreenLayoutID | BIGINT |  | NO | FK | NO |  | NO | Physical seat under maintenance. | FK → S_ScreenLayout.ScreenLayoutID.
+MaintenanceType | VARCHAR | 30 | NO |  | NO | BROKEN | NO | Reason/status type for operational unavailability. | Suggested values BROKEN, DAMAGED, REPAIR, CLEANING, OTHER.
+FromDateTime | DATETIME2 | 3 | NO |  | NO |  | NO | Start of seat unavailable period. | Store UTC.
+ToDateTime | DATETIME2 | 3 | YES |  | NO | NULL | NO | End of unavailable period. | NULL means currently ongoing.
+Reason | NVARCHAR | 250 | NO |  | NO |  | NO | Reason the seat is unavailable. | Required.
+Notes | NVARCHAR | 500 | YES |  | NO | NULL | NO | Maintenance notes. | Optional.
+ReportedBy | INT |  | NO | FK* | NO |  | NO | User who reported/marked seat unavailable. | FK to SEC_User when security module is finalized.
+ReleasedBy | INT |  | YES | FK* | NO | NULL | NO | User who restored seat availability. | FK to SEC_User when security module is finalized.
+ReleasedDateTime | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC timestamp when maintenance block was closed. | Required when ToDateTime is populated by release action.
+Status | VARCHAR | 20 | NO |  | NO | OPEN | NO | Maintenance record state. | Suggested values OPEN, CLOSED, CANCELLED.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Whether record participates in current status calculation. | Historical records remain retained.
+CreatedBy | INT |  | NO | FK* | NO |  | NO | User who created record. | FK to SEC_User when security module is finalized.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | YES | FK* | NO | NULL | NO | User who last modified record. | FK to SEC_User when security module is finalized.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO | NULL | NO | UTC last modification timestamp. | Store UTC.
+Design Notes
+• A seat marked BROKEN remains part of screen capacity but cannot be sold by any channel while the maintenance period is active.
+• When the seat is repaired and the maintenance record is closed, the seat becomes eligible again subject to online rules and ticketing availability.
+• Do not delete the seat from S_ScreenLayout when it is broken; this would incorrectly reduce capacity and destroy layout identity.
+
+### S_SeatStatusHistory (21x10)
+S_SeatStatusHistory
+Module | Screen & Seating |  | Database | Microsoft SQL Server 2025
+Purpose | Immutable audit/history of seat restriction, release, maintenance and repair events.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+SeatStatusHistoryID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Immutable history record for changes affecting seat availability/presentation. | System generated; never reused.
+ScreenLayoutID | BIGINT |  | NO | FK | NO |  | NO | Seat/layout element whose status changed. | FK → S_ScreenLayout.ScreenLayoutID.
+EventType | VARCHAR | 40 | NO |  | NO |  | NO | Type of status/rule event. | Suggested values ONLINE_BLOCKED, ONLINE_RELEASE_RULE, MANUAL_RELEASE, BROKEN, REPAIRED, MAINTENANCE_OPEN, MAINTENANCE_CLOSED.
+PreviousState | VARCHAR | 50 | YES |  | NO | NULL | NO | State before the event. | Optional.
+NewState | VARCHAR | 50 | NO |  | NO |  | NO | State after the event. | Required.
+ReferenceID | BIGINT |  | YES |  | NO | NULL | NO | Reference to source rule/maintenance/transaction where applicable. | Use source-specific reference field if a dedicated audit model is introduced later.
+EventDateTime | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC event timestamp. | Immutable.
+PerformedBy | INT |  | YES | FK* | NO | NULL | NO | User/system responsible for event. | FK to SEC_User when security module is finalized; system actions may be NULL with source integration.
+Reason | NVARCHAR | 250 | YES |  | NO | NULL | NO | Reason for status change. | Optional but recommended for manual actions.
+Notes | NVARCHAR | 500 | YES |  | NO | NULL | NO | Additional notes. | Optional.
+Design Notes
+• History is append-only; do not update old history rows.
+• This supports the manager UI showing who blocked/released/repaired a seat and when.
+• Ticketing transactions will have their own immutable booking/audit history; this table is for seat configuration/operational state events.
+
+### UI_ScreenSeating (13x6)
+Screen & Seating — Approved Frontend Design
+Screen | Purpose | Primary Table(s) | Key User Actions | Important Business Rule | Status
+01 — Screen Category List | Manage seat classes and online presentation | S_ScreenCategory | Search, add, edit, preview image, activate/deactivate | Category image is reused by online channels. | LOCKED
+02 — Add/Edit Screen Category | Create/edit seat class | S_ScreenCategory | Upload/replace image, set display name/color/online code/order | Image stored as URL/storage reference, not binary. | LOCKED
+03 — Screen List | Manage screens by cinema | S_Screen | Filter, search, add, edit, activate/deactivate | Screen belongs to one cinema. | LOCKED
+04 — Add/Edit Screen | Maintain physical screen | S_Screen + S_ScreenType | Set screen type, capacity, dimensions, image, online booking flag | Capacity is physical/planned capacity. | LOCKED
+05 — Screen Layout Designer | Build visual seat map | S_ScreenLayout + S_ScreenCategory | Drag/drop seats, assign category, add aisles/special spaces, save | Supports irregular layouts and retains physical seats. | LOCKED
+06 — Layout Preview (Online View) | Show customer-facing seat map | S_ScreenLayout + S_ScreenCategory + rules/status | Preview channel rendering | Online preview must honor restrictions and maintenance. | LOCKED
+07 — Seat Restriction Rules | Control online sale timing | S_SeatOnlineRule | Block online, set release minutes, bulk rules, date/day applicability | Restriction does not reduce physical capacity. | LOCKED
+08 — Add/Edit Seat Restriction | Configure seat-level online rule | S_SeatOnlineRule | Set rule type, release time, date range, manager release permission | Manager release requires authorization and audit. | LOCKED
+09 — Broken Seat Management | Block physical sale for a period | S_SeatMaintenance | Mark broken, set period/reason, repair/close | Broken seat cannot be sold by any channel but remains in capacity. | LOCKED
+10 — Seat Status History | Audit operational seat events | S_SeatStatusHistory | View block/release/broken/repaired history | Append-only history. | LOCKED
+
+### M_MovieFormat (18x10)
+M_MovieFormat
+Module | Movie / Content
+Purpose | Master for movie presentation/content formats such as 2D and 3D. IMAX/4DX are retained here only when the business wants them as a selectable sales/content format; auditorium technology remains S_ScreenType.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieFormatID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+MovieFormatCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+FormatName | NVARCHAR | 100 | No |  |  |  |  | Internal format name. | Examples: 2D, 3D.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name. | Used by UI and sales channels.
+FormatImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Reference to format icon/image in storage/CDN. | Do not store binary image in SQL Server.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description. | Optional.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order. | Positive integer.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag. | Deactivate instead of delete when referenced.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_SoundFormat (18x10)
+M_SoundFormat
+Module | Movie / Content
+Purpose | Master for movie/show sound formats and audio technologies such as Dolby Atmos, Dolby Digital, PULZ, Auromax, DTS:X and 7.1.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+SoundFormatID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+SoundFormatCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+SoundFormatName | NVARCHAR | 100 | No |  |  |  |  | Internal sound format name.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name. | Used by UI and sales channels.
+SoundFormatImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Reference to sound logo/icon. | Storage/CDN reference.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_MovieLanguage (18x10)
+M_MovieLanguage
+Module | Movie / Content
+Purpose | Master for movie languages. Language is an independent movie classification and is displayed alongside movie format and sound format.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieLanguageID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+LanguageCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+LanguageName | NVARCHAR | 100 | No |  |  |  |  | Language name.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name.
+ShortCode | NVARCHAR | 10 | Yes |  |  |  |  | Short language code. | Example: HI, EN, TA.
+LanguageImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Optional language icon/image reference. | Storage/CDN reference.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_MovieCensor (19x10)
+M_MovieCensor
+Module | Movie / Content
+Purpose | Master for Indian movie censor certificates such as U, U/A, A and S.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieCensorID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+CensorCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code.
+CertificateCode | NVARCHAR | 20 | No |  |  |  |  | Certificate value. | Examples: U, U/A, A, S.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing certificate name.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Meaning/description.
+MinimumAge | INT | Yes |  |  |  |  | Optional age reference. | Do not treat as legal eligibility engine.
+CensorImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Certificate icon/image reference. | Storage/CDN reference.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_MovieGenre (18x10)
+M_MovieGenre
+Module | Movie / Content
+Purpose | Master for movie genres such as Action, Comedy, Drama, Thriller, Horror, Romance, Sci-Fi, etc.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieGenreID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+GenreCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code.
+GenreName | NVARCHAR | 100 | No |  |  |  |  | Genre name.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name.
+GenreImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Genre icon/image reference. | Storage/CDN reference.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_EventType (18x10)
+M_EventType
+Module | Movie / Content
+Purpose | Master for event screenings such as Birthday Party, Cricket Match, Football Match, Live Comedy, Live Concert, Corporate Event, Gaming Event and other special screenings.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+EventTypeID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+EventTypeCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code.
+EventTypeName | NVARCHAR | 100 | No |  |  |  |  | Event type name.
+DisplayName | NVARCHAR | 100 | No |  |  |  |  | Customer-facing display name.
+EventTypeImageURL | NVARCHAR | 500 | Yes |  |  |  |  | Event icon/image reference. | Storage/CDN reference.
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description.
+DisplayOrder | INT |  | No |  |  | 1 |  | Sort order.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_Distributor (24x10)
+M_Distributor
+Module | Movie / Content
+Purpose | Master for film distributors with company/contact details and support for multiple state-wise GST registrations.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+DistributorID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+DistributorCode | NVARCHAR | 30 | No |  |  |  | Yes | Business code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+DistributorName | NVARCHAR | 150 | No |  |  |  |  | Distributor/business name.
+CompanyName | NVARCHAR | 200 | No |  |  |  |  | Legal/company name.
+MobileNumber | NVARCHAR | 30 | Yes |  |  |  |  | Primary mobile number.
+EmailID | NVARCHAR | 150 | Yes |  |  |  |  | Primary email address.
+PANNumber | NVARCHAR | 20 | Yes |  |  |  |  | Distributor PAN if maintained.
+DefaultGSTNumber | NVARCHAR | 20 | Yes |  |  |  |  | Default GST registration reference. | Default GST registration reference; detailed state-wise GST structure will be designed later.
+AddressLine1 | NVARCHAR | 250 | Yes |  |  |  |  | Address.
+AddressLine2 | NVARCHAR | 250 | Yes |  |  |  |  | Address.
+StateID | INT |  | Yes | FK |  |  |  | State of the distributor's primary address. | FK to O_State. This is the distributor's primary address/business state; state-wise GST registrations are deferred for later design.
+CityName | NVARCHAR | 100 | Yes |  |  |  |  | City.
+PINCode | NVARCHAR | 15 | Yes |  |  |  |  | PIN code.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_DistributorTerm (25x10)
+M_DistributorTerm
+Module | Movie / Distribution
+Purpose | Reusable distributor share-term master selectable when assigning a distributor to a movie/film territory.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+DistributorTermID | INT |  | No | PK | Yes |  | Yes | Primary key. | Identity key.
+DistributorTermCode | NVARCHAR | 30 | No |  |  |  | Yes | Business term code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  |  |  | Yes | Optional external/integration code. | Unique when supplied.
+TermName | NVARCHAR | 150 | No |  |  |  |  | Name shown when selecting distributor share terms. | Examples: Bollywood (50/50/42.5/37.5/30/30/25/25), Hollywood (...).
+Description | NVARCHAR | 500 | Yes |  |  |  |  | Description of the commercial term.
+ShareBasis | NVARCHAR | 50 | No |  |  | NET_COLLECTION |  | Basis on which distributor share percentage is applied. | Controlled value to be finalized in Finance/Distribution rules.
+PreOpeningSharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage before official opening. | 0–100.
+Week1SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 1. | 0–100.
+Week2SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 2. | 0–100.
+Week3SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 3. | 0–100.
+Week4SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 4. | 0–100.
+Week5SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 5. | 0–100.
+Week6SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 6. | 0–100.
+Week7SharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage for Week 7. | 0–100.
+Week8OnwardsSharePct | DECIMAL | 5,2 | Yes |  |  |  |  | Distributor share percentage from Week 8 onward. | 0–100.
+IsActive | BIT |  | No |  |  | 1 |  | Active/inactive flag. | Deactivate rather than delete when referenced.
+CreatedBy | INT |  | No |  |  |  |  | User ID.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp.
+ModifiedBy | INT |  | Yes |  |  |  |  | User ID.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp.
+
+### M_Movie (37x10)
+M_Movie
+Module | Movie / Content
+Purpose | Core movie identity, dates, default screening values and status used by the Basic Details tab.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieID | INT |  | No | PK | Yes |  | Yes | Primary key for the movie master. | Identity key; never reused.
+MovieCode | NVARCHAR | 30 | No |  | No |  | Yes | Business movie code. | Unique.
+ERPCode | NVARCHAR | 50 | Yes |  | No |  | Yes | Optional ERP/integration code for the movie. | Unique when supplied; not the primary key.
+FilmTitle | NVARCHAR | 250 | No |  | No |  |  | Primary film title. | Required.
+AlternateTitle | NVARCHAR | 250 | Yes |  | No | NULL |  | Alternate/original/regional title. | Optional.
+TagLine | NVARCHAR | 500 | Yes |  | No | NULL |  | Movie tagline. | Optional.
+Synopsis | NVARCHAR | 4000 | Yes |  | No | NULL |  | Movie synopsis/description. | Supports online/internal presentation.
+MovieCensorID | INT |  | No | FK |  |  |  | Censor certificate. | FK → M_MovieCensor.MovieCensorID.
+DurationMinutes | INT |  | No |  | No | 0 |  | Movie running time. | Positive value.
+DefaultIntervalDurationMinutes | INT |  | No |  | No | 0 |  | Default movie interval duration. | Cinema-wise configuration may override this value; 0 means no interval by default.
+EndCreditDurationMinutes | INT |  | Yes |  | No | NULL |  | Reference duration for end credits. | Optional.
+AspectRatio | NVARCHAR | 30 | Yes |  | No | NULL |  | Presentation aspect ratio. | Examples: 2.39:1, 1.85:1.
+CountryOfOriginID | INT |  | Yes | FK |  |  |  | Primary country of origin. | FK → O_Country.CountryID.
+OriginalReleaseDate | DATE |  | Yes |  | No | NULL |  | Original release date. | Optional.
+OriginalReleaseYear | SMALLINT |  | Yes |  | No | NULL |  | Original release year. | Optional.
+OpeningDate | DATE |  | Yes |  | No | NULL |  | India/theatrical opening date for the movie record. | Optional until release schedule is confirmed.
+ReReleaseDate | DATE |  | Yes |  | No | NULL |  | Re-release date. | Optional.
+PaidPreviewDate | DATE |  | Yes |  | No | NULL |  | Paid preview date, if applicable. | Optional.
+PremiereDate | DATE |  | Yes |  | No | NULL |  | Premiere date, if applicable. | Optional.
+OTTReleaseDate | DATE |  | Yes |  | No | NULL |  | OTT release date. | Optional.
+DigitalPurchaseRentDate | DATE |  | Yes |  | No | NULL |  | Digital purchase/rent release date. | Optional.
+SatelliteTVReleaseDate | DATE |  | Yes |  | No | NULL |  | Satellite/TV release date. | Optional.
+TelevisionPremiereDate | DATE |  | Yes |  | No | NULL |  | Television premiere date. | Optional.
+ReReleaseVersionNote | NVARCHAR | 500 | Yes |  | No | NULL |  | Notes describing the re-release version. | Optional.
+IsEvent | BIT |  | No |  | No | 0 |  | Whether the movie record is also treated as an event. | When true, Event Details can be maintained.
+EventTypeID | INT |  | Yes | FK |  |  |  | Default event type when IsEvent is true. | FK → M_EventType.EventTypeID; optional.
+Status | VARCHAR | 30 | No |  | No | ACTIVE |  | Movie master status. | Suggested values ACTIVE, INACTIVE, ARCHIVED.
+IsActive | BIT |  | No |  | No | 1 |  | Active/inactive flag. | Deactivate instead of deleting referenced movies.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieGenreMap (15x10)
+M_MovieGenreMap
+Module | Movie / Content
+Purpose | Maps one movie to one or more genres selected on Basic Details.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieGenreMapID | INT |  | No | PK | Yes |  | Yes | Movie-genre mapping primary key. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+MovieGenreID | INT |  | No | FK |  |  |  | Selected master value. | FK → M_MovieGenre.MovieGenreID.
+DisplayOrder | INT |  | No |  |  | 1 |  | Order in which selected values are displayed. | Lower value appears first.
+IsPrimary | BIT |  | No |  | 0 |  |  | Whether this is the primary/default selection. | At most one primary value per movie where business rule requires.
+IsActive | BIT |  | No |  | 1 |  |  | Active mapping flag. | Deactivate instead of delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieLanguageMap (15x10)
+M_MovieLanguageMap
+Module | Movie / Content
+Purpose | Maps one movie to one or more languages selected on Basic Details.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieLanguageMapID | INT |  | No | PK | Yes |  | Yes | Movie-language mapping primary key. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+MovieLanguageID | INT |  | No | FK |  |  |  | Selected master value. | FK → M_MovieLanguage.MovieLanguageID.
+DisplayOrder | INT |  | No |  |  | 1 |  | Order in which selected values are displayed. | Lower value appears first.
+IsPrimary | BIT |  | No |  | 0 |  |  | Whether this is the primary/default selection. | At most one primary value per movie where business rule requires.
+IsActive | BIT |  | No |  | 1 |  |  | Active mapping flag. | Deactivate instead of delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieFormatMap (15x10)
+M_MovieFormatMap
+Module | Movie / Content
+Purpose | Maps one movie to one or more movie formats selected on Basic Details.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieFormatMapID | INT |  | No | PK | Yes |  | Yes | Movie-format mapping primary key. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+MovieFormatID | INT |  | No | FK |  |  |  | Selected master value. | FK → M_MovieFormat.MovieFormatID.
+DisplayOrder | INT |  | No |  |  | 1 |  | Order in which selected values are displayed. | Lower value appears first.
+IsPrimary | BIT |  | No |  | 0 |  |  | Whether this is the primary/default selection. | At most one primary value per movie where business rule requires.
+IsActive | BIT |  | No |  | 1 |  |  | Active mapping flag. | Deactivate instead of delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieSoundFormatMap (15x10)
+M_MovieSoundFormatMap
+Module | Movie / Content
+Purpose | Maps one movie to one or more sound formats selected on Basic Details.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieSoundFormatMapID | INT |  | No | PK | Yes |  | Yes | Movie-sound-format mapping primary key. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+SoundFormatID | INT |  | No | FK |  |  |  | Selected master value. | FK → M_SoundFormat.SoundFormatID.
+DisplayOrder | INT |  | No |  |  | 1 |  | Order in which selected values are displayed. | Lower value appears first.
+IsPrimary | BIT |  | No |  | 0 |  |  | Whether this is the primary/default selection. | At most one primary value per movie where business rule requires.
+IsActive | BIT |  | No |  | 1 |  |  | Active mapping flag. | Deactivate instead of delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieCredit (19x10)
+M_MovieCredit
+Module | Movie / Content
+Purpose | Cast and credits tab: actors, directors, producers, writers and other film credits.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieCreditID | BIGINT |  | No | PK | Yes |  | Yes | Credit record. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+CreditType | VARCHAR | 30 | No |  |  |  |  | Type of credit. | Examples: ACTOR, DIRECTOR, PRODUCER, WRITER, MUSIC, CINEMATOGRAPHER, EDITOR, OTHER.
+PersonName | NVARCHAR | 200 | No |  |  |  |  | Person credited. | Required.
+CharacterName | NVARCHAR | 200 | Yes |  |  |  |  | Character played by an actor. | Applicable to actor credits.
+RoleDescription | NVARCHAR | 500 | Yes |  |  |  |  | Additional role/credit description. | Optional.
+PersonImageURL | NVARCHAR | 1000 | Yes |  |  |  |  | Portrait/image reference. | Store URL/storage key, not binary.
+DisplayOrder | INT |  | No |  |  | 1 |  | Display order in cast/credits. | Lower value appears first.
+IsPrimary | BIT |  | No |  | 0 |  |  | Primary credit flag. | Optional.
+IsActive | BIT |  | No |  | 1 |  |  | Active mapping. | Deactivate rather than delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieDistributor (21x10)
+M_MovieDistributor
+Module | Movie / Content
+Purpose | Distributor tab: territory-wise distributor selection with reusable Distributor Term, effective dates and agreement PDF reference.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieDistributorID | BIGINT |  | No | PK | Yes |  | Yes | Movie territory/distributor assignment. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+FilmTerritoryID | INT |  | No | FK |  |  |  | Film/distribution territory. | FK → O_FilmTerritory.FilmTerritoryID.
+DistributorID | INT |  | No | FK |  |  |  | Assigned distributor. | FK → M_Distributor.DistributorID.
+DistributorTermID | INT |  | No | FK |  |  |  | Reusable distributor share term selected for this assignment. | FK → M_DistributorTerm.DistributorTermID.
+EffectiveFrom | DATE |  | Yes |  |  |  |  | Start date for distributor/term assignment. | Optional; use when commercial terms change during the movie run.
+EffectiveTo | DATE |  | Yes |  |  |  |  | End date for distributor/term assignment. | Must be >= EffectiveFrom when supplied.
+AgreementDate | DATE |  | Yes |  |  |  |  | Date of agreement. | Optional.
+AgreementFileName | NVARCHAR | 250 | Yes |  |  |  |  | Original agreement document name. | PDF/document reference.
+AgreementStorageKey | NVARCHAR | 1000 | Yes |  |  |  |  | Storage/CDN reference for agreement PDF. | Do not store binary document in SQL Server.
+Remarks | NVARCHAR | 1000 | Yes |  |  |  |  | Commercial remarks. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Whether assignment is active. | Deactivate rather than delete historical assignment.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieSalesChannel (17x10)
+M_MovieSalesChannel
+Module | Movie / Content
+Purpose | Sales Channel tab: allow/disallow the movie by cross-module sales channel.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieSalesChannelID | BIGINT |  | No | PK | Yes |  | Yes | Movie sales-channel mapping. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+SalesChannelID | INT |  | No | FK |  |  |  | Sales channel. | FK → O_SalesChannel.SalesChannelID.
+IsAllowed | BIT |  | No |  |  | 1 |  | Whether movie is allowed on this sales channel. | Disallowed channels cannot publish/sell the movie.
+EffectiveFrom | DATE |  | Yes |  |  |  |  | Start date of channel availability. | Optional.
+EffectiveTo | DATE |  | Yes |  |  |  |  | End date of channel availability. | Optional.
+Remarks | NVARCHAR | 500 | Yes |  |  |  |  | Channel-specific remarks. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Active mapping. | Deactivate rather than delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieFinancial (21x10)
+M_MovieFinancial
+Module | Movie / Content
+Purpose | Financials tab: budget, lifetime India/overseas collection, break-even and financial notes.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieFinancialID | BIGINT |  | No | PK | Yes |  | Yes | Movie financial profile record. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+BudgetAmount | DECIMAL | 18,2 | Yes |  |  |  |  | Movie budget. | Optional.
+BudgetCurrencyID | INT |  | Yes | FK |  |  |  | Currency for budget. | FK → O_Currency.CurrencyID.
+LifetimeIndiaCollection | DECIMAL | 18,2 | Yes |  |  |  |  | Lifetime theatrical collection in India. | Optional; monetary history/reference value.
+LifetimeIndiaCurrencyID | INT |  | Yes | FK |  |  |  | Currency for India collection. | FK → O_Currency.CurrencyID.
+LifetimeOverseasCollection | DECIMAL | 18,2 | Yes |  |  |  |  | Lifetime theatrical collection overseas. | Optional; monetary history/reference value.
+LifetimeOverseasCurrencyID | INT |  | Yes | FK |  |  |  | Currency for overseas collection. | FK → O_Currency.CurrencyID.
+BreakEvenAmount | DECIMAL | 18,2 | Yes |  |  |  |  | Reference break-even amount. | Optional.
+BreakEvenCurrencyID | INT |  | Yes | FK |  |  |  | Currency for break-even amount. | FK → O_Currency.CurrencyID.
+FinancialNotes | NVARCHAR | 2000 | Yes |  |  |  |  | Financial notes. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Active financial profile. | Only one current profile should be active per movie.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieEvent (18x10)
+M_MovieEvent
+Module | Movie / Content
+Purpose | Event Details tab: event-specific name, description, date/time and venue.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieEventID | BIGINT |  | No | PK | Yes |  | Yes | Event detail record for an event movie. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+EventName | NVARCHAR | 250 | Yes |  |  |  |  | Event name. | Optional.
+EventDescription | NVARCHAR | 2000 | Yes |  |  |  |  | Event description. | Optional.
+EventDate | DATE |  | Yes |  |  |  |  | Event date. | Optional.
+EventTime | TIME | 0 | Yes |  |  |  |  | Event start time. | Optional.
+VenueCinemaID | INT |  | Yes | FK |  |  |  | Optional venue cinema. | FK → C_Cinema.CinemaID.
+VenueDescription | NVARCHAR | 500 | Yes |  |  |  |  | Venue/venue notes where cinema reference alone is insufficient. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Active event detail. | Deactivate instead of delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieMedia (21x10)
+M_MovieMedia
+Module | Movie / Content
+Purpose | Media tab: posters, stills, trailers/videos, website/app media, external links and documents.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieMediaID | BIGINT |  | No | PK | Yes |  | Yes | Movie media asset record. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+MediaType | VARCHAR | 30 | No |  |  |  |  | Media type. | POSTER, STILL, TRAILER, VIDEO, WEBSITE, APP, EXTERNAL_LINK, DOCUMENT.
+TargetPlatform | VARCHAR | 20 | Yes |  |  |  |  | Target platform/channel. | WEBSITE, APP, BOTH, INTERNAL, SALES_CHANNEL.
+Title | NVARCHAR | 250 | Yes |  |  |  |  | Media title/caption. | Optional.
+MediaURL | NVARCHAR | 1000 | Yes |  |  |  |  | Public or internal URL where applicable. | For external media links or web/app assets.
+StorageKey | NVARCHAR | 1000 | Yes |  |  |  |  | Object-storage/CDN key for uploaded media. | Use for uploaded files.
+ThumbnailURL | NVARCHAR | 1000 | Yes |  |  |  |  | Thumbnail reference. | Optional.
+MimeType | NVARCHAR | 100 | Yes |  |  |  |  | File MIME type. | Optional.
+IsPrimary | BIT |  | No |  |  | 0 |  | Primary media for its media type/platform. | At most one primary where business rule requires.
+DisplayOrder | INT |  | No |  |  | 1 |  | Display order. | Lower value appears first.
+IsActive | BIT |  | No |  |  | 1 |  | Active media record. | Deactivate rather than delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieTaxBenefit (21x10)
+M_MovieTaxBenefit
+Module | Movie / Content
+Purpose | Tax Rebate / Tax Free tab: benefit type, applicable dates, state/region scope and supporting document.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieTaxBenefitID | BIGINT |  | No | PK | Yes |  | Yes | Movie tax-free/rebate assignment. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+BenefitType | VARCHAR | 20 | No |  |  |  |  | Benefit type. | TAX_FREE or TAX_REBATE.
+ApplicableFrom | DATE |  | No |  |  |  |  | Start date. | Required.
+ApplicableTo | DATE |  | Yes |  |  |  |  | End date. | Optional for continuing benefit.
+StateID | INT |  | Yes | FK |  |  |  | State to which benefit applies. | FK → O_State.StateID.
+RegionID | INT |  | Yes | FK |  |  |  | Optional region scope. | FK → O_Region.RegionID.
+BenefitPercentage | DECIMAL | 5,2 | Yes |  |  |  |  | Rebate percentage where applicable. | 0–100; not required for a tax-free flag.
+NotificationReference | NVARCHAR | 250 | Yes |  |  |  |  | Government notification/reference number. | Optional.
+SupportingDocumentStorageKey | NVARCHAR | 1000 | Yes |  |  |  |  | Storage reference for supporting document. | Do not store binary document in SQL Server.
+Remarks | NVARCHAR | 1000 | Yes |  |  |  |  | Tax benefit remarks. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Active tax benefit record. | Deactivate rather than delete.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieAccounting (19x10)
+M_MovieAccounting
+Module | Movie / Content
+Purpose | Finance & ERP tab: accounting references, internal tags, keywords and notes. Movie ERPCode itself remains on M_Movie.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieAccountingID | BIGINT |  | No | PK | Yes |  | Yes | Movie finance/ERP profile record. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+GLCode | NVARCHAR | 50 | Yes |  |  |  |  | Optional general ledger/accounting code. | Finance master reference; validate when Finance module is finalized.
+CostCenterCode | NVARCHAR | 50 | Yes |  |  |  |  | Optional cost center. | Finance master reference.
+RevenueAccountCode | NVARCHAR | 50 | Yes |  |  |  |  | Optional revenue account mapping. | Finance master reference.
+ExpenseAccountCode | NVARCHAR | 50 | Yes |  |  |  |  | Optional expense account mapping. | Finance master reference.
+InternalTags | NVARCHAR | 1000 | Yes |  |  |  |  | Internal tags/keywords. | Not customer-facing.
+InternalKeywords | NVARCHAR | 1000 | Yes |  |  |  |  | Search keywords for internal operations. | Optional.
+InternalNotes | NVARCHAR | 2000 | Yes |  |  |  |  | Internal notes. | Not customer-facing.
+IsActive | BIT |  | No |  |  | 1 |  | Active accounting profile. | Only one current profile should be active per movie.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### M_MovieCinemaConfig (18x10)
+M_MovieCinemaConfig
+Module | Movie / Content
+Purpose | Cinema-wise Movie Configuration tab: allows a cinema-specific interval duration to override the movie default.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+MovieCinemaConfigID | BIGINT |  | No | PK | Yes |  | Yes | Movie-to-cinema operational override record. | Identity key.
+MovieID | INT |  | No | FK |  |  |  | Movie. | FK → M_Movie.MovieID.
+CinemaID | INT |  | No | FK |  |  |  | Cinema where override applies. | FK → C_Cinema.CinemaID.
+OverrideIntervalDuration | BIT |  | No |  |  | 0 |  | Whether cinema overrides movie default interval. | If 0, use M_Movie.DefaultIntervalDurationMinutes.
+IntervalDurationMinutes | INT |  | Yes |  |  |  |  | Cinema-specific interval duration. | Required when OverrideIntervalDuration = 1; may be 0 for no interval.
+EffectiveFrom | DATE |  | Yes |  |  |  |  | Start date for cinema-specific setting. | Optional.
+EffectiveTo | DATE |  | Yes |  |  |  |  | End date for cinema-specific setting. | Optional.
+Remarks | NVARCHAR | 500 | Yes |  |  |  |  | Operational notes. | Optional.
+IsActive | BIT |  | No |  |  | 1 |  | Active configuration. | Deactivate rather than delete historical settings.
+CreatedBy | INT |  | No | FK* |  |  |  | User who created record. | FK to SEC_User when Security module is finalized.
+CreatedDate | DATETIME2 | 3 | No |  |  | SYSUTCDATETIME() |  | UTC creation timestamp. | Store UTC.
+ModifiedBy | INT |  | Yes | FK* |  |  |  | User who last modified record. | FK to SEC_User when Security module is finalized.
+ModifiedDate | DATETIME2 | 3 | Yes |  |  |  |  | UTC modification timestamp. | Store UTC.
+
+### MOVIE_MASTER_ROADMAP (18x3)
+Movie / Content Module — Database Blueprint v6
+UI Tab / Area | Table | Purpose
+Basic Details | M_Movie | Core movie identity, classification, dates, default duration/interval and status.
+Basic Details | M_MovieGenreMap | Multiple genres.
+Basic Details | M_MovieLanguageMap | Multiple languages.
+Basic Details | M_MovieFormatMap | Multiple movie formats.
+Basic Details | M_MovieSoundFormatMap | Multiple sound formats.
+Cast & Credits | M_MovieCredit | Actors, directors, producers, writers and other credits.
+Distributor & Share | M_DistributorTerm | Reusable weekly/pre-opening distributor share terms.
+Distributor & Share | M_MovieDistributor | Movie + film territory + distributor + selected term + agreement.
+Sales Channel | M_MovieSalesChannel | Allow/disallow movie by sales channel.
+Financials | M_MovieFinancial | Budget, India/overseas lifetime collection and break-even.
+Event Details | M_MovieEvent | Event-specific information.
+Media | M_MovieMedia | Poster, stills, trailers/videos, website/app links and documents.
+Tax Rebate / Tax Free | M_MovieTaxBenefit | Tax-free/rebate assignments by date and geography.
+Finance & ERP | M_MovieAccounting | Accounting codes, cost center and internal information.
+Cinema-wise Interval | M_MovieCinemaConfig | Cinema-specific override of default movie interval duration.
+
+### FIN_TaxStructure (27x10)
+FIN_TaxStructure
+Module | Finance / Tax |  | Database | Microsoft SQL Server 2025
+Purpose | Reusable tax-component structure containing Tax1–Tax10 flags and labels.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+TaxStructureID | INT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+TaxStructureCode | NVARCHAR | 30 | NO |  | NO |  | YES | Business code for the tax structure. | Unique within table.
+ERPCode | NVARCHAR | 50 | YES |  | NO |  | YES | ERP/integration identifier. | Unique when supplied.
+TaxStructureName | NVARCHAR | 150 | NO |  | NO |  | NO | Name shown to administrators. | Required.
+Tax1_CGST | BIT |  | NO |  | NO | 0 | NO | Tax1 component flag for CGST. | 1 when CGST is part of the structure; detailed rate/method is defined in FIN_TaxRuleComponent.
+Tax2_SGST | BIT |  | NO |  | NO | 0 | NO | Tax2 component flag for SGST. | 1 when SGST is part of the structure; detailed rate/method is defined in FIN_TaxRuleComponent.
+Tax3_ServiceCharge | BIT |  | NO |  | NO | 0 | NO | Tax3 component flag for Service Charge. | 1 when Service Charge is part of the structure.
+Tax4_LBET | BIT |  | NO |  | NO | 0 | NO | Tax4 component flag for LBET. | 1 when LBET is part of the structure.
+Tax5_MaintenanceCharge | BIT |  | NO |  | NO | 0 | NO | Tax5 component flag for Maintenance Charge. | 1 when Maintenance Charge is part of the structure.
+Tax6_SGSTRebate | BIT |  | NO |  | NO | 0 | NO | Tax6 component flag for SGST Rebate. | 1 when SGST Rebate is part of the structure.
+Tax7 | BIT |  | NO |  | NO | 0 | NO | Generic Tax7 component flag. | Component definition/rule is stored in FIN_TaxRuleComponent.
+Tax8 | BIT |  | NO |  | NO | 0 | NO | Generic Tax8 component flag. | Component definition/rule is stored in FIN_TaxRuleComponent.
+Tax9 | BIT |  | NO |  | NO | 0 | NO | Generic Tax9 component flag. | Component definition/rule is stored in FIN_TaxRuleComponent.
+Tax10 | BIT |  | NO |  | NO | 0 | NO | Generic Tax10 component flag. | Component definition/rule is stored in FIN_TaxRuleComponent.
+EffectiveFrom | DATE |  | NO |  | NO |  | NO | Date from which the structure can be used. | Required.
+EffectiveTo | DATE |  | YES |  | NO |  | NO | Optional end date. | Must be on/after EffectiveFrom when supplied.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Administrative notes. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Active/inactive flag. | Deactivate rather than delete when referenced.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who created the record. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+ModifiedBy | INT |  | YES |  | NO |  | NO | User who last modified the record. | Optional.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO |  | NO | UTC modification timestamp. | System maintained.
+
+### FIN_TaxRule (27x10)
+FIN_TaxRule
+Module | Finance / Tax |  | Database | Microsoft SQL Server 2025
+Purpose | Determines when a tax structure/rule applies based on gross ticket amount, geography, cinema, seat category and effective dates.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+TaxRuleID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key for a tax rule. | System generated; never reused.
+TaxRuleCode | NVARCHAR | 40 | NO |  | NO |  | YES | Business code for the rule. | Unique within table.
+ERPCode | NVARCHAR | 50 | YES |  | NO |  | YES | ERP/integration identifier. | Unique when supplied.
+TaxRuleName | NVARCHAR | 200 | NO |  | NO |  | NO | Human-readable tax rule name. | Required.
+TaxStructureID | INT |  | NO | FK | NO |  | NO | Tax structure used by this rule. | FK → FIN_TaxStructure.TaxStructureID.
+MinGrossAmount | DECIMAL | 18,2 | YES |  | NO |  | NO | Minimum patron-facing gross ticket amount. | Inclusive boundary; NULL means no lower bound.
+MaxGrossAmount | DECIMAL | 18,2 | YES |  | NO |  | NO | Maximum patron-facing gross ticket amount. | Inclusive boundary; NULL means no upper bound; Min must not exceed Max.
+CountryID | INT |  | YES | FK | NO |  | NO | Optional country scope. | FK → O_Country.CountryID.
+StateID | INT |  | YES | FK | NO |  | NO | Optional state scope. | FK → O_State.StateID.
+CinemaID | INT |  | YES | FK | NO |  | NO | Optional cinema-specific scope. | FK → C_Cinema.CinemaID.
+ScreenCategoryID | INT |  | YES | FK | NO |  | NO | Optional seat-category scope. | FK → S_ScreenCategory.ScreenCategoryID.
+EffectiveFrom | DATE |  | NO |  | NO |  | NO | Rule effective start date. | Required.
+EffectiveTo | DATE |  | YES |  | NO |  | NO | Rule effective end date. | Must be on/after EffectiveFrom when supplied.
+Priority | INT |  | NO |  | NO | 100 | NO | Rule precedence when multiple rules match. | Lower number = higher priority.
+Status | VARCHAR | 20 | NO |  | NO | ACTIVE | NO | Rule lifecycle status. | Suggested values ACTIVE, INACTIVE, DRAFT.
+IsDefault | BIT |  | NO |  | NO | 0 | NO | Fallback/default rule indicator. | Only one default rule should apply within a defined scope.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Administrative notes. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Active/inactive flag. | Deactivate rather than delete when referenced.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who created the rule. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+ModifiedBy | INT |  | YES |  | NO |  | NO | User who last modified the rule. | Optional.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO |  | NO | UTC modification timestamp. | System maintained.
+
+### FIN_TaxRuleComponent (22x10)
+FIN_TaxRuleComponent
+Module | Finance / Tax |  | Database | Microsoft SQL Server 2025
+Purpose | Component-level calculation definition for each Tax1–Tax10 slot in a tax rule.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+TaxRuleComponentID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate primary key. | System generated; never reused.
+TaxRuleID | BIGINT |  | NO | FK | NO |  | NO | Parent tax rule. | FK → FIN_TaxRule.TaxRuleID.
+TaxSlot | TINYINT |  | NO |  | NO |  | NO | Tax slot 1–10 matching the Tax Structure. | Must be between 1 and 10; one active component per slot per rule.
+ComponentCode | VARCHAR | 30 | NO |  | NO |  | NO | Logical component code such as CGST, SGST, SERVICE_CHARGE or LBET. | Must match the selected tax structure slot.
+CalculationMethod | VARCHAR | 30 | NO |  | NO |  | NO | How the component is calculated. | Suggested values INCLUSIVE_PERCENTAGE, PERCENTAGE_ON_NET, PERCENTAGE_ON_GROSS, FIXED_GROSS, FIXED_NET, FORMULA, REBATE, NOT_APPLICABLE.
+RatePercentage | DECIMAL | 9,4 | YES |  | NO |  | NO | Percentage rate when applicable. | Required for percentage methods.
+FixedGrossAmount | DECIMAL | 18,2 | YES |  | NO |  | NO | Fixed gross component amount. | Used for fixed-gross calculations.
+FixedNetAmount | DECIMAL | 18,2 | YES |  | NO |  | NO | Fixed net component amount. | Used for fixed-net calculations.
+FormulaExpression | NVARCHAR | 1000 | YES |  | NO |  | NO | Controlled formula expression for formula-based components such as LBET. | Must use an approved formula grammar; never execute arbitrary code.
+IsApplicable | BIT |  | NO |  | NO | 1 | NO | Whether this component is active in the rule. | 0 permits retaining a configured component without applying it.
+DisplayOrder | TINYINT |  | NO |  | NO | 1 | NO | Calculation/display order. | Lower values calculate/display first.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Component-specific notes. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Active/inactive flag. | Deactivate rather than delete when referenced.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who created the component. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+ModifiedBy | INT |  | YES |  | NO |  | NO | User who last modified the component. | Optional.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO |  | NO | UTC modification timestamp. | System maintained.
+
+### TKT_Show (41x10)
+TKT_Show
+Module | Ticketing / Schedule Manager |  | Database | Microsoft SQL Server 2025
+Purpose | Core scheduled-show record linking cinema, screen, movie, date/time, format, language, sound, operational status and show-level sales-channel availability.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ShowID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate key for one scheduled show. | System generated; never reused.
+ShowCode | NVARCHAR | 40 | NO |  | NO |  | YES | Operational show code. | Unique within table.
+ERPCode | NVARCHAR | 50 | YES |  | NO |  | YES | ERP/integration identifier. | Unique when supplied.
+CinemaID | INT |  | NO | FK | NO |  | NO | Cinema where the show is scheduled. | FK → C_Cinema.CinemaID.
+ScreenID | INT |  | NO | FK | NO |  | NO | Physical screen/auditorium. | FK → S_Screen.ScreenID; must belong to CinemaID.
+MovieID | INT |  | NO | FK | NO |  | NO | Movie being screened. | FK → M_Movie.MovieID.
+MovieLanguageID | INT |  | NO | FK | NO |  | NO | Language selected for this show. | FK → M_MovieLanguage.MovieLanguageID; must be configured for the movie.
+MovieFormatID | INT |  | NO | FK | NO |  | NO | Format selected for this show. | FK → M_MovieFormat.MovieFormatID; must be configured for the movie.
+SoundFormatID | INT |  | NO | FK | NO |  | NO | Sound format selected for this show. | FK → M_SoundFormat.SoundFormatID; must be configured for the movie and supported by the screen.
+ShowDate | DATE |  | NO |  | NO |  | NO | Calendar date displayed to the manager. | Required.
+BusinessDate | DATE |  | NO |  | NO |  | NO | Cinema business date. | Derived using C_Cinema.BusinessDayStartTime; stored for reporting and schedule grouping.
+StartDateTime | DATETIME2 | 3 | NO |  | NO |  | NO | Actual scheduled start date/time. | Required; screen overlap validation applies.
+EndDateTime | DATETIME2 | 3 | NO |  | NO |  | NO | Calculated scheduled end date/time. | System calculated from movie duration + interval/end-credit configuration.
+DurationMinutes | INT |  | NO |  | NO |  | NO | Snapshot of movie duration for this show. | Copied from movie configuration at scheduling time.
+IntervalDurationMinutes | INT |  | NO |  | NO |  | NO | Interval duration for this show. | Movie default → cinema override; snapshot retained on show.
+EndCreditDurationMinutes | INT |  | NO |  | NO | 0 | NO | End-credit duration used in scheduling. | Snapshot from movie configuration.
+ScreenFreeTimeMinutes | INT |  | NO |  | NO | 10 | NO | Operational gap required before next show. | Used to calculate next eligible start time.
+NextShowEarliestStartDateTime | DATETIME2 | 3 | YES |  | NO |  | NO | Earliest next-show start based on end time and screen free time. | System calculated.
+ShowStatus | VARCHAR | 20 | NO |  | NO | PLANNED | NO | Operational show status. | Allowed values OPEN, CLOSE, PLANNED, INACTIVE.
+BookingOpenDateTime | DATETIME2 | 3 | YES |  | NO |  | NO | When booking is allowed to open. | Optional override; may inherit cinema defaults.
+BookingCloseDateTime | DATETIME2 | 3 | YES |  | NO |  | NO | When booking is closed. | Optional override; may inherit cinema defaults.
+CancellationCutoffMinutes | INT |  | YES |  | NO |  | NO | Minutes before show after which cancellation is disallowed. | Optional override; may inherit cinema defaults.
+IsSpecialShow | BIT |  | NO |  | NO | 0 | NO | Marks a special/premium/event show operationally. | Does not by itself alter pricing.
+IsBoxOfficeAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold at the cinema box office. | Sales-channel availability only; does not alter ticket price.
+IsWebsiteAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold on the cinema website. | Sales-channel availability only; does not alter ticket price.
+IsMobileAppAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold on the cinema mobile app. | Sales-channel availability only; does not alter ticket price.
+IsBookMyShowAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold through BookMyShow. | Sales-channel availability only; does not alter ticket price.
+IsDistrictAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold through District. | Sales-channel availability only; does not alter ticket price.
+IsOtherChannelAllowed | BIT |  | NO |  | NO | 1 | NO | Whether the show can be sold through other configured/approved channels. | Sales-channel availability only; does not alter ticket price.
+SalesChannelRemarks | NVARCHAR | 500 | YES |  | NO |  | NO | Show-level sales-channel note. | Optional.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Manager notes. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Active/inactive flag. | Deactivate rather than delete once referenced.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who created the show. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+ModifiedBy | INT |  | YES |  | NO |  | NO | User who last modified the show. | Optional.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO |  | NO | UTC modification timestamp. | System maintained.
+
+### TKT_ShowPricing (20x10)
+TKT_ShowPricing
+Module | Ticketing / Schedule Manager |  | Database | Microsoft SQL Server 2025
+Purpose | Manual show ticket pricing by seat category, with optional 3D price and resolved tax-rule reference.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ShowPricingID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate key for show pricing by seat category. | System generated; never reused.
+ShowID | BIGINT |  | NO | FK | NO |  | NO | Scheduled show. | FK → TKT_Show.ShowID.
+ScreenCategoryID | INT |  | NO | FK | NO |  | NO | Seat category being priced. | FK → S_ScreenCategory.ScreenCategoryID.
+CapacitySnapshot | INT |  | NO |  | NO |  | NO | Sellable/eligible capacity for the category at schedule creation/publish. | Snapshot from the active screen layout; physical capacity remains defined by S_ScreenLayout.
+TicketPrice | DECIMAL | 18,2 | NO |  | NO |  | NO | Manager-entered standard ticket price. | Always enabled and manually entered; not channel-specific.
+TicketPrice3D | DECIMAL | 18,2 | YES |  | NO |  | NO | Optional 3D ticket price. | Enabled only when the selected movie/show is a 3D configuration; otherwise must remain NULL.
+TaxRuleID | BIGINT |  | YES | FK | NO |  | NO | Tax rule resolved for this price/category/show. | FK → FIN_TaxRule.TaxRuleID; system resolves rule based on gross amount and scope.
+PricingSource | VARCHAR | 20 | NO |  | NO | MANUAL | NO | How the price was entered. | Suggested values MANUAL, COPIED.
+CopiedFromShowPricingID | BIGINT |  | YES | FK | NO |  | NO | Source pricing row when copied. | Self-reference → TKT_ShowPricing.ShowPricingID.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Pricing notes. | Optional.
+IsActive | BIT |  | NO |  | NO | 1 | NO | Active/inactive flag. | Deactivate rather than delete when referenced.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who created the pricing. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+ModifiedBy | INT |  | YES |  | NO |  | NO | User who last modified the pricing. | Optional.
+ModifiedDate | DATETIME2 | 3 | YES |  | NO |  | NO | UTC modification timestamp. | System maintained.
+
+### TKT_ShowCopyBatch (22x10)
+TKT_ShowCopyBatch
+Module | Ticketing / Schedule Manager |  | Database | Microsoft SQL Server 2025
+Purpose | Audit/control header for Copy & Paste and Bulk Copy schedule operations.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ShowCopyBatchID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate key for one copy/paste or bulk-copy operation. | System generated; never reused.
+BatchCode | NVARCHAR | 40 | NO |  | NO |  | YES | Business identifier for the copy operation. | Unique within table.
+CinemaID | INT |  | NO | FK | NO |  | NO | Cinema for the source schedule. | FK → C_Cinema.CinemaID.
+SourceBusinessDate | DATE |  | NO |  | NO |  | NO | Business date copied from. | Required.
+CopyShowTiming | BIT |  | NO |  | NO | 1 | NO | Whether timing is copied. | Manager can adjust timing before save.
+CopyMovie | BIT |  | NO |  | NO | 1 | NO | Whether movie is copied. | Required for normal schedule copy.
+CopyLanguage | BIT |  | NO |  | NO | 1 | NO | Whether language is copied. | Optional.
+CopyFormat | BIT |  | NO |  | NO | 1 | NO | Whether movie format is copied. | Optional.
+CopySoundFormat | BIT |  | NO |  | NO | 1 | NO | Whether sound format is copied. | Optional.
+CopyTicketPricing | BIT |  | NO |  | NO | 1 | NO | Whether ticket pricing is copied. | Explicit option; pricing is never changed by sales channel.
+CopyShowStatus | BIT |  | NO |  | NO | 1 | NO | Whether source show status is copied. | Optional.
+ExistingShowAction | VARCHAR | 20 | NO |  | NO | SKIP | NO | Action when destination show already exists. | Allowed values SKIP, OVERWRITE, CREATE_NEW.
+ChangeStatusAfterPaste | VARCHAR | 20 | YES |  | NO |  | NO | Optional status to assign after paste. | Allowed values OPEN, CLOSE, PLANNED, INACTIVE.
+BatchStatus | VARCHAR | 20 | NO |  | NO | DRAFT | NO | Copy operation status. | Suggested values DRAFT, COMPLETED, PARTIAL, CANCELLED.
+Remarks | NVARCHAR | 500 | YES |  | NO |  | NO | Operation notes. | Optional.
+CreatedBy | INT |  | NO |  | NO |  | NO | User who initiated the copy. | FK to future security user master.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.
+
+### TKT_ShowCopyBatchDetail (16x10)
+TKT_ShowCopyBatchDetail
+Module | Ticketing / Schedule Manager |  | Database | Microsoft SQL Server 2025
+Purpose | Line-level audit of each show copied from a source date to a destination date.
+Column Name | Data Type | Length / Precision | Nullable | Key | Identity | Default | Unique | Description | Business Rule
+ShowCopyBatchDetailID | BIGINT |  | NO | PK | YES (1,1) |  | YES | Surrogate key for each source-to-destination copied show. | System generated; never reused.
+ShowCopyBatchID | BIGINT |  | NO | FK | NO |  | NO | Parent copy operation. | FK → TKT_ShowCopyBatch.ShowCopyBatchID.
+SourceShowID | BIGINT |  | NO | FK | NO |  | NO | Source show selected for copying. | FK → TKT_Show.ShowID.
+DestinationCinemaID | INT |  | NO | FK | NO |  | NO | Destination cinema. | FK → C_Cinema.CinemaID.
+DestinationBusinessDate | DATE |  | NO |  | NO |  | NO | Destination business date. | Required.
+DestinationShowID | BIGINT |  | YES | FK | NO |  | NO | Show created/updated by the operation. | FK → TKT_Show.ShowID; NULL when skipped/failed.
+ActionTaken | VARCHAR | 20 | NO |  | NO |  | NO | Result of the copy for this show. | Suggested values CREATED, OVERWRITTEN, SKIPPED, FAILED.
+PricingCopied | BIT |  | NO |  | NO | 0 | NO | Whether pricing was copied. | Records actual outcome.
+StatusCopied | BIT |  | NO |  | NO | 0 | NO | Whether show status was copied. | Records actual outcome.
+ErrorMessage | NVARCHAR | 1000 | YES |  | NO |  | NO | Failure/rejection reason. | Populated only when ActionTaken = FAILED.
+CreatedDate | DATETIME2 | 3 | NO |  | NO | SYSUTCDATETIME() | NO | UTC creation timestamp. | System maintained.

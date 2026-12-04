@@ -1,0 +1,114 @@
+# Architecture
+
+## Big picture
+
+```
+                 ┌──────────────┐   ┌──────────────┐   ┌───────────────────────┐
+ Customers ────▶ │  apps/web    │   │  apps/admin  │◀─ │ Cinema staff          │
+                 └──────┬───────┘   └──────┬───────┘   └───────────────────────┘
+                        │                  │
+   Client POS ─────┐    │                  │          Client reporting UI
+   BookMyShow ──┐  │    │                  │                   │
+   District ────┤  │    │                  │                   │
+                ▼  ▼    ▼                  ▼                   ▼
+          ┌─────────┐ ┌─────────┐ ┌────────────┐ ┌───────────┐ ┌───────────┐
+          │ partner │ │ booking │ │ backoffice │ │ inventory │ │ reporting │
+          │  :4005  │ │  :4001  │ │   :4002    │ │   :4003   │ │   :4004   │
+          └────┬────┘ └────┬────┘ └─────┬──────┘ └─────┬─────┘ └─────┬─────┘
+               └───────────┴─────┬──────┴──────────────┴─────────────┘
+                                 ▼
+                    ┌──────────────────────────┐      ┌───────────────────────┐
+                    │ SQL Server (one database)│      │ Shared folder         │
+                    │ RLS on TenantId          │      │ /uploads (images)     │
+                    └──────────────────────────┘      └───────────────────────┘
+```
+
+A reverse proxy (IIS/ARR or nginx — client's choice) sits in front and routes:
+
+| Public path | Target |
+| --- | --- |
+| `/api/booking/*` | booking :4001 |
+| `/api/admin/*` | backoffice :4002 |
+| `/api/inventory/*` | inventory :4003 |
+| `/api/reports/*` | reporting :4004 |
+| `/api/partner/*` | partner :4005 |
+| `/uploads/*` | static files from the shared folder (no Node) |
+| everything else | built SPA bundles for web/admin |
+
+Node processes must **not** be reachable directly — only through the proxy
+(`TRUST_PROXY` relies on this; see tenancy-and-security.md).
+
+## Service responsibilities
+
+| Service | Owns (writes) | Reads | Callers |
+| --- | --- | --- | --- |
+| booking | Customer, Booking, BookingSeat, ShowSeat state, Payment, Refund, VoucherRedemption, IdempotencyKey | shows, prices, tax, vouchers | web app, client POS |
+| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, Tax*, Voucher, EmailTemplate, uploads; **creates ShowSeat rows when a show is published** | — | admin app |
+| inventory | Product*, Recipe*, Store, Supplier, PurchaseOrder, Grn, StockTransfer, StockAdjustment, StockLedger, StockBalance, FnbSale | cinemas, users | admin app, client POS |
+| reporting | nothing (read-only DB login) | everything, via views | client reporting UI |
+| partner | PartnerApiKey usage logs; bookings **through booking's service layer** | shows, availability | BookMyShow, District, POS |
+
+**Rule:** a table has exactly one owning service for writes. Another service
+that needs to change it calls the owner's **service module** (shared code in-process,
+not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confirm.
+
+To make that possible, the booking business logic lives in
+`packages/booking-core` (hold, confirm, cancel, pricing), used by both
+`services/booking` and `services/partner`. Keep HTTP concerns out of it.
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT), views for reporting |
+| `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
+| `@cbp/booking-core` | availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
+| `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup. Unit-tested heavily |
+
+## Background jobs
+
+No in-process cron spread across services. One worker entry point per service
+that needs it, each job guarded by `sp_getapplock` so only one instance runs it
+even if the client scales out:
+
+| Job | Where | Interval | Purpose |
+| --- | --- | --- | --- |
+| `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
+| `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
+| `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
+| `closeShows` | backoffice worker | 5 min | move shows past start+grace to CLOSED; compute show tax |
+| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys |
+
+Run as separate processes: `npm run worker -w services/booking`. The client can
+use Windows services / pm2 / NSSM — their call.
+
+## Environment variables (validated in `@cbp/common/env`)
+
+| Var | Notes |
+| --- | --- |
+| `NODE_ENV` | `development` / `test` / `production` |
+| `PORT` | per service |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
+| `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
+| `DB_POOL_MAX` | default 20 per process |
+| `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
+| `JWT_PUBLIC_KEY_PATH` | every service (verify) |
+| `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) | |
+| `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
+| `CORS_ALLOWED_ORIGINS` | comma list; no wildcard in production |
+| `TRUST_PROXY` | default `1` |
+| `UPLOAD_ROOT` | absolute path of the shared folder; **outside** the code directory |
+| `UPLOAD_PUBLIC_BASE` | default `/uploads` |
+| `MAX_UPLOAD_MB` | default 5 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
+| `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
+| `LOG_LEVEL` | default `info` |
+
+Gateway credentials are **per tenant, in the database, encrypted** — never env vars.
+
+## Deployment handover (client deploys)
+
+We deliver: build scripts, `docs/deploy.md` (written in week 8) covering
+DB creation, the two DB logins, `ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`,
+running migrations/seeds, key generation, proxy config samples (IIS + nginx),
+and process manager setup. Hosting and operations are theirs.

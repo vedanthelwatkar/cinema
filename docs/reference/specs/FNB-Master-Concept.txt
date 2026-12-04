@@ -1,0 +1,984 @@
+The workbook I’ve designed contains 21 sheets, covering the full Product + Recipe architecture:
+
+      00_ReadMe
+      01_Table_Index
+      02_ProductCategory
+      03_UOM
+      04_UOMConversion
+      05_ProductType
+      06_Brand
+      07_Product
+      08_ProductVariant
+      09_ProductMedia
+      10_Recipe
+      11_RecipeIngredient
+      12_RecipeVariantMap
+      13_VariantPackaging
+      14_PreparationSteps
+      15_Allergen
+      16_ProductAllergen
+      17_ProductNutrition
+      18_ComboComponent
+      19_Relationships
+      20_Implementation_Notes
+      21_Sample_Mapping
+
+Every table is documented field-by-field with:
+
+Field Name | Data Type | Length/Precision | Nullable | PK/FK | Reference Table |
+Default/Derived | UI Behaviour | Description | Example | Validation Rules
+
+I’ve also incorporated the important decisions we locked: recipe versioning and validity,
+implicit/default variants, weight/volume/count/dimension/composite serving types, recipe yield
+and process loss, proportional ingredient consumption versus fixed packaging consumption,
+derived nutrition and allergens, packaged-product barcode/MRP handling, standard vs cinema-
+specific recipe overrides, and combo component depletion.
+
+As soon as the spreadsheet runtime becomes available, I can generate this exact workbook as
+Kserasera_FnB_Product_Recipe_Table_Structure.xlsx without needing you to repeat
+anything.
+
+how much time do you need and why is this subscription worst than go
+Worked for 13s
+
+Dost, this is not a matter of me needing more time. The spreadsheet runtime is failing
+immediately, so waiting 10 minutes or an hour would not make it finish in the background.
+
+What I can say clearly is:
+      I cannot see or compare the backend assigned to your Go subscription versus this
+       paid subscription.
+      A higher subscription does not necessarily mean every individual tool session will be
+       healthier at every moment.
+      In this conversation, the file/container runtime is failing at system level, even before
+       Excel generation can begin.
+      So this is a session/tool availability issue, not a complexity issue with your Excel file.
+
+I also don’t want to keep telling you “wait” because I cannot estimate when that backend will
+recover.
+
+The quickest practical route is to open a fresh chat and ask:
+
+Create an Excel file for Kserasera F&B Product + Recipe table structure. Use the Product
+and Recipe specification from my Cinema Application project.
+
+Because this is a Project, the new chat may still have access to the project context, and a fresh
+session may get a healthy artifact runtime.
+
+Your workbook specification itself is already complete: Product, Variant, UOM, UOM
+conversion, Product Type, Brand, Media, Recipe, Recipe Ingredients, Variant Mapping,
+Variant Packaging, Preparation Steps, Allergens, Nutrition, Combo Components,
+relationship map, implementation notes, and sample mapping.
+
+If you prefer not to start a new chat, I can also give you the entire Excel table structure as
+copy-paste-ready tables here, so your developer can start immediately.
+
+yes please give
+
+Yes, Dost. Below is the copy-paste-ready database/data-dictionary structure for the complete
+Product Master + Recipe/BOM design.
+
+I recommend creating one Excel sheet for each table below. The structure deliberately keeps
+Cinema Pricing, live stock, suppliers, purchase rates, promotions, sales-channel availability
+and tax rules outside Product Master, because those belong to their respective modules.
+
+
+
+
+KSERASERA F&B — PRODUCT +
+RECIPE TABLE STRUCTURE
+1. TABLE INDEX
+No.       Table Name                           Purpose
+1 FNB_ProductCategory        Product Category / Subcategory
+2 FNB_UOM                    Unit of Measure master
+3 FNB_UOMConversion          UOM conversion rules
+4 FNB_ProductType            Product Type and derived system behaviour
+5 FNB_Brand                  Brand master
+6 FNB_Product                Main Product identity
+7 FNB_ProductVariant         Variant / SKU / serving definition
+8 FNB_ProductMedia           Product and Variant images/media
+9 FNB_Recipe                 Recipe header, version and yield
+10 FNB_RecipeIngredient      Recipe/BOM ingredient lines
+11 FNB_RecipeVariantMap      Recipe-to-variant portion mapping
+12 FNB_VariantPackaging      Variant-specific packaging consumption
+13 FNB_RecipePreparationStep Preparation instructions
+14 FNB_Allergen              Allergen reference master
+15 FNB_ProductAllergen       Derived/approved Product allergens
+16 FNB_ProductNutrition      Nutrition by Product/Variant
+17 FNB_ComboComponent        Combo / Bundle components
+
+
+
+2. FNB_ProductCategory
+                                          Reference /
+      Field         Data Type    Null Key                          Description
+                                             Default
+ProductCategoryID BIGINT         No PK Identity            Unique Category ID
+                                                           Allows Subcategory
+ParentCategoryID BIGINT          Yes FK Self reference
+                                                           hierarchy
+CategoryCode      VARCHAR(30) No UQ                        Stable Category code
+CategoryName      VARCHAR(100) No                          Category name
+DisplaySequence   INT          Yes  0                      Display ordering
+IsActive          BOOLEAN      No   TRUE                   Active / Inactive
+                                    Current
+CreatedAt         DATETIME     No                          Audit
+                                    Timestamp
+CreatedBy         BIGINT       No   User                   Audit
+ModifiedAt        DATETIME     Yes                         Audit
+ModifiedBy        BIGINT       Yes  User                   Audit
+
+Example
+Category:
+
+Popcorn
+
+Subcategory:
+
+Flavoured Popcorn
+
+
+
+
+3. FNB_UOM
+      Field        Data Type Null Key Default / Example    Description
+UOMID            BIGINT      No PK Identity             Unique UOM
+UOMCode          VARCHAR(20) No UQ GM                   UOM code
+UOMName          VARCHAR(50) No       Gram              Name
+UOMClass         VARCHAR(30) No       WEIGHT            UOM category
+Symbol           VARCHAR(15) Yes      g                 Display symbol
+DecimalPrecision INT         No       3                 Quantity precision
+IsActive         BOOLEAN     No       TRUE              Active status
+
+Recommended UOM Classes
+WEIGHT
+
+VOLUME
+
+COUNT
+
+DIMENSION
+
+SALES_UNIT
+
+Examples:
+
+Gram
+Kg
+ml
+Litre
+Piece
+Each
+Tub
+Cup
+Bottle
+Portion
+Pizza
+Combo
+Inch
+
+
+
+
+4. FNB_UOMConversion
+       Field      Data Type   Null Key Example Description
+UOMConversionID BIGINT        No PK 1         ID
+FromUOMID       BIGINT        No FK Kg        Source UOM
+ToUOMID         BIGINT        No FK Gram      Target UOM
+Multiplier      DECIMAL(18,6) No       1000   Conversion factor
+IsActive        BOOLEAN       No       TRUE Active
+
+Example:
+
+1 Kg × 1000 = 1000 Gram
+
+UOM conversion should only be allowed between compatible UOM Classes.
+
+
+
+
+5. FNB_ProductType
+This table is very important because it drives Product behaviour automatically.
+
+          Field         Data Type Null Key    Example
+ProductTypeID         BIGINT      No PK 1
+ProductTypeCode       VARCHAR(30) No UQ PREPARED
+ProductTypeName       VARCHAR(80) No       Prepared Product
+IsSellableDefault     BOOLEAN     No       TRUE
+IsPurchasableDefault BOOLEAN      No       FALSE
+InventoryMethod       VARCHAR(30) No       RECIPE
+RecipeRequiredDefault BOOLEAN     No       TRUE
+BatchTrackingDefault BOOLEAN      No       FALSE
+ExpiryTrackingDefault BOOLEAN     No       FALSE
+VariantAllowed        BOOLEAN     No       TRUE
+ComboBuilderRequired BOOLEAN      No       FALSE
+         Field          Data Type          Null Key   Example
+CustomerFacingDefault BOOLEAN              No       TRUE
+IsActive              BOOLEAN              No       TRUE
+
+Recommended Product Types
+
+       Type        Inventory Method
+Prepared Product RECIPE
+Prepared Beverage RECIPE
+Packaged Product DIRECT
+Ingredient         DIRECT
+Packaging          DIRECT
+Semi-Finished      RECIPE
+Combo / Bundle COMPONENT
+Non-Stock Sellable NON_STOCK
+
+
+
+6. FNB_Brand
+      Field       Data Type  Null Key Example
+BrandID         BIGINT       No PK 1
+BrandCode       VARCHAR(30) No UQ KS
+BrandName       VARCHAR(100) No       Kserasera
+IsInternalBrand BOOLEAN      No       TRUE
+IsActive        BOOLEAN      No       TRUE
+
+Examples:
+
+Kserasera
+Himalayan
+3S
+Nata de Coco
+
+
+
+
+7. FNB_Product
+This is the main Product identity table.
+                                      Nul Ke
+         Field           Data Type            Reference / Behaviour    Example
+                                       l   y
+ProductID               BIGINT        No PK Identity                10001
+ProductCode             VARCHAR(40) No UQ Auto-generated            FNB000045
+                                                                    Cheese
+ProductName             VARCHAR(180) No      Internal Name
+                                                                    Popcorn
+                                                                    Cheesy
+DisplayName             VARCHAR(180) No      Customer Name
+                                                                    Popcorn
+ProductCategoryID       BIGINT        No FK FNB_ProductCategory Popcorn
+                                                                    Flavoured
+SubCategoryID           BIGINT        Yes FK FNB_ProductCategory
+                                                                    Popcorn
+                                                                    Prepared
+ProductTypeID           BIGINT        No FK FNB_ProductType
+                                                                    Product
+                                             VEG/NON_VEG/EGG/N
+FoodType                VARCHAR(30) Yes                             VEG
+                                             A
+BrandID                 BIGINT        Yes FK FNB_Brand              Kserasera
+                        VARCHAR(100                                 Fresh cheese
+Description                           Yes    Customer description
+                        0)                                          popcorn
+PreparationFulfilmentTy                                             CONCESSIO
+                        VARCHAR(40) Yes      Routing
+pe                                                                  N
+PreparationStyle        VARCHAR(40) Yes      Optional               Fried / Grilled
+DefaultSalesUOMID       BIGINT        Yes FK FNB_UOM                Tub
+ServingDeclarationType VARCHAR(20) Yes       Dynamic                WEIGHT
+DefaultServingQty       DECIMAL(18,3) Yes    For single SKU Product 320
+DefaultServingUOMID BIGINT            Yes FK FNB_UOM                Gram
+HasVariants             BOOLEAN       No     Default FALSE          TRUE
+PrimaryMediaID          BIGINT        Yes FK FNB_ProductMedia
+Status                  VARCHAR(20) No       ACTIVE                 ACTIVE
+IsSetupComplete         BOOLEAN       No     Derived                TRUE
+CreatedAt               DATETIME      No     System
+CreatedBy               BIGINT        No     User
+ModifiedAt              DATETIME      Yes    System
+ModifiedBy              BIGINT        Yes    User
+
+ServingDeclarationType values
+WEIGHT
+
+VOLUME
+
+COUNT
+DIMENSION
+
+COMPOSITE
+
+FoodType values
+VEG
+
+NON_VEG
+
+EGG
+
+NOT_APPLICABLE
+
+PreparationFulfilmentType examples
+DIRECT_SERVE
+
+CONCESSION
+
+KITCHEN
+
+BEVERAGE
+
+COFFEE
+
+DESSERT
+
+
+
+
+8. FNB_ProductVariant
+This table holds the actual SKU / size / pack / serving.
+
+         Field              Data Type  Null Key     Behaviour                   Example
+ProductVariantID          BIGINT       No PK Identity                      20001
+ProductID                 BIGINT       No FK FNB_Product                   Cheese Popcorn
+                                                Auto-generated
+VariantCode               VARCHAR(40) No UQ                                FNB000045-L
+                                                SKU
+VariantName               VARCHAR(100) No                                  Large Tub
+                                                                           Cheese Popcorn -
+DisplayName               VARCHAR(180) Yes             Product + Variant
+                                                                           Large
+SalesUOMID             BIGINT        No FK FNB_UOM                         Tub
+ServingDeclarationType VARCHAR(20) No                                      WEIGHT
+ServingQuantity        DECIMAL(18,3) Yes                                   90
+        Field            Data Type   Null Key     Behaviour         Example
+ServingUOMID           BIGINT        Yes FK FNB_UOM            Gram
+Barcode                VARCHAR(80) Yes UQ Packaged products 8901234567890
+NetPackQuantity        DECIMAL(18,3) Yes      Packaged item    500
+NetPackUOMID           BIGINT        Yes FK FNB_UOM            ml
+MRP                    DECIMAL(18,2) Yes      Manufacturer MRP 20
+                                              Only one per
+IsDefaultVariant       BOOLEAN       No                        TRUE
+                                              Product
+VariantMediaID         BIGINT        Yes FK FNB_ProductMedia
+BatchTrackingRequired BOOLEAN        No       Derived          FALSE
+ExpiryTrackingRequired BOOLEAN       No       Derived          FALSE
+Status                 VARCHAR(20) No         ACTIVE           ACTIVE
+CreatedAt              DATETIME      No
+CreatedBy              BIGINT        No
+ModifiedAt             DATETIME      Yes
+ModifiedBy             BIGINT        Yes
+
+Cheese Popcorn example
+
+  Variant Sales UOM Serving Serving UOM
+Regular Tub Tub     40      Gram
+Large Tub Tub       90      Gram
+Mega Tub Tub        150     Gram
+
+Important:
+
+Selling Price is NOT stored here.
+
+
+
+
+9. FNB_ProductMedia
+      Field        Data Type  Null Key       Example
+ProductMediaID BIGINT         No PK 1
+ProductID        BIGINT       No FK Cheese Popcorn
+ProductVariantID BIGINT       Yes FK Large Tub
+MediaType        VARCHAR(20) No        IMAGE
+MediaRole        VARCHAR(30) No        PRIMARY
+FileReference    VARCHAR(500) No       File/Object reference
+      Field       Data Type  Null Key      Example
+AltText         VARCHAR(250) Yes      Cheese Popcorn
+DisplaySequence INT          No       1
+IsActive        BOOLEAN      No       TRUE
+
+Recommended MediaRole:
+
+PRIMARY
+
+POS
+
+KIOSK
+
+APP
+
+WEB
+
+OTHER
+
+Variant image should inherit Product image if no Variant image exists.
+
+
+
+
+10. FNB_Recipe
+This is the Recipe Version header.
+
+                                     Nu Ke
+          Field         Data Type                    Behaviour               Example
+                                      ll y
+                                         P
+RecipeID               BIGINT        No    Identity                      30001
+                                         K
+                                         F
+ProductID              BIGINT        No    Finished Product              Cheese Popcorn
+                                         K
+                       VARCHAR(                                          Cheese Popcorn
+RecipeName                      No
+                       180)                                              Standard
+VersionNo              INT      No          Increment                    3
+                       VARCHAR(             STANDARD/CINEMA_OVE
+RecipeScope                     No                              STANDARD
+                       20)                  RRIDE
+                                Ye F
+CinemaID               BIGINT               Required for override        Cinema 1
+                                s K
+EffectiveFrom          DATETIME No                                       01-Apr-2026
+                                Ye
+EffectiveTo            DATETIME             Null = No End Date
+                                s
+                                    Nu Ke
+         Field          Data Type                      Behaviour               Example
+                                     ll y
+                     VARCHAR(               DRAFT/SCHEDULED/ACTI
+Status                        No                                 ACTIVE
+                     20)                    VE/EXPIRED
+                     VARCHAR(                                    STANDARD_QT
+YieldType                     No            STANDARD_QTY/BATCH
+                     20)                                         Y
+                     DECIMAL( Ye
+BatchSize                                   Batch only                    1
+                     18,3)    s
+                              Ye F          FNB_UOM
+BatchUOMID           BIGINT                                               Batch
+                              s K
+ExpectedFinishedYiel DECIMAL(
+                              No            Must > 0                      1
+dQty                 18,3)
+ExpectedFinishedYiel             F          FNB_UOM
+                     BIGINT   No                                          Kg
+dUOMID                           K
+                     DECIMAL( Ye
+ProcessLossPct                              Derived                       4.7600
+                     9,4)     s
+PreparationMethodSu VARCHAR( Ye                                           Pop kernels and
+mmary                1500)    s                                           add seasoning
+NutritionSourceDefau VARCHAR(                                             RECIPE_CALCU
+                              No            RECIPE_CALCULATED
+lt                   30)                                                  LATED
+IsLockedByTransacti
+                     BOOLEAN No             Derived                       TRUE
+ons
+                              Ye
+ApprovedBy           BIGINT                 User
+                              s
+                              Ye
+ApprovedAt           DATETIME
+                              s
+CreatedAt            DATETIME No
+CreatedBy            BIGINT   No
+
+Important Recipe rules
+
+Once used in transactions:
+
+IsLockedByTransactions = TRUE
+
+Do not edit.
+
+Create a new Recipe Version.
+
+Recipe validity must not overlap for the same Product + Scope + Cinema.
+11. FNB_RecipeIngredient
+This is the actual BOM / Ingredient list.
+
+                                            Nul Ke
+         Field            Data Type                       Behaviour               Example
+                                             l   y
+RecipeIngredientID      BIGINT              No PK Identity   1
+RecipeID                BIGINT              No FK FNB_Recipe 30001
+IngredientProductID     BIGINT              No FK FNB_ProductPopcorn Kernels
+IngredientVariantID     BIGINT              Yes FK Specific SKU if needed
+                        DECIMAL(18,6
+RequiredQty                          No    Must > 0          0.550
+                        )
+RecipeUOMID             BIGINT       No FK FNB_UOM           Kg
+                                           PROPORTIONAL/FIXE PROPORTIONA
+ConsumptionType         VARCHAR(20) No
+                                           D                 L
+IsOptionalOperationall
+                       BOOLEAN              No      FALSE                   FALSE
+y
+                                                                            WEIGHTED_AV
+IngredientCostBasis     VARCHAR(30) No              WEIGHTED_AVG
+                                                                            G
+                        DECIMAL(18,6
+CurrentUnitCost                      Yes            Derived                 180
+                        )
+                        DECIMAL(18,4
+CalculatedLineCost                   Yes            Derived                 99
+                        )
+DisplaySequence         INT          No             1                       1
+                        VARCHAR(500
+Notes                                Yes
+                        )
+
+Example Recipe
+
+   Ingredient     Qty UOM
+Popcorn Kernels 0.550 Kg
+Cooking Oil      0.080 Litre
+Cheese Seasoning 0.070 Kg
+Salt             0.010 Kg
+Butter           0.020 Kg
+
+Ingredient Cost should come from Inventory / Procurement, never manually typed here.
+12. FNB_RecipeVariantMap
+This connects Recipe Yield to Product Serving Size.
+
+          Field           Data Type Null Key      Behaviour     Example
+RecipeVariantMapID      BIGINT        No PK Identity            1
+RecipeID                BIGINT        No FK FNB_Recipe          30001
+ProductVariantID        BIGINT        No FK  FNB_ProductVariant Large Tub
+ServingQty              DECIMAL(18,3) No     From Variant       90
+ServingUOMID            BIGINT        No FK FNB_UOM             Gram
+RecipePortionPct        DECIMAL(12,6) No     Derived            9.000000
+CalculatedFoodCost      DECIMAL(18,4) Yes    Derived            37.80
+CalculatedPackagingCost DECIMAL(18,4) Yes    Derived            6.20
+CalculatedTotalCost     DECIMAL(18,4) Yes    Derived            44.00
+IsActive                BOOLEAN       No     TRUE               TRUE
+
+Example:
+
+Recipe Yield = 1 Kg
+
+Large = 90g
+
+System derives:
+
+90 / 1000 × 100 = 9%
+
+Never ask the user to enter 9%.
+
+
+
+
+13. FNB_VariantPackaging
+Packaging should remain separate from the proportional base food Recipe.
+
+       Field         Data Type   Null Key    Example
+VariantPackagingID BIGINT        No PK 1
+ProductVariantID BIGINT          No FK Large Cheese Popcorn
+PackagingProductID BIGINT        No FK Large Popcorn Tub
+PackagingVariantID BIGINT        Yes FK
+QtyPerSale         DECIMAL(18,6) No       1
+       Field           Data Type   Null Key      Example
+UOMID                BIGINT        No FK Each
+CurrentUnitCost      DECIMAL(18,6) Yes      6.20
+CalculatedCost       DECIMAL(18,4) Yes      6.20
+IsActive             BOOLEAN       No       TRUE
+
+Example:
+
+Large Cheese Popcorn Sale:
+
+Food Recipe → proportional consumption
+
+plus
+
+Large Tub → 1 Each
+
+
+
+
+14. FNB_RecipePreparationStep
+          Field            Data Type  Null Key         Example
+RecipePreparationStepID BIGINT        No PK 1
+RecipeID                BIGINT        No FK 30001
+StepNo                  INT           No       1
+Instruction             VARCHAR(1500) No       Preheat popcorn machine
+EstimatedMinutes        DECIMAL(8,2) Yes       2
+EquipmentNote           VARCHAR(250) Yes       Popcorn Machine
+IsActive                BOOLEAN       No       TRUE
+
+Example:
+
+   1.   Preheat machine
+   2.   Add oil
+   3.   Add kernels
+   4.   Pop
+   5.   Add cheese seasoning
+   6.   Mix
+   7.   Portion
+15. FNB_Allergen
+    Field      Data Type Null Key Example
+AllergenID   BIGINT      No PK 1
+AllergenCode VARCHAR(30) No UQ MILK
+AllergenName VARCHAR(80) No       Milk
+IsActive     BOOLEAN     No       TRUE
+
+Examples:
+
+Milk
+Soy
+Egg
+Nuts
+Wheat / Gluten
+
+
+
+
+16. FNB_ProductAllergen
+This allows both automatic derivation and authorised overrides.
+
+         Field               Data Type
+                                   Null Key               Description
+ProductAllergenID          BIGINT  No PK ID
+ProductID                  BIGINT  No FK Product
+ProductVariantID           BIGINT  Yes FK Variant if different
+AllergenID                 BIGINT  No FK Allergen
+                                            RECIPE / MANUFACTURER /
+SourceType            VARCHAR(30) No
+                                            MANUAL_APPROVED
+SourceReferenceID     BIGINT       Yes      Recipe/document reference
+OverrideReason        VARCHAR(500) Yes      Mandatory for manual override
+SupportingDocumentRef VARCHAR(500) Yes      Optional supporting file
+IsActive              BOOLEAN      No       Active
+
+Example:
+
+Cheese Seasoning → Milk + Soy
+
+Butter → Milk
+
+Finished Cheese Popcorn:
+Milk + Soy
+
+
+
+
+17. FNB_ProductNutrition
+          Field         Data Type   Null Key       Description
+ProductNutritionID    BIGINT        No PK ID
+ProductID             BIGINT        No FK Product
+ProductVariantID      BIGINT        Yes FK Variant
+NutritionSource       VARCHAR(30) No         Source
+ServingQty            DECIMAL(18,3) Yes      Serving Quantity
+ServingUOMID          BIGINT        Yes FK Serving UOM
+CaloriesKcal          DECIMAL(18,3) Yes      Calories
+ProteinG              DECIMAL(18,3) Yes      Protein
+CarbohydrateG         DECIMAL(18,3) Yes      Carbohydrate
+TotalFatG             DECIMAL(18,3) Yes      Total Fat
+SugarG                DECIMAL(18,3) Yes      Sugar
+SodiumMg              DECIMAL(18,3) Yes      Sodium
+FibreG                DECIMAL(18,3) Yes      Fibre
+OverrideReason        VARCHAR(500) Yes       Manual override reason
+SupportingDocumentRef VARCHAR(500) Yes       Lab/manufacturer source
+EffectiveFrom         DATETIME      Yes      Optional validity
+EffectiveTo           DATETIME      Yes      Optional validity
+
+NutritionSource
+RECIPE_CALCULATED
+
+MANUFACTURER
+
+LAB_TESTED
+
+MANUAL_APPROVED
+
+Example:
+
+Variant Serving Calories
+Regular 40g     180 kcal
+Large 90g       420 kcal
+Mega 150g       700 kcal
+18. FNB_ComboComponent
+This replaces normal Recipe behaviour for a Bundle / Combo.
+
+        Field        Data Type   Null Key      Example
+ComboComponentID BIGINT          No PK 1
+ComboProductID     BIGINT        No FK Large Flavoured Combo
+ComboVariantID     BIGINT        Yes FK
+ComponentProductID BIGINT        No FK Cheese Popcorn
+ComponentVariantID BIGINT        Yes FK Large Tub
+Quantity           DECIMAL(18,3) No       1
+IsChoiceGroup      BOOLEAN       No       FALSE
+ChoiceGroupCode    VARCHAR(40) Yes        BEVERAGE
+MinChoices         INT           Yes      1
+MaxChoices         INT           Yes      1
+DisplaySequence    INT           No       1
+IsActive           BOOLEAN       No       TRUE
+
+Example
+
+Large Flavoured Combo
+
+1 × Large Cheese Popcorn 90g
+
+2 × Pepsi 280ml
+
+1 × Peri Peri Peanuts 18g
+
+When the Combo sells, inventory should be consumed through the child SKUs.
+
+
+
+
+19. SYSTEM-DERIVED PRODUCT
+BEHAVIOUR
+I would not create another Product table just to repeat these fields unless there is a strong
+technical reason.
+They should primarily come from FNB_ProductType.
+
+Example for Prepared Product:
+
+     Behaviour       Value
+Sellable             Yes
+Purchasable          No
+Inventory Controlled Recipe
+Recipe Required      Yes
+Batch Tracking       No
+Expiry Tracking      No
+Variants Allowed     Yes
+Combo Builder        No
+
+Example for Packaged Product:
+
+     Behaviour          Value
+Sellable             Yes
+Purchasable          Yes
+Inventory Controlled Direct
+Recipe Required      No
+Barcode              Relevant
+Batch Tracking       Configurable
+Expiry Tracking      Configurable
+
+
+
+20. IMPORTANT PRODUCT
+VALIDATIONS
+Before activating a Prepared Product, validate:
+
+                  Validation
+Product Name entered
+Product Type selected
+Category selected
+Food Type entered where relevant
+Sellable Variant/SKU exists
+Serving Quantity defined
+Recipe configured
+                 Validation
+Recipe active
+Recipe Yield > 0
+Recipe ingredients valid
+Nutrition calculated or approved
+Allergens evaluated
+Packaging mapping completed where required
+
+For a Packaged Product, validate:
+
+           Validation
+Product identity
+Net Pack Quantity
+Pack UOM
+Barcode if required
+MRP if applicable
+Batch/Expiry configuration
+Inventory tracking configuration
+
+For a Combo, validate:
+
+          Validation
+At least one Component
+Quantity > 0
+Child Product active
+Child Variant active
+No circular Combo reference
+
+
+
+21. RELATIONSHIP SUMMARY
+FNB_ProductCategory
+        |
+        v
+FNB_ProductType ---> FNB_Product <--- FNB_Brand
+                          |
+                -------------------
+                |                 |
+                v                 v
+       FNB_ProductVariant   FNB_ProductMedia
+                |
+                |
+                +----> FNB_VariantPackaging
+                   |
+                   +----> FNB_ProductNutrition
+                   |
+                   +----> FNB_ProductAllergen
+
+
+FNB_Product
+    |
+    v
+FNB_Recipe
+    |
+    +----> FNB_RecipeIngredient
+    |
+    +----> FNB_RecipeVariantMap
+    |
+    +----> FNB_RecipePreparationStep
+
+
+Combo Product
+    |
+    v
+FNB_ComboComponent
+    |
+    v
+Child Product / Child Variant
+
+
+
+
+22. CHEESE POPCORN — COMPLETE
+SAMPLE
+Product
+Product:
+
+Cheese Popcorn
+
+Category:
+
+Popcorn
+
+Subcategory:
+
+Flavoured Popcorn
+
+Type:
+
+Prepared Product
+Food Type:
+
+Vegetarian
+
+Sales UOM:
+
+Tub
+
+Serving Type:
+
+Weight
+
+
+
+
+Variants
+  Variant Serving
+Regular Tub 40g
+Large Tub 90g
+Mega Tub 150g
+
+
+
+Recipe
+Recipe:
+
+Cheese Popcorn Standard
+
+Version:
+
+V3
+
+Scope:
+
+Standard
+
+Effective From:
+
+01-Apr-2026
+
+Yield:
+
+1 Kg Finished Product
+Ingredients
+   Ingredient    Qty
+Popcorn Kernels 550g
+Cooking Oil      80ml
+Cheese Seasoning 70g
+Salt             10g
+Butter           20g
+
+
+
+Recipe Portion Mapping
+ Variant Portion
+Regular 40g 4%
+Large 90g 9%
+Mega 150g 15%
+
+These percentages are system calculated.
+
+
+
+
+Packaging
+Variant Packaging
+Regular 1 Regular Tub
+Large 1 Large Tub
+Mega 1 Mega Tub
+
+
+
+Allergens
+Derived:
+
+Milk, Soy
+
+
+
+
+Nutrition
+Example:
+
+Regular 40g → 180 kcal
+
+Large 90g → 420 kcal
+
+Mega 150g → 700 kcal
+
+
+
+
+23. DATA THAT MUST NOT BE STORED
+IN PRODUCT / RECIPE TABLES
+         Information             Correct Module
+Selling Price                 Cinema Menu / Pricing
+Cinema Availability           Cinema Menu
+POS/Kiosk/Web Availability Sales Channel Mapping
+Current Stock                 Inventory
+Supplier                      Procurement
+Purchase Rate                 Procurement / GRN
+Current Weighted Cost         Inventory Cost Engine
+Offers                        Promotion Engine
+Loyalty Rules                 Loyalty Engine
+Voucher Rules                 Voucher Engine
+Tax Calculation Rule          F&B Tax Engine
+Cinema-specific Selling Price Cinema Pricing
+
+This separation is very important.
+
+
+
+
+24. RECOMMENDED DEVELOPMENT
+RULE
+Dost, I would give this exact principle to the development team:
+
+FNB_Product defines what the item is.
+FNB_ProductVariant defines how it is sold.
+FNB_Recipe defines how it is made.
+FNB_RecipeIngredient defines what it consumes.
+FNB_VariantPackaging defines fixed packaging consumption.
+FNB_ProductNutrition and FNB_ProductAllergen derive customer/compliance
+information.
+FNB_ComboComponent defines what a bundle contains.
+Cinema Menu/Pricing decides where and for how much it is sold.
+
+That keeps Kserasera's architecture clean and prevents the Product Master from becoming an
+overloaded screen.
+

@@ -1,0 +1,104 @@
+# Back office (`services/backoffice`)
+
+All admin APIs except inventory. Base path `/api/admin`. Platform-admin APIs
+under `/api/admin/platform`.
+
+Mockups for every screen are in `docs/reference/mockups/`. They show more
+fields than the draft DB has; use the mockup field list, our naming conventions,
+and drop anything the scope excludes.
+
+## Tenant & users
+- `POST /platform/tenants` — create tenant + first `tenant_admin` + seed system
+  roles, default settings, email templates. Platform admin only. Audited.
+- `TenantDomain` management (which hosts serve which tenant's customer app).
+- Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
+- Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation
+  policy, business-day start hour default, booking-code prefix.
+- Users: CRUD, assign roles and cinemas, deactivate, reset password. Nobody edits
+  their own roles. Can't grant permissions you don't have.
+- Roles: system roles read-only; custom roles editable (module × action grid).
+
+## Masters
+Simple CRUD with search + pagination + `IsActive` toggle + RowVersion.
+Global ones (Country/State/City/Currency/TimeZone/Language/Genre/CensorRating/
+formats) are editable only by platform admin; tenants read them.
+
+Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state,
+contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,
+SeatCategory, Distributor.
+
+Build one generic pattern (`createMasterRouter(model, schema, options)`) and reuse
+it, then customise only the masters that need more (Company, Distributor).
+
+## Cinema
+- Create/edit cinema: company, brand, code (unique per tenant), address, city/state,
+  geo, time zone, business-day start hour, type, tier, operating hours, GSTIN override.
+- Deactivate only if no future published shows.
+
+## Screens & seat layout
+- Screen CRUD (name, type, supported formats, cleaning minutes).
+- **Layout designer API**: layout is saved as a new `ScreenLayout` version (draft),
+  then published. Body: grid size + list of seats `{row, number, label, x, y,
+  seatCategoryId, type, coupleGroup}` + aisles/gaps implied by empty cells.
+  Validation: unique labels, unique (x,y), every seat has an active category,
+  couple seats come in pairs, max 1,000 seats.
+- Publishing a new version affects only shows created after it.
+- **Seat blocks**: block/unblock seats (BROKEN/HOUSE/VIP) with a date range. Blocking a
+  seat with existing bookings in that range is refused, listing the bookings.
+  On block, update `ShowSeat` AVAILABLE → BLOCKED for affected future shows (single UPDATE).
+- **Online seat rules**: per screen + category + channel, release N minutes before
+  show or cap % online.
+- `SeatStatusHistory` written for every block/unblock.
+
+## Movies
+Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`:
+details, languages, formats, sound formats, genres, censor, cast & crew (people
+master with photos), media, distributors + territory + agreement PDF + weekly
+share %, sales-channel allow/disallow, cinema-wise interval override, state tax
+exemptions. `FilmType` (used by LBET) is a required field.
+- Saving tabs is one transaction per tab (PUT per sub-resource), not one giant payload.
+
+## Scheduling
+- Day view per cinema (all screens × timeline) and week view, as in the schedule mockups.
+- Create show: screen, movie, language, format, start time (cinema local) →
+  server computes `StartsAtUtc`, `EndsAtUtc = start + duration + interval`,
+  `BusinessDate` (cinema day-start rule).
+- **Overlap check**: no two non-cancelled shows on a screen where
+  `[start, end + cleaningMinutes)` intersects. Done in SQL under
+  `sp_getapplock('screen:{id}:{businessDate}')` so two admins can't race.
+- Format must be supported by both screen and movie; movie must be active and
+  released by that date.
+- Prices: pick a `PriceCard` or set per seat category. 3D surcharge is just a
+  separate price card line per format.
+- Sales channels per show (open/closed).
+- **Publish**: sets `IsPublished`, `Status = OPEN`, creates `ShowSeat` rows
+  (`INSERT … SELECT`), all in one transaction. Unpublish/cancel only if no
+  bookings (or cancel with mandatory refunds — staff-triggered, audited).
+- **Copy-paste day**: copy all shows of a screen/cinema from date A to date(s) B.
+  **Bulk copy**: date range × selected screens. Both run as one transaction per
+  target day, re-run overlap validation, and return a per-show result list
+  (created / skipped-with-reason). Copied shows are created unpublished.
+- Show closing job: shows past start + grace → CLOSED; show tax computed (tax-engine.md).
+
+## Vouchers
+- CRUD with rules: FLAT/PERCENT, max discount, min order, validity, total limit,
+  per-customer limit, scopes (cinema/movie/category/channel).
+- Bulk generation of unique codes (e.g. 500 single-use codes) as a CSV download.
+- Redemption is in booking-core: reserve at hold/payment time under
+  `sp_getapplock('voucher:{id}')` counting USED + live RESERVED, mark USED on confirm,
+  release on expiry/cancel.
+- Usage report endpoint (also exposed through reporting).
+
+## Email
+- `EmailTemplate` per tenant with safe placeholder rendering (escape everything;
+  templates use a tiny `{{var}}` replacer, not a full template engine).
+- Sent via `EmailOutbox` + worker (booking service), never inline in a request.
+- Templates: booking confirmed (with QR image + details), booking cancelled,
+  refund processed, voucher issued, staff password reset, customer password reset.
+
+## Uploads
+See tenancy-and-security.md → Uploads.
+
+## Audit
+Every write here calls `audit(...)`. Admin UI has an audit view per entity
+(read from `AuditLog`, tenant-scoped).

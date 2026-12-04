@@ -1,0 +1,2345 @@
+KSERASERA
+F&B PRODUCT MASTER DESIGN
+Functional Notes, Practical Review & Recommended System Behaviour
+
+Modern AI Application for Cinema F&B
+
+Design Philosophy:
+Minimum Data Entry + Maximum Mapping + Maximum Automation
+
+
+
+
+1. PURPOSE OF THIS DOCUMENT
+The purpose of this document is to define how the F&B Product Master should work within the
+Kserasera application.
+
+The Product Master should become the central identity of every F&B item used in the system.
+
+It should support:
+
+      Prepared Food
+      Prepared Beverages
+      Packaged Products
+      Ingredients
+      Packaging Materials
+      Semi-Finished Products
+      Combos / Bundles
+      Variants / Sizes
+
+The key principle is:
+
+Create the Product once, define only what is genuinely unique, and allow the rest of the
+application to reuse that Product automatically.
+
+
+
+
+2. PRODUCT MASTER RESPONSIBILITY
+The Product Master should answer:
+
+What is this item?
+It should NOT answer:
+
+What does it cost at Cinema 1?
+
+or
+
+How much stock is currently available?
+
+or
+
+Which supplier supplies it?
+
+Those belong to other modules.
+
+
+
+
+3. PRODUCT MASTER SHOULD BE THE
+SINGLE SOURCE OF TRUTH
+Example:
+
+Cheese Popcorn
+
+should be created only once.
+
+It should then be reused by:
+
+        Recipe / BOM
+        Cinema Menu
+        Pricing
+        POS
+        Online Ordering
+        Inventory
+        Procurement
+        Reporting
+        Nutrition
+        Allergens
+        Promotions
+        Loyalty
+        Combos
+
+The same Product should never be recreated cinema-wise.
+4. PRODUCT MASTER USER JOURNEY
+Recommended Product flow:
+
+1. Basic Details
+
+↓
+
+2. Serving & Variants
+
+↓
+
+3. Recipe / BOM
+
+↓
+
+4. Nutrition & Compliance
+
+↓
+
+5. System Behaviour
+
+↓
+
+6. Images & Media
+
+↓
+
+7. Summary
+
+This gives the user a logical setup journey.
+
+
+
+
+5. BASIC PRODUCT DETAILS
+The Product header should contain only information common to the Product.
+
+Recommended fields:
+
+Product Name
+
+Display Name
+Product Code
+
+Category
+
+Subcategory
+
+Product Type
+
+Food Type
+
+Brand
+
+Description
+
+Primary Image
+
+Status
+
+
+
+
+6. PRODUCT NAME
+Product Name is the internal operational name.
+
+Example:
+
+Cheese Popcorn
+
+This should be used in:
+
+        Product search
+        Inventory mapping
+        Recipe mapping
+        Reporting
+        Administration
+
+
+
+
+7. DISPLAY NAME
+Display Name is what the customer sees.
+
+Example:
+Internal Product Name:
+
+CHEESE POPCORN
+
+Customer Display Name:
+
+Cheesy Popcorn
+
+The Display Name can be used on:
+
+      POS
+      Kiosk
+      Website
+      Mobile App
+      Digital Menu Board
+
+This allows operations to keep clean internal names while marketing controls customer-facing
+names.
+
+
+
+
+8. PRODUCT CODE
+Product Code should normally be:
+
+Auto-Generated
+
+Example:
+
+FNB000045
+
+The code should remain unique.
+
+The user may be allowed to override it only with appropriate permission.
+
+Recommended:
+
+Default = Auto Generated
+
+This reduces manual data entry and duplicate codes.
+
+
+
+
+9. CATEGORY
+Category defines the broad Product family.
+
+Examples:
+
+      Popcorn
+      Beverages
+      Hot Food
+      Snacks
+      Pizza
+      Sandwich
+      Burger
+      Desserts
+      Confectionery
+      Combos
+      Ingredients
+      Packaging
+
+Category should come from:
+
+Product Category Master
+
+
+
+
+10. SUBCATEGORY
+Subcategory should be optional.
+
+Examples:
+
+Category:
+
+Popcorn
+
+Subcategory:
+
+Flavoured Popcorn
+
+Category:
+
+Beverages
+
+Subcategory:
+
+Hot Beverage
+or:
+
+Packaged Beverage
+
+Subcategory should only be used where Category alone is not enough.
+
+
+
+
+11. PRODUCT TYPE
+Product Type is one of the most important fields in the Product Master.
+
+It should control system behaviour automatically.
+
+Recommended Product Types:
+
+         Prepared Product
+         Prepared Beverage
+         Packaged / Direct Sale Product
+         Ingredient
+         Packaging
+         Semi-Finished Product
+         Combo / Bundle
+         Non-Stock Sellable Item
+
+
+
+
+12. PRODUCT TYPE SHOULD DRIVE
+AUTOMATION
+Example:
+
+If:
+
+Product Type = Prepared Product
+
+System automatically derives:
+
+Sellable = Yes
+
+Recipe Required = Yes
+
+Inventory Controlled = Yes via Recipe
+Purchasable = Usually No
+
+
+
+If:
+
+Product Type = Packaged Product
+
+System derives:
+
+Sellable = Yes
+
+Recipe Required = No
+
+Inventory Controlled = Yes
+
+Purchasable = Yes
+
+Barcode = Relevant
+
+Batch / Expiry = Applicable if configured
+
+
+
+If:
+
+Product Type = Ingredient
+
+System derives:
+
+Sellable = No
+
+Purchasable = Yes
+
+Inventory Controlled = Yes
+
+Recipe Required = No
+
+
+
+
+13. FOOD TYPE
+Food Type should identify customer-facing food classification.
+
+Recommended options:
+      Vegetarian
+      Non-Vegetarian
+      Contains Egg
+      Not Applicable
+
+This should appear on:
+
+      POS
+      Kiosk
+      Online Menu
+      Digital Menu
+      Customer receipt if required
+
+
+
+
+14. BRAND
+Brand should be optional.
+
+Examples:
+
+      Kserasera
+      Himalayan
+      Pepsi
+      3S
+      Nata de Coco
+
+Brand is especially useful for:
+
+      Packaged Products
+      Beverages
+      Confectionery
+      Branded merchandise
+
+For internal prepared Products, the default Brand may be:
+
+Kserasera
+
+
+
+
+15. DESCRIPTION
+The Product Master should support a customer-friendly description.
+Example:
+
+Freshly prepared popcorn tossed with rich cheese seasoning.
+
+This can later appear on:
+
+        Mobile App
+        Website
+        Kiosk
+        Digital Menu
+
+The system may support separate internal notes later, but this is not mandatory initially.
+
+
+
+
+16. PRIMARY PRODUCT IMAGE
+Every sellable Product should ideally have a Primary Image.
+
+Recommended usage:
+
+        POS
+        Kiosk
+        Website
+        Mobile App
+        Digital Menu
+
+Recommended image rules:
+
+Square image
+
+JPG / PNG
+
+Reasonable file size limit
+
+
+
+
+17. PRODUCT STATUS
+Recommended statuses:
+
+Active
+
+Inactive
+Discontinued
+
+Active:
+
+Product can be used normally.
+
+Inactive:
+
+Product remains historically available but cannot be newly used.
+
+Discontinued:
+
+Product is permanently retired but retained for reporting.
+
+
+
+
+18. SERVING & SALES DEFINITION
+The Product Master needs to define:
+
+How is this Product sold to the customer?
+
+Recommended fields:
+
+Sales UOM
+
+Serving Declaration Type
+
+Serving Quantity
+
+Serving UOM
+
+Preparation / Fulfilment Type
+
+Preparation Style – Optional
+
+
+
+
+19. SALES UOM
+Sales UOM describes the unit being sold.
+
+Examples:
+Popcorn:
+
+Tub
+
+Cappuccino:
+
+Cup
+
+Bottled Water:
+
+Bottle
+
+Pizza:
+
+Pizza
+
+Nuggets:
+
+Portion
+
+Combo:
+
+Combo
+
+This is different from the actual serving quantity.
+
+
+
+
+20. SERVING DECLARATION TYPE
+The Product Master should support different ways of declaring customer serving size.
+
+Recommended values:
+
+        Weight
+        Volume
+        Count
+        Dimension
+        Composite
+
+This is required because cinema Products are not all measured in the same way.
+21. WEIGHT-BASED SERVING
+Example:
+
+Large Cheese Popcorn
+
+Serving Type:
+
+Weight
+
+Serving Quantity:
+
+90
+
+Serving UOM:
+
+Gram
+
+Customer display:
+
+Large Cheese Popcorn – 90g
+
+
+
+
+22. VOLUME-BASED SERVING
+Example:
+
+Cappuccino
+
+Serving Type:
+
+Volume
+
+Serving Quantity:
+
+180
+
+Serving UOM:
+
+ml
+
+Customer display:
+Cappuccino – 180ml
+
+
+
+
+23. COUNT-BASED SERVING
+Example:
+
+Chicken Nuggets
+
+Serving Type:
+
+Count
+
+Serving Quantity:
+
+10
+
+Serving UOM:
+
+Pieces
+
+Customer display:
+
+Chicken Nuggets – 10 pcs
+
+
+
+
+24. DIMENSION-BASED SERVING
+Example:
+
+Margherita Pizza
+
+Serving Type:
+
+Dimension
+
+Size:
+
+8
+
+Dimension UOM:
+Inch
+
+Customer display:
+
+Margherita Pizza – 8 inch
+
+
+
+
+25. COMPOSITE SERVING
+Composite should be used for Combos.
+
+Example:
+
+Large Flavoured Combo
+
+contains:
+
+1 × Large Cheese Popcorn – 90g
+
+2 × Pepsi – 280ml
+
+1 × Peri Peri Peanuts – 18g
+
+The Combo itself should not require an artificial total grammage.
+
+Its serving information comes from its components.
+
+
+
+
+26. PRODUCT VARIANTS
+Variants should be used only where the same Product has multiple sellable versions.
+
+Example:
+
+Product:
+
+Cheese Popcorn
+
+Variants:
+
+      Regular Tub
+      Large Tub
+        Mega Tub
+
+Common information remains at Product level.
+
+Only variant-specific information is entered separately.
+
+
+
+
+27. VARIANT MASTER FIELDS
+Recommended Variant fields:
+
+Variant Name
+
+SKU
+
+Sales UOM
+
+Serving Quantity
+
+Serving UOM
+
+Barcode / PLU
+
+Calories per Serving
+
+MRP – if applicable
+
+Variant Image – Optional
+
+Default Variant
+
+Status
+
+
+
+
+28. VARIANT EXAMPLE – CHEESE
+POPCORN
+  Variant Serving
+Regular Tub 40 g
+Large Tub 90 g
+ Variant      Serving
+Mega Tub      150 g
+
+Each Variant becomes a sellable SKU.
+
+Example:
+
+Regular:
+
+FNB00045-R
+
+Large:
+
+FNB00045-L
+
+Mega:
+
+FNB00045-M
+
+
+
+
+29. PRODUCTS WITHOUT MULTIPLE
+VARIANTS
+Not every Product needs Variants.
+
+Example:
+
+Paneer Tikka Cheese Grilled Sandwich – 320g
+
+If there is only one sellable version:
+
+The user should not be forced to create a separate Variant screen.
+
+The system can internally create a default SKU.
+
+The UI should remain simple.
+
+
+
+
+30. DEFAULT VARIANT
+A Product with multiple Variants may have one Default Variant.
+Example:
+
+Cheese Popcorn:
+
+Regular
+
+Large → Default
+
+Mega
+
+When cashier selects:
+
+Cheese Popcorn
+
+the system can automatically highlight:
+
+Large
+
+This reduces POS clicks.
+
+
+
+
+31. VARIANT IMAGE
+By default, a Variant should inherit the Product Image.
+
+Example:
+
+All Cheese Popcorn Variants use the same image.
+
+However, if the packaging looks different:
+
+Regular Tub
+
+Large Tub
+
+Mega Tub
+
+each Variant may optionally have its own image.
+
+
+
+
+32. BARCODE / PLU
+Barcode is especially relevant for:
+
+      Packaged Beverages
+      Water
+      Chocolate
+      Chips
+      Packaged Food
+      Retail Products
+
+Prepared Products may use:
+
+PLU / SKU instead of physical barcode.
+
+This should therefore be optional depending on Product Type.
+
+
+
+
+33. MRP
+MRP should only appear where relevant.
+
+Typical use:
+
+Packaged Product.
+
+Example:
+
+Water Bottle
+
+Manufacturer MRP = ₹20
+
+MRP is not the same thing as:
+
+Cinema Selling Price.
+
+Selling Price should still be maintained separately in Cinema Menu & Pricing.
+
+
+
+
+34. PREPARED PRODUCTS
+Examples:
+
+      Popcorn
+      Pizza
+      Sandwich
+      Burger
+      Hot Dog
+      Pasta
+      Fries
+      Momos
+      Rice Meals
+      Rolls
+
+System behaviour:
+
+Recipe Required = Yes
+
+Inventory = Through Recipe
+
+Purchasable as Finished Product = Usually No
+
+Serving declaration = Weight / Count / Dimension depending on Product
+
+
+
+
+35. PREPARED BEVERAGES
+Examples:
+
+      Cappuccino
+      Latte
+      Mocktail
+      Mojito
+      Ice Tea
+      Hot Chocolate
+      Masala Chai
+
+System behaviour:
+
+Recipe Required = Yes
+
+Serving Type = Volume
+
+Inventory consumption = Recipe ingredients
+
+Sales UOM = Cup / Glass
+36. PACKAGED PRODUCTS
+Examples:
+
+      Himalayan Water 500ml
+      3S Strawberry 330ml
+      Nata de Coco 320ml
+
+System behaviour:
+
+Recipe Required = No
+
+Inventory deduction = Direct
+
+Purchasable = Yes
+
+Barcode = Relevant
+
+MRP = May be relevant
+
+Batch = May be required
+
+Expiry = May be required
+
+
+
+
+37. INGREDIENTS
+Examples:
+
+      Popcorn Kernels
+      Cheese Seasoning
+      Cooking Oil
+      Salt
+      Pizza Sauce
+      Coffee Beans
+
+Ingredients should normally be:
+
+Sellable = No
+
+Purchasable = Yes
+
+Inventory Controlled = Yes
+Recipe Required = No
+
+They should be available for selection in Recipe/BOM.
+
+
+
+
+38. PACKAGING PRODUCTS
+Examples:
+
+      Regular Popcorn Tub
+      Large Popcorn Tub
+      Mega Popcorn Tub
+      Beverage Cup
+      Lid
+      Straw
+      Pizza Box
+
+System behaviour:
+
+Sellable = No
+
+Purchasable = Yes
+
+Inventory Controlled = Yes
+
+Used in Recipe / Variant packaging mapping.
+
+
+
+
+39. SEMI-FINISHED PRODUCTS
+Examples:
+
+      Cheese Sauce
+      Pizza Base
+      Prepared Gravy
+      Premix
+
+Semi-Finished Product may have:
+
+Recipe Required = Yes
+
+Sellable = Usually No
+Inventory Controlled = Yes
+
+It can be consumed by another Recipe.
+
+This creates multi-level BOM capability.
+
+
+
+
+40. COMBO / BUNDLE
+Examples:
+
+Value Salted Combo
+
+Large Flavoured Combo
+
+Mega Tub Combo
+
+Product Type:
+
+Combo / Bundle
+
+Instead of a normal Recipe, the system should open:
+
+Component Builder
+
+
+
+
+41. COMBO COMPONENT BUILDER
+Example:
+
+Large Flavoured Combo:
+
+1 × Large Cheese Popcorn – 90g
+
+2 × Pepsi – 280ml
+
+1 × Peri Peri Peanuts – 18g
+
+When Combo sells:
+
+the system deducts the child Products.
+The Combo itself does not require separate inventory stock.
+
+
+
+
+42. COMBO COMPONENT VARIANTS
+The system should later support flexible Combo configuration.
+
+Example:
+
+Choose:
+
+1 Popcorn
+
+   
+
+2 Beverages
+
+The customer may choose:
+
+Salted or Cheese
+
+Pepsi or Diet Pepsi
+
+This is more advanced and can be designed later through:
+
+Choice Groups
+
+
+
+
+43. NUTRITION & COMPLIANCE
+Product Master should have a Nutrition & Compliance section.
+
+Recommended fields:
+
+Calories per Serving
+
+Calorie Source
+
+Veg / Non-Veg / Egg
+
+Allergens
+Dietary Information
+
+Customer-facing Additional Information
+
+
+
+
+44. CALORIE SOURCE
+Recommended options:
+
+      Auto from Recipe
+      Manufacturer Provided
+      Laboratory Tested
+      Manual Approved
+
+Prepared Products should preferably use:
+
+Auto from Recipe
+
+Packaged Products normally use:
+
+Manufacturer Provided
+
+
+
+
+45. CALORIES BELONG TO SERVING /
+VARIANT
+Example:
+
+Cheese Popcorn:
+
+Regular 40g → 180 kcal
+
+Large 90g → 420 kcal
+
+Mega 150g → 700 kcal
+
+Therefore Calories should not simply be one Product-level number where multiple serving sizes
+exist.
+
+The Variant should determine the final customer-facing calorie value.
+46. ALLERGENS
+Recommended Allergen examples:
+
+      Milk
+      Soy
+      Nuts
+      Wheat / Gluten
+      Egg
+
+For prepared Products:
+
+Allergens should ideally come automatically from Recipe ingredients.
+
+Example:
+
+Cheese Seasoning → Milk, Soy
+
+Final Cheese Popcorn:
+
+Milk, Soy
+
+The Product user should not need to re-enter them.
+
+
+
+
+47. DIETARY INFORMATION
+Optional dietary attributes may include:
+
+      Jain Friendly
+      Vegan
+      Gluten-related information
+      Other organisation-required labels
+
+These should remain optional and configurable.
+
+
+
+
+48. SYSTEM BEHAVIOUR
+One of the strongest features of the Product Master should be:
+
+Derived Behaviour
+
+The system shows how the Product behaves based on Product Type.
+
+Recommended indicators:
+
+Sellable
+
+Purchasable
+
+Inventory Controlled
+
+Recipe Required
+
+Batch Tracking
+
+Expiry Tracking
+
+Variants Allowed
+
+Modifiers Allowed
+
+Available on POS
+
+Available for Online Ordering
+
+Most should be automatically derived.
+
+
+
+
+49. EXAMPLE – PREPARED PRODUCT
+SYSTEM BEHAVIOUR
+Cheese Popcorn:
+
+Sellable → Yes
+
+Purchasable → No
+
+Inventory Controlled → Yes via Recipe
+
+Recipe Required → Yes
+Batch Tracking → No
+
+Expiry Tracking → No
+
+Variants Allowed → Yes
+
+Modifiers Allowed → Yes
+
+POS → Yes
+
+Online → Yes
+
+
+
+
+50. EXAMPLE – PACKAGED WATER
+SYSTEM BEHAVIOUR
+Himalayan Water:
+
+Sellable → Yes
+
+Purchasable → Yes
+
+Inventory Controlled → Yes
+
+Recipe Required → No
+
+Batch Tracking → Optional
+
+Expiry Tracking → Yes
+
+Barcode → Yes
+
+POS → Yes
+
+Online → Yes
+
+
+
+
+51. PREPARATION / FULFILMENT TYPE
+For prepared Products, the Product may define operational routing.
+Examples:
+
+      Concession Prep
+      Kitchen
+      Beverage Station
+      Coffee Station
+      Dessert Station
+      Direct Serve
+
+This becomes useful later for:
+
+KDS
+
+Kitchen Printer
+
+Preparation Routing
+
+
+
+
+52. PREPARATION STYLE
+Optional field.
+
+Examples:
+
+      Grilled
+      Fried
+      Steamed
+      Pan Fried
+      Baked
+      Tandoori
+
+Example:
+
+Chicken Steam Momo
+
+Chicken Pan Fried Momo
+
+This should remain optional, not mandatory for every Product.
+
+
+
+
+53. IMAGES & MEDIA
+Product Master should contain:
+
+Primary Product Image
+
+Optional:
+
+Variant Images
+
+Future:
+
+Multiple marketing images if required.
+
+The same media can serve:
+
+POS
+
+Kiosk
+
+Website
+
+App
+
+Digital Menu
+
+
+
+
+54. PRICING SHOULD NOT BE IN
+PRODUCT MASTER
+Selling Price should not be stored here.
+
+Pricing belongs in:
+
+Cinema Menu & Pricing
+
+Reason:
+
+The same Product may have different selling prices by cinema.
+
+Example:
+
+Large Cheese Popcorn:
+
+Cinema 1 = ₹250
+Cinema 2 = ₹270
+
+Cinema 3 = ₹280
+
+One Product.
+
+Multiple cinema prices.
+
+
+
+
+55. CINEMA AVAILABILITY SHOULD
+NOT BE IN PRODUCT MASTER
+Product Master should not ask:
+
+Cinema 1 Available?
+
+Cinema 2 Available?
+
+Cinema 3 Available?
+
+This belongs in:
+
+Cinema Menu
+
+The Product Master stays global.
+
+
+
+
+56. SALES CHANNEL AVAILABILITY
+Product Master should not directly maintain:
+
+POS
+
+Kiosk
+
+Website
+
+App
+
+Aggregator
+Those should eventually be controlled by:
+
+Cinema Menu / Sales Channel Mapping
+
+The Product Master only indicates whether the Product technically supports customer sale.
+
+
+
+
+57. RECIPE INGREDIENTS SHOULD NOT
+BE ENTERED IN BASIC PRODUCT
+DETAILS
+Product Master should link to Recipe/BOM.
+
+Example:
+
+Recipe Status:
+
+Configured
+
+Recipe:
+
+Cheese Popcorn Standard V3
+
+Buttons:
+
+View Recipe
+
+Edit Recipe
+
+The detailed ingredient grid belongs in Recipe/BOM.
+
+
+
+
+58. CURRENT STOCK SHOULD NOT BE
+IN PRODUCT MASTER
+Stock quantity belongs to:
+
+Inventory
+The Product Master defines:
+
+Is inventory tracked?
+
+Inventory defines:
+
+How much stock exists right now?
+
+This separation is important.
+
+
+
+
+59. SUPPLIER SHOULD NOT BE IN
+PRODUCT MASTER
+Supplier information belongs to:
+
+Procurement / Supplier Mapping
+
+One Product may have:
+
+Supplier A
+
+Supplier B
+
+Supplier C
+
+Therefore supplier should not be embedded into Product identity.
+
+
+
+
+60. PURCHASE RATE SHOULD NOT BE
+IN PRODUCT MASTER
+Purchase Rate belongs to:
+
+Procurement
+
+GRN
+
+Inventory Cost
+Contract Pricing
+
+Product Master should not store changing purchase rates.
+
+
+
+
+61. OFFERS SHOULD NOT BE IN
+PRODUCT MASTER
+Offers belong to:
+
+Promotion Engine
+
+Example:
+
+Buy 1 Popcorn Get Beverage at Discount
+
+Movie-specific promotion
+
+Bank offer
+
+Combo discount
+
+Product Master should only provide the Product identity.
+
+
+
+
+62. TAX RULE SHOULD NOT BE IN
+PRODUCT MASTER
+Tax belongs to:
+
+F&B Tax Configuration
+
+The Product may later carry a Tax Classification / HSN mapping if required, but actual taxation
+logic should not be hard-coded into Product Master.
+
+
+
+
+63. PRODUCT SUMMARY SCREEN
+Before saving, show a clean Product Summary.
+
+Recommended:
+
+Product Code
+
+Product Name
+
+Category
+
+Product Type
+
+Food Type
+
+Variant Count
+
+Recipe Status
+
+Nutrition Status
+
+Allergen Status
+
+Image Status
+
+Product Status
+
+This helps the user validate the setup before activation.
+
+
+
+
+64. PRODUCT READINESS STATUS
+The system can intelligently show whether the Product is ready.
+
+Example:
+
+Product Setup Complete ✓
+
+or:
+
+Missing Configuration
+
+Examples:
+
+Recipe Not Configured
+Variant Serving Size Missing
+
+Primary Image Missing
+
+Calories Missing
+
+Barcode Missing for Packaged Product
+
+This is more useful than making the user discover problems later.
+
+
+
+
+65. PRODUCT VALIDATION – PREPARED
+PRODUCT
+Before activating a Prepared Product:
+
+System should validate:
+
+Product Name exists
+
+Category exists
+
+Product Type selected
+
+Food Type selected
+
+At least one sellable SKU exists
+
+Serving quantity exists
+
+Recipe is configured
+
+Recipe is active
+
+Nutrition is available or intentionally overridden
+
+
+
+
+66. PRODUCT VALIDATION –
+PACKAGED PRODUCT
+For Packaged Product:
+
+Validate:
+
+Product identity
+
+Net Pack Quantity
+
+Pack UOM
+
+Barcode where required
+
+MRP where required
+
+Inventory behaviour
+
+Expiry / Batch settings if applicable
+
+
+
+
+67. PRODUCT VALIDATION – COMBO
+For Combo:
+
+Validate:
+
+At least one component exists
+
+Component quantities are valid
+
+Child Products are Active
+
+Child Product variants exist
+
+No circular Combo structure
+
+Example:
+
+Combo A cannot contain Combo B which contains Combo A.
+
+
+
+
+68. PRODUCT DUPLICATE DETECTION
+The system should help avoid duplicate Product creation.
+
+Example:
+
+User tries to create:
+
+Cheese Popcorn
+
+System should detect an existing:
+
+Cheese Popcorn
+
+and warn:
+
+Similar Product already exists.
+
+This is a useful AI/automation feature.
+
+
+
+
+69. SMART PRODUCT CODE
+GENERATION
+Product Code can optionally use controlled prefixes.
+
+Example:
+
+FNB-PRO-0001
+
+FNB-BEV-0001
+
+FNB-ING-0001
+
+FNB-PKG-0001
+
+But the user should not need to understand the code structure.
+
+The system generates it automatically.
+
+
+
+
+70. PRODUCT SEARCH
+Product List should allow quick search by:
+
+Product Name
+
+Display Name
+
+Product Code
+
+SKU
+
+Barcode
+
+Category
+
+Brand
+
+This becomes important once hundreds or thousands of F&B SKUs exist.
+
+
+
+
+71. PRODUCT LIST FILTERS
+Recommended filters:
+
+Category
+
+Product Type
+
+Food Type
+
+Brand
+
+Status
+
+Recipe Status
+
+Active / Inactive
+
+This gives F&B teams fast navigation.
+
+
+
+
+72. PRODUCT LIST VIEW
+Example:
+
+    Product     Category       Type        Variants   Recipe     Status
+Cheese Popcorn Popcorn Prepared            3        Configured Active
+Cappuccino      Beverage Prepared Beverage 1        Configured Active
+Himalayan Water Beverage Packaged          1        Not Required Active
+Large Combo     Combo Bundle               1        Components Active
+
+
+
+73. PRODUCT EDITING RULE
+If Product has already been sold:
+
+Certain key identity information should be controlled.
+
+Example:
+
+Do not allow historical SKU meaning to change arbitrarily.
+
+If a major change fundamentally creates a different sellable Product, consider creating a new
+Product instead.
+
+
+
+
+74. PRODUCT DEACTIVATION
+If Product is no longer sold:
+
+Do not delete it.
+
+Set:
+
+Inactive
+
+or:
+
+Discontinued
+
+This protects historical transactions.
+75. VARIANT DEACTIVATION
+Similarly:
+
+If Mega Popcorn is no longer offered:
+
+Deactivate:
+
+Mega Variant
+
+Do not delete historical SKU records.
+
+Regular and Large can remain Active.
+
+
+
+
+76. EXAMPLE – POPCORN
+Product:
+
+Cheese Popcorn
+
+Product Type:
+
+Prepared Product
+
+Serving Type:
+
+Weight
+
+Sales UOM:
+
+Tub
+
+Variants:
+
+Regular 40g
+
+Large 90g
+
+Mega 150g
+
+Recipe:
+Required
+
+Inventory:
+
+Recipe Based
+
+Calories:
+
+Per Variant
+
+Packaging:
+
+Variant Specific
+
+
+
+
+77. EXAMPLE – CAPPUCCINO
+Product:
+
+Cappuccino
+
+Product Type:
+
+Prepared Beverage
+
+Serving Type:
+
+Volume
+
+Serving:
+
+180ml
+
+Sales UOM:
+
+Cup
+
+Recipe:
+
+Required
+
+Inventory:
+
+Recipe Based
+Preparation Station:
+
+Coffee Station
+
+
+
+
+78. EXAMPLE – BOTTLED WATER
+Product:
+
+Himalayan Water
+
+Product Type:
+
+Packaged Product
+
+Net Quantity:
+
+500ml
+
+Sales UOM:
+
+Bottle
+
+Barcode:
+
+Required
+
+Recipe:
+
+Not Required
+
+Inventory:
+
+Direct Deduction
+
+Expiry:
+
+Applicable
+
+
+
+
+79. EXAMPLE – MOMOS
+Product:
+
+Chicken Steam Momos
+
+Product Type:
+
+Prepared Product
+
+Serving Type:
+
+Count
+
+Serving Quantity:
+
+6 pcs
+
+Sales UOM:
+
+Portion
+
+Recipe:
+
+Required
+
+Preparation Style:
+
+Steamed
+
+
+
+
+80. EXAMPLE – PIZZA
+Product:
+
+Margherita Pizza
+
+Product Type:
+
+Prepared Product
+
+Serving Type:
+
+Dimension
+
+Size:
+8 inch
+
+Sales UOM:
+
+Pizza
+
+Recipe:
+
+Required
+
+Modifiers:
+
+May support Extra Cheese later
+
+
+
+
+81. EXAMPLE – COMBO
+Product:
+
+Large Flavoured Combo
+
+Product Type:
+
+Combo / Bundle
+
+Serving Type:
+
+Composite
+
+Components:
+
+1 × Large Cheese Popcorn
+
+2 × Pepsi
+
+1 × Peri Peri Peanuts
+
+Inventory:
+
+Through Child Components
+
+Recipe:
+
+Not normal Recipe
+Component Builder:
+
+Required
+
+
+
+
+82. WHAT SHOULD BE AUTOMATIC
+The Product Master should automate wherever possible.
+
+Examples:
+
+Product Code
+
+SKU Code
+
+Recipe Required
+
+Inventory Behaviour
+
+Purchasable Flag
+
+Sellable Flag
+
+Batch Requirement
+
+Expiry Requirement
+
+Variant Behaviour
+
+Nutrition from Recipe
+
+Allergens from Recipe
+
+Customer Display Preview
+
+
+
+
+83. WHAT SHOULD BE MANUAL
+Manual input should only cover genuine Product decisions.
+
+Examples:
+Product Name
+
+Display Name
+
+Category
+
+Product Type
+
+Food Type
+
+Brand
+
+Serving Quantity
+
+Variant Name
+
+Description
+
+Image
+
+Preparation Style if relevant
+
+Manufacturer information if required
+
+
+
+
+84. SYSTEM SHOULD ADAPT THE FORM
+DYNAMICALLY
+This is very important.
+
+The Product page should not show every possible field to every Product.
+
+If:
+
+Prepared Product
+
+show:
+
+Serving
+
+Recipe
+
+Nutrition
+Preparation
+
+
+
+If:
+
+Packaged Product
+
+show:
+
+Barcode
+
+Net Quantity
+
+MRP
+
+Batch
+
+Expiry
+
+
+
+If:
+
+Combo
+
+show:
+
+Component Builder
+
+
+
+If:
+
+Ingredient
+
+show:
+
+Inventory-focused details
+
+Hide customer-facing sections where unnecessary.
+85. PRODUCT PAGE SHOULD FEEL
+SIMPLE
+Even though the underlying system is powerful, the user experience should remain simple.
+
+The user should think:
+
+“I am creating Cheese Popcorn.”
+
+Not:
+
+“I am configuring twelve technical database behaviours.”
+
+Technical behaviour should be hidden behind automation.
+
+
+
+
+86. PRODUCT → RECIPE → MENU
+FLOW
+Recommended end-to-end flow:
+
+Create Product
+
+↓
+
+Create Variant / SKU
+
+↓
+
+Define Serving Size
+
+↓
+
+Configure Recipe if required
+
+↓
+
+System derives Nutrition
+
+↓
+System derives Allergens
+
+↓
+
+Upload Product Image
+
+↓
+
+Product Setup Complete
+
+↓
+
+Map Product to Cinema Menu
+
+↓
+
+Assign Cinema Price
+
+↓
+
+Make Available to Sales Channels
+
+↓
+
+Sell at POS / Online
+
+↓
+
+Inventory automatically consumed
+
+
+
+
+87. HISTORICAL TRANSACTION
+PROTECTION
+Once a Product / SKU has been used in transactions:
+
+Historical records must continue referencing the same Product and Variant.
+
+Changing current Display Name or Image may be allowed.
+
+But historical financial and inventory transactions must remain structurally consistent.
+88. PRODUCT AUDIT TRAIL
+The system should automatically maintain:
+
+Created By
+
+Created Date
+
+Modified By
+
+Modified Date
+
+Status Changes
+
+Important Overrides
+
+No separate manual Audit screen is required unless specifically needed.
+
+
+
+
+89. ROLE-BASED CONTROL
+Different users may have different access.
+
+Example:
+
+F&B Admin:
+
+Create/Edit Product
+
+Cinema Manager:
+
+View Product
+
+Finance:
+
+View costing-related information
+
+Marketing:
+
+Edit customer-facing Display Name / Images
+
+Procurement:
+View purchasable Products
+
+This can be controlled through system roles.
+
+
+
+
+90. WHAT SHOULD NOT BE IN
+PRODUCT MASTER
+The following should remain outside Product Master:
+
+       Selling Price
+       Cinema Availability
+       Recipe Ingredient Detail
+       Stock Quantity
+       Supplier
+       Purchase Rate
+       Offers
+       Tax Rule
+       Sales Channel Mapping
+       Current Inventory
+       Reorder Level
+       GRN Information
+
+This is important to keep Product Master clean.
+
+
+
+
+91. RECOMMENDED PRODUCT MASTER
+SECTIONS
+Final recommended Product Page sections:
+
+A. Basic Details
+Product identity
+
+Classification
+
+Image
+
+Description
+B. Serving & Variants
+Sales UOM
+
+Serving Declaration Type
+
+Serving Quantity
+
+Variants
+
+SKU
+
+Barcode
+
+
+
+
+C. Recipe / BOM
+Recipe Status
+
+Recipe Version
+
+Recipe Link
+
+
+
+
+D. Nutrition & Compliance
+Calories
+
+Calorie Source
+
+Food Type
+
+Allergens
+
+Dietary Information
+
+
+
+
+E. System Behaviour
+Derived system rules
+
+
+
+
+F. Images & Media
+Primary Image
+
+Variant Images
+
+
+
+
+G. Summary
+Final setup review
+
+Readiness validation
+
+
+
+
+92. FINAL RECOMMENDATION
+The Product Master should be designed as the:
+
+
+CENTRAL F&B PRODUCT IDENTITY
+ENGINE
+It should not become a place where every department maintains its operational data.
+
+The Product Master defines:
+
+What the Product is.
+
+Recipe defines:
+
+How it is made.
+
+Inventory defines:
+
+How much exists.
+
+Procurement defines:
+How it is purchased.
+
+Cinema Menu defines:
+
+Where it is sold.
+
+Pricing defines:
+
+At what price it is sold.
+
+Tax defines:
+
+How it is taxed.
+
+Sales defines:
+
+What the customer purchased.
+
+
+
+
+93. FINAL PRODUCT PRINCIPLE
+The entire Product architecture should follow:
+
+Create Once → Classify Once → Reuse Everywhere → Automate Behaviour → Preserve
+History.
+
+
+
+
+KSERASERA
+Modern AI Application for Cinema F&B
+
+Product Master Principle:
+
+One Product Identity → Multiple Variants → One Connected F&B Ecosystem.
+
