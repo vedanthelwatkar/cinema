@@ -130,22 +130,33 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
   } catch {
     throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
   }
-  const out = {};
+  // Encode every variant first, then write: a decode failure never leaves files behind, and a
+  // write failure removes what was already written.
+  const encoded = [];
   for (const [variant, width] of Object.entries(VARIANTS)) {
-    let data;
     try {
-      data = await image.clone().resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+      encoded.push([
+        variant,
+        await image.clone().resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer(),
+      ]);
     } catch {
       throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
     }
-    const rel = `${dir}/${name}-${variant}.webp`;
-    await writeExclusive(resolveStoredPath(root, rel), data);
-    out[variant] = rel;
+  }
+  const out = {};
+  try {
+    for (const [variant, data] of encoded) {
+      const rel = `${dir}/${name}-${variant}.webp`;
+      await writeExclusive(resolveStoredPath(root, rel), data);
+      out[variant] = rel;
+    }
+  } catch (err) {
+    await Promise.allSettled(Object.values(out).map((rel) => fs.unlink(resolveStoredPath(root, rel))));
+    throw err;
   }
   return out;
 }
 
-/** Delete a stored file after the DB commit. A failed delete only logs (caller decides). */
 async function deleteStored(root, rel) {
   const abs = resolveStoredPath(root, rel);
   if (!abs) return false;

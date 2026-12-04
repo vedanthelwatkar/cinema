@@ -97,8 +97,11 @@
           },
           "defaultTimeZone": {
             "default": "Asia/Kolkata",
-            "description": "IANA zone",
-            "maxLength": 64,
+            "description": "a name from the TimeZone master",
+            "enum": [
+              "Asia/Kolkata",
+              "UTC"
+            ],
             "type": "string"
           },
           "domains": {
@@ -619,15 +622,12 @@
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": [],
-        "summary": "Staff login (email + password). Sets the refresh cookie.",
+        "summary": "Staff login (email + password). Sets the refresh cookie. Wrong password, unknown, locked or inactive account all return the same 401.",
         "tags": [
           "Auth"
         ]
@@ -641,7 +641,7 @@
           }
         },
         "security": [],
-        "summary": "Revoke the refresh cookie's token and clear the cookie.",
+        "summary": "Revoke the refresh cookie's whole token family and clear the cookie.",
         "tags": [
           "Auth"
         ]

@@ -33,7 +33,14 @@ beforeAll(async () => {
   initDb(testEnv(), { logger });
   app = createApp(makeEnv(), {
     tokens,
-    limits: { global: generous, login: generous, refresh: generous, reset: generous, upload: generous },
+    limits: {
+      global: generous,
+      login: generous,
+      refresh: generous,
+      logout: generous,
+      reset: generous,
+      upload: generous,
+    },
   });
   platformEmail = `root-${suffix()}@example.test`;
   await withSystemContext('test:platform-admin', () =>
@@ -169,9 +176,21 @@ describe('staff auth', () => {
     const before = await login(email, password);
     await new Promise((r) => setTimeout(r, 1100)); // iat has 1 s resolution
     expect((await request(app).post('/api/admin/auth/forgot-password').send({ email })).status).toBe(202);
-    const [mail] = await withSystemContext('test:read-outbox', () =>
-      sql(`SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email ORDER BY Id DESC`, { email }),
+    // Forgot-password works after responding: poll the outbox briefly.
+    let mail;
+    for (let i = 0; i < 50 && !mail; i += 1) {
+      [mail] = await withSystemContext('test:read-outbox', () =>
+        sql(`SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email ORDER BY Id DESC`, { email }),
+      );
+      if (!mail) await new Promise((r) => setTimeout(r, 100));
+    }
+    // A second request inside the 60 s cooldown queues nothing new.
+    await request(app).post('/api/admin/auth/forgot-password').send({ email });
+    await new Promise((r) => setTimeout(r, 500));
+    const [{ n }] = await withSystemContext('test:read-outbox', () =>
+      sql(`SELECT COUNT(*) AS n FROM dbo.EmailOutbox WHERE [To] = :email`, { email }),
     );
+    expect(n).toBe(1);
     const token = new URL(JSON.parse(mail.PayloadJson).resetUrl).searchParams.get('token');
     const newPassword = 'a brand new passphrase';
     expect(

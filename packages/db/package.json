@@ -17,6 +17,7 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./global-masters": "./seeders/data/global-masters.js",
     "./*": "./src/*.js"
   }
 }

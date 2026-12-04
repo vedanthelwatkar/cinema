@@ -58,7 +58,7 @@ const { createPlatformController } = require('../controllers/platform.controller
  *       properties:
  *         code: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,29}$' }
  *         name: { type: string, minLength: 2, maxLength: 150 }
- *         defaultTimeZone: { type: string, maxLength: 64, default: Asia/Kolkata, description: IANA zone }
+ *         defaultTimeZone: { type: string, enum: [Asia/Kolkata, UTC], default: Asia/Kolkata, description: 'a name from the TimeZone master' }
  *         supportEmail: { type: string, format: email, maxLength: 254 }
  *         primaryColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
  *         secondaryColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }

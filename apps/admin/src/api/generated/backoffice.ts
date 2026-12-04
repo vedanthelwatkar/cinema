@@ -40,15 +40,23 @@ export type CreateTenantRequestAdmin = {
   password: string;
 };
 
+/**
+ * a name from the TimeZone master
+ */
+export type CreateTenantRequestDefaultTimeZone = typeof CreateTenantRequestDefaultTimeZone[keyof typeof CreateTenantRequestDefaultTimeZone];
+
+
+export const CreateTenantRequestDefaultTimeZone = {
+  'Asia/Kolkata': 'Asia/Kolkata',
+  UTC: 'UTC',
+} as const;
+
 export interface CreateTenantRequest {
   admin: CreateTenantRequestAdmin;
   /** @pattern ^[a-z0-9][a-z0-9-]{1,29}$ */
   code: string;
-  /**
-     * IANA zone
-     * @maxLength 64
-     */
-  defaultTimeZone?: string;
+  /** a name from the TimeZone master */
+  defaultTimeZone?: CreateTenantRequestDefaultTimeZone;
   /**
      * @maxItems 10
      * @items.maxLength 253
@@ -470,11 +478,6 @@ export type postApiAdminAuthLoginResponse401 = {
   status: 401
 }
 
-export type postApiAdminAuthLoginResponse403 = {
-  data: ForbiddenResponse
-  status: 403
-}
-
 export type postApiAdminAuthLoginResponse429 = {
   data: TooManyRequestsResponse
   status: 429
@@ -483,7 +486,7 @@ export type postApiAdminAuthLoginResponse429 = {
 export type postApiAdminAuthLoginResponseSuccess = (postApiAdminAuthLoginResponse200) & {
   headers: Headers;
 };
-export type postApiAdminAuthLoginResponseError = (postApiAdminAuthLoginResponse400 | postApiAdminAuthLoginResponse401 | postApiAdminAuthLoginResponse403 | postApiAdminAuthLoginResponse429) & {
+export type postApiAdminAuthLoginResponseError = (postApiAdminAuthLoginResponse400 | postApiAdminAuthLoginResponse401 | postApiAdminAuthLoginResponse429) & {
   headers: Headers;
 };
 
@@ -498,7 +501,7 @@ export const getPostApiAdminAuthLoginUrl = () => {
 }
 
 /**
- * @summary Staff login (email + password). Sets the refresh cookie.
+ * @summary Staff login (email + password). Sets the refresh cookie. Wrong password, unknown, locked or inactive account all return the same 401.
  */
 export const postApiAdminAuthLogin = async (loginRequest: LoginRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthLoginResponse> => {
 
@@ -517,7 +520,7 @@ export const postApiAdminAuthLogin = async (loginRequest: LoginRequest, options?
 
 export const getPostApiAdminAuthLoginMutationKey = () => ['postApiAdminAuthLogin'] as const;
 
-export const getPostApiAdminAuthLoginMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
+export const getPostApiAdminAuthLoginMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogin>>, TError,PostApiAdminAuthLoginMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogin>>, TError,PostApiAdminAuthLoginMutationVariables, TContext> => {
 
@@ -546,11 +549,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostApiAdminAuthLoginMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminAuthLogin>>>
     export type PostApiAdminAuthLoginMutationBody = LoginRequest
-    export type PostApiAdminAuthLoginMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse
+    export type PostApiAdminAuthLoginMutationError = BadRequestResponse | UnauthenticatedResponse | TooManyRequestsResponse
     export type PostApiAdminAuthLoginMutationVariables = {data: LoginRequest}
 
-    /** @summary Staff login (email + password). Sets the refresh cookie. */
-export const usePostApiAdminAuthLogin = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
+    /** @summary Staff login (email + password). Sets the refresh cookie. Wrong password, unknown, locked or inactive account all return the same 401. */
+export const usePostApiAdminAuthLogin = <TError = BadRequestResponse | UnauthenticatedResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogin>>, TError,PostApiAdminAuthLoginMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postApiAdminAuthLogin>>,
@@ -582,7 +585,7 @@ export const getPostApiAdminAuthLogoutUrl = () => {
 }
 
 /**
- * @summary Revoke the refresh cookie's token and clear the cookie.
+ * @summary Revoke the refresh cookie's whole token family and clear the cookie.
  */
 export const postApiAdminAuthLogout = async ( options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthLogoutResponse> => {
 
@@ -633,7 +636,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminAuthLogoutMutationError = unknown
 
 
-    /** @summary Revoke the refresh cookie's token and clear the cookie. */
+    /** @summary Revoke the refresh cookie's whole token family and clear the cookie. */
 export const usePostApiAdminAuthLogout = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -33,6 +33,7 @@ function createApp(env, deps = {}) {
   const limiters = {
     login: loginLimiter(limits.login),
     refresh: loginLimiter({ limit: 120, ...limits.refresh }),
+    logout: loginLimiter({ limit: 120, ...limits.logout }),
     reset: loginLimiter(limits.reset),
   };
 

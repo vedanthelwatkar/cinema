@@ -10,11 +10,14 @@ const MAX_BYTES = 72; // bcrypt ignores bytes beyond 72; reject instead of silen
 function passwordProblems(password, { email } = {}) {
   const problems = [];
   if (typeof password !== 'string') return ['Password is required.'];
-  if ([...password].length < MIN_LENGTH) problems.push(`Password must be at least ${MIN_LENGTH} characters.`);
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(password)) problems.push('Password must not contain control characters.');
+  if ([...password.trim()].length < MIN_LENGTH)
+    problems.push(`Password must have at least ${MIN_LENGTH} characters other than leading/trailing spaces.`);
   if (Buffer.byteLength(password, 'utf8') > MAX_BYTES)
     problems.push(`Password must be at most ${MAX_BYTES} bytes.`);
   if (isCommonPassword(password)) problems.push('Password is too common.');
-  if (email && password.toLowerCase() === String(email).toLowerCase())
+  if (email && password.trim().toLowerCase() === String(email).trim().toLowerCase())
     problems.push('Password must not equal the email.');
   return problems;
 }

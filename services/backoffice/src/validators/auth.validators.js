@@ -1,7 +1,7 @@
 'use strict';
 const Joi = require('joi');
 
-const email = Joi.string().trim().lowercase().email({ tlds: false }).max(254).required();
+const email = Joi.string().trim().lowercase().email({ tlds: false, allowUnicode: false }).max(254).required();
 
 module.exports = {
   login: {

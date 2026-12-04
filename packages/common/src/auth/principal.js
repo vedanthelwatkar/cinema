@@ -8,10 +8,14 @@ const { PLATFORM_ADMIN_ROLE, ACTIONS } = require('../constants');
 
 const select = (sql, replacements) => getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
 
-/** Token issued before the last password change → sessions were revoked. */
+/**
+ * Token issued before (or in the same second as) the last password change → sessions were
+ * revoked. iat has 1 s resolution, so the same second counts as "before": a token minted just
+ * before a reset must not survive it. A login in that same second simply refreshes once.
+ */
 function issuedBeforePasswordChange(claims, changedAt) {
   if (!changedAt) return false;
-  return claims.iat < Math.floor(new Date(changedAt).getTime() / 1000);
+  return claims.iat <= Math.floor(new Date(changedAt).getTime() / 1000);
 }
 
 function toPermissions(rows) {
