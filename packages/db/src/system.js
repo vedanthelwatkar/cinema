@@ -1,10 +1,15 @@
 'use strict';
 // D13: every lookup that runs BEFORE the tenant is known (or for platform rows with NULL
-// TenantId) lives here, as named functions. Each runs through withSystemContext(reason, …),
-// which sets the RLS Bypass key and logs the reason, and selects only the columns it needs.
+// TenantId) lives here, as named functions.
+//  - Lookups run through withSystemContext(reason, …), which sets the RLS Bypass key and logs
+//    the reason, and select only the columns they need.
+//  - Writes that follow a lookup run through writeFor(tenantId, …): for a tenant user that is
+//    withTransaction({ tenantId }), so the RLS filter AND block predicates apply to the write.
+//    Only platform rows (TenantId NULL: platform admins, unknown-account audit) are written under
+//    Bypass. Every write statement also filters on TenantId (NULL-safe for platform rows).
 // Nothing else may use Bypass except /platform/* handlers and background jobs.
 const { QueryTypes } = require('sequelize');
-const { withSystemContext } = require('./context');
+const { withSystemContext, withTransaction } = require('./context');
 const state = require('./state');
 
 const LOCKOUT_THRESHOLD = 10;
@@ -16,6 +21,17 @@ const update = async (sql, replacements) => {
   const [, rowCount] = await state.sequelize().query(sql, { replacements, type: QueryTypes.UPDATE });
   return rowCount;
 };
+
+const tenantIdOf = (tenantId) => (tenantId === undefined ? null : tenantId);
+
+/** Tenant user → that tenant's RLS transaction; platform row (NULL) → Bypass with a reason. */
+function writeFor(tenantId, reason, fn) {
+  return tenantIdOf(tenantId) === null ? withSystemContext(reason, fn) : withTransaction({ tenantId }, fn);
+}
+
+/** NULL-safe TenantId match for write statements (`alias` like 'u.'). Needs :tenantId. */
+const sameTenant = (alias = '') =>
+  `(${alias}TenantId = :tenantId OR (${alias}TenantId IS NULL AND :tenantId IS NULL))`;
 
 // ---- staff login -----------------------------------------------------------------------------
 
@@ -39,8 +55,8 @@ function findStaffForLogin(email) {
  * One conditional UPDATE (no read-then-write): count the failure inside a rolling 15-minute
  * window and lock for 15 minutes on the 10th. Returns { locked }.
  */
-function recordLoginFailure(userId) {
-  return withSystemContext('auth:login-failure', async () => {
+function recordLoginFailure({ userId, tenantId }) {
+  return writeFor(tenantId, 'auth:login-failure', async () => {
     const [row] = await select(
       `UPDATE dbo.[User]
           SET FailedLoginCount = CASE WHEN FailedWindowStartUtc IS NULL
@@ -55,8 +71,14 @@ function recordLoginFailure(userId) {
                                     THEN DATEADD(MINUTE, :lockMinutes, SYSUTCDATETIME())
                                     ELSE LockedUntilUtc END
        OUTPUT CASE WHEN INSERTED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS locked
-        WHERE Id = :userId`,
-      { userId, window: LOCKOUT_WINDOW_MINUTES, threshold: LOCKOUT_THRESHOLD, lockMinutes: LOCKOUT_MINUTES },
+        WHERE Id = :userId AND ${sameTenant()}`,
+      {
+        userId,
+        tenantId: tenantIdOf(tenantId),
+        window: LOCKOUT_WINDOW_MINUTES,
+        threshold: LOCKOUT_THRESHOLD,
+        lockMinutes: LOCKOUT_MINUTES,
+      },
     );
     return { locked: Boolean(row && row.locked) };
   });
@@ -71,21 +93,21 @@ function recordLoginFailure(userId) {
  * comes second waits on the row lock, and its revoke then sees this token. Returns true/false.
  */
 function completeLogin({ userId, tenantId, passwordHashRead, tokenHash, familyId, ttlSeconds }) {
-  return withSystemContext('auth:login-success', async () => {
+  return writeFor(tenantId, 'auth:login-success', async () => {
     const n = await update(
       `UPDATE dbo.[User]
           SET FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
               LastLoginAtUtc = SYSUTCDATETIME()
-        WHERE Id = :userId AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
+        WHERE Id = :userId AND ${sameTenant()} AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
           AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())`,
-      { userId, passwordHashRead },
+      { userId, tenantId: tenantIdOf(tenantId), passwordHashRead },
     );
     if (n !== 1) return false;
     await select(
       `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc)
        OUTPUT INSERTED.Id AS id
        VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()))`,
-      { tenantId, userId, tokenHash, familyId, ttl: ttlSeconds },
+      { tenantId: tenantIdOf(tenantId), userId, tokenHash, familyId, ttl: ttlSeconds },
     );
     return true;
   });
@@ -125,25 +147,36 @@ class RotationRaceError extends Error {}
  */
 async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenHash, ttlSeconds }) {
   try {
-    return await withSystemContext('auth:refresh-rotate', async () => {
-      await select('SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :userId', { userId });
+    return await writeFor(tenantId, 'auth:refresh-rotate', async () => {
+      const t = tenantIdOf(tenantId);
+      await select(
+        `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :userId AND ${sameTenant()}`,
+        {
+          userId,
+          tenantId: t,
+        },
+      );
       const n = await update(
         `UPDATE dbo.RefreshToken
             SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
-          WHERE Id = :oldId AND RevokedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
-        { oldId },
+          WHERE Id = :oldId AND ${sameTenant()} AND RevokedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+        { oldId, tenantId: t },
       );
       if (n !== 1) throw new RotationRaceError();
       const [row] = await select(
         `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc)
          OUTPUT INSERTED.Id AS id
          VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()))`,
-        { tenantId, userId, tokenHash: newTokenHash, familyId, ttl: ttlSeconds },
+        { tenantId: t, userId, tokenHash: newTokenHash, familyId, ttl: ttlSeconds },
       );
-      await update('UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId', {
-        oldId,
-        newId: row.id,
-      });
+      await update(
+        `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND ${sameTenant()}`,
+        {
+          oldId,
+          newId: row.id,
+          tenantId: t,
+        },
+      );
       return row.id;
     });
   } catch (err) {
@@ -153,12 +186,12 @@ async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenH
 }
 
 /** Reuse detected: revoke every live token in the family. Returns how many were revoked. */
-function revokeRefreshFamily(familyId, reason = 'REUSE') {
-  return withSystemContext('auth:refresh-revoke-family', () =>
+function revokeRefreshFamily({ familyId, tenantId, reason = 'REUSE' }) {
+  return writeFor(tenantId, 'auth:refresh-revoke-family', () =>
     update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
-        WHERE FamilyId = :familyId AND RevokedAtUtc IS NULL`,
-      { familyId, reason },
+        WHERE FamilyId = :familyId AND ${sameTenant()} AND RevokedAtUtc IS NULL`,
+      { familyId, tenantId: tenantIdOf(tenantId), reason },
     ),
   );
 }
@@ -167,26 +200,32 @@ function revokeRefreshFamily(familyId, reason = 'REUSE') {
  * Logout: revoke the presented token's whole family (even if the presented token was already
  * rotated, e.g. by a thief, the live successor dies too).
  */
-function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
-  return withSystemContext('auth:refresh-revoke', () =>
-    update(
-      `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
-        WHERE RevokedAtUtc IS NULL
-          AND FamilyId = (SELECT FamilyId FROM dbo.RefreshToken WHERE TokenHash = :tokenHash)`,
-      { tokenHash, reason },
-    ),
-  );
+async function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
+  const token = await withSystemContext('auth:refresh-revoke-lookup', async () => {
+    const [row] = await select(
+      'SELECT FamilyId, TenantId FROM dbo.RefreshToken WHERE TokenHash = :tokenHash',
+      {
+        tokenHash,
+      },
+    );
+    return row || null;
+  });
+  if (!token) return 0;
+  return revokeRefreshFamily({ familyId: token.FamilyId, tenantId: token.TenantId, reason });
 }
 
-/** Reset token → its user's email (for the "not equal to email" policy), if still usable. */
+/**
+ * Reset token → its user's email (for the "not equal to email" policy) and the token's tenant
+ * (for the consuming transaction), if still usable.
+ */
 function findPasswordResetUser(tokenHash) {
   return withSystemContext('auth:reset-lookup', async () => {
     const [row] = await select(
-      `SELECT u.Email FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
+      `SELECT u.Email, p.TenantId FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
         WHERE p.TokenHash = :tokenHash AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()`,
       { tokenHash },
     );
-    return row ? { email: row.Email } : null;
+    return row ? { email: row.Email, tenantId: row.TenantId } : null;
   });
 }
 
@@ -207,7 +246,7 @@ function findUserForPasswordReset(email) {
 
 /** Store a hashed single-use reset token and queue the email (D18) in one transaction. */
 function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payload, cooldownSeconds = 60 }) {
-  return withSystemContext('auth:reset-create', async () => {
+  return writeFor(tenantId, 'auth:reset-create', async () => {
     // Per-account cooldown (no inbox flooding): skip while an unused token newer than the
     // cooldown exists. UPDLOCK + HOLDLOCK serialises concurrent requests for the same user.
     const [created] = await select(
@@ -216,16 +255,16 @@ function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payl
        SELECT :tenantId, :userId, :tokenHash, DATEADD(MINUTE, :ttl, SYSUTCDATETIME())
        WHERE NOT EXISTS (
          SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
-          WHERE UserId = :userId AND UsedAtUtc IS NULL
+          WHERE UserId = :userId AND ${sameTenant()} AND UsedAtUtc IS NULL
             AND CreatedAtUtc > DATEADD(SECOND, -:cooldown, SYSUTCDATETIME()))`,
-      { tenantId, userId, tokenHash, ttl: ttlMinutes, cooldown: cooldownSeconds },
+      { tenantId: tenantIdOf(tenantId), userId, tokenHash, ttl: ttlMinutes, cooldown: cooldownSeconds },
     );
     if (!created) return false;
     await select(
       `INSERT INTO dbo.EmailOutbox (TenantId, [To], TemplateKey, PayloadJson)
        OUTPUT INSERTED.Id AS id
        VALUES (:tenantId, :to, 'PASSWORD_RESET', :payload)`,
-      { tenantId, to, payload: JSON.stringify(payload) },
+      { tenantId: tenantIdOf(tenantId), to, payload: JSON.stringify(payload) },
     );
     return true;
   });
@@ -236,32 +275,34 @@ function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payl
  * clear lockout and revoke every refresh token of the user — one transaction.
  * Returns { userId, tenantId } or null when the token is invalid/used/expired.
  */
-function consumePasswordReset({ tokenHash, newPasswordHash }) {
-  return withSystemContext('auth:reset-consume', async () => {
+function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
+  const t = tenantIdOf(tenantId);
+  return writeFor(t, 'auth:reset-consume', async () => {
     const [tok] = await select(
       `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
        OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
-        WHERE TokenHash = :tokenHash AND UsedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
-      { tokenHash },
+        WHERE TokenHash = :tokenHash AND ${sameTenant()} AND UsedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+      { tokenHash, tenantId: t },
     );
     if (!tok) return null;
+    const scoped = { userId: tok.userId, tenantId: t };
     await update(
       `UPDATE dbo.[User]
           SET PasswordHash = :hash, PasswordChangedAtUtc = SYSUTCDATETIME(), FailedLoginCount = 0,
               FailedWindowStartUtc = NULL, LockedUntilUtc = NULL, UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
-        WHERE Id = :userId`,
-      { hash: newPasswordHash, userId: tok.userId },
+        WHERE Id = :userId AND ${sameTenant()}`,
+      { ...scoped, hash: newPasswordHash },
     );
     await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'PASSWORD_RESET'
-        WHERE UserId = :userId AND RevokedAtUtc IS NULL`,
-      { userId: tok.userId },
+        WHERE UserId = :userId AND ${sameTenant()} AND RevokedAtUtc IS NULL`,
+      scoped,
     );
     // Other outstanding reset links for this user become useless too.
     await update(
       `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
-        WHERE UserId = :userId AND UsedAtUtc IS NULL`,
-      { userId: tok.userId },
+        WHERE UserId = :userId AND ${sameTenant()} AND UsedAtUtc IS NULL`,
+      scoped,
     );
     return { userId: tok.userId, tenantId: tok.tenantId };
   });
@@ -303,7 +344,7 @@ function recordAuthAudit({
   ip,
   requestId,
 }) {
-  return withSystemContext('auth:audit', async () => {
+  return writeFor(tenantId, 'auth:audit', async () => {
     await select(
       `INSERT INTO dbo.AuditLog (TenantId, UserId, Action, Entity, EntityId, AfterJson, Ip, RequestId)
        OUTPUT INSERTED.Id AS id

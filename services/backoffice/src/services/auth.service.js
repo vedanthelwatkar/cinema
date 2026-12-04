@@ -68,7 +68,7 @@ function createAuthService({ tokens, env }) {
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
     if (!ok) {
-      const { locked } = await system.recordLoginFailure(user.Id);
+      const { locked } = await system.recordLoginFailure({ userId: user.Id, tenantId: user.TenantId });
       await audit('LOGIN_FAILED', { reason: 'bad_password', locked });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
@@ -119,7 +119,7 @@ function createAuthService({ tokens, env }) {
     if (row.IsRevoked) {
       if (row.RevokedReason === 'ROTATED') {
         // An already-rotated token came back: assume theft, kill the whole family.
-        await system.revokeRefreshFamily(row.FamilyId, 'REUSE');
+        await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
         await system.recordAuthAudit({
           tenantId: row.TenantId,
           userId: row.UserId,
@@ -145,7 +145,7 @@ function createAuthService({ tokens, env }) {
     });
     if (!newId) {
       // Lost a compare-and-set race: the same token was used twice concurrently → reuse.
-      await system.revokeRefreshFamily(row.FamilyId, 'REUSE');
+      await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
       await system.recordAuthAudit({
         tenantId: row.TenantId,
         userId: row.UserId,
@@ -211,7 +211,11 @@ function createAuthService({ tokens, env }) {
       );
     }
     const hash = await hashPassword(newPassword, env.BCRYPT_COST);
-    const result = await system.consumePasswordReset({ tokenHash, newPasswordHash: hash });
+    const result = await system.consumePasswordReset({
+      tokenHash,
+      tenantId: holder.tenantId,
+      newPasswordHash: hash,
+    });
     if (!result)
       throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
     await system.recordAuthAudit({

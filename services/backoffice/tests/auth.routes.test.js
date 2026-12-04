@@ -28,7 +28,7 @@ beforeEach(() => {
   system.recordAuthAudit.mockResolvedValue();
   system.completeLogin.mockResolvedValue(true);
   system.recordLoginFailure.mockResolvedValue({ locked: false });
-  system.findPasswordResetUser.mockResolvedValue({ email: 'admin@a.test' });
+  system.findPasswordResetUser.mockResolvedValue({ email: 'admin@a.test', tenantId: 10 });
 });
 
 describe('POST /api/admin/auth/login', () => {
@@ -79,7 +79,7 @@ describe('POST /api/admin/auth/login', () => {
     const strip = (b) => ({ ...b.error, requestId: undefined });
     expect(strip(unknown.body)).toEqual(strip(wrong.body));
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(system.recordLoginFailure).toHaveBeenCalledWith(1);
+    expect(system.recordLoginFailure).toHaveBeenCalledWith({ userId: 1, tenantId: 10 });
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'LOGIN_FAILED', tenantId: null }),
     );
@@ -194,7 +194,11 @@ describe('POST /api/admin/auth/refresh', () => {
     system.findRefreshToken.mockResolvedValue({ ...live, IsRevoked: 1, RevokedReason: 'ROTATED' });
     const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
-    expect(system.revokeRefreshFamily).toHaveBeenCalledWith('fam', 'REUSE');
+    expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
+      familyId: 'fam',
+      tenantId: 10,
+      reason: 'REUSE',
+    });
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
     );
@@ -206,7 +210,11 @@ describe('POST /api/admin/auth/refresh', () => {
     system.rotateRefreshToken.mockResolvedValue(null);
     const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
-    expect(system.revokeRefreshFamily).toHaveBeenCalledWith('fam', 'REUSE');
+    expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
+      familyId: 'fam',
+      tenantId: 10,
+      reason: 'REUSE',
+    });
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
     );
@@ -316,7 +324,8 @@ describe('forgot / reset password', () => {
       .post('/api/admin/auth/reset-password')
       .send({ token: RT, newPassword: 'a much longer passphrase' });
     expect(res.status).toBe(200);
-    const { newPasswordHash, tokenHash } = system.consumePasswordReset.mock.calls[0][0];
+    const { newPasswordHash, tokenHash, tenantId } = system.consumePasswordReset.mock.calls[0][0];
+    expect(tenantId).toBe(10); // consumed in the token's tenant transaction (D13)
     expect(newPasswordHash).toMatch(/^\$2[aby]\$/);
     expect(tokenHash).not.toBe(RT);
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
