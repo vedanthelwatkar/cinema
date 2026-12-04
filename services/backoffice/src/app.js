@@ -4,6 +4,7 @@
 //   /api/admin/platform/tenants    — platform admin only
 //   /api/admin/uploads/:entity     — tenant uploads
 //   /api/admin/masters/<key>       — tenant masters (generic pattern)
+//   /api/admin/global-masters/<key>, /api/admin/platform/masters/<key> — global masters
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
@@ -14,7 +15,7 @@ const { createAuthController } = require('./controllers/auth.controller');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createPlatformRouter } = require('./routes/platform.routes');
 const { createUploadRouter } = require('./routes/upload.routes');
-const { mountTenantMasters } = require('./routes/masters.routes');
+const { mountTenantMasters, mountGlobalMasters } = require('./routes/masters.routes');
 
 /**
  * @param {object} env validated config (src/config.js)
@@ -62,6 +63,7 @@ function createApp(env, deps = {}) {
         createUploadRouter({ env, authenticate: auth, tenantContext: ctx, limits }),
       );
       mountTenantMasters(app, { authenticate: auth, tenantContext: ctx });
+      mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
     },
   });
 }

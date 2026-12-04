@@ -43,6 +43,11 @@ function createFakeDb(specs) {
   function fakeModel(name, unique) {
     const rows = [];
     let id = 1;
+    // Rows seeded straight into `rows` by tests keep their ids; new ids come after them.
+    const nextId = () => {
+      id = Math.max(id, ...rows.map((r) => r.Id + 1));
+      return id++;
+    };
     const clash = (cand, self) => {
       for (const [constraint, cols] of Object.entries(unique)) {
         const hit = rows.find((r) => r !== self && cols.every((c) => r[c] === cand[c]));
@@ -89,7 +94,7 @@ function createFakeDb(specs) {
         const out = [];
         for (const values of list) {
           const now = new Date();
-          const row = { Id: id++, ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
+          const row = { Id: nextId(), ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
           clash(row, null);
           rows.push(row);
           out.push(wrap(row));
@@ -99,7 +104,7 @@ function createFakeDb(specs) {
       async create(values) {
         calls.n += 1;
         const now = new Date();
-        const row = { Id: id++, ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
+        const row = { Id: nextId(), ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
         clash(row, null);
         rows.push(row);
         return wrap(row);

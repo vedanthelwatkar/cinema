@@ -3,6 +3,7 @@
 // the same configs and Joi schemas the routers validate with.
 const Joi = require('joi');
 const { TENANT_MASTERS } = require('./masters/tenantMasters');
+const { GLOBAL_MASTERS } = require('./masters/globalMasters');
 const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } = require('./masters/openapi');
 const { filmTerritoryStates } = require('./routes/masters.routes');
 
@@ -60,6 +61,27 @@ module.exports = function generatedOpenApi() {
         tag: 'Masters',
         readNote: `${config.module}:read`,
         editNote: `${config.module}:edit`,
+      }),
+    );
+    Object.assign(schemas, masterSchemas(config));
+  }
+  for (const config of GLOBAL_MASTERS) {
+    Object.assign(
+      paths,
+      masterPaths({
+        config,
+        basePath: `/api/admin/global-masters/${config.key}`,
+        tag: 'Global masters',
+        editable: false,
+        readNote: 'any signed-in staff user',
+      }),
+      masterPaths({
+        config,
+        basePath: `/api/admin/platform/masters/${config.key}`,
+        tag: 'Platform',
+        opPrefix: 'platform',
+        readNote: 'platform admin only',
+        editNote: 'platform admin only, audited',
       }),
     );
     Object.assign(schemas, masterSchemas(config));
