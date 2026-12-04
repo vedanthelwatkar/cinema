@@ -1,0 +1,115 @@
+'use strict';
+// A master config → everything derived from it: Joi schemas (list/get/create/update/toggle),
+// sort + filter allow-lists, attribute list, DTO mapping. One source of truth for the
+// validator, the service and the OpenAPI spec (masters/openapi.js).
+const Joi = require('joi');
+const { listQuery } = require('@cbp/common/pagination');
+const { MODULES } = require('@cbp/common/constants');
+const f = require('./fields');
+
+const BASE_COLUMNS = ['Id', 'IsActive', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
+const BASE_SORT = { id: 'Id', updatedAt: 'UpdatedAtUtc' };
+
+function presence(field) {
+  return field.required ? field.schema.required() : field.schema.allow(null).empty('').default(null);
+}
+
+/**
+ * @param {object} config
+ * @param {string} config.key        URL segment, e.g. 'areas'
+ * @param {string} config.model      model name in @cbp/db
+ * @param {string} config.entity     audit entity + OpenAPI schema name, e.g. 'Area'
+ * @param {string} config.plural     operationId suffix for lists, e.g. 'Areas'
+ * @param {'tenant'|'global'} [config.scope]
+ * @param {string} [config.module]   permission module (default Masters)
+ * @param {Record<string, object>} config.fields
+ * @param {string} config.defaultSort
+ * @param {Record<string, string>} [config.unique] constraint name → field name (409 DUPLICATE details)
+ * @param {Function} [config.beforeWrite] async (ctx, input, { op, existing, models }) → throws to refuse
+ * @param {Function} [config.scopeWhere]  (ctx) → extra where for every read/write (cinema scope)
+ */
+function defineMaster(config) {
+  const scope = config.scope || 'tenant';
+  const module = config.module || MODULES.Masters;
+  if (!Object.prototype.hasOwnProperty.call(MODULES, module)) throw new Error(`master ${config.key}: module`);
+  const fields = config.fields;
+  for (const [k, fld] of Object.entries(fields)) {
+    if (!fld.column || (!fld.readOnly && !Joi.isSchema(fld.schema)))
+      throw new Error(`master ${config.key}: field ${k} needs column and schema`);
+  }
+  const writable = Object.entries(fields).filter(([, fld]) => !fld.readOnly);
+
+  const sortMap = { ...BASE_SORT };
+  for (const [k, fld] of Object.entries(fields)) if (fld.sort) sortMap[k] = fld.column;
+  if (!sortMap[config.defaultSort.replace(/^-/, '')]) throw new Error(`master ${config.key}: defaultSort`);
+
+  const filters = Object.entries(fields).filter(([, fld]) => fld.filter);
+  const searchColumns = Object.values(fields)
+    .filter((fld) => fld.search)
+    .map((fld) => fld.column);
+
+  const body = Object.fromEntries(writable.map(([k, fld]) => [k, presence(fld)]));
+  const idParam = { id: f.id().required() };
+
+  const schemas = {
+    list: {
+      query: {
+        ...listQuery(sortMap, config.defaultSort),
+        q: Joi.string().trim().max(100).allow(''),
+        isActive: Joi.boolean(),
+        ...Object.fromEntries(filters.map(([k, fld]) => [k, fld.schema])),
+      },
+    },
+    get: { params: idParam },
+    create: { body },
+    update: { params: idParam, body: { ...body, rowVersion: f.rowVersion() } },
+    toggle: { params: idParam, body: { rowVersion: f.rowVersion() } },
+  };
+
+  const attributes = [...BASE_COLUMNS, ...Object.values(fields).map((fld) => fld.column)];
+
+  function fromDb(fld, v) {
+    if (v === null || v === undefined) return null;
+    if (fld.type === 'decimal') return Number(v);
+    if (fld.type === 'date')
+      return typeof v === 'string' ? v.slice(0, 10) : new Date(v).toISOString().slice(0, 10);
+    if (typeof v === 'boolean' || fld.type === 'boolean') return Boolean(v);
+    return v;
+  }
+
+  function toDto(row) {
+    const r = typeof row.get === 'function' ? row.get({ plain: true }) : row;
+    const dto = { id: r.Id };
+    for (const [k, fld] of Object.entries(fields)) dto[k] = fromDb(fld, r[fld.column]);
+    dto.isActive = Boolean(r.IsActive);
+    dto.rowVersion = r.RowVersion ? Buffer.from(r.RowVersion).toString('base64') : null;
+    dto.createdAtUtc = new Date(r.CreatedAtUtc).toISOString();
+    dto.updatedAtUtc = new Date(r.UpdatedAtUtc).toISOString();
+    return dto;
+  }
+
+  /** Validated body (field names) → column values for writable fields. */
+  function toColumns(input) {
+    return Object.fromEntries(
+      writable.filter(([k]) => input[k] !== undefined).map(([k, fld]) => [fld.column, input[k]]),
+    );
+  }
+
+  return Object.freeze({
+    ...config,
+    scope,
+    module,
+    fields,
+    writable,
+    sortMap,
+    filters,
+    searchColumns,
+    schemas,
+    attributes,
+    toDto,
+    toColumns,
+    unique: config.unique || {},
+  });
+}
+
+module.exports = { defineMaster, BASE_COLUMNS };

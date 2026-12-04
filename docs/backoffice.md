@@ -27,8 +27,33 @@ Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state
 contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,
 SeatCategory, Distributor.
 
-Build one generic pattern (`createMasterRouter(model, schema, options)`) and reuse
-it, then customise only the masters that need more (Company, Distributor).
+Build one generic pattern and reuse it, then customise only the masters that need
+more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
+- `defineMaster(config)`: the config gives the model, the fields (each with a column, a
+  Joi schema and flags: `required`, `search`, `sort`, `filter`, `ref`, `readOnly`), the
+  default sort, unique constraint → field names, the module (default `Masters`), and
+  optional hooks: `beforeWrite(ctx, input, { op, existing })` (throws to refuse),
+  `scopeWhere(ctx)` (e.g. cinema scope) and `canCreate(ctx)`. From it come the
+  validator schemas, the sort/filter allow-lists, the attribute list, the DTO mapping
+  and the OpenAPI (`masters/openapi.js`, merged by `scripts/gen-spec.js`), so the spec
+  can't drift from the validator.
+- `createMasterService(config)`: `list` (paginated, `q` LIKE search on configured
+  columns with wildcards escaped, `isActive` and exact-match filters, allow-listed sort,
+  explicit attributes, two queries whatever the page size), `get`, `create`, `update`,
+  `setActive`. Tenant masters run in `withTransaction(ctx)` with `withTenant`. Global
+  masters are read without a tenant context and written only by platform admins under
+  `withSystemContext`. Each `ref` field must point at an existing, active row (own
+  tenant for tenant refs) when set or changed, else 400 on that field.
+- `createMasterRouter({ service, readGuard, editGuard, extend })`:
+  - `GET /` and `GET /:id` (read guard);
+  - `POST /`, `PUT /:id` (whole record + `rowVersion`), `POST /:id/activate` and
+    `POST /:id/deactivate` (`{ rowVersion }`) (edit guard);
+  - `extend` mounts sub-resource routes.
+
+  There is never a hard delete.
+- Writes are compare-and-set on `RowVersion` (409 `STALE_WRITE`), audited in the same
+  transaction (`MASTER_CREATED/UPDATED/ACTIVATED/DEACTIVATED`). A unique-key clash is
+  409 `DUPLICATE` with `details.field`. Another tenant's id is 404.
 
 ## Cinema
 - Create/edit cinema: company, brand, code (unique per tenant), address, city/state,
