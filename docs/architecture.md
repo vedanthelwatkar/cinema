@@ -106,6 +106,8 @@ use Windows services / pm2 / NSSM — their call.
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
 | `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
+| `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
+| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS` or boot fails |
 | `LOG_LEVEL` | default `info` |
 
 Gateway credentials are **per tenant, in the database, encrypted** — never env vars.

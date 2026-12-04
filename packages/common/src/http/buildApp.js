@@ -12,6 +12,7 @@ const { requestId } = require('../requestId');
 const { requestLogger } = require('./requestLogger');
 const { pinQuery } = require('../validate');
 const { globalLimiter } = require('../rateLimiters');
+const { configureIdempotency } = require('../idempotency');
 const { errorHandler, notFoundHandler } = require('../errorHandler');
 
 /**
@@ -44,6 +45,7 @@ function healthRoute(app) {
  * @param {object} [opts.limits] override rate limiter options (tests)
  */
 function buildApp({ env, mount, webhooks, limits = {} }) {
+  if (env.IDEMPOTENCY_STALE_SECONDS) configureIdempotency({ staleSeconds: env.IDEMPOTENCY_STALE_SECONDS });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);

@@ -33,6 +33,27 @@ describe('env', () => {
     );
   });
 
+  test('timeouts must stay within a third of the idempotency abandon threshold', () => {
+    const env = loadEnv([parts.base], base);
+    expect(env.IDEMPOTENCY_STALE_SECONDS).toBe(300);
+    expect(env.HTTP_REQUEST_TIMEOUT_MS).toBe(30000);
+    expect(() => loadEnv([parts.base], { ...base, OUTBOUND_TIMEOUT_MS: '100001' })).toThrow(
+      /OUTBOUND_TIMEOUT_MS/,
+    );
+    expect(() =>
+      loadEnv([parts.base], { ...base, IDEMPOTENCY_STALE_SECONDS: '60', DB_REQUEST_TIMEOUT_MS: '30000' }),
+    ).toThrow(/DB_REQUEST_TIMEOUT_MS/);
+    expect(
+      loadEnv([parts.base], {
+        ...base,
+        IDEMPOTENCY_STALE_SECONDS: '60',
+        HTTP_REQUEST_TIMEOUT_MS: '20000',
+        DB_REQUEST_TIMEOUT_MS: '20000',
+        OUTBOUND_TIMEOUT_MS: '20000',
+      }).HTTP_REQUEST_TIMEOUT_MS,
+    ).toBe(20000);
+  });
+
   test('bcrypt cost must be at least 12 outside tests', () => {
     const sign = { JWT_PRIVATE_KEY_PATH: '/k' };
     expect(() => loadEnv([parts.base, parts.jwtSign], { ...base, ...sign, BCRYPT_COST: '10' })).toThrow(

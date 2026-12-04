@@ -14,4 +14,5 @@ try {
 const logger = configureLogger(env, 'partner');
 initDb(env, { logger });
 const app = createApp(env);
-app.listen(env.PORT, () => logger.info('listening', { port: env.PORT }));
+const server = app.listen(env.PORT, () => logger.info('listening', { port: env.PORT }));
+server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;

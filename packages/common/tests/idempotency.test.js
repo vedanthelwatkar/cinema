@@ -4,7 +4,7 @@
 jest.mock('@cbp/db', () => {
   const { UniqueConstraintError, QueryTypes } = require('sequelize');
   const rows = new Map();
-  const state = { failNextCommit: false };
+  const state = { failNextCommit: false, deletes: [], beforeReclaim: null };
   let nextId = 1;
   const k = (r) => `${r.tenantId}|${r.principalKey}|${r.scope}|${r.key}`;
   const query = async (sql, { replacements: r }) => {
@@ -29,13 +29,25 @@ jest.mock('@cbp/db', () => {
       }
       return [{ id: row.Id }];
     }
+    if (sql.includes('UPDLOCK')) {
+      const held = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
+      return held && held.Status === 'IN_PROGRESS' ? [{ Id: held.Id }] : [];
+    }
     if (sql.trim().startsWith('SELECT')) {
       const row = rows.get(k(r));
       return row ? [{ ...row }] : [];
     }
     const byId = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
-    if (sql.startsWith('DELETE')) {
-      if (byId) rows.delete(byId.key);
+    if (sql.trim().startsWith('DELETE')) {
+      state.deletes.push(sql.includes('ExpiresAtUtc') ? 'reclaim' : 'release');
+      if (sql.includes('ExpiresAtUtc')) {
+        // Compare-and-set reclaim: the row may have moved on since the claim read it.
+        if (state.beforeReclaim) state.beforeReclaim(byId);
+        const cur = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
+        if (cur && (cur.Expired || (cur.Status === 'IN_PROGRESS' && cur.Stale))) rows.delete(cur.key);
+        return undefined;
+      }
+      if (byId && byId.Status === 'IN_PROGRESS') rows.delete(byId.key);
       return undefined;
     }
     if (sql.includes("SET Status = 'DONE'")) {
@@ -95,7 +107,11 @@ function makeApp({ principal = { userId: 1 }, handler } = {}) {
   return { app, calls };
 }
 
-beforeEach(() => db.__rows.clear());
+beforeEach(() => {
+  db.__rows.clear();
+  db.__state.deletes = [];
+  db.__state.beforeReclaim = null;
+});
 
 test('canonical hash ignores key order but not values', () => {
   expect(canonicalJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
@@ -209,4 +225,72 @@ test('a failed business commit (after DONE was written in it) leaves the key cle
   expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
     201,
   );
+});
+
+test('reclaim is compare-and-set: a stale row finalised meanwhile is replayed, not re-run', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const row = [...db.__rows.values()][0];
+  const done = { Status: row.Status, ResponseCode: row.ResponseCode, ResponseBody: row.ResponseBody };
+  // The retry reads the row as stale IN_PROGRESS; by the time its DELETE runs, the original
+  // request has committed DONE (it held the row lock until then).
+  Object.assign(row, { Status: 'IN_PROGRESS', Stale: 1 });
+  db.__state.beforeReclaim = (r) => Object.assign(r, done, { Stale: 0 });
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  expect(res.status).toBe(201);
+  expect(res.headers['idempotent-replayed']).toBe('true');
+  expect(calls.n).toBe(1);
+  expect(db.__state.deletes).toEqual(['reclaim']);
+});
+
+test('reclaim attempts are bounded: a row that never becomes reclaimable → 409 IN_PROGRESS', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const row = [...db.__rows.values()][0];
+  Object.assign(row, { Status: 'IN_PROGRESS', Stale: 1 });
+  db.__state.beforeReclaim = (r) => Object.assign(r, { Status: 'DONE_ELSEWHERE' }); // never deletable
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+  expect(db.__state.deletes).toEqual(['reclaim', 'reclaim', 'reclaim']);
+  expect(calls.n).toBe(1);
+});
+
+test('a handler whose claim was reclaimed as abandoned does not run its business work', async () => {
+  let ran = false;
+  const { app } = makeApp({
+    handler: async (req, res, next) => {
+      // A retry reclaimed this request's row and claimed the key for itself meanwhile.
+      const mine = [...db.__rows.values()][0];
+      db.__rows.set(mine.key, { ...mine, Id: 999 });
+      try {
+        await respondIdempotent(req, res, 201, async () => {
+          ran = true;
+          return {};
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  });
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({});
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+  expect(ran).toBe(false);
+  await flush();
+  expect([...db.__rows.values()][0].Id).toBe(999); // the new owner's row is untouched
+});
+
+test('5xx cleanup only deletes a row that is still IN_PROGRESS', async () => {
+  const { app } = makeApp({
+    handler: (req, res) => {
+      const mine = [...db.__rows.values()][0];
+      mine.Status = 'DONE'; // finalised by another path before the 5xx was sent
+      res.status(503).json({ error: { code: 'X' } });
+    },
+  });
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({})).status).toBe(503);
+  await flush();
+  expect(db.__state.deletes).toEqual(['release']);
+  expect(db.__rows.size).toBe(1);
 });

@@ -7,9 +7,17 @@
 //       same hash + DONE        → replay the stored status + body
 //       same hash + IN_PROGRESS → 409 IDEMPOTENCY_IN_PROGRESS
 //       different hash          → 409 IDEMPOTENCY_KEY_REUSED
-//  3. Handlers that write use respondIdempotent(), which stores the response + DONE inside the
-//     SAME transaction as the business write. Anything else is finalised when the response
-//     finishes: a 5xx deletes the row (client may retry); a 2xx/4xx is stored as DONE.
+//  3. Handlers that write use respondIdempotent(). Its business transaction first takes an
+//     update lock on the key row (still IN_PROGRESS, or the handler is refused), then stores the
+//     response + DONE in that SAME transaction. Required-key routes must use it (F2). On
+//     optional-key routes a response that did not go through it is finalised when it finishes:
+//     a 5xx deletes the row (only while still IN_PROGRESS) so the client may retry; a 2xx/4xx
+//     is stored as DONE.
+//  4. An expired row, or an IN_PROGRESS row older than the abandon threshold, is reclaimed with a
+//     compare-and-set DELETE. A request whose handler is still inside its business transaction
+//     holds the row lock, so the DELETE waits, finds the row DONE and deletes nothing: the
+//     retry replays instead of running the handler twice. Request, DB and outbound timeouts are
+//     bounded well under the threshold at boot (env.js → IDEMPOTENCY_STALE_SECONDS).
 // Concurrent requests with one key: the second INSERT waits on the first's key lock, then hits
 // the unique constraint → exactly one handler runs.
 const { createHash } = require('node:crypto');
@@ -19,7 +27,10 @@ const { logger } = require('./logger');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TTL_HOURS = 24;
-const STALE_IN_PROGRESS_SECONDS = 300; // an IN_PROGRESS row older than this was abandoned (crash)
+// An IN_PROGRESS row older than this was abandoned (crash). Set at boot from
+// env.IDEMPOTENCY_STALE_SECONDS via configureIdempotency(); a route may override it (tests).
+let staleSecondsDefault = 300;
+const MAX_CLAIM_ATTEMPTS = 3;
 const MAX_STORED_BODY = 64 * 1024;
 
 function canonicalJson(value) {
@@ -59,7 +70,24 @@ SELECT Id, RequestHash, Status, ResponseCode, ResponseBody,
 FROM dbo.IdempotencyKey
 WHERE TenantId = :tenantId AND PrincipalKey = :principalKey AND Scope = :scope AND [Key] = :key;`;
 
-const DELETE_SQL = 'DELETE FROM dbo.IdempotencyKey WHERE TenantId = :tenantId AND Id = :id';
+// Compare-and-set reclaim: deletes only if the row is STILL expired or abandoned at the time of
+// the delete. READCOMMITTEDLOCK makes it wait for a business transaction holding the row.
+const RECLAIM_SQL = `
+DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id
+  AND (ExpiresAtUtc <= SYSUTCDATETIME()
+       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, -:staleSeconds, SYSUTCDATETIME())));`;
+
+// 5xx cleanup: never removes a row that another path already finalised.
+const RELEASE_SQL = `
+DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+
+// First statement of the business transaction: pin the claim. 0 rows → our claim was
+// reclaimed as abandoned (or finalised elsewhere) and the handler must not run.
+const LOCK_SQL = `
+SELECT Id FROM dbo.IdempotencyKey WITH (UPDLOCK, ROWLOCK, READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
 
 const DONE_SQL = `
 UPDATE dbo.IdempotencyKey SET Status = 'DONE', ResponseCode = :code, ResponseBody = :body
@@ -72,8 +100,16 @@ async function tryInsert(ctx, rec) {
   });
 }
 
+const affectedRows = (result) => (Array.isArray(result) ? result[1] : result);
+
+const inProgress = () =>
+  new ConflictError(
+    CODES.IDEMPOTENCY_IN_PROGRESS,
+    'A request with this Idempotency-Key is still in progress. Retry shortly.',
+  );
+
 async function claim(ctx, rec) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
     try {
       return { id: await tryInsert(ctx, rec) };
     } catch (err) {
@@ -82,8 +118,14 @@ async function claim(ctx, rec) {
     const existing = await withTransaction(ctx, async () => (await q(SELECT_SQL, rec))[0]);
     if (!existing) continue; // deleted in between (5xx cleanup) → try again
     if (existing.Expired || existing.Stale) {
+      // Whether it is reclaimed or not (0 rows: finalised or retried meanwhile), the next
+      // attempt re-reads and decides again. Attempts are bounded.
       await withTransaction(ctx, () =>
-        q(DELETE_SQL, { tenantId: rec.tenantId, id: existing.Id }, QueryTypes.DELETE),
+        q(
+          RECLAIM_SQL,
+          { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
+          QueryTypes.DELETE,
+        ),
       );
       continue;
     }
@@ -101,15 +143,9 @@ async function claim(ctx, rec) {
         },
       };
     }
-    throw new ConflictError(
-      CODES.IDEMPOTENCY_IN_PROGRESS,
-      'A request with this Idempotency-Key is still in progress. Retry shortly.',
-    );
+    throw inProgress();
   }
-  throw new ConflictError(
-    CODES.IDEMPOTENCY_IN_PROGRESS,
-    'A request with this Idempotency-Key is still in progress. Retry shortly.',
-  );
+  throw inProgress();
 }
 
 function serialise(body) {
@@ -124,16 +160,23 @@ async function storeDone(handle, code, body) {
     { tenantId: handle.tenantId, id: handle.id, code, body: serialise(body) },
     QueryTypes.UPDATE,
   );
-  const n = Array.isArray(affected) ? affected[1] : affected;
-  if (n !== 1) throw new Error('idempotency: key row was not IN_PROGRESS');
+  if (affectedRows(affected) !== 1) throw new Error('idempotency: key row was not IN_PROGRESS');
+}
+
+/** Called once at boot (buildApp) with the validated env. */
+function configureIdempotency({ staleSeconds }) {
+  if (!Number.isSafeInteger(staleSeconds) || staleSeconds < 1)
+    throw new Error('idempotency: staleSeconds must be a positive integer');
+  staleSecondsDefault = staleSeconds;
 }
 
 /**
- * @param {{ required?: boolean, scope?: string }} [opts]
+ * @param {{ required?: boolean, scope?: string, staleSeconds?: number }} [opts]
  *   required: reject requests without the header (booking/payment/partner/stock flows)
  *   scope: override the default "<METHOD> <route pattern>"
+ *   staleSeconds: override the abandon threshold (tests only)
  */
-function idempotency({ required = true, scope } = {}) {
+function idempotency({ required = true, scope, staleSeconds } = {}) {
   return async function idempotencyMiddleware(req, res, next) {
     try {
       const key = req.get('idempotency-key');
@@ -160,7 +203,7 @@ function idempotency({ required = true, scope } = {}) {
         key: key.toLowerCase(),
         hash: requestHash(req.method, req.originalUrl, req.body),
         ttlHours: TTL_HOURS,
-        staleSeconds: STALE_IN_PROGRESS_SECONDS,
+        staleSeconds: staleSeconds || staleSecondsDefault,
       };
       const result = await claim(ctx, rec);
       if (result.replay) {
@@ -183,7 +226,7 @@ function idempotency({ required = true, scope } = {}) {
         const work =
           code >= 500
             ? withTransaction(ctx, () =>
-                q(DELETE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
+                q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
               )
             : withTransaction(ctx, () =>
                 q(
@@ -207,6 +250,15 @@ function idempotency({ required = true, scope } = {}) {
  */
 async function respondIdempotent(req, res, status, fn) {
   const body = await withTransaction(req.ctx, async () => {
+    if (req.idempotency) {
+      const locked = await q(LOCK_SQL, { tenantId: req.idempotency.tenantId, id: req.idempotency.id });
+      if (locked.length !== 1) {
+        // Reclaimed as abandoned by a retry (which now owns the key), so this handler must not
+        // run. Nothing to clean up.
+        req.idempotency.finalized = true;
+        throw inProgress();
+      }
+    }
     const out = await fn();
     if (req.idempotency) await storeDone(req.idempotency, status, out);
     return out;
@@ -219,6 +271,7 @@ async function respondIdempotent(req, res, status, fn) {
 
 module.exports = {
   idempotency,
+  configureIdempotency,
   respondIdempotent,
   requestHash,
   canonicalJson,

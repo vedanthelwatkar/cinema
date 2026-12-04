@@ -39,6 +39,19 @@ beforeAll(async () => {
     await new Promise((r) => setTimeout(r, 300));
     return respondIdempotent(req, res, 201, async () => ({ run: runs, name: req.body.name }));
   });
+  // F1 race: the abandon threshold is shortened to 1 s; the handler keeps its business
+  // transaction open for 2.5 s, well past it.
+  app.post('/slow', idempotency({ staleSeconds: 1 }), async (req, res, next) => {
+    runs += 1;
+    try {
+      await respondIdempotent(req, res, 201, async () => {
+        await new Promise((r) => setTimeout(r, 2500));
+        return { run: runs };
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
   app.use(errorHandler());
 });
 beforeEach(() => {
@@ -102,4 +115,23 @@ test('the same key in another tenant is independent and stored under that tenant
   expect(other.headers['idempotent-replayed']).toBeUndefined();
   expect(runs).toBe(2);
   expect((await rowsFor(key)).map((r) => r.TenantId).sort()).toEqual([A.id, B.id].sort());
+});
+
+test('a retry after the abandon threshold, while the first request is still in its transaction, does not re-run the handler', async () => {
+  const key = randomUUID();
+  const first = request(app).post('/slow').set('Idempotency-Key', key).send({ n: 1 });
+  const firstDone = first.then((r) => r);
+  await new Promise((r) => setTimeout(r, 1500)); // row is now "stale" by the 1 s threshold
+  const retry = await request(app).post('/slow').set('Idempotency-Key', key).send({ n: 1 });
+  const a = await firstDone;
+  expect(a.status).toBe(201);
+  expect(runs).toBe(1);
+  if (retry.status === 201) {
+    expect(retry.headers['idempotent-replayed']).toBe('true');
+    expect(retry.body).toEqual(a.body);
+  } else {
+    expect(retry.status).toBe(409);
+    expect(retry.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+  }
+  expect(await rowsFor(key)).toEqual([{ TenantId: A.id, Status: 'DONE' }]);
 });
