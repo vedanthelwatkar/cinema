@@ -95,17 +95,22 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
 
 ### Location & organisation masters (tenant)
-- `Area`, `Region`, `Territory`, `FilmTerritory` (+ state mapping)
+Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per tenant,
+upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
+- `Area` (+ `CityId` → City, `Pincode`), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
+- `FilmTerritoryState` (TenantId, FilmTerritoryId, StateId) — the territory's states, edited as one sub-resource
+- `CinemaType`, `CinemaTier`, `PaymentMode` (+ `ModeType` ONLINE/OFFLINE, `RequiresGateway`)
+- `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`)
+- `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
 - `CompanyContact`, `CompanyDocument` (Type, FilePath, ExpiresOn)
 - `Brand` (CompanyId, Name, LogoPath, colours)
-- `CinemaType`, `CinemaTier`, `SalesChannel` (Code: WEB, APP, POS, BMS, DISTRICT, …), `PaymentMode`
 
 ### Cinema & screens
 - `CinemaComplex` (optional grouping), `Cinema` (CompanyId, BrandId, Code, Name, CityId, StateId, Address, Lat/Lng, TimeZone, BusinessDayStartHour default 6, CinemaTypeId, CinemaTierId, GstinOverride, IsActive)
 - `CinemaOperatingHours` (CinemaId, DayOfWeek, OpensAt, ClosesAt)
 - `Screen` (CinemaId, Name, Code, ScreenType, SupportedFormats, Capacity, CleaningMinutes default 15, IsActive)
-- `SeatCategory` (TenantId, Name e.g. Recliner/Gold/Silver, SortOrder, ColorHex)
+- `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
 - `ScreenLayout` (ScreenId, Version, IsCurrent, PublishedAtUtc) — layouts are versioned
 - `Seat` BIGINT (ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup, IsActive)
 - `SeatBlock` (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL) — broken-seat blocking

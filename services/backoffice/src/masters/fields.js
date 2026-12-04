@@ -8,6 +8,7 @@
 //   filter     exposed as an exact-match list filter (?<field>=)
 //   ref        { model, scope: 'tenant'|'global' } → must exist (and be active when set or changed)
 //   readOnly   returned but never accepted from the client (e.g. isSystem)
+//   default    value when omitted (NOT NULL columns with a default) instead of null
 //   type       'decimal' | 'date' for DTO conversion
 const Joi = require('joi');
 

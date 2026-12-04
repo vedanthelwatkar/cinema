@@ -11,7 +11,9 @@ const BASE_COLUMNS = ['Id', 'IsActive', 'RowVersion', 'CreatedAtUtc', 'UpdatedAt
 const BASE_SORT = { id: 'Id', updatedAt: 'UpdatedAtUtc' };
 
 function presence(field) {
-  return field.required ? field.schema.required() : field.schema.allow(null).empty('').default(null);
+  if (field.required) return field.schema.required();
+  if (field.default !== undefined) return field.schema.default(field.default);
+  return field.schema.allow(null).empty('').default(null);
 }
 
 /**
