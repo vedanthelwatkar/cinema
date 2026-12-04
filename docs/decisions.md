@@ -19,6 +19,12 @@ Keep entries short: date, decision, why.
 | D10 | 2026-12-04 | Tax policies immutable once published; status derived from dates | spec requires versioning and automatic switch-over |
 | D11 | 2026-12-04 | Images re-encoded to WebP variants with sharp; no SVG | security (strip payloads) + fast loading without a CDN |
 | D12 | 2026-12-04 | Whole-booking cancellation only | keeps refunds/tax simple; partial cancel out of scope |
+| D13 | 2026-12-04 | Staff email unique platform-wide (`UQ_User_Email`). Pre-tenant lookups (staff login by email, refresh token by hash, host → TenantDomain) live in ONE module of named functions run through `withSystemContext(reason, fn)` (sets the RLS `Bypass` key); each selects only the columns it needs and logs its reason | these lookups happen before the tenant is known; keeping them in one grep-able module makes every bypass auditable |
+| D14 | 2026-12-04 | `IdempotencyKey` unique key = (TenantId, PrincipalKey, Scope, Key); PrincipalKey is `staff:12` / `customer:9` / `partner:3` | without PrincipalKey, one user replaying another user's key would receive that user's stored response |
+| D15 | 2026-12-04 | `RefreshToken` carries TenantId (NULL for platform admins). Rows in `User`, `RefreshToken`, `AuditLog` (and `PasswordResetToken`, `EmailOutbox`) with NULL TenantId are visible only under Bypass | the RLS predicate never matches NULL, so platform rows fail closed for tenant sessions |
+| D16 | 2026-12-04 | Only `packages/db` may call `sp_set_session_context` (one file); a unit test enforces it | a stray call elsewhere could set or leak a tenant context |
+| D17 | 2026-12-04 | `UserCinema` is created with the Cinema migration in Week 2 | `Cinema` doesn't exist yet; FK needs it |
+| D18 | 2026-12-04 | Password-reset emails are queued in `EmailOutbox` from Week 1; the sending worker lands in Week 5. Until then, in development only, the reset link is logged at debug level | keeps the reset flow complete and testable without SMTP |
 
 ## Open questions for the client
 
@@ -39,6 +45,10 @@ Keep entries short: date, decision, why.
 | Q13 | Allow negative stock per store? | inventory |
 | Q14 | Seat hold time (default 8 min) and max seats per booking (default 10) | booking |
 | Q15 | Customer accounts: shared across a tenant's brands, or per brand? | customer auth |
+| Q16 | Staff email unique across the whole platform (someone working for two cinema companies needs two logins)? One admin URL for all tenants? | staff auth (D13) |
+| Q17 | Each tenant's customer-app domain or subdomain list | tenant resolution by host (week 5) |
+| Q18 | Server OS (Windows or Linux), IIS or nginx, SQL Server version and edition | deploy docs, load test |
+| Q19 | Confirm the project start date, and who on the client side is reachable 21 Dec–3 Jan | schedule |
 
 ## Out-of-scope requests (log here, don't build)
 
