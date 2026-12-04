@@ -1,0 +1,171 @@
+'use strict';
+// Guarded-DDL helpers for packages/db/migrations (docs/database.md → Migrations).
+// Existence checks take names as replacements. DDL itself is written as static SQL in each
+// migration; the only identifiers spliced into SQL here come from migration code and must
+// pass IDENT (never from requests).
+const { QueryTypes } = require('sequelize');
+
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+function ident(name) {
+  if (!IDENT.test(name)) throw new Error(`Unsafe identifier: ${name}`);
+  return `[${name}]`;
+}
+
+/** 'dbo.Tenant' → { schema: 'dbo', table: 'Tenant', quoted: '[dbo].[Tenant]' } */
+function qualified(name) {
+  const [schema, table, extra] = name.split('.');
+  if (!table || extra) throw new Error(`Use schema-qualified names like dbo.Tenant, got ${name}`);
+  return { schema, table, quoted: `${ident(schema)}.${ident(table)}` };
+}
+
+async function run(qi, sql) {
+  await qi.sequelize.query(sql, { type: QueryTypes.RAW });
+}
+
+async function scalar(qi, sql, replacements) {
+  const rows = await qi.sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+  return rows.length ? Object.values(rows[0])[0] : null;
+}
+
+const exists = (qi, sql, replacements) => scalar(qi, sql, replacements).then((v) => Boolean(v));
+
+/** Bracketed name for OBJECT_ID(): 'dbo.User' → '[dbo].[User]' (User is a reserved word). */
+const oid = (name) => qualified(name).quoted;
+
+const tableExists = (qi, name) =>
+  exists(qi, "SELECT CASE WHEN OBJECT_ID(:name, N'U') IS NULL THEN 0 ELSE 1 END AS e", { name: oid(name) });
+const objectExists = (qi, name) =>
+  exists(qi, 'SELECT CASE WHEN OBJECT_ID(:name) IS NULL THEN 0 ELSE 1 END AS e', { name });
+const schemaExists = (qi, name) =>
+  exists(qi, 'SELECT COUNT(*) AS e FROM sys.schemas WHERE name = :name', { name });
+const indexExists = (qi, table, index) =>
+  exists(qi, 'SELECT COUNT(*) AS e FROM sys.indexes WHERE object_id = OBJECT_ID(:table) AND name = :index', {
+    table: oid(table),
+    index,
+  });
+const columnExists = (qi, table, column) =>
+  exists(qi, 'SELECT COUNT(*) AS e FROM sys.columns WHERE object_id = OBJECT_ID(:table) AND name = :column', {
+    table: oid(table),
+    column,
+  });
+const policyExists = (qi, name) =>
+  exists(
+    qi,
+    "SELECT COUNT(*) AS e FROM sys.security_policies p JOIN sys.schemas s ON s.schema_id = p.schema_id WHERE s.name + N'.' + p.name = :name",
+    { name },
+  );
+
+/** Create the table if missing. `ddl` is a static CREATE TABLE statement. */
+async function createTable(qi, name, ddl) {
+  if (!(await tableExists(qi, name))) await run(qi, ddl);
+}
+
+/** Create the index if missing. `ddl` is a static CREATE [UNIQUE] INDEX statement. */
+async function createIndex(qi, table, index, ddl) {
+  if (!(await indexExists(qi, table, index))) await run(qi, ddl);
+}
+
+/** Add a named constraint (FK/CK/UQ/DF) if no object with that name exists. */
+async function addConstraint(qi, name, ddl) {
+  if (!(await objectExists(qi, name))) await run(qi, ddl);
+}
+
+/**
+ * Row count from metadata (sys.partitions). Deliberately NOT `COUNT(*)`: RLS would make a
+ * migrator session without tenant context see zero rows and drop real data.
+ */
+async function rowCount(qi, name) {
+  if (!(await tableExists(qi, name))) return 0;
+  const n = await scalar(
+    qi,
+    'SELECT COALESCE(SUM(p.rows), 0) AS n FROM sys.partitions p WHERE p.object_id = OBJECT_ID(:name) AND p.index_id IN (0, 1)',
+    { name: oid(name) },
+  );
+  return Number(n);
+}
+
+/** down(): drop tables in order, but throw (naming table + rows) if any holds data. */
+async function dropTablesIfEmpty(qi, names) {
+  for (const name of names) {
+    const n = await rowCount(qi, name);
+    if (n > 0) throw new Error(`Refusing to drop ${name}: it holds ${n} row(s). down() never drops data.`);
+  }
+  for (const name of names) {
+    await removeTenantRls(qi, name);
+    if (await tableExists(qi, name)) await run(qi, `DROP TABLE ${qualified(name).quoted}`);
+  }
+}
+
+const PREDICATE_EXISTS_SQL = `
+SELECT COUNT(*) AS e
+FROM sys.security_predicates sp
+JOIN sys.security_policies p ON p.object_id = sp.object_id
+JOIN sys.schemas ps ON ps.schema_id = p.schema_id
+WHERE ps.name = N'sec' AND p.name = N'TenantPolicy'
+  AND sp.target_object_id = OBJECT_ID(:table)
+  AND sp.predicate_type_desc = :type
+  AND (:op IS NULL OR sp.operation_desc = :op)`;
+
+/**
+ * Add filter + block (AFTER INSERT, AFTER UPDATE) predicates for `table` to sec.TenantPolicy,
+ * creating the policy on first use. Guarded per predicate via sys.security_predicates.
+ * @param {object} qi queryInterface
+ * @param {string} table schema-qualified, e.g. 'dbo.Cinema'
+ * @param {string} [column] tenant column; 'Id' for dbo.Tenant
+ */
+async function addTenantRls(qi, table, column = 'TenantId') {
+  const t = qualified(table).quoted;
+  const fn = `sec.fn_tenant_predicate(${ident(column)})`;
+  const wanted = [
+    { type: 'FILTER', op: null, clause: `ADD FILTER PREDICATE ${fn} ON ${t}` },
+    { type: 'BLOCK', op: 'AFTER INSERT', clause: `ADD BLOCK PREDICATE ${fn} ON ${t} AFTER INSERT` },
+    { type: 'BLOCK', op: 'AFTER UPDATE', clause: `ADD BLOCK PREDICATE ${fn} ON ${t} AFTER UPDATE` },
+  ];
+  const policy = await policyExists(qi, 'sec.TenantPolicy');
+  const missing = [];
+  for (const w of wanted) {
+    if (!policy || !(await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: w.type, op: w.op })))
+      missing.push(w.clause);
+  }
+  if (!missing.length) return;
+  const sql = policy
+    ? 'ALTER SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ';'
+    : 'CREATE SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ' WITH (STATE = ON);';
+  await run(qi, sql);
+}
+
+/** Remove every predicate for `table` from sec.TenantPolicy (used by down()). */
+async function removeTenantRls(qi, table) {
+  if (!(await policyExists(qi, 'sec.TenantPolicy'))) return;
+  const t = qualified(table).quoted;
+  const drops = [];
+  if (await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: 'FILTER', op: null }))
+    drops.push(`DROP FILTER PREDICATE ON ${t}`);
+  for (const op of ['AFTER INSERT', 'AFTER UPDATE']) {
+    if (await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: 'BLOCK', op }))
+      drops.push(`DROP BLOCK PREDICATE ON ${t} ${op}`);
+  }
+  if (drops.length) await run(qi, 'ALTER SECURITY POLICY sec.TenantPolicy ' + drops.join(', ') + ';');
+}
+
+module.exports = {
+  ident,
+  oid,
+  qualified,
+  run,
+  scalar,
+  tableExists,
+  objectExists,
+  schemaExists,
+  indexExists,
+  columnExists,
+  policyExists,
+  createTable,
+  createIndex,
+  addConstraint,
+  rowCount,
+  dropTablesIfEmpty,
+  addTenantRls,
+  removeTenantRls,
+};
