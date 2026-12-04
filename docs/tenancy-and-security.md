@@ -99,7 +99,16 @@ WITH (STATE = ON);
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
-  revoked after reset.
+  revoked after reset. Access tokens issued before `User.PasswordChangedAtUtc`
+  are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
+
+Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
+`POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated
+and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
+in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
+never in a body. Rotation is a compare-and-set on the old row; losing that race is
+treated as reuse. Reset links use `ADMIN_APP_URL`; the email goes through
+`EmailOutbox` (template key `PASSWORD_RESET`, see D28).
 
 ## Authorization
 
@@ -115,6 +124,36 @@ WITH (STATE = ON);
   create custom roles. Nobody can grant a permission they don't hold, or change
   their own roles.
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
+- Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
+  `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
+  as their authorize step. `GET /auth/me` uses `authorize.self()` (any signed-in
+  staff user, own record only).
+
+System role permissions (R = read, E = edit, D = delete), from `SYSTEM_ROLES`
+in `@cbp/common/constants`, copied into each tenant's `RolePermission` rows at
+tenant creation:
+
+| Module | `tenant_admin` | `cinema_manager` | `box_office` | `inventory_manager` | `accountant` | `report_viewer` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | RED | R | R | R | R | R |
+| Users | RED | R | — | — | — | — |
+| Roles | RED | — | — | — | — | — |
+| Masters | RED | R | — | R | — | — |
+| Cinemas | RED | RE | R | R | R | — |
+| Screens | RED | RED | R | — | — | — |
+| Movies | RED | RE | R | — | — | — |
+| Schedules | RED | RED | R | — | — | — |
+| Pricing | RED | RE | R | — | R | — |
+| Tax | RED | R | — | — | R | — |
+| Vouchers | RED | R | R | — | — | — |
+| Bookings | RED | RE | RE | — | R | — |
+| Refunds | RED | RE | — | — | RE | — |
+| Customers | RED | R | R | — | — | — |
+| Inventory | RED | R | — | RED | — | — |
+| Purchasing | RED | — | — | RED | R | — |
+| Reports | RED | R | — | R | R | R |
+| Partners | RED | — | — | — | — | — |
+| Settings | RED | — | — | — | — | — |
 
 ## Partner API security — see partner-api.md
 API key (prefix + hashed secret), HMAC-SHA256 request signature over
@@ -161,10 +200,15 @@ Node ports must not be exposed directly.
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
   `product`, `company-document`). The entity decides the folder and permission.
+  An entity is enabled only once its owning module ships (D29); Week 1 enables
+  `tenant-logo` (`Settings:edit`). Others → 400. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
   before validation.
 - Type decided by **magic number** (JPEG, PNG, WebP; PDF only for documents).
   Extension and MIME from the browser are ignored. **No SVG** (stored XSS).
+  Wrong type → 415 `UNSUPPORTED_MEDIA_TYPE`; too large → 413; undecodable → 400.
+- A record may only reference its own tenant's files: `assertOwnUploadPath(ctx,
+  path, entity)` → 404 for another tenant's or a malformed path.
 - Images re-encoded with `sharp` (strips metadata/EXIF, kills polyglots) into
   WebP variants: `thumb` 200px, `md` 600px, `lg` 1200px.
 - Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`,
