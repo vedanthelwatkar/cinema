@@ -4,16 +4,16 @@ Tick boxes as work lands. Each item = route + validator + service + tests +
 OpenAPI + (where relevant) admin screen.
 
 ## Week 1 — foundation
-- [ ] Monorepo: root `package.json` workspaces, ESLint (incl. no-template-SQL rule) + Prettier, Jest config, `.env.example` per service
-- [ ] `@cbp/common`: env (Joi), logger, requestId, AppError + errorHandler, validate, pagination, money, time/business-day
-- [ ] `@cbp/db`: sequelize instance (tedious, UTC), CLS, `withTransaction(ctx)` with SESSION_CONTEXT, migration conventions, queryCounter test helper
-- [ ] Migrations: DB settings (RCSI), global masters, Tenant, TenantDomain, TenantSetting, User/Role/Permission/RefreshToken, AuditLog, IdempotencyKey
-- [ ] RLS: predicate function + policy generator helper; integration test proving isolation and fail-closed
-- [ ] Auth: login, refresh rotation, logout, password reset; lockout; RS256 keys; `authenticate`, `authorize`, `tenantContext`, tenant model hook
-- [ ] Platform: create tenant (+ seed roles/settings/templates), platform admin seed script
-- [ ] Upload pipeline (magic number, sharp variants, safe paths)
-- [ ] Idempotency middleware + tests
-- [ ] Admin app skeleton: login, layout, nav by permission, generated API client
+- [x] Monorepo: root `package.json` workspaces, ESLint (incl. no-template-SQL rule) + Prettier, Jest config, `.env.example` per service
+- [x] `@cbp/common`: env (Joi), logger, requestId, AppError + errorHandler, validate, pagination, money, time/business-day
+- [x] `@cbp/db`: sequelize instance (tedious, UTC), CLS, `withTransaction(ctx)` with SESSION_CONTEXT, migration conventions, queryCounter test helper
+- [x] Migrations: DB settings (RCSI), global masters, Tenant, TenantDomain, TenantSetting, User/Role/Permission/RefreshToken, AuditLog, IdempotencyKey
+- [x] RLS: predicate function + policy generator helper; integration test proving isolation and fail-closed (integration tests written; run once SQL Server is available)
+- [x] Auth: login, refresh rotation, logout, password reset; lockout; RS256 keys; `authenticate`, `authorize`, `tenantContext`, tenant model hook
+- [x] Platform: create tenant (+ seed roles/settings/templates), platform admin seed script (email templates deferred to Week 5, D28)
+- [x] Upload pipeline (magic number, sharp variants, safe paths)
+- [x] Idempotency middleware + tests
+- [x] Admin app skeleton: login, layout, nav by permission, generated API client
 - [ ] Confirm with client: screens & fields list (freeze), Q1–Q15 in decisions.md
 
 ## Weeks 2–3 — back office
