@@ -1,0 +1,139 @@
+'use strict';
+// Enumerations mirrored by CHECK constraints in packages/db/migrations.
+// Changing a list here = a migration that changes the CHECK, in the same commit.
+// tests/constants-mirror.test.js (packages/db) fails if the two drift.
+
+const MODULES = Object.freeze({
+  Dashboard: 'Dashboard',
+  Users: 'Users',
+  Roles: 'Roles',
+  Masters: 'Masters',
+  Cinemas: 'Cinemas',
+  Screens: 'Screens',
+  Movies: 'Movies',
+  Schedules: 'Schedules',
+  Pricing: 'Pricing',
+  Tax: 'Tax',
+  Vouchers: 'Vouchers',
+  Bookings: 'Bookings',
+  Refunds: 'Refunds',
+  Customers: 'Customers',
+  Inventory: 'Inventory',
+  Purchasing: 'Purchasing',
+  Reports: 'Reports',
+  Partners: 'Partners',
+  Settings: 'Settings',
+});
+
+const ACTIONS = Object.freeze({ read: 'read', edit: 'edit', delete: 'delete' });
+
+const TENANT_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED' });
+const USER_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', INACTIVE: 'INACTIVE' });
+const IDEMPOTENCY_STATUS = Object.freeze({ IN_PROGRESS: 'IN_PROGRESS', DONE: 'DONE' });
+const EMAIL_OUTBOX_STATUS = Object.freeze({ PENDING: 'PENDING', SENT: 'SENT', FAILED: 'FAILED' });
+const UOM_DIMENSIONS = Object.freeze({ COUNT: 'COUNT', MASS: 'MASS', VOLUME: 'VOLUME' });
+const REFRESH_REVOKED_REASONS = Object.freeze({
+  ROTATED: 'ROTATED',
+  REUSE: 'REUSE',
+  LOGOUT: 'LOGOUT',
+  PASSWORD_RESET: 'PASSWORD_RESET',
+  ADMIN: 'ADMIN',
+});
+
+const PRINCIPAL_TYPES = Object.freeze({
+  STAFF: 'staff',
+  CUSTOMER: 'customer',
+  PARTNER: 'partner',
+});
+
+const PLATFORM_ADMIN_ROLE = 'platform_admin';
+
+// System roles created for every tenant (tenancy-and-security.md → Authorization).
+// Value: module → actions granted. tenant_admin gets everything.
+const ALL = [ACTIONS.read, ACTIONS.edit, ACTIONS.delete];
+const RE = [ACTIONS.read, ACTIONS.edit];
+const R = [ACTIONS.read];
+const SYSTEM_ROLES = Object.freeze({
+  tenant_admin: Object.fromEntries(Object.values(MODULES).map((m) => [m, ALL])),
+  cinema_manager: {
+    Dashboard: R,
+    Users: R,
+    Masters: R,
+    Cinemas: RE,
+    Screens: ALL,
+    Movies: RE,
+    Schedules: ALL,
+    Pricing: RE,
+    Tax: R,
+    Vouchers: R,
+    Bookings: RE,
+    Refunds: RE,
+    Customers: R,
+    Inventory: R,
+    Reports: R,
+  },
+  box_office: {
+    Dashboard: R,
+    Cinemas: R,
+    Screens: R,
+    Movies: R,
+    Schedules: R,
+    Pricing: R,
+    Vouchers: R,
+    Bookings: RE,
+    Customers: R,
+  },
+  inventory_manager: {
+    Dashboard: R,
+    Cinemas: R,
+    Masters: R,
+    Inventory: ALL,
+    Purchasing: ALL,
+    Reports: R,
+  },
+  accountant: {
+    Dashboard: R,
+    Cinemas: R,
+    Tax: R,
+    Pricing: R,
+    Bookings: R,
+    Refunds: RE,
+    Purchasing: R,
+    Reports: R,
+  },
+  report_viewer: { Dashboard: R, Reports: R },
+});
+
+// TenantSetting keys and their defaults for a new tenant.
+const TENANT_SETTING_DEFAULTS = Object.freeze({
+  HOLD_TTL_SECONDS: '480',
+  MAX_SEATS_PER_BOOKING: '10',
+  BUSINESS_DAY_START_HOUR: '6',
+});
+
+const UPLOAD_ENTITIES = Object.freeze([
+  'tenant-logo',
+  'brand',
+  'cinema',
+  'movie-poster',
+  'movie-still',
+  'person',
+  'product',
+  'company-document',
+]);
+
+module.exports = {
+  MODULES,
+  ACTIONS,
+  TENANT_STATUS,
+  USER_STATUS,
+  IDEMPOTENCY_STATUS,
+  EMAIL_OUTBOX_STATUS,
+  UOM_DIMENSIONS,
+  REFRESH_REVOKED_REASONS,
+  PRINCIPAL_TYPES,
+  PLATFORM_ADMIN_ROLE,
+  SYSTEM_ROLES,
+  TENANT_SETTING_DEFAULTS,
+  UPLOAD_ENTITIES,
+};
