@@ -1,0 +1,81 @@
+'use strict';
+// authenticate → tenantContext → authorize(module, action). Services receive req.ctx, never req.
+const { UnauthenticatedError, ForbiddenError } = require('../errors');
+const { MODULES, ACTIONS, PRINCIPAL_TYPES } = require('../constants');
+
+const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
+
+/**
+ * @param {object} o
+ * @param {{ verifyAccess: Function }} o.tokens
+ * @param {string} [o.audience] 'staff' | 'customer'
+ * @param {(claims) => Promise<object>} o.loadPrincipal reloads the principal from the DB
+ */
+function authenticate({ tokens, audience = PRINCIPAL_TYPES.STAFF, loadPrincipal }) {
+  if (!tokens || !loadPrincipal) throw new Error('authenticate(): tokens and loadPrincipal are required');
+  return async function authenticateMiddleware(req, res, next) {
+    try {
+      const m = BEARER.exec(req.get('authorization') || '');
+      if (!m) throw new UnauthenticatedError();
+      const claims = tokens.verifyAccess(m[1], audience);
+      req.principal = await loadPrincipal(claims);
+      req.principalType = audience;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+/** Builds req.ctx from the authenticated principal only (never from body/query/headers). */
+function tenantContext() {
+  return function tenantContextMiddleware(req, res, next) {
+    const p = req.principal;
+    if (!p) return next(new UnauthenticatedError());
+    req.ctx = Object.freeze({
+      tenantId: p.tenantId,
+      principalType: req.principalType,
+      userId: p.userId,
+      isPlatformAdmin: Boolean(p.isPlatformAdmin),
+      roles: p.roles,
+      permissions: p.permissions,
+      cinemaIds: null, // UserCinema restriction arrives with Cinema in Week 2 (D17)
+      requestId: req.id,
+      ip: req.ip,
+    });
+    next();
+  };
+}
+
+/** Permission check. Module/action names are validated when the route is mounted (typo = boot failure). */
+function authorize(module, action) {
+  if (!Object.prototype.hasOwnProperty.call(MODULES, module))
+    throw new Error(`authorize(): unknown module "${module}"`);
+  if (!Object.prototype.hasOwnProperty.call(ACTIONS, action))
+    throw new Error(`authorize(): unknown action "${action}"`);
+  return function authorizeMiddleware(req, res, next) {
+    const ctx = req.ctx;
+    if (!ctx) return next(new UnauthenticatedError());
+    // Platform admins act on tenants only through /platform/* routes.
+    if (ctx.isPlatformAdmin || !Number.isSafeInteger(ctx.tenantId)) return next(new ForbiddenError());
+    const allowed = ctx.permissions && ctx.permissions[module];
+    if (!allowed || !allowed.includes(action)) return next(new ForbiddenError());
+    next();
+  };
+}
+
+/** For routes about the caller themself (e.g. /auth/me): any authenticated principal. */
+authorize.self = function authorizeSelf() {
+  return function authorizeSelfMiddleware(req, res, next) {
+    next(req.ctx ? undefined : new UnauthenticatedError());
+  };
+};
+
+/** /platform/* routes. */
+function requirePlatformAdmin() {
+  return function requirePlatformAdminMiddleware(req, res, next) {
+    next(req.ctx && req.ctx.isPlatformAdmin ? undefined : new ForbiddenError());
+  };
+}
+
+module.exports = { authenticate, tenantContext, authorize, requirePlatformAdmin };

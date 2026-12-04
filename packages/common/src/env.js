@@ -98,6 +98,9 @@ function loadEnv(schemaParts, source = process.env) {
   }
   const picked = {};
   for (const k of Object.keys(keys)) if (value[k] !== undefined) picked[k] = value[k];
+  for (const k of ['ACCESS_TOKEN_TTL', 'REFRESH_TOKEN_TTL']) {
+    if (picked[k]) picked[`${k}_SECONDS`] = durationToSeconds(picked[k]);
+  }
   picked.CORS_ALLOWED_ORIGINS_LIST = (picked.CORS_ALLOWED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())

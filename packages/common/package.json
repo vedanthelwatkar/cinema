@@ -23,6 +23,8 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./errors": "./src/errors/index.js",
+    "./upload": "./src/upload/index.js",
     "./*": "./src/*.js"
   }
 }

@@ -1,0 +1,123 @@
+'use strict';
+jest.mock('../src/services/platform.service');
+const request = require('supertest');
+const service = require('../src/services/platform.service');
+const { NotFoundError } = require('@cbp/common/errors');
+const { makeApp, bearer, ADMIN_A, PLATFORM } = require('./helpers');
+
+const BASE = '/api/admin/platform/tenants';
+const body = () => ({
+  code: 'Acme-Cinemas',
+  name: 'Acme Cinemas',
+  domains: ['tickets.acme.test'],
+  admin: { email: 'Boss@Acme.test', name: 'Boss', password: 'a long enough passphrase' },
+});
+
+let app;
+beforeEach(() => {
+  app = makeApp();
+});
+
+describe('POST /platform/tenants', () => {
+  test('201 for a platform admin; input normalised; bcrypt cost passed from env', async () => {
+    service.createTenant.mockResolvedValue({ id: 7, code: 'acme-cinemas' });
+    const res = await request(app).post(BASE).set('Authorization', bearer(PLATFORM)).send(body());
+    expect(res.status).toBe(201);
+    const [ctx, input] = service.createTenant.mock.calls[0];
+    expect(ctx).toMatchObject({ userId: 3, tenantId: null, isPlatformAdmin: true, bcryptCost: 4 });
+    expect(input).toMatchObject({
+      code: 'acme-cinemas',
+      defaultTimeZone: 'Asia/Kolkata',
+      admin: { email: 'boss@acme.test' },
+    });
+  });
+
+  test('401 without a token', async () => {
+    expect((await request(app).post(BASE).send(body())).status).toBe(401);
+  });
+
+  test('403 for tenant staff, even a tenant_admin with every permission', async () => {
+    const res = await request(app).post(BASE).set('Authorization', bearer(ADMIN_A)).send(body());
+    expect(res.status).toBe(403);
+    expect(service.createTenant).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['bad code', { code: '-x' }],
+    ['bad zone', { defaultTimeZone: 'Mars/Olympus' }],
+    ['bad colour', { primaryColor: 'red' }],
+    ['bad host', { domains: ['http://x.test/'] }],
+    ['duplicate hosts', { domains: ['a.test', 'A.test'] }],
+    ['missing admin', { admin: undefined }],
+  ])('400: %s', async (_n, patch) => {
+    const res = await request(app)
+      .post(BASE)
+      .set('Authorization', bearer(PLATFORM))
+      .send({ ...body(), ...patch });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(service.createTenant).not.toHaveBeenCalled();
+  });
+});
+
+test('unknown fields (status, tenantId, isPlatformAdmin) are stripped before the service (mass assignment)', async () => {
+  service.createTenant.mockResolvedValue({ id: 7 });
+  const res = await request(app)
+    .post(BASE)
+    .set('Authorization', bearer(PLATFORM))
+    .send({
+      ...body(),
+      status: 'SUSPENDED',
+      tenantId: 99,
+      admin: { ...body().admin, isPlatformAdmin: true, tenantId: 1 },
+    });
+  expect(res.status).toBe(201);
+  const input = service.createTenant.mock.calls[0][1];
+  expect(input).not.toHaveProperty('status');
+  expect(input).not.toHaveProperty('tenantId');
+  expect(input.admin).not.toHaveProperty('isPlatformAdmin');
+  expect(input.admin).not.toHaveProperty('tenantId');
+});
+
+describe('GET /platform/tenants', () => {
+  test('200 with defaults applied (page 1, 25, sort by name)', async () => {
+    service.listTenants.mockResolvedValue({ items: [], page: 1, pageSize: 25, total: 0 });
+    const res = await request(app).get(BASE).set('Authorization', bearer(PLATFORM));
+    expect(res.status).toBe(200);
+    expect(service.listTenants.mock.calls[0][1]).toMatchObject({ page: 1, pageSize: 25, sort: 'name' });
+  });
+
+  test('400 for pageSize > 100 or a sort field not on the allow-list', async () => {
+    expect(
+      (await request(app).get(`${BASE}?pageSize=101`).set('Authorization', bearer(PLATFORM))).status,
+    ).toBe(400);
+    expect(
+      (await request(app).get(`${BASE}?sort=PasswordHash`).set('Authorization', bearer(PLATFORM))).status,
+    ).toBe(400);
+  });
+
+  test('403 for tenant staff', async () => {
+    expect((await request(app).get(BASE).set('Authorization', bearer(ADMIN_A))).status).toBe(403);
+  });
+});
+
+describe('GET /platform/tenants/:id', () => {
+  test('200', async () => {
+    service.getTenant.mockResolvedValue({ id: 7 });
+    const res = await request(app).get(`${BASE}/7`).set('Authorization', bearer(PLATFORM));
+    expect(res.status).toBe(200);
+    expect(service.getTenant.mock.calls[0][1]).toBe(7);
+  });
+
+  test('404 standard body for a missing tenant', async () => {
+    service.getTenant.mockRejectedValue(new NotFoundError());
+    const res = await request(app).get(`${BASE}/999`).set('Authorization', bearer(PLATFORM));
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  test('400 for a non-integer id; 403 for tenant staff', async () => {
+    expect((await request(app).get(`${BASE}/abc`).set('Authorization', bearer(PLATFORM))).status).toBe(400);
+    expect((await request(app).get(`${BASE}/7`).set('Authorization', bearer(ADMIN_A))).status).toBe(403);
+  });
+});

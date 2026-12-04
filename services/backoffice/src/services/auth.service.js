@@ -1,0 +1,210 @@
+'use strict';
+// Staff authentication (docs/tenancy-and-security.md → Authentication). Pre-tenant lookups go
+// through @cbp/db/system (D13); nothing here takes a tenant id from the request.
+const { randomUUID } = require('node:crypto');
+const system = require('@cbp/db/system');
+const { passwordProblems, hashPassword, verifyPassword, dummyHash } = require('@cbp/common/auth/passwords');
+const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
+const {
+  UnauthenticatedError,
+  ForbiddenError,
+  ValidationError,
+  AppError,
+  CODES,
+} = require('@cbp/common/errors');
+const { logger } = require('@cbp/common/logger');
+const { PRINCIPAL_TYPES } = require('@cbp/common/constants');
+
+const RESET_TTL_MINUTES = 30;
+const INVALID_LOGIN = 'Invalid email or password.';
+
+/**
+ * @param {object} deps
+ * @param {{ signAccess: Function }} deps.tokens
+ * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS, ADMIN_APP_URL, NODE_ENV)
+ */
+function createAuthService({ tokens, env }) {
+  const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
+
+  function issueAccess(user) {
+    return tokens.signAccess({
+      userId: user.Id,
+      tenantId: user.TenantId === undefined ? null : user.TenantId,
+      typ: PRINCIPAL_TYPES.STAFF,
+      aud: PRINCIPAL_TYPES.STAFF,
+    });
+  }
+
+  async function login({ email, password }, meta) {
+    const user = await system.findStaffForLogin(email);
+    // Always do the bcrypt work, so unknown accounts take as long as wrong passwords.
+    const ok = await verifyPassword(password, user ? user.PasswordHash : dummyHash(env.BCRYPT_COST));
+    const audit = (action, details) =>
+      system.recordAuthAudit({
+        tenantId: user ? user.TenantId : null,
+        userId: user ? user.Id : null,
+        action,
+        details,
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
+
+    if (!user) {
+      await audit('LOGIN_FAILED', { reason: 'unknown_account' });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    }
+    if (user.IsLocked) {
+      await audit('LOGIN_FAILED', { reason: 'locked' });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    }
+    if (!ok) {
+      const { locked } = await system.recordLoginFailure(user.Id);
+      await audit('LOGIN_FAILED', { reason: 'bad_password', locked });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    }
+    if (user.Status !== 'ACTIVE' || (!user.IsPlatformAdmin && user.TenantStatus !== 'ACTIVE')) {
+      await audit('LOGIN_FAILED', { reason: 'inactive' });
+      throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
+    }
+    if (!(await system.recordLoginSuccess(user.Id))) {
+      // Locked by concurrent failures between our read and this conditional update.
+      await audit('LOGIN_FAILED', { reason: 'locked' });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    }
+
+    const refresh = newOpaqueToken();
+    await system.insertRefreshToken({
+      tenantId: user.TenantId,
+      userId: user.Id,
+      tokenHash: refresh.hash,
+      familyId: randomUUID(),
+      ttlSeconds: refreshTtl,
+    });
+    await audit('LOGIN_SUCCEEDED');
+    const access = issueAccess(user);
+    return {
+      refreshToken: refresh.raw,
+      body: {
+        accessToken: access.token,
+        tokenType: 'Bearer',
+        expiresIn: access.expiresIn,
+        user: {
+          id: user.Id,
+          email: user.Email,
+          name: user.Name,
+          tenantId: user.TenantId,
+          isPlatformAdmin: Boolean(user.IsPlatformAdmin),
+        },
+      },
+    };
+  }
+
+  async function refresh(rawToken, meta) {
+    if (!rawToken || !/^[0-9a-f]{64}$/.test(rawToken)) throw new UnauthenticatedError();
+    const row = await system.findRefreshToken(sha256(rawToken));
+    if (!row) throw new UnauthenticatedError();
+    if (row.IsRevoked) {
+      if (row.RevokedReason === 'ROTATED') {
+        // An already-rotated token came back: assume theft, kill the whole family.
+        await system.revokeRefreshFamily(row.FamilyId, 'REUSE');
+        await system.recordAuthAudit({
+          tenantId: row.TenantId,
+          userId: row.UserId,
+          action: 'REFRESH_REUSE_DETECTED',
+          ip: meta.ip,
+          requestId: meta.requestId,
+        });
+      }
+      throw new UnauthenticatedError();
+    }
+    if (row.IsExpired) throw new UnauthenticatedError();
+    if (row.UserStatus !== 'ACTIVE' || (!row.IsPlatformAdmin && row.TenantStatus !== 'ACTIVE')) {
+      throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
+    }
+    const next = newOpaqueToken();
+    const newId = await system.rotateRefreshToken({
+      oldId: row.Id,
+      tenantId: row.TenantId,
+      userId: row.UserId,
+      familyId: row.FamilyId,
+      newTokenHash: next.hash,
+      ttlSeconds: refreshTtl,
+    });
+    if (!newId) {
+      // Lost a compare-and-set race: the same token was used twice concurrently → reuse.
+      await system.revokeRefreshFamily(row.FamilyId, 'REUSE');
+      throw new UnauthenticatedError();
+    }
+    const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId });
+    return {
+      refreshToken: next.raw,
+      body: { accessToken: access.token, tokenType: 'Bearer', expiresIn: access.expiresIn },
+    };
+  }
+
+  async function logout(rawToken) {
+    if (rawToken && /^[0-9a-f]{64}$/.test(rawToken))
+      await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT');
+  }
+
+  /** Always the same answer (no user enumeration). */
+  async function forgotPassword({ email }, meta) {
+    const user = await system.findUserForPasswordReset(email);
+    if (user && user.Status === 'ACTIVE' && (user.TenantId === null || user.TenantStatus === 'ACTIVE')) {
+      const token = newOpaqueToken();
+      const resetUrl = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/reset-password?token=${token.raw}`;
+      await system.createPasswordReset({
+        userId: user.Id,
+        tenantId: user.TenantId,
+        tokenHash: token.hash,
+        ttlMinutes: RESET_TTL_MINUTES,
+        to: user.Email,
+        payload: { name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES },
+      });
+      if (env.NODE_ENV === 'development') {
+        // D18: no email worker until Week 5. Development only.
+        logger.debug('password reset link (development only)', { link: resetUrl, requestId: meta.requestId });
+      }
+    }
+    return { message: 'If the account exists, a reset link has been sent.' };
+  }
+
+  async function resetPassword({ token, newPassword }, meta) {
+    const problems = passwordProblems(newPassword);
+    if (problems.length) {
+      throw new ValidationError(
+        'Password does not meet the policy.',
+        problems.map((message) => ({ path: 'body.newPassword', message, type: 'password.policy' })),
+      );
+    }
+    const hash = await hashPassword(newPassword, env.BCRYPT_COST);
+    const result = await system.consumePasswordReset({ tokenHash: sha256(token), newPasswordHash: hash });
+    if (!result)
+      throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
+    await system.recordAuthAudit({
+      tenantId: result.tenantId,
+      userId: result.userId,
+      action: 'PASSWORD_RESET',
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+    return { message: 'Password updated. Sign in again on every device.' };
+  }
+
+  /** The caller's profile + permissions (for the admin nav). No extra query: authenticate loaded it. */
+  function me(ctx, principal) {
+    return {
+      id: principal.userId,
+      email: principal.email,
+      name: principal.name,
+      tenantId: ctx.tenantId,
+      isPlatformAdmin: ctx.isPlatformAdmin,
+      roles: ctx.roles,
+      permissions: ctx.permissions,
+    };
+  }
+
+  return { login, refresh, logout, forgotPassword, resetPassword, me };
+}
+
+module.exports = { createAuthService, RESET_TTL_MINUTES };
