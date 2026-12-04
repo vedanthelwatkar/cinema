@@ -1,7 +1,7 @@
 'use strict';
 // Enumerations mirrored by CHECK constraints in packages/db/migrations.
 // Changing a list here = a migration that changes the CHECK, in the same commit.
-// tests/constants-mirror.test.js (packages/db) fails if the two drift.
+// packages/db/tests/migrations-static.test.js fails if the two drift.
 
 const MODULES = Object.freeze({
   Dashboard: 'Dashboard',
@@ -31,6 +31,7 @@ const TENANT_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED' }
 const USER_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', INACTIVE: 'INACTIVE' });
 const IDEMPOTENCY_STATUS = Object.freeze({ IN_PROGRESS: 'IN_PROGRESS', DONE: 'DONE' });
 const EMAIL_OUTBOX_STATUS = Object.freeze({ PENDING: 'PENDING', SENT: 'SENT', FAILED: 'FAILED' });
+const TIME_FORMATS = Object.freeze({ H12: '12H', H24: '24H' });
 const UOM_DIMENSIONS = Object.freeze({ COUNT: 'COUNT', MASS: 'MASS', VOLUME: 'VOLUME' });
 const REFRESH_REVOKED_REASONS = Object.freeze({
   ROTATED: 'ROTATED',
@@ -130,6 +131,7 @@ module.exports = {
   IDEMPOTENCY_STATUS,
   EMAIL_OUTBOX_STATUS,
   UOM_DIMENSIONS,
+  TIME_FORMATS,
   REFRESH_REVOKED_REASONS,
   PRINCIPAL_TYPES,
   PLATFORM_ADMIN_ROLE,

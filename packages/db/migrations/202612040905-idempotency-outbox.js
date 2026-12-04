@@ -1,6 +1,6 @@
 'use strict';
 // IdempotencyKey (D14: unique per tenant + principal + scope + key) and EmailOutbox (D18).
-// IX_IdempotencyKey_ExpiresAtUtc and IX_EmailOutbox_Pending deliberately do not lead with
+// IX_IdempotencyKey_ExpiresAtUtc and IX_EmailOutbox_NextAttemptAtUtc deliberately do not lead with
 // TenantId: they serve cross-tenant background jobs (purge, send) that run under Bypass.
 const { createTable, createIndex, addTenantRls, dropTablesIfEmpty } = require('../src/migrationHelpers');
 
@@ -65,8 +65,8 @@ module.exports = {
     await createIndex(
       qi,
       'dbo.EmailOutbox',
-      'IX_EmailOutbox_Pending',
-      "CREATE INDEX IX_EmailOutbox_Pending ON dbo.EmailOutbox (NextAttemptAtUtc) WHERE Status = 'PENDING';",
+      'IX_EmailOutbox_NextAttemptAtUtc',
+      "CREATE INDEX IX_EmailOutbox_NextAttemptAtUtc ON dbo.EmailOutbox (NextAttemptAtUtc) WHERE Status = 'PENDING';",
     );
     await createIndex(
       qi,

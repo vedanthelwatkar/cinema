@@ -27,6 +27,16 @@ const noStringSql = [
     selector: "CallExpression[callee.name='query'] > BinaryExpression[operator='+']",
     message: 'No SQL built by string concatenation: use replacements/bind.',
   },
+  // Paths that skip the tenant guard hooks (packages/db/src/tenantGuard.js).
+  {
+    selector: "Property[key.name='hooks'][value.value=false]",
+    message: '`hooks: false` skips the tenant guard. Not allowed.',
+  },
+  {
+    selector: 'CallExpression[callee.property.name=/^(increment|decrement|unscoped)$/]',
+    message:
+      'increment/decrement/unscoped bypass the tenant guard or the secret-column scope; use update/attributes.',
+  },
 ];
 
 module.exports = [

@@ -146,7 +146,18 @@ async function removeTenantRls(qi, table) {
     if (await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: 'BLOCK', op }))
       drops.push(`DROP BLOCK PREDICATE ON ${t} ${op}`);
   }
-  if (drops.length) await run(qi, 'ALTER SECURITY POLICY sec.TenantPolicy ' + drops.join(', ') + ';');
+  if (!drops.length) return;
+  const others = await scalar(
+    qi,
+    `SELECT COUNT(*) AS n FROM sys.security_predicates sp
+       JOIN sys.security_policies p ON p.object_id = sp.object_id
+      WHERE p.name = N'TenantPolicy' AND SCHEMA_NAME(p.schema_id) = N'sec'
+        AND sp.target_object_id <> OBJECT_ID(:table)`,
+    { table: oid(table) },
+  );
+  // A policy can't be left without predicates: drop it with the last table (rls-foundation down()).
+  if (Number(others) === 0) await run(qi, 'DROP SECURITY POLICY sec.TenantPolicy;');
+  else await run(qi, 'ALTER SECURITY POLICY sec.TenantPolicy ' + drops.join(', ') + ';');
 }
 
 module.exports = {

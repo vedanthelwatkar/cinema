@@ -17,16 +17,30 @@ function scope() {
 }
 
 function assertTransaction(model, op, options) {
+  const s = scope();
   const t = (options && options.transaction) || namespace.get('transaction');
-  if (!t || !scope()) {
+  if (!t || !s || !s.transaction) {
     throw new TenantGuardError(
       `${model.name}.${op}: no active withTransaction/withSystemContext; tenant data is only touched inside one`,
     );
   }
+  // A second, unmanaged transaction would run without the RLS session context.
+  if (t !== s.transaction) {
+    throw new TenantGuardError(`${model.name}.${op}: transaction is not the one opened by withTransaction`);
+  }
 }
 
 function assertWhere(model, op, options, column) {
-  if (options && typeof options.skipTenantCheck === 'string' && options.skipTenantCheck.trim()) return;
+  if (options && options.skipTenantCheck !== undefined) {
+    const s = scope();
+    if (typeof options.skipTenantCheck !== 'string' || !options.skipTenantCheck.trim()) {
+      throw new TenantGuardError(`${model.name}.${op}: skipTenantCheck needs a reason`);
+    }
+    // Only jobs and /platform/* (system context) may skip the tenant filter.
+    if (!s || !s.system)
+      throw new TenantGuardError(`${model.name}.${op}: skipTenantCheck outside withSystemContext`);
+    return;
+  }
   const where = options && options.where;
   const hasKey = where && typeof where === 'object' && Object.prototype.hasOwnProperty.call(where, column);
   const value = hasKey ? where[column] : undefined;
@@ -74,6 +88,13 @@ function applyTenantGuard(model, column = 'TenantId') {
   model.addHook('beforeCreate', 'tenantGuard', (instance, options) => {
     assertTransaction(model, 'create', options);
     assertInstanceTenant(model, 'create', instance, column);
+  });
+  model.addHook('beforeUpsert', 'tenantGuard', (values, options) => {
+    assertTransaction(model, 'upsert', options);
+    const s = scope();
+    if (s && !s.system && values[column] !== s.tenantId) {
+      throw new TenantGuardError(`${model.name}.upsert: ${column} does not match the transaction's tenant`);
+    }
   });
   model.addHook('beforeBulkCreate', 'tenantGuard', (instances, options) => {
     assertTransaction(model, 'bulkCreate', options);

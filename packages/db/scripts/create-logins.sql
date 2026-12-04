@@ -33,6 +33,10 @@ ALTER ROLE db_datawriter ADD MEMBER cbp_app;
 GRANT EXECUTE TO cbp_app;
 GO
 
+-- RLS schema owned by dbo (created here so cbp_migrator needs no IMPERSONATE on dbo).
+IF SCHEMA_ID(N'sec') IS NULL EXEC(N'CREATE SCHEMA sec AUTHORIZATION dbo');
+GO
+
 -- Migration login: DDL (tables, indexes, schemas, functions), the RLS security policy and the
 -- database options set by 202612040900-db-settings. Reads/writes for seeders.
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'cbp_migrator')

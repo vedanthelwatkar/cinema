@@ -9,6 +9,7 @@ const {
   IDEMPOTENCY_STATUS,
   EMAIL_OUTBOX_STATUS,
   UOM_DIMENSIONS,
+  TIME_FORMATS,
 } = require('@cbp/common/constants');
 
 const dir = path.resolve(__dirname, '..', 'migrations');
@@ -99,6 +100,11 @@ describe('constants mirror CHECK constraints', () => {
   test('EmailOutbox.Status', () => {
     expect(checkValues(source('idempotency'), 'CK_EmailOutbox_Status').sort()).toEqual(
       Object.values(EMAIL_OUTBOX_STATUS).sort(),
+    );
+  });
+  test('Country.TimeFormat', () => {
+    expect(checkValues(source('global-masters'), 'CK_Country_TimeFormat').sort()).toEqual(
+      Object.values(TIME_FORMATS).sort(),
     );
   });
   test('UnitOfMeasure.Dimension', () => {

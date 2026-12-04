@@ -6,8 +6,10 @@ const { run, schemaExists, objectExists, policyExists } = require('../src/migrat
 
 module.exports = {
   async up(queryInterface) {
+    // Normally created by scripts/create-logins.sql (as sysadmin, owned by dbo) so the migration
+    // login needs no IMPERSONATE on dbo. Fallback for a DDL login that may create it itself.
     if (!(await schemaExists(queryInterface, 'sec'))) {
-      await run(queryInterface, "EXEC(N'CREATE SCHEMA sec AUTHORIZATION dbo');");
+      await run(queryInterface, "EXEC(N'CREATE SCHEMA sec');");
     }
     if (!(await objectExists(queryInterface, 'sec.fn_tenant_predicate'))) {
       await run(

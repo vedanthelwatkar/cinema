@@ -27,7 +27,7 @@ module.exports = {
         CONSTRAINT PK_Tenant PRIMARY KEY (Id),
         CONSTRAINT UQ_Tenant_Code UNIQUE (Code),
         CONSTRAINT CK_Tenant_Status CHECK (Status IN ('ACTIVE', 'SUSPENDED')),
-        CONSTRAINT CK_Tenant_Code CHECK (Code NOT LIKE '%[^a-z0-9-]%' AND LEN(Code) >= 2),
+        CONSTRAINT CK_Tenant_Code CHECK (Code COLLATE Latin1_General_BIN2 NOT LIKE '%[^a-z0-9-]%' AND LEN(Code) >= 2),
         CONSTRAINT CK_Tenant_PrimaryColor CHECK (PrimaryColor IS NULL OR PrimaryColor LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'),
         CONSTRAINT CK_Tenant_SecondaryColor CHECK (SecondaryColor IS NULL OR SecondaryColor LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]')
       );`,
@@ -49,7 +49,7 @@ module.exports = {
         CONSTRAINT PK_TenantDomain PRIMARY KEY (Id),
         CONSTRAINT UQ_TenantDomain_Host UNIQUE (Host),
         CONSTRAINT FK_TenantDomain_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id),
-        CONSTRAINT CK_TenantDomain_Host CHECK (Host = LOWER(Host) AND Host NOT LIKE '%[^a-z0-9.-]%')
+        CONSTRAINT CK_TenantDomain_Host CHECK (Host COLLATE Latin1_General_BIN2 NOT LIKE '%[^a-z0-9.-]%' AND LEN(Host) >= 3)
       );`,
     );
     await createIndex(
@@ -72,6 +72,7 @@ module.exports = {
         CreatedBy INT NULL,
         UpdatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_TenantSetting_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
         UpdatedBy INT NULL,
+        RowVersion ROWVERSION NOT NULL,
         CONSTRAINT PK_TenantSetting PRIMARY KEY (Id),
         CONSTRAINT UQ_TenantSetting_TenantId_Key UNIQUE (TenantId, [Key]),
         CONSTRAINT FK_TenantSetting_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id)

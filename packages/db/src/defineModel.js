@@ -1,7 +1,8 @@
 'use strict';
 // Model conventions (docs/database.md): freezeTableName, CreatedAtUtc/UpdatedAtUtc timestamps,
 // defaultScope excluding secret columns (PasswordHash, TokenHash, *Encrypted).
-const SECRET = /^(PasswordHash|TokenHash)$|Encrypted$/;
+// PasswordHash, TokenHash, KeyHash, SecretHash, *Encrypted, *Secret*. (RequestHash is a digest, not a secret.)
+const SECRET = /^(?!RequestHash$).*Hash$|Encrypted$|Secret/;
 
 function defineModel(sequelize, name, attributes, options = {}) {
   const secrets = Object.keys(attributes).filter((a) => SECRET.test(a));

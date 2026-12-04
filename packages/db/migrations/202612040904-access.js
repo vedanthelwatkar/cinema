@@ -77,7 +77,9 @@ module.exports = {
         CanEdit BIT NOT NULL CONSTRAINT DF_RolePermission_CanEdit DEFAULT 0,
         CanDelete BIT NOT NULL CONSTRAINT DF_RolePermission_CanDelete DEFAULT 0,
         CreatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_RolePermission_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+        CreatedBy INT NULL,
         UpdatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_RolePermission_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
+        UpdatedBy INT NULL,
         CONSTRAINT PK_RolePermission PRIMARY KEY (Id),
         CONSTRAINT UQ_RolePermission_TenantId_RoleId_Module UNIQUE (TenantId, RoleId, Module),
         CONSTRAINT FK_RolePermission_Role FOREIGN KEY (TenantId, RoleId) REFERENCES dbo.Role (TenantId, Id),
@@ -128,6 +130,7 @@ module.exports = {
         CONSTRAINT UQ_RefreshToken_TokenHash UNIQUE (TokenHash),
         CONSTRAINT FK_RefreshToken_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id),
         CONSTRAINT FK_RefreshToken_User FOREIGN KEY (UserId) REFERENCES dbo.[User] (Id),
+        CONSTRAINT FK_RefreshToken_TenantUser FOREIGN KEY (TenantId, UserId) REFERENCES dbo.[User] (TenantId, Id),
         CONSTRAINT FK_RefreshToken_ReplacedBy FOREIGN KEY (ReplacedById) REFERENCES dbo.RefreshToken (Id),
         CONSTRAINT CK_RefreshToken_RevokedReason CHECK (RevokedReason IS NULL OR RevokedReason IN ('ROTATED', 'REUSE', 'LOGOUT', 'PASSWORD_RESET', 'ADMIN')),
         CONSTRAINT CK_RefreshToken_Revoked CHECK ((RevokedAtUtc IS NULL AND RevokedReason IS NULL) OR (RevokedAtUtc IS NOT NULL AND RevokedReason IS NOT NULL)),
@@ -144,7 +147,7 @@ module.exports = {
       qi,
       'dbo.RefreshToken',
       'IX_RefreshToken_UserId',
-      'CREATE INDEX IX_RefreshToken_UserId ON dbo.RefreshToken (UserId) WHERE RevokedAtUtc IS NULL;',
+      'CREATE INDEX IX_RefreshToken_UserId ON dbo.RefreshToken (UserId);',
     );
     await createIndex(
       qi,
@@ -175,6 +178,7 @@ module.exports = {
         CONSTRAINT UQ_PasswordResetToken_TokenHash UNIQUE (TokenHash),
         CONSTRAINT FK_PasswordResetToken_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id),
         CONSTRAINT FK_PasswordResetToken_User FOREIGN KEY (UserId) REFERENCES dbo.[User] (Id),
+        CONSTRAINT FK_PasswordResetToken_TenantUser FOREIGN KEY (TenantId, UserId) REFERENCES dbo.[User] (TenantId, Id),
         CONSTRAINT CK_PasswordResetToken_Expiry CHECK (ExpiresAtUtc > CreatedAtUtc)
       );`,
     );
@@ -188,7 +192,7 @@ module.exports = {
       qi,
       'dbo.PasswordResetToken',
       'IX_PasswordResetToken_UserId',
-      'CREATE INDEX IX_PasswordResetToken_UserId ON dbo.PasswordResetToken (UserId) WHERE UsedAtUtc IS NULL;',
+      'CREATE INDEX IX_PasswordResetToken_UserId ON dbo.PasswordResetToken (UserId);',
     );
     await addTenantRls(qi, 'dbo.PasswordResetToken');
 

@@ -178,6 +178,10 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 
 ## Migrations
 
+- `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
+  `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
+  `IX_IdempotencyKey_ExpiresAtUtc` (purge) and filtered `IX_EmailOutbox_NextAttemptAtUtc` (sender).
+
 - File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
@@ -190,7 +194,8 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - Use `sp_rename` for renames (keeps data, indexes, FKs).
 - Name every constraint and index explicitly — no auto-generated names.
 - Large data changes run in batches, not one giant UPDATE.
-- RLS predicate/policy changes go in their own migration (see tenancy-and-security.md).
+- A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it
+  (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
 
 ## Querying rules (anti-N+1, anti-injection)
