@@ -79,7 +79,15 @@ jest.mock('@cbp/db', () => {
 const express = require('express');
 const request = require('supertest');
 const db = require('@cbp/db');
-const { idempotency, respondIdempotent, requestHash, canonicalJson } = require('../src/idempotency');
+const {
+  idempotency,
+  respondIdempotent,
+  requestHash,
+  canonicalJson,
+  configureIdempotency: configure,
+} = require('../src/idempotency');
+
+configure({ nodeEnv: 'test' });
 const { errorHandler } = require('../src/errorHandler');
 
 const KEY = '3f1c2a7e-9b4d-4c1e-8f2a-1b2c3d4e5f60';
@@ -293,4 +301,64 @@ test('5xx cleanup only deletes a row that is still IN_PROGRESS', async () => {
   await flush();
   expect(db.__state.deletes).toEqual(['release']);
   expect(db.__rows.size).toBe(1);
+});
+
+describe('required-key routes must finalise through respondIdempotent', () => {
+  const { configureIdempotency } = require('../src/idempotency');
+  const { logger } = require('../src/logger');
+  let errorLog;
+
+  function bareApp(required) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.ctx = { tenantId: 10, principalType: 'staff', userId: 1 };
+      next();
+    });
+    app.post('/plain', idempotency({ required }), (req, res) => res.status(201).json({ ok: true }));
+    app.use(errorHandler());
+    return app;
+  }
+
+  beforeEach(() => {
+    errorLog = jest.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorLog.mockRestore();
+    configureIdempotency({ nodeEnv: 'test' });
+  });
+
+  test('NODE_ENV=test: a 2xx that bypassed it fails the request and logs the route', async () => {
+    configureIdempotency({ nodeEnv: 'test' });
+    const res = await request(bareApp(true)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('IDEMPOTENCY_NOT_FINALISED');
+    expect(errorLog).toHaveBeenCalledWith(
+      'idempotent write answered without respondIdempotent',
+      expect.objectContaining({ route: 'POST /plain' }),
+    );
+    await flush();
+    expect(db.__rows.size).toBe(0); // the 500 released the key
+  });
+
+  test('other environments: the response goes out, is stored by the fallback, and is logged at error level', async () => {
+    configureIdempotency({ nodeEnv: 'production' });
+    const res = await request(bareApp(true)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(201);
+    expect(errorLog).toHaveBeenCalledWith(
+      'idempotent write answered without respondIdempotent',
+      expect.objectContaining({ route: 'POST /plain' }),
+    );
+    await flush();
+    expect([...db.__rows.values()][0].Status).toBe('DONE');
+  });
+
+  test('optional-key routes may use the finish-handler fallback without an error', async () => {
+    configureIdempotency({ nodeEnv: 'test' });
+    const res = await request(bareApp(false)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(201);
+    await flush();
+    expect(errorLog).not.toHaveBeenCalled();
+    expect([...db.__rows.values()][0].Status).toBe('DONE');
+  });
 });
