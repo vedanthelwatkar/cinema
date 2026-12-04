@@ -28,10 +28,9 @@ const tenantIdOf = (tenantId) => (tenantId === undefined ? null : tenantId);
 function writeFor(tenantId, reason, fn) {
   return tenantIdOf(tenantId) === null ? withSystemContext(reason, fn) : withTransaction({ tenantId }, fn);
 }
-
-/** NULL-safe TenantId match for write statements (`alias` like 'u.'). Needs :tenantId. */
-const sameTenant = (alias = '') =>
-  `(${alias}TenantId = :tenantId OR (${alias}TenantId IS NULL AND :tenantId IS NULL))`;
+// Every write below filters with the literal NULL-safe tenant match
+//   (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
+// spelled out in each statement: no SQL is assembled from fragments (database.md rule 4).
 
 // ---- staff login -----------------------------------------------------------------------------
 
@@ -71,7 +70,7 @@ function recordLoginFailure({ userId, tenantId }) {
                                     THEN DATEADD(MINUTE, :lockMinutes, SYSUTCDATETIME())
                                     ELSE LockedUntilUtc END
        OUTPUT CASE WHEN INSERTED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS locked
-        WHERE Id = :userId AND ${sameTenant()}`,
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
       {
         userId,
         tenantId: tenantIdOf(tenantId),
@@ -98,7 +97,7 @@ function completeLogin({ userId, tenantId, passwordHashRead, tokenHash, familyId
       `UPDATE dbo.[User]
           SET FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
               LastLoginAtUtc = SYSUTCDATETIME()
-        WHERE Id = :userId AND ${sameTenant()} AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
           AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())`,
       { userId, tenantId: tenantIdOf(tenantId), passwordHashRead },
     );
@@ -150,7 +149,7 @@ async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenH
     return await writeFor(tenantId, 'auth:refresh-rotate', async () => {
       const t = tenantIdOf(tenantId);
       await select(
-        `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :userId AND ${sameTenant()}`,
+        `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
         {
           userId,
           tenantId: t,
@@ -159,7 +158,7 @@ async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenH
       const n = await update(
         `UPDATE dbo.RefreshToken
             SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
-          WHERE Id = :oldId AND ${sameTenant()} AND RevokedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+          WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
         { oldId, tenantId: t },
       );
       if (n !== 1) throw new RotationRaceError();
@@ -170,7 +169,7 @@ async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenH
         { tenantId: t, userId, tokenHash: newTokenHash, familyId, ttl: ttlSeconds },
       );
       await update(
-        `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND ${sameTenant()}`,
+        `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
         {
           oldId,
           newId: row.id,
@@ -190,7 +189,7 @@ function revokeRefreshFamily({ familyId, tenantId, reason = 'REUSE' }) {
   return writeFor(tenantId, 'auth:refresh-revoke-family', () =>
     update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
-        WHERE FamilyId = :familyId AND ${sameTenant()} AND RevokedAtUtc IS NULL`,
+        WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       { familyId, tenantId: tenantIdOf(tenantId), reason },
     ),
   );
@@ -255,7 +254,7 @@ function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payl
        SELECT :tenantId, :userId, :tokenHash, DATEADD(MINUTE, :ttl, SYSUTCDATETIME())
        WHERE NOT EXISTS (
          SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
-          WHERE UserId = :userId AND ${sameTenant()} AND UsedAtUtc IS NULL
+          WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
             AND CreatedAtUtc > DATEADD(SECOND, -:cooldown, SYSUTCDATETIME()))`,
       { tenantId: tenantIdOf(tenantId), userId, tokenHash, ttl: ttlMinutes, cooldown: cooldownSeconds },
     );
@@ -281,7 +280,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
     const [tok] = await select(
       `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
        OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
-        WHERE TokenHash = :tokenHash AND ${sameTenant()} AND UsedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+        WHERE TokenHash = :tokenHash AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
       { tokenHash, tenantId: t },
     );
     if (!tok) return null;
@@ -290,18 +289,18 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
       `UPDATE dbo.[User]
           SET PasswordHash = :hash, PasswordChangedAtUtc = SYSUTCDATETIME(), FailedLoginCount = 0,
               FailedWindowStartUtc = NULL, LockedUntilUtc = NULL, UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
-        WHERE Id = :userId AND ${sameTenant()}`,
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
       { ...scoped, hash: newPasswordHash },
     );
     await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'PASSWORD_RESET'
-        WHERE UserId = :userId AND ${sameTenant()} AND RevokedAtUtc IS NULL`,
+        WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       scoped,
     );
     // Other outstanding reset links for this user become useless too.
     await update(
       `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
-        WHERE UserId = :userId AND ${sameTenant()} AND UsedAtUtc IS NULL`,
+        WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL`,
       scoped,
     );
     return { userId: tok.userId, tenantId: tok.tenantId };
