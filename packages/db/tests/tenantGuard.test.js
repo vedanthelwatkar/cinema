@@ -11,8 +11,9 @@ const models = defineModels(sequelize);
 /** Simulate being inside withTransaction/withSystemContext without a database. */
 function inScope(scope, fn) {
   return namespace.run(() => {
-    namespace.set('transaction', { id: 'fake' });
-    namespace.set('dbScope', scope);
+    const t = { id: 'fake' };
+    namespace.set('transaction', t);
+    namespace.set('dbScope', { ...scope, transaction: t });
     return fn();
   });
 }
@@ -109,5 +110,32 @@ describe('tenant guard hooks', () => {
   test('defaultScope excludes secret columns', () => {
     expect(models.User.options.defaultScope).toEqual({ attributes: { exclude: ['PasswordHash'] } });
     expect(models.RefreshToken.options.defaultScope).toEqual({ attributes: { exclude: ['TokenHash'] } });
+  });
+});
+
+describe('tenant guard hardening (tenancy audit)', () => {
+  test('a transaction other than the scope’s own is rejected', async () => {
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(
+        run(models.User, 'beforeFind', { where: { TenantId: 7 }, transaction: { id: 'other' } }),
+      ).rejects.toThrow(/not the one opened/);
+    });
+  });
+
+  test('skipTenantCheck is refused inside a tenant scope', async () => {
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(run(models.User, 'beforeFind', { skipTenantCheck: 'x' })).rejects.toThrow(
+        /outside withSystemContext/,
+      );
+    });
+  });
+
+  test('upsert is guarded', async () => {
+    await expect(run(models.TenantSetting, 'beforeUpsert', { TenantId: 1 }, {})).rejects.toThrow(/no active/);
+    await inScope({ tenantId: 1, system: false }, async () => {
+      await expect(run(models.TenantSetting, 'beforeUpsert', { TenantId: 2 }, {})).rejects.toThrow(
+        /does not match/,
+      );
+    });
   });
 });

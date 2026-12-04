@@ -2,7 +2,8 @@
 // winston JSON logger with deep redaction of sensitive keys.
 const winston = require('winston');
 
-const SENSITIVE = /(password|token|authorization|cookie|secret|encrypted$)/i;
+const SENSITIVE =
+  /(password|token|authorization|cookie|secret|encrypted$|private_?key|encryption_?key|api_?key|signature|hmac|^jwt)/i;
 const REDACTED = '[REDACTED]';
 const MAX_DEPTH = 8;
 

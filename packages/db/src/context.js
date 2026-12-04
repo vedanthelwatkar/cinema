@@ -34,6 +34,9 @@ async function clearContext(transaction) {
     } catch {
       // already gone
     }
+    // Rethrow: the transaction then rolls back on a dead connection and Sequelize destroys it
+    // (forceCleanup) instead of returning a connection that may still carry a context.
+    throw err;
   }
 }
 
@@ -42,21 +45,28 @@ function activeScope() {
 }
 
 function currentTransaction() {
-  return namespace.get('transaction') || undefined;
+  const scope = activeScope();
+  const t = namespace.get('transaction');
+  // After commit Sequelize clears CLS 'transaction'; the scope must not outlive it.
+  return scope && t && t === scope.transaction && !t.finished ? t : undefined;
 }
 
 async function run(scope, fn) {
   const existing = activeScope();
   if (existing) {
     const same =
-      existing.system === scope.system && existing.tenantId === scope.tenantId && currentTransaction();
+      existing.system === scope.system &&
+      existing.tenantId === scope.tenantId &&
+      currentTransaction() === existing.transaction;
     if (!same) throw new Error('Nested transaction with a different tenant/system scope is not allowed');
     return fn(currentTransaction());
   }
   return state.sequelize().transaction(async (t) => {
-    namespace.set('dbScope', Object.freeze(scope));
-    await setContext(t, scope.tenantId, scope.system ? 1 : 0);
+    namespace.set('dbScope', Object.freeze({ ...scope, transaction: t }));
     try {
+      // Inside the try: if the batch fails half-way (e.g. timeout after TenantId was set),
+      // finally still clears both keys.
+      await setContext(t, scope.tenantId, scope.system ? 1 : 0);
       return await fn(t);
     } finally {
       await clearContext(t);
