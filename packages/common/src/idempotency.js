@@ -9,7 +9,8 @@
 //       different hash          → 409 IDEMPOTENCY_KEY_REUSED
 //  3. Handlers that write use respondIdempotent(). Its business transaction first takes an
 //     update lock on the key row (still IN_PROGRESS, or the handler is refused), then stores the
-//     response + DONE in that SAME transaction. Required-key routes must use it (F2). On
+//     response + DONE in that SAME transaction. Required-key routes must use it: a 2xx that
+//     bypasses it is logged at error level, and fails the request under NODE_ENV=test. On
 //     optional-key routes a response that did not go through it is finalised when it finishes:
 //     a 5xx deletes the row (only while still IN_PROGRESS) so the client may retry; a 2xx/4xx
 //     is stored as DONE.
@@ -30,6 +31,8 @@ const TTL_HOURS = 24;
 // An IN_PROGRESS row older than this was abandoned (crash). Set at boot from
 // env.IDEMPOTENCY_STALE_SECONDS via configureIdempotency(); a route may override it (tests).
 let staleSecondsDefault = 300;
+// NODE_ENV=test: a required-key route answering 2xx without respondIdempotent fails loudly.
+let strictFinalize = false;
 const MAX_CLAIM_ATTEMPTS = 3;
 const MAX_STORED_BODY = 64 * 1024;
 
@@ -164,11 +167,16 @@ async function storeDone(handle, code, body) {
 }
 
 /** Called once at boot (buildApp) with the validated env. */
-function configureIdempotency({ staleSeconds }) {
-  if (!Number.isSafeInteger(staleSeconds) || staleSeconds < 1)
-    throw new Error('idempotency: staleSeconds must be a positive integer');
-  staleSecondsDefault = staleSeconds;
+function configureIdempotency({ staleSeconds, nodeEnv }) {
+  if (staleSeconds !== undefined) {
+    if (!Number.isSafeInteger(staleSeconds) || staleSeconds < 1)
+      throw new Error('idempotency: staleSeconds must be a positive integer');
+    staleSecondsDefault = staleSeconds;
+  }
+  if (nodeEnv !== undefined) strictFinalize = nodeEnv === 'test';
 }
+
+const NOT_FINALISED = 'IDEMPOTENCY_NOT_FINALISED';
 
 /**
  * @param {{ required?: boolean, scope?: string, staleSeconds?: number }} [opts]
@@ -214,13 +222,26 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
       const handle = { id: result.id, tenantId: ctx.tenantId, finalized: false };
       req.idempotency = handle;
       let captured;
+      const route = rec.scope;
+      const bypassed = () => required && !handle.finalized && res.statusCode >= 200 && res.statusCode < 300;
       const json = res.json.bind(res);
       res.json = (body) => {
+        if (bypassed() && strictFinalize) {
+          // Test builds: make the route's own tests fail instead of shipping a write whose DONE
+          // is stored outside its business transaction.
+          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+          res.status(500);
+          captured = { error: { code: NOT_FINALISED, message: `${route} must use respondIdempotent()` } };
+          return json(captured);
+        }
         captured = body;
         return json(body);
       };
       res.on('finish', () => {
         if (handle.finalized) return;
+        if (bypassed()) {
+          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+        }
         handle.finalized = true;
         const code = res.statusCode;
         const work =

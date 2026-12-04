@@ -45,7 +45,7 @@ function healthRoute(app) {
  * @param {object} [opts.limits] override rate limiter options (tests)
  */
 function buildApp({ env, mount, webhooks, limits = {} }) {
-  if (env.IDEMPOTENCY_STALE_SECONDS) configureIdempotency({ staleSeconds: env.IDEMPOTENCY_STALE_SECONDS });
+  configureIdempotency({ staleSeconds: env.IDEMPOTENCY_STALE_SECONDS, nodeEnv: env.NODE_ENV });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);

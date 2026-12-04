@@ -77,8 +77,13 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    because a retry has reclaimed the key). It then stores response + DONE in the
    **same transaction** as the business write. While that transaction is open, a retry's
    reclaim DELETE waits on the lock, then finds DONE and replays, so the handler never runs twice.
-   Otherwise the response is finalised when it finishes: a 2xx/4xx is stored as DONE,
-   a 5xx deletes the row (only while still IN_PROGRESS) so the client can retry.
+   **Every write route uses `respondIdempotent`.** The finish-handler fallback below is for
+   optional-key routes only. On a required-key route, a 2xx that did not go through
+   `respondIdempotent` is logged at error level with the route; under `NODE_ENV=test`
+   the request fails with 500 `IDEMPOTENCY_NOT_FINALISED`, so the route's own tests catch it.
+   Fallback (optional-key routes, and errors on any route): the response is finalised when
+   it finishes. A 2xx/4xx is stored as DONE; a 5xx deletes the row (only while still
+   IN_PROGRESS) so the client can retry.
    Bodies over 64 KB are not replayed (a fixed error body is stored instead).
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and
