@@ -58,16 +58,23 @@ confirm, cancel, refunds, partner POSTs, POS sales, GRN/transfer/adjustment
 approve. Optional but honoured elsewhere.
 
 Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
-1. `requestHash = sha256(method + path + canonicalJson(body))`.
-2. Insert `IdempotencyKey (TenantId, Scope=route, Key, RequestHash, Status='IN_PROGRESS', ExpiresAtUtc=+24h)`.
+1. `requestHash = sha256(method + path + canonicalJson(body))` (key order ignored).
+2. Insert `IdempotencyKey (TenantId, PrincipalKey, Scope=route, Key, RequestHash,
+   Status='IN_PROGRESS', ExpiresAtUtc=+24h)` in its own short transaction.
    - UQ violation → read the existing row:
-     - same hash + DONE → replay stored status + body.
-     - same hash + IN_PROGRESS → 409 `IDEMPOTENCY_IN_PROGRESS` (client retries later).
+     - expired, or IN_PROGRESS for more than 300 s (abandoned) → delete and claim again.
      - different hash → 409 `IDEMPOTENCY_KEY_REUSED`.
-3. Run the handler. On success (2xx/4xx business result) store response + DONE in
-   the **same transaction** as the business write where possible. On 5xx delete
-   the row so the client can retry.
-Keys are scoped per tenant + principal + route.
+     - same hash + DONE → replay stored status + body, header `Idempotent-Replayed: true`.
+     - same hash + IN_PROGRESS → 409 `IDEMPOTENCY_IN_PROGRESS` (client retries later).
+   Two concurrent requests with one key: the second INSERT waits on the first's key
+   lock and then hits the constraint, so exactly one handler runs.
+3. Run the handler. Write handlers call `respondIdempotent(req, res, status, fn)`,
+   which stores response + DONE in the **same transaction** as the business write.
+   Otherwise the response is finalised when it finishes: a 2xx/4xx is stored as DONE,
+   a 5xx deletes the row so the client can retry. Bodies over 64 KB are not replayed
+   (a fixed error body is stored instead).
+Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`) + route.
+The header must be a UUID (400 otherwise); the key is compared lower-cased.
 
 ## Validation
 Joi schemas in `services/<svc>/src/validators/<module>.validators.js`.
