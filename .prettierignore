@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+coverage
+package-lock.json
+openapi
+docs
+*.md
+**/src/api/generated
+.keys

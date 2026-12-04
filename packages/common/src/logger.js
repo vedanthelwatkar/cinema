@@ -1,0 +1,53 @@
+'use strict';
+// winston JSON logger with deep redaction of sensitive keys.
+const winston = require('winston');
+
+const SENSITIVE = /(password|token|authorization|cookie|secret|encrypted$)/i;
+const REDACTED = '[REDACTED]';
+const MAX_DEPTH = 8;
+
+function redact(value, depth = 0, seen = new WeakSet()) {
+  if (value === null || typeof value !== 'object') return value;
+  if (depth > MAX_DEPTH) return '[TRUNCATED]';
+  if (seen.has(value)) return '[CIRCULAR]';
+  seen.add(value);
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message, code: value.code, stack: value.stack };
+  }
+  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1, seen));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = SENSITIVE.test(k) ? REDACTED : redact(v, depth + 1, seen);
+  }
+  return out;
+}
+
+const redactFormat = winston.format((info) => {
+  for (const key of Object.keys(info)) {
+    if (key === 'level' || key === 'message') continue;
+    info[key] = SENSITIVE.test(key) ? REDACTED : redact(info[key]);
+  }
+  return info;
+});
+
+function createLogger({ level = 'info', service, silent = false, transports } = {}) {
+  return winston.createLogger({
+    level,
+    silent,
+    defaultMeta: service ? { service } : undefined,
+    format: winston.format.combine(redactFormat(), winston.format.timestamp(), winston.format.json()),
+    transports: transports || [new winston.transports.Console()],
+  });
+}
+
+// Shared instance. Services call configureLogger(env, service) at boot.
+const logger = createLogger({ silent: process.env.NODE_ENV === 'test' });
+
+function configureLogger({ LOG_LEVEL, NODE_ENV }, service) {
+  logger.level = LOG_LEVEL || 'info';
+  logger.silent = NODE_ENV === 'test';
+  if (service) logger.defaultMeta = { service };
+  return logger;
+}
+
+module.exports = { logger, createLogger, configureLogger, redact, SENSITIVE };

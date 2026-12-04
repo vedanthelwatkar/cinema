@@ -1,0 +1,69 @@
+'use strict';
+const js = require('@eslint/js');
+const globals = require('globals');
+const prettier = require('eslint-config-prettier');
+
+// SQL must never be built from strings (docs/database.md → Querying rules #4): a template literal
+// with expressions, string concatenation, or a tagged template passed to `.query(` fails lint.
+const noStringSql = [
+  'error',
+  {
+    selector: "CallExpression[callee.property.name='query'] > TemplateLiteral[expressions.length>0]",
+    message: 'No SQL built from template literals: use replacements/bind.',
+  },
+  {
+    selector: "CallExpression[callee.property.name='query'] > BinaryExpression[operator='+']",
+    message: 'No SQL built by string concatenation: use replacements/bind.',
+  },
+  {
+    selector: "CallExpression[callee.property.name='query'] > TaggedTemplateExpression",
+    message: 'No tagged-template SQL: use replacements/bind.',
+  },
+  {
+    selector: "CallExpression[callee.name='query'] > TemplateLiteral[expressions.length>0]",
+    message: 'No SQL built from template literals: use replacements/bind.',
+  },
+  {
+    selector: "CallExpression[callee.name='query'] > BinaryExpression[operator='+']",
+    message: 'No SQL built by string concatenation: use replacements/bind.',
+  },
+];
+
+module.exports = [
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/build/**',
+      '**/coverage/**',
+      'apps/**',
+      'openapi/**',
+      'docs/**',
+      '**/tests/fixtures/**',
+    ],
+  },
+  js.configs.recommended,
+  {
+    files: ['**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    rules: {
+      'no-restricted-syntax': noStringSql,
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
+      eqeqeq: ['error', 'always'],
+      'no-console': ['warn', { allow: ['error'] }],
+    },
+  },
+  {
+    files: ['**/tests/**/*.js', '**/*.test.js', 'jest.*.js', '**/jest.config.js'],
+    languageOptions: { globals: { ...globals.jest } },
+  },
+  {
+    files: ['scripts/**/*.js', 'services/*/scripts/**/*.js'],
+    rules: { 'no-console': 'off' },
+  },
+  prettier,
+];

@@ -1,0 +1,46 @@
+{
+  "name": "cinema-booking-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multi-tenant cinema ticket booking platform",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:migrate": "npm run migrate -w packages/db",
+    "db:seed": "npm run seed -w packages/db",
+    "dev:booking": "npm run dev -w services/booking",
+    "dev:backoffice": "npm run dev -w services/backoffice",
+    "dev:inventory": "npm run dev -w services/inventory",
+    "dev:reporting": "npm run dev -w services/reporting",
+    "dev:partner": "npm run dev -w services/partner",
+    "dev:web": "npm run dev -w apps/web",
+    "dev:admin": "npm run dev -w apps/admin",
+    "test": "npm test --workspaces --if-present",
+    "test:integration": "node scripts/require-db-env.js && jest -c jest.integration.config.js --runInBand",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "gen:spec": "npm run gen:spec --workspaces --if-present",
+    "gen:api": "npm run gen:api --workspaces --if-present",
+    "keys:generate": "node scripts/generate-keys.js",
+    "worker": "npm run worker -w services/booking",
+    "platform:create-admin": "npm run platform:create-admin -w services/backoffice"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.2",
+    "supertest": "^7.3.2",
+    "swagger-jsdoc": "^6.3.0"
+  }
+}
