@@ -1,0 +1,203 @@
+'use strict';
+// Generic master service (docs/backoffice.md → Masters). Tenant masters run every read and
+// write in withTransaction(ctx) with withTenant(); global masters are read by any staff user
+// without a tenant context (no RLS on them) and written only by platform admins under
+// withSystemContext. Writes are compare-and-set on RowVersion (409 STALE_WRITE) and audited in
+// the same transaction. Rows are never hard-deleted: activate/deactivate toggles IsActive.
+const {
+  withTransaction,
+  withSystemContext,
+  withTenant,
+  getModels,
+  Op,
+  UniqueConstraintError,
+} = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { NotFoundError, ConflictError, ValidationError, CODES } = require('@cbp/common/errors');
+
+/** SQL Server LIKE has no backslash escape: wrap wildcards in brackets. */
+function escapeLike(s) {
+  return s.replace(/[%_[]/g, (c) => `[${c}]`);
+}
+
+const stale = () =>
+  new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload it and try again.');
+
+function rowVersionOf(row) {
+  const r = typeof row.get === 'function' ? row.get({ plain: true }) : row;
+  return r.RowVersion ? Buffer.from(r.RowVersion) : null;
+}
+
+function duplicateError(config, err) {
+  const text = String((err.parent && err.parent.message) || err.message || '');
+  const hit = Object.keys(config.unique).find((name) => text.includes(name));
+  const field = hit ? config.unique[hit] : 'unknown';
+  return new ConflictError(CODES.DUPLICATE, `This ${field} is already in use.`, { field });
+}
+
+/**
+ * @param {ReturnType<import('./defineMaster').defineMaster>} config
+ */
+function createMasterService(config) {
+  const isTenant = config.scope === 'tenant';
+  const model = () => getModels()[config.model];
+  const auditAction = (verb) => `MASTER_${verb}`;
+
+  /** Base where: tenant (and cinema scope) for tenant masters, nothing for global ones. */
+  function baseWhere(ctx, extra = {}) {
+    if (!isTenant) return { ...extra };
+    const scoped = config.scopeWhere ? config.scopeWhere(ctx) : {};
+    return withTenant(ctx, { ...scoped, ...extra });
+  }
+
+  function read(ctx, fn) {
+    return isTenant ? withTransaction(ctx, fn) : fn();
+  }
+
+  function write(ctx, op, fn) {
+    if (isTenant) return withTransaction(ctx, fn);
+    if (!ctx.isPlatformAdmin) throw new Error('global master writes are platform-only');
+    return withSystemContext(`platform:masters:${config.key}:${op}`, fn);
+  }
+
+  async function findById(ctx, id, attributes = config.attributes) {
+    const row = await model().findOne({ where: baseWhere(ctx, { Id: id }), attributes });
+    if (!row) throw new NotFoundError();
+    return row;
+  }
+
+  /** Every ref field that is set (and changed, on update) must exist and be active. */
+  async function checkRefs(ctx, input, existing) {
+    const details = [];
+    for (const [k, fld] of Object.entries(config.fields)) {
+      if (!fld.ref || input[k] === null || input[k] === undefined) continue;
+      if (existing && existing[fld.column] === input[k]) continue;
+      const Ref = getModels()[fld.ref.model];
+      const where = { Id: input[k], IsActive: true };
+      const row = await Ref.findOne({
+        where: fld.ref.scope === 'tenant' ? withTenant(ctx, where) : where,
+        attributes: ['Id'],
+      });
+      if (!row)
+        details.push({ path: `body.${k}`, message: 'does not exist or is inactive', type: 'ref.invalid' });
+    }
+    if (details.length) throw new ValidationError('Request validation failed.', details);
+  }
+
+  async function list(ctx, query) {
+    return read(ctx, async () => {
+      const where = {};
+      if (query.isActive !== undefined) where.IsActive = query.isActive;
+      for (const [k, fld] of config.filters) if (query[k] !== undefined) where[fld.column] = query[k];
+      if (query.q && config.searchColumns.length) {
+        const like = `%${escapeLike(query.q)}%`;
+        where[Op.or] = config.searchColumns.map((c) => ({ [c]: { [Op.like]: like } }));
+      }
+      const { rows, count } = await model().findAndCountAll({
+        where: baseWhere(ctx, where),
+        attributes: config.attributes,
+        ...toFindOptions(query, config.sortMap),
+      });
+      return pageResult(rows.map(config.toDto), count, query);
+    });
+  }
+
+  async function get(ctx, id) {
+    return read(ctx, async () => config.toDto(await findById(ctx, id)));
+  }
+
+  async function create(ctx, input) {
+    if (config.canCreate) config.canCreate(ctx);
+    try {
+      return await write(ctx, 'create', async () => {
+        await checkRefs(ctx, input, null);
+        if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'create', existing: null });
+        const values = {
+          ...config.toColumns(input),
+          ...(isTenant ? { TenantId: ctx.tenantId } : {}),
+          IsActive: true,
+          CreatedBy: ctx.userId,
+          UpdatedBy: ctx.userId,
+        };
+        const created = await model().create(values, { fields: Object.keys(values) });
+        const dto = config.toDto(await findById(ctx, created.Id));
+        await audit(ctx, {
+          action: auditAction('CREATED'),
+          entity: config.entity,
+          entityId: dto.id,
+          after: dto,
+        });
+        if (config.afterWrite) await config.afterWrite(ctx, input, { op: 'create', id: dto.id });
+        return dto;
+      });
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) throw duplicateError(config, err);
+      throw err;
+    }
+  }
+
+  /** CAS update on RowVersion. 0 rows after the existence check → someone else wrote first. */
+  async function casUpdate(ctx, id, rowVersion, values) {
+    const [n] = await model().update(
+      { ...values, UpdatedBy: ctx.userId },
+      {
+        where: baseWhere(ctx, { Id: id, RowVersion: rowVersion }),
+        fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
+      },
+    );
+    if (n !== 1) throw stale();
+  }
+
+  async function update(ctx, id, input) {
+    const rowVersion = Buffer.from(input.rowVersion, 'base64');
+    try {
+      return await write(ctx, 'update', async () => {
+        const existingRow = await findById(ctx, id);
+        const existing = existingRow.get({ plain: true });
+        if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
+        await checkRefs(ctx, input, existing);
+        if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'update', existing });
+        await casUpdate(ctx, id, rowVersion, config.toColumns(input));
+        const before = config.toDto(existingRow);
+        const dto = config.toDto(await findById(ctx, id));
+        await audit(ctx, {
+          action: auditAction('UPDATED'),
+          entity: config.entity,
+          entityId: id,
+          before,
+          after: dto,
+        });
+        return dto;
+      });
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) throw duplicateError(config, err);
+      throw err;
+    }
+  }
+
+  async function setActive(ctx, id, { rowVersion: rv }, active) {
+    const rowVersion = Buffer.from(rv, 'base64');
+    const op = active ? 'activate' : 'deactivate';
+    return write(ctx, op, async () => {
+      const existingRow = await findById(ctx, id);
+      const existing = existingRow.get({ plain: true });
+      if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
+      if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
+      await casUpdate(ctx, id, rowVersion, { IsActive: active });
+      const dto = config.toDto(await findById(ctx, id));
+      await audit(ctx, {
+        action: auditAction(active ? 'ACTIVATED' : 'DEACTIVATED'),
+        entity: config.entity,
+        entityId: id,
+        before: { isActive: Boolean(existing.IsActive) },
+        after: { isActive: active },
+      });
+      return dto;
+    });
+  }
+
+  return { config, list, get, create, update, setActive, findById, baseWhere, read, write };
+}
+
+module.exports = { createMasterService, escapeLike, stale, duplicateError, rowVersionOf };

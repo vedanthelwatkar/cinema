@@ -23,6 +23,21 @@ const spec = swaggerJsdoc({
   apis: [path.join(root, 'packages/common/src/http/buildApp.js'), path.join(dir, 'src/routes/**/*.js')],
 });
 
+// Routes whose OpenAPI is generated from config (e.g. backoffice master routers) export
+// { paths, schemas } from src/openapi.js; merged here so the spec covers them too.
+const generated = path.join(dir, 'src', 'openapi.js');
+if (fs.existsSync(generated)) {
+  const extra = require(generated)();
+  for (const [p, ops] of Object.entries(extra.paths || {})) {
+    if (spec.paths && spec.paths[p]) throw new Error(`gen-spec: ${p} is both annotated and generated`);
+    spec.paths = { ...spec.paths, [p]: ops };
+  }
+  for (const [name, schema] of Object.entries(extra.schemas || {})) {
+    if (spec.components.schemas[name]) throw new Error(`gen-spec: schema ${name} defined twice`);
+    spec.components.schemas[name] = schema;
+  }
+}
+
 function sortKeys(v) {
   if (Array.isArray(v)) return v.map(sortKeys);
   if (v && typeof v === 'object') {
