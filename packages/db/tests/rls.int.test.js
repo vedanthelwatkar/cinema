@@ -164,3 +164,43 @@ describe('time', () => {
     expect(Math.abs(read.raw.NowUtc.getTime() - Date.now())).toBeLessThan(5 * 60 * 1000);
   });
 });
+
+describe('D13 / F3: pre-tenant auth writes for tenant users run under RLS', () => {
+  const system = require('../src/system');
+
+  test('a write carrying the wrong tenant touches nothing (filter + block predicates apply)', async () => {
+    const [user] = await withSystemContext('test:f3', () =>
+      select('SELECT Id FROM dbo.[User] WHERE TenantId = :a', { a: A.id }),
+    );
+    // Tenant B's transaction cannot see or update tenant A's user, even though the id is right.
+    const n = await withTransaction({ tenantId: B.id }, () =>
+      getSequelize().query(
+        'UPDATE dbo.[User] SET LastLoginAtUtc = SYSUTCDATETIME() WHERE Id = :id AND TenantId = :b',
+        { replacements: { id: user.Id, b: B.id }, type: QueryTypes.UPDATE },
+      ),
+    );
+    expect(n[1]).toBe(0);
+    const failure = await system.recordLoginFailure({ userId: user.Id, tenantId: B.id });
+    expect(failure).toEqual({ locked: false });
+    const [after] = await withSystemContext('test:f3', () =>
+      select('SELECT FailedLoginCount FROM dbo.[User] WHERE Id = :id', { id: user.Id }),
+    );
+    expect(after.FailedLoginCount).toBe(0);
+  });
+
+  test('an audit row for tenant A is inserted under A’s context and cannot be written for B from A', async () => {
+    await system.recordAuthAudit({ tenantId: A.id, action: 'F3_TEST' });
+    const rows = await withTransaction({ tenantId: A.id }, () =>
+      select("SELECT TenantId FROM dbo.AuditLog WHERE Action = 'F3_TEST'"),
+    );
+    expect(rows.map((r) => r.TenantId)).toContain(A.id);
+    await expect(
+      withTransaction({ tenantId: A.id }, () =>
+        getSequelize().query(
+          "INSERT INTO dbo.AuditLog (TenantId, Action, Entity) VALUES (:b, 'F3_TEST', 'Auth')",
+          { replacements: { b: B.id }, type: QueryTypes.INSERT },
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+});
