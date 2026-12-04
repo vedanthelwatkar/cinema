@@ -19,8 +19,10 @@
 //     holds the row lock, so the DELETE waits, finds the row DONE and deletes nothing: the
 //     retry replays instead of running the handler twice. Request, DB and outbound timeouts are
 //     bounded well under the threshold at boot (env.js → IDEMPOTENCY_STALE_SECONDS).
-// Concurrent requests with one key: the second INSERT waits on the first's key lock, then hits
-// the unique constraint → exactly one handler runs.
+// Concurrent requests with one key: the claim INSERT commits in its own short transaction. A
+// second INSERT either waits for that commit (if it lands while the first is still open) or
+// sees the committed row. Either way it hits the unique constraint, reads IN_PROGRESS and gets
+// 409, so exactly one handler runs.
 const { createHash } = require('node:crypto');
 const { withTransaction, getSequelize, QueryTypes, UniqueConstraintError } = require('@cbp/db');
 const { ValidationError, ConflictError, CODES } = require('./errors');
