@@ -90,6 +90,7 @@ use Windows services / pm2 / NSSM — their call.
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
 | `DB_POOL_MAX` | default 20 per process |
 | `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
 | `JWT_PUBLIC_KEY_PATH` | every service (verify) |

@@ -82,10 +82,12 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
 
 ### Users & access
-- `User` (TenantId NULL only for platform admins, Email, PasswordHash, Name, Mobile, Status, FailedLoginCount, LockedUntilUtc, LastLoginAtUtc)
+- `User` (TenantId NULL only for platform admins, Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, LockedUntilUtc, LastLoginAtUtc)
 - `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
-- `UserRole` (UserId, RoleId), `UserCinema` (UserId, CinemaId) — restrict staff to cinemas
-- `RefreshToken` (UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
+- `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
+- `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17)
+- `RefreshToken` (TenantId NULL for platform admins (D15), UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
+- `PasswordResetToken` (TenantId NULL for platform admins, UserId, TokenHash, ExpiresAtUtc, UsedAtUtc) — single use, 30 min
 - `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
 
 ### Location & organisation masters (tenant)
@@ -139,7 +141,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentWebhookEvent` (Provider, EventId UNIQUE, Payload, SignatureValid, ProcessedAtUtc)
 - `Refund` (PaymentId, AmountPaise, GatewayRefundId, Status, Reason)
 - `CancellationPolicy` (TenantId, MinutesBeforeShow, RefundPercent, FeePaise)
-- `IdempotencyKey` (TenantId, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, Scope, Key)
+- `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
 ### Vouchers
 - `Voucher` (Code UQ per tenant, Type FLAT/PERCENT, ValuePaise / Percent, MaxDiscountPaise, MinOrderPaise, ValidFromUtc, ValidToUtc, TotalLimit, PerCustomerLimit, IsActive)
@@ -148,7 +150,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 
 ### Email
 - `EmailTemplate` (TenantId, Key BOOKING_CONFIRMED/…, Subject, BodyHtml)
-- `EmailOutbox` (TenantId, To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
+- `EmailOutbox` (TenantId NULL for platform mail (D15), To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
 
 ### Partner
 - `Partner` (TenantId, Name, Type BMS/DISTRICT/POS/OTHER, Status)
