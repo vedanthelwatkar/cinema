@@ -3,110 +3,12 @@
 // fake with the same semantics the service relies on: tenant filter in where, Op.or/Op.like/
 // Op.in, unique keys → UniqueConstraintError naming the constraint, RowVersion bumped on write.
 // The same cases against SQL Server live in masters.int.test.js.
-jest.mock('@cbp/db', () => {
-  const { Op, UniqueConstraintError, QueryTypes } = require('sequelize');
-  const calls = { n: 0 };
-  let rv = 1;
-  const nextRv = () => {
-    const b = Buffer.alloc(8);
-    b.writeUInt32BE(rv++, 4);
-    return b;
-  };
-  const likeToRegex = (p) =>
-    new RegExp(
-      `^${p.replace(/\[(.)\]|([%_])|([.*+?^${}()|\\/])/g, (m, lit, wild, meta) => {
-        if (lit) return lit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (wild) return wild === '%' ? '.*' : '.';
-        return `\\${meta}`;
-      })}$`,
-      'i',
-    );
-  function matches(row, where) {
-    for (const key of Object.keys(where)) {
-      const want = where[key];
-      const have = row[key];
-      if (Buffer.isBuffer(want)) {
-        if (!Buffer.isBuffer(have) || !want.equals(have)) return false;
-      } else if (want && typeof want === 'object') {
-        if (want[Op.like] !== undefined && !likeToRegex(want[Op.like]).test(String(have ?? ''))) return false;
-        if (want[Op.in] !== undefined && !want[Op.in].includes(have)) return false;
-      } else if (have !== want) return false;
-    }
-    const ors = where[Op.or];
-    if (ors && !ors.some((w) => matches(row, w))) return false;
-    return true;
-  }
-  const wrap = (r) => ({ ...r, get: () => ({ ...r }) });
-  function fakeModel(name, unique) {
-    const rows = [];
-    let id = 1;
-    const clash = (cand, self) => {
-      for (const [constraint, cols] of Object.entries(unique)) {
-        const hit = rows.find((r) => r !== self && cols.every((c) => r[c] === cand[c]));
-        if (hit)
-          throw new UniqueConstraintError({
-            parent: { message: `Violation of UNIQUE KEY constraint '${constraint}'.` },
-          });
-      }
-    };
-    return {
-      name,
-      rows,
-      async findAndCountAll({ where, limit, offset, order }) {
-        calls.n += 2; // COUNT + SELECT
-        const hit = rows.filter((r) => matches(r, where));
-        const [[col, dir]] = order;
-        hit.sort(
-          (a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : a.Id - b.Id) * (dir === 'DESC' ? -1 : 1),
-        );
-        return { count: hit.length, rows: hit.slice(offset, offset + limit).map(wrap) };
-      },
-      async findOne({ where }) {
-        calls.n += 1;
-        const r = rows.find((x) => matches(x, where));
-        return r ? wrap(r) : null;
-      },
-      async create(values) {
-        calls.n += 1;
-        const now = new Date();
-        const row = { Id: id++, ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
-        clash(row, null);
-        rows.push(row);
-        return wrap(row);
-      },
-      async update(values, { where }) {
-        calls.n += 1;
-        const hit = rows.filter((r) => matches(r, where));
-        for (const r of hit) {
-          clash({ ...r, ...values }, r);
-          Object.assign(r, values, { RowVersion: nextRv(), UpdatedAtUtc: new Date() });
-        }
-        return [hit.length];
-      },
-    };
-  }
-  const models = {
-    Widget: fakeModel('Widget', { UQ_Widget_TenantId_Code: ['TenantId', 'Code'] }),
-    Parent: fakeModel('Parent', {}),
-  };
-  const txns = [];
-  return {
-    Op,
-    QueryTypes,
-    UniqueConstraintError,
-    __calls: calls,
-    __models: models,
-    __txns: txns,
-    getModels: () => models,
-    getSequelize: () => ({ query: async () => [] }),
-    withTenant: (ctx, where) => ({ ...where, TenantId: ctx.tenantId }),
-    withTransaction: async (ctx, fn) => {
-      txns.push(ctx.tenantId);
-      return fn();
-    },
-    withSystemContext: async (reason, fn) => fn(),
-  };
-});
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    Widget: { UQ_Widget_TenantId_Code: ['TenantId', 'Code'] },
+    Parent: {},
+  }),
+);
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
 const Joi = require('joi');

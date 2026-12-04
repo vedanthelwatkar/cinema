@@ -113,8 +113,14 @@ function createMasterService(config) {
       return await write(ctx, 'create', async () => {
         await checkRefs(ctx, input, null);
         if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'create', existing: null });
+        const serverDefaults = Object.fromEntries(
+          Object.values(config.fields)
+            .filter((fld) => fld.readOnly && fld.default !== undefined)
+            .map((fld) => [fld.column, fld.default]),
+        );
         const values = {
           ...config.toColumns(input),
+          ...serverDefaults,
           ...(isTenant ? { TenantId: ctx.tenantId } : {}),
           IsActive: true,
           CreatedBy: ctx.userId,
@@ -197,7 +203,20 @@ function createMasterService(config) {
     });
   }
 
-  return { config, list, get, create, update, setActive, findById, baseWhere, read, write };
+  /**
+   * Sub-resource saves (one transaction per tab): compare-and-set the parent's RowVersion and
+   * bump it, so two admins editing the same tab can't overwrite each other. Call inside write().
+   * Returns the parent's new rowVersion (base64).
+   */
+  async function touch(ctx, id, rv) {
+    const rowVersion = Buffer.from(rv, 'base64');
+    const row = await findById(ctx, id, ['Id', 'RowVersion']);
+    if (!rowVersion.equals(rowVersionOf(row))) throw stale();
+    await casUpdate(ctx, id, rowVersion, {});
+    return rowVersionOf(await findById(ctx, id, ['Id', 'RowVersion'])).toString('base64');
+  }
+
+  return { config, list, get, create, update, setActive, touch, findById, baseWhere, read, write };
 }
 
 module.exports = { createMasterService, escapeLike, stale, duplicateError, rowVersionOf };

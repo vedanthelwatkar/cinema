@@ -10,6 +10,7 @@ const {
   EMAIL_OUTBOX_STATUS,
   UOM_DIMENSIONS,
   TIME_FORMATS,
+  CHANNEL_TYPES,
 } = require('@cbp/common/constants');
 
 const dir = path.resolve(__dirname, '..', 'migrations');
@@ -106,6 +107,9 @@ describe('constants mirror CHECK constraints', () => {
     expect(checkValues(source('global-masters'), 'CK_Country_TimeFormat').sort()).toEqual(
       Object.values(TIME_FORMATS).sort(),
     );
+  });
+  test.each([['CK_PaymentMode_ModeType'], ['CK_SalesChannel_ChannelType']])('%s = CHANNEL_TYPES', (name) => {
+    expect(checkValues(source('tenant-masters'), name).sort()).toEqual(Object.values(CHANNEL_TYPES).sort());
   });
   test('UnitOfMeasure.Dimension', () => {
     expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(

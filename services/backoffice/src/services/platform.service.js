@@ -12,6 +12,7 @@ const {
   TENANT_STATUS,
   USER_STATUS,
   ACTIONS,
+  SYSTEM_SALES_CHANNELS,
 } = require('@cbp/common/constants');
 const { TENANT_SORT } = require('../validators/platform.validators');
 
@@ -68,7 +69,8 @@ async function createTenant(ctx, input) {
 
   try {
     return await withSystemContext('platform:tenants:create', async () => {
-      const { Tenant, TenantDomain, Role, RolePermission, TenantSetting, User, UserRole } = getModels();
+      const { Tenant, TenantDomain, Role, RolePermission, TenantSetting, User, UserRole, SalesChannel } =
+        getModels();
       const by = ctx.userId;
       const tenant = await Tenant.create({
         Code: input.code,
@@ -124,6 +126,32 @@ async function createTenant(ctx, input) {
         UpdatedBy: by,
       }));
       await TenantSetting.bulkCreate(settings);
+
+      // System sales channels (IsSystem: can't be renamed or deactivated).
+      await SalesChannel.bulkCreate(
+        SYSTEM_SALES_CHANNELS.map((c) => ({
+          TenantId,
+          Code: c.code,
+          Name: c.name,
+          ChannelType: c.channelType,
+          IsSystem: true,
+          IsActive: true,
+          CreatedBy: by,
+          UpdatedBy: by,
+        })),
+        {
+          fields: [
+            'TenantId',
+            'Code',
+            'Name',
+            'ChannelType',
+            'IsSystem',
+            'IsActive',
+            'CreatedBy',
+            'UpdatedBy',
+          ],
+        },
+      );
 
       const admin = await User.create({
         TenantId,

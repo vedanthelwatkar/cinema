@@ -27,6 +27,17 @@ Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state
 contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,
 SeatCategory, Distributor.
 
+Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regions`,
+`territories`, `film-territories`, `cinema-types`, `cinema-tiers`, `payment-modes`,
+`seat-categories`, `sales-channels`) with `Masters:read` / `Masters:edit`. Configs:
+`services/backoffice/src/masters/tenantMasters.js`. Specifics:
+- `film-territories/:id/states`: `GET` and `PUT { rowVersion, stateIds[] }`. The PUT
+  replaces the mapping in one transaction and compare-and-sets the territory's RowVersion.
+- `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
+  code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
+  SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
+- `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
+
 Build one generic pattern and reuse it, then customise only the masters that need
 more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
 - `defineMaster(config)`: the config gives the model, the fields (each with a column, a

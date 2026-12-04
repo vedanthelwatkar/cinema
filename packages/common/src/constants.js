@@ -41,6 +41,18 @@ const REFRESH_REVOKED_REASONS = Object.freeze({
   ADMIN: 'ADMIN',
 });
 
+// PaymentMode.ModeType and SalesChannel.ChannelType (same CHECK list).
+const CHANNEL_TYPES = Object.freeze({ ONLINE: 'ONLINE', OFFLINE: 'OFFLINE' });
+
+// Seeded for every tenant at creation with IsSystem = 1: can't be renamed or deactivated.
+const SYSTEM_SALES_CHANNELS = Object.freeze([
+  Object.freeze({ code: 'WEB', name: 'Website', channelType: 'ONLINE' }),
+  Object.freeze({ code: 'APP', name: 'Mobile App', channelType: 'ONLINE' }),
+  Object.freeze({ code: 'POS', name: 'Box Office (POS)', channelType: 'OFFLINE' }),
+  Object.freeze({ code: 'BMS', name: 'BookMyShow', channelType: 'ONLINE' }),
+  Object.freeze({ code: 'DISTRICT', name: 'District', channelType: 'ONLINE' }),
+]);
+
 const PRINCIPAL_TYPES = Object.freeze({
   STAFF: 'staff',
   CUSTOMER: 'customer',
@@ -133,6 +145,8 @@ module.exports = {
   UOM_DIMENSIONS,
   TIME_FORMATS,
   REFRESH_REVOKED_REASONS,
+  CHANNEL_TYPES,
+  SYSTEM_SALES_CHANNELS,
   PRINCIPAL_TYPES,
   PLATFORM_ADMIN_ROLE,
   SYSTEM_ROLES,
