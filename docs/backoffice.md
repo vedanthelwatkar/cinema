@@ -21,7 +21,13 @@ and drop anything the scope excludes.
 ## Masters
 Simple CRUD with search + pagination + `IsActive` toggle + RowVersion.
 Global ones (Country/State/City/Currency/TimeZone/Language/Genre/CensorRating/
-formats) are editable only by platform admin; tenants read them.
+formats/UnitOfMeasure) are editable only by platform admin; tenants read them:
+- `GET /api/admin/global-masters/<key>` (+ `/:id`): any signed-in staff user (D36),
+  paginated; filters `states?countryId=`, `cities?stateId=`, `censor-ratings?countryId=`,
+  `units-of-measure?dimension=`.
+- `/api/admin/platform/masters/<key>`: the full generic CRUD for platform admins, run
+  under `withSystemContext`, audited with no tenant. A time zone's IANA name can't change
+  after creation (tenants and cinemas store it).
 
 Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state,
 contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,

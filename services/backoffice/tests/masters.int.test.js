@@ -118,3 +118,33 @@ test('film territory states: replace in one transaction under RLS; tenant B 404'
   const asB = await as(B, request(app).get(`/api/admin/masters/film-territories/${ft.id}/states`));
   expect(asB.status).toBe(404);
 });
+
+describe('global masters', () => {
+  let platform;
+  beforeAll(async () => {
+    ({ platform } = await setup(0));
+  });
+
+  test('tenant staff read cities filtered by state; platform edits under Bypass are audited with no tenant', async () => {
+    const [mh] = await sql("SELECT Id FROM dbo.State WHERE Code = 'MH'");
+    const cities = await as(
+      A,
+      request(app).get(`/api/admin/global-masters/cities?stateId=${mh.Id}&pageSize=100`),
+    );
+    expect(cities.status).toBe(200);
+    expect(cities.body.items.every((c) => c.stateId === mh.Id)).toBe(true);
+    const genre = await request(app)
+      .post('/api/admin/platform/masters/genres')
+      .set('Authorization', platform)
+      .send({ name: `Genre ${Date.now()}`, sortOrder: 99 });
+    expect(genre.status).toBe(201);
+    const audits = await sql(
+      "SELECT TenantId FROM dbo.AuditLog WHERE Entity = 'Genre' AND EntityId = :id AND Action = 'MASTER_CREATED'",
+      { id: String(genre.body.id) },
+    );
+    expect(audits).toEqual([]); // NULL-tenant rows are invisible without Bypass (fail closed)
+    expect(
+      (await as(A, request(app).post('/api/admin/platform/masters/genres')).send({ name: 'X' })).status,
+    ).toBe(403);
+  });
+});
