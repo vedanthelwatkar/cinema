@@ -67,6 +67,7 @@ OpenAPI + (where relevant) admin screen.
 ## Week 8 — hardening & handover
 - [ ] Load test (k6 or autocannon) against the agreed target: browse, seat map, hold, confirm; record results
 - [ ] Query plan review for hot paths and reports; add missing indexes
+- [ ] Orphaned-upload cleanup job (D33)
 - [ ] Security pass: reviewer agents, `npm audit`, cross-tenant test sweep, headers, CORS, rate limits
 - [ ] OpenAPI complete for all services; partner signing examples
 - [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, proxy configs (IIS + nginx), process manager, backups note
