@@ -1,0 +1,166 @@
+'use strict';
+// RLS + foundation integration tests (real SQL Server, app login cbp_app). See A5 in the
+// Week 1 brief: isolation, fail-closed, block predicates, no leaked context on pooled
+// connections, system bypass, DATETIME2 UTC round-trip.
+const {
+  initDb,
+  closeDb,
+  withTransaction,
+  withSystemContext,
+  getSequelize,
+  getModels,
+  QueryTypes,
+} = require('@cbp/db');
+const { testEnv } = require('../../../scripts/integration/migrator');
+const { createTenant } = require('../../../scripts/integration/fixtures');
+
+const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
+let A;
+let B;
+
+const select = (sql, replacements = {}) =>
+  getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
+
+beforeAll(async () => {
+  initDb(testEnv({ DB_POOL_MAX: '1', DB_POOL_MIN: '0' }), { logger });
+  A = await createTenant('a');
+  B = await createTenant('b');
+});
+
+afterAll(() => closeDb());
+
+describe('RLS isolation', () => {
+  test('1. under tenant A, raw SELECTs return zero tenant-B rows', async () => {
+    await withTransaction({ tenantId: A.id }, async () => {
+      const tenants = await select('SELECT Id FROM dbo.Tenant');
+      expect(tenants.map((r) => r.Id)).toEqual([A.id]);
+      const settings = await select('SELECT DISTINCT TenantId FROM dbo.TenantSetting');
+      expect(settings.map((r) => r.TenantId)).toEqual([A.id]);
+      const users = await select('SELECT DISTINCT TenantId FROM dbo.[User]');
+      expect(users.map((r) => r.TenantId)).toEqual([A.id]);
+      const leak = await select('SELECT COUNT(*) AS n FROM dbo.TenantSetting WHERE TenantId = :b', {
+        b: B.id,
+      });
+      expect(leak[0].n).toBe(0);
+    });
+  });
+
+  test('2. with no context, every tenant table returns zero rows (fail closed)', async () => {
+    for (const table of [
+      'dbo.Tenant',
+      'dbo.TenantSetting',
+      'dbo.TenantDomain',
+      'dbo.[User]',
+      'dbo.Role',
+      'dbo.AuditLog',
+    ]) {
+      const [row] = await select(`SELECT COUNT(*) AS n FROM ${table}`);
+      expect({ table, n: row.n }).toEqual({ table, n: 0 });
+    }
+  });
+
+  test('3. INSERT or UPDATE that sets TenantId = B under A is blocked', async () => {
+    await expect(
+      withTransaction({ tenantId: A.id }, () =>
+        getSequelize().query(
+          "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (:b, 'X_INJECT', '1')",
+          {
+            replacements: { b: B.id },
+          },
+        ),
+      ),
+    ).rejects.toThrow(/block predicate/i);
+
+    await expect(
+      withTransaction({ tenantId: A.id }, () =>
+        getSequelize().query('UPDATE dbo.TenantSetting SET TenantId = :b WHERE TenantId = :a', {
+          replacements: { a: A.id, b: B.id },
+        }),
+      ),
+    ).rejects.toThrow(/block predicate/i);
+
+    await withSystemContext('test:verify-block', async () => {
+      const [row] = await select("SELECT COUNT(*) AS n FROM dbo.TenantSetting WHERE [Key] = 'X_INJECT'");
+      expect(row.n).toBe(0);
+    });
+  });
+
+  test('3b. a NULL-tenant (platform) row cannot be inserted under a tenant context', async () => {
+    await expect(
+      withTransaction({ tenantId: A.id }, () =>
+        getSequelize().query(
+          "INSERT INTO dbo.AuditLog (TenantId, Action, Entity) VALUES (NULL, 'test', 'test')",
+        ),
+      ),
+    ).rejects.toThrow(/block predicate/i);
+  });
+});
+
+describe('pooled connections never keep a context (pool max = 1)', () => {
+  const visibleOutside = async () => (await select('SELECT COUNT(*) AS n FROM dbo.Tenant'))[0].n;
+
+  test('4a. after withTransaction(A) completes', async () => {
+    await withTransaction({ tenantId: A.id }, () => select('SELECT 1 AS x'));
+    expect(await visibleOutside()).toBe(0);
+  });
+
+  test('4b. after withTransaction(A) throws', async () => {
+    await expect(
+      withTransaction({ tenantId: A.id }, async () => {
+        await select('SELECT 1 AS x');
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await visibleOutside()).toBe(0);
+  });
+
+  test('4c. after a SQL error inside withTransaction(A)', async () => {
+    await expect(withTransaction({ tenantId: A.id }, () => select('SELECT 1/0 AS x'))).rejects.toThrow();
+    expect(await visibleOutside()).toBe(0);
+  });
+
+  test('4d. after withSystemContext', async () => {
+    await withSystemContext('test:pool', () => select('SELECT 1 AS x'));
+    expect(await visibleOutside()).toBe(0);
+  });
+});
+
+describe('system context', () => {
+  test('5. withSystemContext sees both tenants and logs its reason', async () => {
+    logger.info.mockClear();
+    const ids = await withSystemContext('test:see-all', async () =>
+      (await select('SELECT Id FROM dbo.Tenant WHERE Id IN (:ids)', { ids: [A.id, B.id] })).map((r) => r.Id),
+    );
+    expect(ids.sort()).toEqual([A.id, B.id].sort());
+    expect(logger.info).toHaveBeenCalledWith('rls bypass', { reason: 'test:see-all' });
+  });
+
+  test('nested scopes with a different tenant are refused', async () => {
+    await expect(
+      withTransaction({ tenantId: A.id }, () => withTransaction({ tenantId: B.id }, async () => 1)),
+    ).rejects.toThrow(/Nested transaction/);
+  });
+});
+
+describe('time', () => {
+  test('7. DATETIME2(3) UTC round-trip keeps milliseconds and stays UTC', async () => {
+    const at = new Date('2026-12-04T23:45:30.123Z');
+    const { AuditLog } = getModels();
+    const read = await withSystemContext('test:datetime', async () => {
+      const row = await AuditLog.create({ TenantId: A.id, Action: 'test', Entity: 'time', AtUtc: at });
+      const [raw] = await select(
+        'SELECT AtUtc, CONVERT(VARCHAR(23), AtUtc, 126) AS AtText, SYSUTCDATETIME() AS NowUtc FROM dbo.AuditLog WHERE Id = :id',
+        { id: row.Id },
+      );
+      const viaModel = await AuditLog.findOne({
+        where: { TenantId: A.id, Id: row.Id },
+        attributes: ['AtUtc'],
+      });
+      return { raw, viaModel };
+    });
+    expect(read.raw.AtText).toBe('2026-12-04T23:45:30.123');
+    expect(read.raw.AtUtc.toISOString()).toBe(at.toISOString());
+    expect(read.viaModel.AtUtc.toISOString()).toBe(at.toISOString());
+    expect(Math.abs(read.raw.NowUtc.getTime() - Date.now())).toBeLessThan(5 * 60 * 1000);
+  });
+});
