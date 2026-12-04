@@ -37,7 +37,11 @@ Migrations run with a separate DDL-capable login, never at app boot.
 | Status/enum | `VARCHAR(20)` + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
-`createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`. Soft delete only where
+`createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
+`@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a
+`defaultScope` excluding `PasswordHash`, `TokenHash` and `*Encrypted`.
+Tenant-owned child tables reference their parent with a composite
+`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Soft delete only where
 listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 
 **Constants mirror CHECK constraints.** Changing an enum = migration +
@@ -82,7 +86,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
 
 ### Users & access
-- `User` (TenantId NULL only for platform admins, Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, LockedUntilUtc, LastLoginAtUtc)
+- `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc)
 - `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
 - `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
 - `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17)
@@ -178,7 +182,11 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
 - **down()** must throw instead of dropping a table/column that holds rows. Never
-  run `down()` against production.
+  run `down()` against production. Row counts come from `sys.partitions` (D23) —
+  `COUNT(*)` under RLS would see zero rows.
+- Helpers: `packages/db/src/migrationHelpers.js` (`createTable`, `createIndex`,
+  `addConstraint`, `addTenantRls`, `dropTablesIfEmpty`). DDL is static SQL in the
+  migration file; existence checks take names as replacements.
 - Use `sp_rename` for renames (keeps data, indexes, FKs).
 - Name every constraint and index explicitly — no auto-generated names.
 - Large data changes run in batches, not one giant UPDATE.
@@ -202,5 +210,5 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
    `{"$gt": …}`-style payloads). Joi strips unknown keys and validates scalar types.
 7. Heavy reads (seat maps, reports) may use hand-written parameterised SQL —
    faster and clearer than a deep ORM include.
-8. **Query-count tests:** `@cbp/common/test/queryCounter` wraps Sequelize logging;
+8. **Query-count tests:** `@cbp/db/test/queryCounter` hooks Sequelize's `beforeQuery` (D21);
    each list endpoint test asserts a fixed number of queries regardless of page size.
