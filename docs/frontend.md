@@ -49,8 +49,20 @@ Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces).
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
-- Masters: generic list + drawer form component reused by every simple master
-- Company / Brand / Cinema: tabbed forms
+- Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one
+  list + drawer reused by every master, driven by a resource entry in
+  `src/masters/resources.ts` (generated client calls, columns, fields, filters).
+  Search, `isActive`, extra filters, page, page size and sort live in the URL. The
+  IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
+  record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
+  banner; 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
+  field (`src/api/errors.ts`). System sales channels are shown read-only-ish (the server
+  decides).
+- Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
+  (`useRecord` + `TabListEditor`). The main form and each sub-resource tab (GST,
+  contacts, documents; operating hours) save on their own and share the record's
+  rowVersion, updated after every save. Company documents upload as PDFs and download
+  through `apiDownload` (bearer token; never a public link). Brand uses the drawer.
 - Screen + **seat layout designer**: grid editor — click/drag to add seats, set
   row labels, numbering direction, category paint tool, aisle/gap, wheelchair/couple,
   preview as customer sees it, save draft / publish version

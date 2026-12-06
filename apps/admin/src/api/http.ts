@@ -95,3 +95,17 @@ export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<
 }
 
 export default apiFetch;
+
+/**
+ * Authenticated binary download (company documents are never public, so a plain link can't
+ * carry the token). Same refresh-once rule as apiFetch. URL comes from the generated client.
+ */
+export async function apiDownload(url: string): Promise<Blob> {
+  let res = await send(url, { method: 'GET' });
+  if (res.status === 401) {
+    if (await refreshAccessToken()) res = await send(url, { method: 'GET' });
+    else onSessionEnded();
+  }
+  if (!res.ok) throw new ApiError(res.status, (await parse(res).catch(() => null)) as ApiErrorBody | null);
+  return res.blob();
+}
