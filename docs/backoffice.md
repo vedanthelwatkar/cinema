@@ -44,6 +44,32 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regio
   SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
 
+Company and Brand (`masters/companyMasters.js`) use the same pattern at
+`/api/admin/masters/companies` and `/api/admin/masters/brands` (`Masters:read` / `Masters:edit`):
+- Company: `pan` required (`AAAAA9999A`, unique per tenant); `cin` is a 21-character CIN,
+  or an LLPIN (`AAA-9999`) when `companyType = LLP`; `tan` and `fssaiNumber` format-checked
+  (`@cbp/common/india`). Registered/communication addresses: a city must belong to the
+  chosen state; `commSameAsRegistered` (default true) copies the registered address.
+  `logoPath` must be this tenant's `company-logo` image (else 404). The PAN can't change
+  while GST registrations exist (400 `any.locked`): every GSTIN embeds it (D37).
+- Company tabs, each `GET` + `PUT { rowVersion, items[] }` on `/companies/:id/<tab>`.
+  A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
+  RowVersion (same as film-territory states), so ids change on every save (D37):
+  - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`. The
+    GSTIN check digit must match; its first two digits must equal the state's
+    `GstStateCode`; its PAN part must equal the company PAN. One per state per company; a
+    GSTIN is unique per tenant.
+  - `contacts` (≤ 20): name, designation, email, phone, mobile, `isPrimary` (at most one).
+  - `documents` (≤ 30): `documentType`, `filePath` (an uploaded `company-document` PDF of
+    this tenant, not attached to another company), `fileName`, `expiresOn`. Files dropped
+    from the list are deleted after the commit.
+  - `GET /companies/:id/documents/:documentId/download` (`Masters:read`): streams the PDF
+    as an attachment with `no-store`, `nosniff` and a sandbox CSP. Another tenant's
+    company or document → 404.
+- Brand: `companyId` (required, an active company of the same tenant), `name`, `code`
+  (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text
+  colours (`#RRGGBB`), tag line, website, support email/phone. Filter `?companyId=`.
+
 Build one generic pattern and reuse it, then customise only the masters that need
 more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
 - `defineMaster(config)`: the config gives the model, the fields (each with a column, a

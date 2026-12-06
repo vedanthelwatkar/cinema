@@ -367,6 +367,101 @@ function defineModels(sequelize) {
   });
   applyTenantGuard(EmailOutbox);
 
+  // ---- company & brand ------------------------------------------------------------------------
+  const tenantTable = (name, attrs, options) => {
+    const m = defineModel(sequelize, name, attrs, options);
+    applyTenantGuard(m);
+    return m;
+  };
+  const Company = tenantTable('Company', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    ShortName: { type: STRING(50), allowNull: false },
+    CompanyType: { type: STRING(20), allowNull: false },
+    Pan: { type: STRING(10), allowNull: false },
+    Cin: { type: STRING(21) },
+    Tan: { type: STRING(10) },
+    FssaiNumber: { type: STRING(14) },
+    IncorporatedOn: { type: DATEONLY },
+    LogoPath: { type: STRING(200) },
+    CurrencyId: { type: INTEGER },
+    TimeZoneId: { type: INTEGER },
+    RegAddressLine1: { type: STRING(200) },
+    RegAddressLine2: { type: STRING(200) },
+    RegStateId: { type: INTEGER },
+    RegCityId: { type: INTEGER },
+    RegPincode: { type: STRING(6) },
+    CommSameAsRegistered: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    CommAddressLine1: { type: STRING(200) },
+    CommAddressLine2: { type: STRING(200) },
+    CommStateId: { type: INTEGER },
+    CommCityId: { type: INTEGER },
+    CommPincode: { type: STRING(6) },
+    BusinessGroup: { type: STRING(150) },
+    IndustryType: { type: STRING(100) },
+    YearEstablished: { type: SMALLINT },
+    EmployeeCount: { type: INTEGER },
+    Website: { type: STRING(300) },
+    PrimaryActivity: { type: STRING(200) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+  const child = {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+  };
+  const CompanyGst = tenantTable('CompanyGst', {
+    ...child,
+    StateId: { type: INTEGER, allowNull: false },
+    Gstin: { type: STRING(15), allowNull: false },
+    RegistrationType: { type: STRING(20), allowNull: false },
+    RegisteredOn: { type: DATEONLY },
+    IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    ...timestamps,
+    ...audited,
+  });
+  const CompanyContact = tenantTable('CompanyContact', {
+    ...child,
+    Name: { type: STRING(150), allowNull: false },
+    Designation: { type: STRING(100) },
+    Email: { type: STRING(254) },
+    Phone: { type: STRING(20) },
+    Mobile: { type: STRING(20) },
+    IsPrimary: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...timestamps,
+    ...audited,
+  });
+  const CompanyDocument = tenantTable('CompanyDocument', {
+    ...child,
+    DocumentType: { type: STRING(30), allowNull: false },
+    FilePath: { type: STRING(200), allowNull: false },
+    FileName: { type: STRING(150), allowNull: false },
+    ExpiresOn: { type: DATEONLY },
+    IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    ...timestamps,
+    ...audited,
+  });
+  const Brand = tenantTable('Brand', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    ShortName: { type: STRING(50) },
+    Code: { type: STRING(20), allowNull: false },
+    LogoPath: { type: STRING(200) },
+    PrimaryColor: { type: STRING(7) },
+    SecondaryColor: { type: STRING(7) },
+    TextColor: { type: STRING(7) },
+    TagLine: { type: STRING(150) },
+    Website: { type: STRING(300) },
+    SupportEmail: { type: STRING(254) },
+    SupportPhone: { type: STRING(20) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
@@ -395,6 +490,11 @@ function defineModels(sequelize) {
     PaymentMode,
     SeatCategory,
     SalesChannel,
+    Company,
+    CompanyGst,
+    CompanyContact,
+    CompanyDocument,
+    Brand,
     Tenant,
     TenantDomain,
     TenantSetting,

@@ -2,7 +2,7 @@
 // Upload pipeline (docs/tenancy-and-security.md → Uploads).
 //  - entity allow-list decides folder + permission
 //  - multer memory storage; nothing touches disk before validation
-//  - type by magic number (JPEG/PNG/WebP; PDF only for documents); no SVG
+//  - type by magic number (JPEG/PNG/WebP for images; PDF only for 'pdf' entities); no SVG
 //  - images re-encoded by sharp to WebP thumb/md/lg, metadata stripped
 //  - {UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp written with flag wx
 //  - stored paths parsed with a strict regex before any filesystem call
@@ -19,13 +19,15 @@ const VARIANTS = Object.freeze({ thumb: 200, md: 600, lg: 1200 });
 /** Entity → kind + permission. Only entities with a permission are enabled. */
 const ENTITY_CONFIG = Object.freeze({
   'tenant-logo': { kind: 'image', permission: [MODULES.Settings, ACTIONS.edit] },
-  brand: { kind: 'image', permission: null },
+  'company-logo': { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
+  brand: { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
   cinema: { kind: 'image', permission: null },
   'movie-poster': { kind: 'image', permission: null },
   'movie-still': { kind: 'image', permission: null },
   person: { kind: 'image', permission: null },
   product: { kind: 'image', permission: null },
-  'company-document': { kind: 'document', permission: null },
+  // Never public: served only by the authenticated, tenant-checked download endpoint.
+  'company-document': { kind: 'pdf', permission: [MODULES.Masters, ACTIONS.edit] },
 });
 for (const e of UPLOAD_ENTITIES) if (!ENTITY_CONFIG[e]) throw new Error(`upload: no config for entity ${e}`);
 
@@ -105,7 +107,7 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
       { path: 'file', message: 'required', type: 'any.required' },
     ]);
   const type = detectType(buffer);
-  const allowed = cfg.kind === 'document' ? ['jpeg', 'png', 'webp', 'pdf'] : ['jpeg', 'png', 'webp'];
+  const allowed = cfg.kind === 'pdf' ? ['pdf'] : ['jpeg', 'png', 'webp'];
   if (!type || !allowed.includes(type)) {
     throw new AppError(
       415,

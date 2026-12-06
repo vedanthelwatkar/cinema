@@ -6,6 +6,7 @@ const { validate } = require('@cbp/common/validate');
 const { authorize } = require('@cbp/common/auth/middleware');
 const { uploadLimiter } = require('@cbp/common/rateLimiters');
 const { ENTITY_CONFIG, ENABLED_ENTITIES, uploadMiddleware, storeUpload } = require('@cbp/common/upload');
+// Kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
 const { ValidationError } = require('@cbp/common/errors');
 const schemas = require('../validators/upload.validators');
 
@@ -41,13 +42,15 @@ function authorizeEntity() {
  *         entity: { type: string }
  *         paths:
  *           type: object
- *           description: relative paths to store on the owning record
+ *           description: relative paths to store on the owning record (images thumb/md/lg; PDFs document)
  *           properties:
  *             thumb: { type: string }
  *             md: { type: string }
  *             lg: { type: string }
+ *             document: { type: string }
  *         urls:
  *           type: object
+ *           description: public URLs for images; empty for documents (never public — use the download endpoint)
  *           properties:
  *             thumb: { type: string }
  *             md: { type: string }
@@ -61,9 +64,9 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
    * /api/admin/uploads/{entity}:
    *   post:
    *     tags: [Uploads]
-   *     summary: Upload an image (JPEG/PNG/WebP, detected by content; no SVG). Re-encoded to WebP thumb/md/lg.
+   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit.
    *     parameters:
-   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo] } }
+   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo, company-logo, brand, company-document] } }
    *     requestBody:
    *       required: true
    *       content:
@@ -98,7 +101,11 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
         buffer: req.file && req.file.buffer,
       });
       const base = env.UPLOAD_PUBLIC_BASE.replace(/\/$/, '');
-      const urls = Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, `${base}/${v}`]));
+      // Documents are never public: no URL (they're fetched through an authenticated download route).
+      const isPublic = ENTITY_CONFIG[req.params.entity].kind === 'image';
+      const urls = isPublic
+        ? Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, `${base}/${v}`]))
+        : {};
       res.status(201).json({ entity: req.params.entity, paths, urls });
     },
   );

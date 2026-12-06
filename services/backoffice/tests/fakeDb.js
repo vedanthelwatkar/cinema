@@ -1,7 +1,7 @@
 'use strict';
 // In-memory stand-in for @cbp/db in route/service unit tests (jest.mock('@cbp/db', () =>
 // require('./fakeDb').createFakeDb(specs))). Same semantics the services rely on: tenant filter
-// in where, Op.or / Op.like (with [x] escapes) / Op.in, unique keys → UniqueConstraintError naming
+// in where, Op.or / Op.like (with [x] escapes) / Op.in / Op.ne, unique keys → UniqueConstraintError naming
 // the constraint, RowVersion bumped on every write. Calls are counted for query-count tests.
 // The real-database versions of these tests are *.int.test.js.
 
@@ -33,6 +33,7 @@ function createFakeDb(specs) {
       } else if (want && typeof want === 'object') {
         if (want[Op.like] !== undefined && !likeToRegex(want[Op.like]).test(String(have ?? ''))) return false;
         if (want[Op.in] !== undefined && !want[Op.in].includes(have)) return false;
+        if (want[Op.ne] !== undefined && have === want[Op.ne]) return false;
       } else if (have !== want) return false;
     }
     const ors = where[Op.or];

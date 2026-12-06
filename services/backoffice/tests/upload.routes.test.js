@@ -146,3 +146,58 @@ test('tenant B referencing tenant A upload path → 404; traversal and malformed
   }
   expect(path.isAbsolute(resolveStoredPath(env.UPLOAD_ROOT, rel))).toBe(true);
 });
+
+describe('company and brand uploads (Masters:edit)', () => {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
+
+  test('company-document: PDF stored as-is under the tenant folder, no public URL', async () => {
+    const res = await request(app)
+      .post('/api/admin/uploads/company-document')
+      .set('Authorization', bearer(ADMIN_A))
+      .attach('file', pdf, 'cin.pdf');
+    expect(res.status).toBe(201);
+    expect(res.body.paths.document).toMatch(/^10\/company-document\/[0-9a-f]{32}\.pdf$/);
+    expect(res.body.urls).toEqual({});
+  });
+
+  test('company-document refuses images; brand and company-logo refuse PDFs', async () => {
+    const asImage = await request(app)
+      .post('/api/admin/uploads/company-document')
+      .set('Authorization', bearer(ADMIN_A))
+      .attach('file', png, 'scan.png');
+    expect(asImage.status).toBe(415);
+    for (const entity of ['brand', 'company-logo']) {
+      const res = await request(app)
+        .post(`/api/admin/uploads/${entity}`)
+        .set('Authorization', bearer(ADMIN_A))
+        .attach('file', pdf, 'logo.png');
+      expect(res.status).toBe(415);
+    }
+  });
+
+  test('brand logo: WebP variants with public URLs; 403 without Masters:edit', async () => {
+    const ok = await request(app)
+      .post('/api/admin/uploads/brand')
+      .set('Authorization', bearer(ADMIN_A))
+      .attach('file', png, 'b.png');
+    expect(ok.status).toBe(201);
+    expect(ok.body.urls.md).toMatch(/^\/uploads\/10\/brand\/[0-9a-f]{32}-md\.webp$/);
+    const denied = await request(app)
+      .post('/api/admin/uploads/brand')
+      .set('Authorization', bearer(BOX_A))
+      .attach('file', png, 'b.png');
+    expect(denied.status).toBe(403);
+  });
+
+  test('the OpenAPI entity enum lists exactly the enabled entities', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'upload.routes.js'), 'utf8');
+    const m = /name: entity, required: true, schema: \{ type: string, enum: \[([^\]]*)\]/.exec(src);
+    const { ENABLED_ENTITIES } = require('@cbp/common/upload');
+    expect(
+      m[1]
+        .split(',')
+        .map((s) => s.trim())
+        .sort(),
+    ).toEqual([...ENABLED_ENTITIES].sort());
+  });
+});

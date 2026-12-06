@@ -62,7 +62,7 @@ function createApp(env, deps = {}) {
         '/api/admin/uploads',
         createUploadRouter({ env, authenticate: auth, tenantContext: ctx, limits }),
       );
-      mountTenantMasters(app, { authenticate: auth, tenantContext: ctx });
+      mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
     },
   });

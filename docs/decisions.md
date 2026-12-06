@@ -43,6 +43,7 @@ Keep entries short: date, decision, why.
 | D34 | 2026-12-04 | Simple tenant masters (Area, Region, Territory, FilmTerritory, CinemaType, CinemaTier, PaymentMode, SeatCategory, SalesChannel) all have a **required** `Code` (upper-case, `[A-Z0-9_-]`, ≤ 20) and `Name`, both unique per tenant. The mockups mark some codes optional; we require them because other screens, reports and the partner API refer to masters by code. Updates are a whole-record `PUT` (fields left out become NULL), with `rowVersion` | stable references; one simple rule for every master |
 | D35 | 2026-12-04 | The system sales channels (WEB, APP, POS, BMS, DISTRICT) are seeded per tenant inside the tenant-create transaction (`IsSystem = 1`). They keep name, code and type, and stay active. Tenants created before this change would need them inserted by a one-off script; no such tenant exists in any deployed database yet | bookings, partners and prices refer to these channels by code, so every tenant must have them |
 | D36 | 2026-12-04 | Global masters are readable by **any** signed-in staff user (`authorize.self()`), not only `Masters:read`. Writes stay platform-only. Tenant `defaultTimeZone` validation still uses the seeded zone list (D32): a zone added by a platform admin is usable for cinemas (FK to `TimeZone`) at once, and for tenant defaults after the next release | reference data (cities, states, currencies) fills dropdowns on cinema, company and movie forms for users whose roles have no Masters permission; it holds nothing tenant-specific |
+| D37 | 2026-12-06 | Company tabs (GST, contacts, documents) are saved as a whole list per tab (`PUT { rowVersion, items }`): one transaction deletes the tab's rows and inserts the new list, compare-and-setting the company's RowVersion; row ids change on every save and the audit row keeps before/after. A company's PAN cannot change while it has GST registrations (each GSTIN embeds the PAN). Company documents are downloadable by anyone with `Masters:read` | matches the mockup's tab-save UX with one simple concurrency rule; per-row ids are not referenced anywhere else; a tighter document permission can come with the role editor if the client asks (Q-list) |
 
 ## Open questions for the client
 
@@ -67,6 +68,7 @@ Keep entries short: date, decision, why.
 | Q17 | Each tenant's customer-app domain or subdomain list | tenant resolution by host (week 5) |
 | Q18 | Server OS (Windows or Linux), IIS or nginx, SQL Server version and edition | deploy docs, load test |
 | Q19 | Confirm the project start date, and who on the client side is reachable 21 Dec–3 Jan | schedule |
+| Q20 | Company documents (PAN/GST/bank scans) are downloadable by any role with `Masters:read` (D37). Should they need a separate permission (e.g. only tenant admin and accountant)? | nothing now; a narrower permission is a small change |
 
 ## Out-of-scope requests (log here, don't build)
 

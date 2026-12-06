@@ -226,8 +226,9 @@ Node ports must not be exposed directly.
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
   `product`, `company-document`). The entity decides the folder and permission.
-  An entity is enabled only once its owning module ships (D29); Week 1 enables
-  `tenant-logo` (`Settings:edit`). Others → 400. Platform admins → 403 (no tenant).
+  An entity is enabled only once its owning module ships (D29): `tenant-logo`
+  (`Settings:edit`); `company-logo`, `brand` and `company-document` (`Masters:edit`,
+  Week 2). Others → 400. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
   before validation.
 - Type decided by **magic number** (JPEG, PNG, WebP; PDF only for documents).
@@ -237,14 +238,18 @@ Node ports must not be exposed directly.
   path, entity)` → 404 for another tenant's or a malformed path.
 - Images re-encoded with `sharp` (strips metadata/EXIF, kills polyglots) into
   WebP variants: `thumb` 200px, `md` 600px, `lg` 1200px.
-- Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`,
-  written with flag `wx`. The DB stores the relative path only.
+- Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`
+  (documents: `{random32hex}.pdf`, stored as uploaded after the magic-number check),
+  written with flag `wx`. The DB stores the relative path only. The upload response
+  has no public URL for documents.
 - Read paths are parsed with a strict regex before touching the filesystem —
   no `..`, no absolute paths, ever.
 - Public images (posters, logos) are served by the proxy as static files with
   long cache headers (names are random so they never go stale). Company
-  documents (PDFs) are **not** public: served through an authenticated,
-  tenant-checked download endpoint.
+  documents (PDFs) are **not** public: served only through
+  `GET /api/admin/masters/companies/:id/documents/:documentId/download` (authenticated,
+  `Masters:read`, tenant- and company-checked, attachment, `no-store`). The proxy must
+  serve only `*.webp` from `UPLOAD_ROOT` and never the `company-document` folders.
 - Deleting a record deletes its files **after** the DB commit; a failed file
   delete only logs.
 
