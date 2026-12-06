@@ -17,3 +17,14 @@ if (!window.matchMedia) {
       }) as MediaQueryList,
   });
 }
+
+// jsdom lacks ResizeObserver; Ant Design's Table/Select observe their size.
+if (!('ResizeObserver' in window)) {
+  class ResizeObserverStub {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  Object.defineProperty(window, 'ResizeObserver', { writable: true, value: ResizeObserverStub });
+  Object.defineProperty(globalThis, 'ResizeObserver', { writable: true, value: ResizeObserverStub });
+}

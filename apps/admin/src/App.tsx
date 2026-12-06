@@ -6,6 +6,14 @@ import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { NAV } from './nav';
+import { MastersPage } from './pages/MastersPage';
+import { CompanyPage } from './pages/CompanyPage';
+import { CinemaPage } from './pages/CinemaPage';
+import { MasterListPage } from './masters/MasterListPage';
+import { CINEMAS } from './masters/resources';
+
+/** Screens built so far; every other nav entry is still a placeholder. */
+const BUILT = new Set(['/masters', '/cinemas']);
 
 export function App() {
   const status = useAuth((s) => s.status);
@@ -21,9 +29,16 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        {NAV.flatMap((g) => g.items).map((i) => (
-          <Route key={i.key} path={i.path} element={<PlaceholderPage title={i.label} />} />
-        ))}
+        {NAV.flatMap((g) => g.items)
+          .filter((i) => !BUILT.has(i.path))
+          .map((i) => (
+            <Route key={i.key} path={i.path} element={<PlaceholderPage title={i.label} />} />
+          ))}
+        <Route path="/masters" element={<MastersPage />} />
+        <Route path="/masters/companies/:id" element={<CompanyPage />} />
+        <Route path="/masters/:key" element={<MastersPage />} />
+        <Route path="/cinemas" element={<MasterListPage resource={CINEMAS} />} />
+        <Route path="/cinemas/:id" element={<CinemaPage />} />
         <Route path="*" element={<PlaceholderPage title="Not found" />} />
       </Route>
     </Routes>

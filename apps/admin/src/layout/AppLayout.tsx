@@ -24,11 +24,18 @@ export function AppLayout() {
     [me],
   );
 
+  // Highlight the nav entry whose path is the longest prefix of the URL (/masters/areas → /masters).
+  const selected = useMemo(() => {
+    const paths = me ? visibleNav(me).flatMap((g) => g.items.map((i) => i.path)) : [];
+    const hits = paths.filter((p) => pathname === p || (p !== '/' && pathname.startsWith(`${p}/`)));
+    return hits.sort((a, b) => b.length - a.length).slice(0, 1);
+  }, [me, pathname]);
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Sider width={232} theme="light" style={{ borderRight: '1px solid #f0f0f0' }}>
         <div style={{ padding: 16, fontWeight: 600 }}>Cinema Admin</div>
-        <Menu mode="inline" items={items} selectedKeys={[pathname]} onClick={(e) => void navigate(e.key)} />
+        <Menu mode="inline" items={items} selectedKeys={selected} onClick={(e) => void navigate(e.key)} />
       </Layout.Sider>
       <Layout>
         <Layout.Header
