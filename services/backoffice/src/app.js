@@ -16,6 +16,7 @@ const { createAuthRouter } = require('./routes/auth.routes');
 const { createPlatformRouter } = require('./routes/platform.routes');
 const { createUploadRouter } = require('./routes/upload.routes');
 const { mountTenantMasters, mountGlobalMasters } = require('./routes/masters.routes');
+const { mountCinemas } = require('./routes/cinemas.routes');
 
 /**
  * @param {object} env validated config (src/config.js)
@@ -64,6 +65,7 @@ function createApp(env, deps = {}) {
       );
       mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
+      mountCinemas(app, { authenticate: auth, tenantContext: ctx });
     },
   });
 }

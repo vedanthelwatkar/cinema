@@ -48,7 +48,10 @@ function createMasterService(config) {
   function baseWhere(ctx, extra = {}) {
     if (!isTenant) return { ...extra };
     const scoped = config.scopeWhere ? config.scopeWhere(ctx) : {};
-    return withTenant(ctx, { ...scoped, ...extra });
+    // AND, never spread: the scope may filter the same column as the caller (cinemaScope on
+    // dbo.Cinema filters Id), and a spread would let { Id } silently replace the restriction.
+    if (!Object.keys(scoped).length) return withTenant(ctx, { ...extra });
+    return withTenant(ctx, { ...extra, [Op.and]: [scoped] });
   }
 
   function read(ctx, fn) {

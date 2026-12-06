@@ -89,7 +89,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc)
 - `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
 - `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
-- `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17)
+- `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17); composite FKs to `User` and `Cinema`, RLS; see D38
 - `RefreshToken` (TenantId NULL for platform admins (D15), UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
 - `PasswordResetToken` (TenantId NULL for platform admins, UserId, TokenHash, ExpiresAtUtc, UsedAtUtc) — single use, 30 min
 - `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
@@ -107,8 +107,8 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `Brand` (CompanyId, Name, LogoPath, colours)
 
 ### Cinema & screens
-- `CinemaComplex` (optional grouping), `Cinema` (CompanyId, BrandId, Code, Name, CityId, StateId, Address, Lat/Lng, TimeZone, BusinessDayStartHour default 6, CinemaTypeId, CinemaTierId, GstinOverride, IsActive)
-- `CinemaOperatingHours` (CinemaId, DayOfWeek, OpensAt, ClosesAt)
+- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
+- `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
 - `Screen` (CinemaId, Name, Code, ScreenType, SupportedFormats, Capacity, CleaningMinutes default 15, IsActive)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
 - `ScreenLayout` (ScreenId, Version, IsCurrent, PublishedAtUtc) — layouts are versioned

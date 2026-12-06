@@ -60,6 +60,8 @@ const PRINCIPAL_TYPES = Object.freeze({
 });
 
 const PLATFORM_ADMIN_ROLE = 'platform_admin';
+// System roles that see every cinema of the tenant (no UserCinema rows needed, D38).
+const TENANT_WIDE_ROLES = Object.freeze(['tenant_admin', 'accountant', 'report_viewer']);
 
 // System roles created for every tenant (tenancy-and-security.md → Authorization).
 // Value: module → actions granted. tenant_admin gets everything.
@@ -180,6 +182,7 @@ module.exports = {
   COMPANY_DOCUMENT_TYPES,
   PRINCIPAL_TYPES,
   PLATFORM_ADMIN_ROLE,
+  TENANT_WIDE_ROLES,
   SYSTEM_ROLES,
   TENANT_SETTING_DEFAULTS,
   UPLOAD_ENTITIES,

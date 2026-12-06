@@ -39,7 +39,9 @@ function tenantContext() {
       isPlatformAdmin: Boolean(p.isPlatformAdmin),
       roles: p.roles,
       permissions: p.permissions,
-      cinemaIds: null, // UserCinema restriction arrives with Cinema in Week 2 (D17)
+      // null = every cinema of the tenant (tenant-wide role, D38); an array = only those. A
+      // principal without the field (a loader that forgot it) sees no cinema: fail closed.
+      cinemaIds: p.cinemaIds === null ? null : Object.freeze([...(p.cinemaIds || [])]),
       requestId: req.id,
       ip: req.ip,
     });

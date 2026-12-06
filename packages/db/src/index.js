@@ -4,7 +4,7 @@ const state = require('./state');
 const { createSequelize } = require('./sequelize');
 const { defineModels } = require('./models');
 const { withTransaction, withSystemContext, currentTransaction, activeScope } = require('./context');
-const { withTenant, TenantGuardError } = require('./tenantGuard');
+const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./tenantGuard');
 
 let models = null;
 
@@ -46,6 +46,8 @@ module.exports = {
   withTransaction,
   withSystemContext,
   withTenant,
+  cinemaScope,
+  inCinemaScope,
   currentTransaction,
   activeScope,
   TenantGuardError,

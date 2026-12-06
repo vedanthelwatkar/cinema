@@ -1,7 +1,7 @@
 'use strict';
 // In-memory stand-in for @cbp/db in route/service unit tests (jest.mock('@cbp/db', () =>
 // require('./fakeDb').createFakeDb(specs))). Same semantics the services rely on: tenant filter
-// in where, Op.or / Op.like (with [x] escapes) / Op.in / Op.ne, unique keys → UniqueConstraintError naming
+// in where, Op.or / Op.and / Op.like (with [x] escapes) / Op.in / Op.ne, unique keys → UniqueConstraintError naming
 // the constraint, RowVersion bumped on every write. Calls are counted for query-count tests.
 // The real-database versions of these tests are *.int.test.js.
 
@@ -38,6 +38,8 @@ function createFakeDb(specs) {
     }
     const ors = where[Op.or];
     if (ors && !ors.some((w) => matches(row, w))) return false;
+    const ands = where[Op.and];
+    if (ands && !ands.every((w) => matches(row, w))) return false;
     return true;
   }
   const wrap = (r) => ({ ...r, get: () => ({ ...r }) });
@@ -133,6 +135,11 @@ function createFakeDb(specs) {
     getModels: () => models,
     getSequelize: () => ({ query: async () => [] }),
     withTenant: (ctx, where) => ({ ...where, TenantId: ctx.tenantId }),
+    // The real cinema-scope helpers (pure functions over ctx).
+    ...(() => {
+      const { cinemaScope, inCinemaScope } = require('../../../packages/db/src/tenantGuard');
+      return { cinemaScope, inCinemaScope };
+    })(),
     withTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
       return fn();

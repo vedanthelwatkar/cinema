@@ -4,7 +4,7 @@
 const { withTransaction, getSequelize, QueryTypes } = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { UnauthenticatedError, ForbiddenError, CODES } = require('../errors');
-const { PLATFORM_ADMIN_ROLE, ACTIONS } = require('../constants');
+const { PLATFORM_ADMIN_ROLE, TENANT_WIDE_ROLES, ACTIONS } = require('../constants');
 
 const select = (sql, replacements) => getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
 
@@ -49,6 +49,7 @@ async function loadStaffPrincipal(claims) {
       isPlatformAdmin: true,
       roles: Object.freeze([PLATFORM_ADMIN_ROLE]),
       permissions: Object.freeze({}),
+      cinemaIds: null,
     });
   }
 
@@ -65,16 +66,30 @@ async function loadStaffPrincipal(claims) {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
     const rows = await select(
-      `SELECT r.Name AS RoleName, p.Module, p.CanRead, p.CanEdit, p.CanDelete
+      `SELECT r.Name AS RoleName, r.IsSystem, p.Module, p.CanRead, p.CanEdit, p.CanDelete
          FROM dbo.UserRole ur
          JOIN dbo.Role r ON r.TenantId = ur.TenantId AND r.Id = ur.RoleId
          LEFT JOIN dbo.RolePermission p ON p.TenantId = r.TenantId AND p.RoleId = r.Id
         WHERE ur.TenantId = :tenantId AND ur.UserId = :userId`,
       { tenantId: claims.tenantId, userId: claims.userId },
     );
+    // Only the seeded system roles are tenant-wide: a custom role that copies the name can't
+    // widen the scope (names are unique per tenant, so this can't collide anyway).
+    const tenantWide = rows.some((r) => r.IsSystem && TENANT_WIDE_ROLES.includes(r.RoleName));
+    let cinemaIds = null;
+    if (!tenantWide) {
+      const cinemas = await select(
+        `SELECT uc.CinemaId FROM dbo.UserCinema uc
+          WHERE uc.TenantId = :tenantId AND uc.UserId = :userId
+          ORDER BY uc.CinemaId`,
+        { tenantId: claims.tenantId, userId: claims.userId },
+      );
+      cinemaIds = Object.freeze(cinemas.map((c) => c.CinemaId));
+    }
     return Object.freeze({
       userId: u.Id,
       tenantId: claims.tenantId,
+      cinemaIds,
       email: u.Email,
       name: u.Name,
       isPlatformAdmin: false,

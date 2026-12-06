@@ -46,6 +46,7 @@ const principals = {
     isPlatformAdmin: false,
     roles: ['tenant_admin'],
     permissions: Object.fromEntries(Object.values(MODULES).map((m) => [m, all])),
+    cinemaIds: null,
   },
   2: {
     userId: 2,
@@ -55,6 +56,7 @@ const principals = {
     isPlatformAdmin: false,
     roles: ['box_office'],
     permissions: { Bookings: ['edit', 'read'], Dashboard: ['read'] },
+    cinemaIds: [],
   },
   3: {
     userId: 3,
@@ -64,6 +66,7 @@ const principals = {
     isPlatformAdmin: true,
     roles: ['platform_admin'],
     permissions: {},
+    cinemaIds: null,
   },
   4: {
     userId: 4,
@@ -73,12 +76,25 @@ const principals = {
     isPlatformAdmin: false,
     roles: ['tenant_admin'],
     permissions: Object.fromEntries(Object.values(MODULES).map((m) => [m, all])),
+    cinemaIds: null,
+  },
+  // Cinema manager restricted by UserCinema; tests set cinemaIds per case.
+  5: {
+    userId: 5,
+    tenantId: 10,
+    email: 'manager@a.test',
+    name: 'Manager A',
+    isPlatformAdmin: false,
+    roles: ['cinema_manager'],
+    permissions: { Cinemas: ['edit', 'read'], Masters: ['read'], Dashboard: ['read'] },
+    cinemaIds: [],
   },
 };
 const ADMIN_A = principals[1];
 const BOX_A = principals[2];
 const PLATFORM = principals[3];
 const ADMIN_B = principals[4];
+const MGR_A = principals[5];
 
 async function loadPrincipal(claims) {
   const p = principals[claims.userId];
@@ -113,6 +129,7 @@ module.exports = {
   bearer,
   ADMIN_A,
   BOX_A,
+  MGR_A,
   PLATFORM,
   ADMIN_B,
   privateKey,

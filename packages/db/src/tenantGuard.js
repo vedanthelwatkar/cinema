@@ -109,4 +109,24 @@ function withTenant(ctx, where = {}) {
   return { ...where, TenantId: ctx.tenantId };
 }
 
-module.exports = { applyTenantGuard, withTenant, TenantGuardError };
+/**
+ * Cinema restriction (docs/tenancy-and-security.md → Cinema-level restriction).
+ * ctx.cinemaIds === null → tenant-wide user: no extra filter. An array → only those cinemas;
+ * an empty array matches nothing. Anything else (missing) fails closed: matches nothing.
+ * @param {object} ctx
+ * @param {string} [column] 'CinemaId' on child tables; 'Id' on dbo.Cinema itself
+ */
+function cinemaScope(ctx, column = 'CinemaId') {
+  const { Op } = require('sequelize');
+  if (ctx && ctx.cinemaIds === null) return {};
+  const ids = ctx && Array.isArray(ctx.cinemaIds) ? ctx.cinemaIds.filter(Number.isSafeInteger) : [];
+  return { [column]: { [Op.in]: ids.length ? ids : [-1] } };
+}
+
+/** True when ctx may see cinema `id` (tenant-wide, or the id is in its list). */
+function inCinemaScope(ctx, id) {
+  if (ctx && ctx.cinemaIds === null) return true;
+  return Boolean(ctx && Array.isArray(ctx.cinemaIds) && ctx.cinemaIds.includes(id));
+}
+
+module.exports = { applyTenantGuard, withTenant, cinemaScope, inCinemaScope, TenantGuardError };

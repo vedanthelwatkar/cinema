@@ -36,6 +36,11 @@ data takes `ctx` as its first argument.
 - **Cinema-level restriction:** staff with `UserCinema` rows see only those
   cinemas. `cinemaScope(ctx)` adds `CinemaId IN (...)` where relevant. A user
   with no cinema rows and no tenant-wide role sees nothing (not everything).
+  The principal loader sets `cinemaIds = null` for the tenant-wide system roles
+  `tenant_admin`, `accountant`, `report_viewer` (`IsSystem` roles only, D38), else
+  the user's `UserCinema` ids. `tenantContext` turns a missing `cinemaIds` into `[]`
+  (fail closed). `cinemaScope(ctx, 'Id')` on `dbo.Cinema` itself; the generic master
+  service ANDs the scope with the caller's filter, never spreads it. Out of scope → 404.
 - A Sequelize `beforeFind`/`beforeUpdate`/`beforeDestroy`/`beforeCount` hook on
   every tenant model **throws** if the query's `where` lacks `TenantId`. Catches
   forgotten scopes in tests instead of in production. (Bypass only with an
