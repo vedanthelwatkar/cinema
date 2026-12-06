@@ -45,15 +45,22 @@ describe('RLS isolation', () => {
     });
   });
 
-  test('2. with no context, every tenant table returns zero rows (fail closed)', async () => {
-    for (const table of [
-      'dbo.Tenant',
-      'dbo.TenantSetting',
-      'dbo.TenantDomain',
-      'dbo.[User]',
-      'dbo.Role',
-      'dbo.AuditLog',
-    ]) {
+  test('2. with no context, every table in sec.TenantPolicy returns zero rows (fail closed)', async () => {
+    // Read the table list from the policy itself, so every new tenant table is covered.
+    const tables = await withSystemContext('test:list-rls-tables', () =>
+      select(
+        `SELECT DISTINCT QUOTENAME(OBJECT_SCHEMA_NAME(sp.target_object_id)) + '.' +
+                QUOTENAME(OBJECT_NAME(sp.target_object_id)) AS name
+           FROM sys.security_predicates sp
+           JOIN sys.security_policies p ON p.object_id = sp.object_id
+          WHERE p.name = N'TenantPolicy' AND sp.predicate_type_desc = 'FILTER'`,
+      ),
+    );
+    const names = tables.map((t) => t.name);
+    for (const required of ['[dbo].[Tenant]', '[dbo].[Cinema]', '[dbo].[UserCinema]', '[dbo].[Company]'])
+      expect(names).toContain(required);
+    for (const table of names) {
+      // Identifier comes from sys catalog via QUOTENAME, not from input.
       const [row] = await select(`SELECT COUNT(*) AS n FROM ${table}`);
       expect({ table, n: row.n }).toEqual({ table, n: 0 });
     }

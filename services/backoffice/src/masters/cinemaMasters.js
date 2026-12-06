@@ -1,0 +1,137 @@
+'use strict';
+// Cinema on the generic master pattern (docs/backoffice.md → Cinema; mockups
+// Cinema-Opening-Masters, V1_CinemaOpeningMaster). Permission module Cinemas. Staff restricted
+// by UserCinema see only their cinemas (scopeWhere → cinemaScope, out of scope = 404) and
+// can't create new ones (D38). Operating hours are a sub-resource (services/cinemaHours.service.js).
+const Joi = require('joi');
+const { getModels, withTenant, cinemaScope } = require('@cbp/db');
+const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
+const { ValidationError, ForbiddenError } = require('@cbp/common/errors');
+const india = require('@cbp/common/india');
+const { defineMaster } = require('./defineMaster');
+const { assertCityInState } = require('./companyMasters');
+const f = require('./fields');
+
+const ref = (column, model, scope, extra = {}) => ({
+  column,
+  schema: f.id(),
+  ref: { model, scope },
+  ...extra,
+});
+const fail = (path, message, type = 'any.invalid') =>
+  new ValidationError('Request validation failed.', [{ path, message, type }]);
+
+/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (6). */
+async function tenantBusinessDayStart(ctx) {
+  const { TenantSetting } = getModels();
+  const row = await TenantSetting.findOne({
+    where: withTenant(ctx, { Key: 'BUSINESS_DAY_START_HOUR' }),
+    attributes: ['Value'],
+  });
+  const n = Number(row ? row.Value : TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
+  return Number.isInteger(n) && n >= 0 && n <= 23 ? n : 6;
+}
+
+async function cinemaRules(ctx, input, { op, existing }) {
+  if (op !== 'create' && op !== 'update') return;
+  const models = getModels();
+
+  await assertCityInState(ctx, input, 'cityId', 'stateId');
+
+  if (input.brandId !== null && input.brandId !== undefined) {
+    const brand = await models.Brand.findOne({
+      where: withTenant(ctx, { Id: input.brandId, CompanyId: input.companyId }),
+      attributes: ['Id'],
+    });
+    if (!brand) throw fail('body.brandId', 'does not belong to the selected company', 'ref.mismatch');
+  }
+
+  if (input.gstinOverride) {
+    if (!india.isGstin(input.gstinOverride))
+      throw fail('body.gstinOverride', 'check digit does not match', 'gstin.checksum');
+    const state = await models.State.findOne({
+      where: { Id: input.stateId },
+      attributes: ['Id', 'GstStateCode'],
+    });
+    if (!state || !state.GstStateCode || india.gstinStateCode(input.gstinOverride) !== state.GstStateCode)
+      throw fail(
+        'body.gstinOverride',
+        `must start with the cinema state's GST code (${(state && state.GstStateCode) || 'none set'})`,
+        'gstin.state',
+      );
+    const company = await models.Company.findOne({
+      where: withTenant(ctx, { Id: input.companyId }),
+      attributes: ['Id', 'Pan'],
+    });
+    if (!company || india.gstinPan(input.gstinOverride) !== company.Pan)
+      throw fail('body.gstinOverride', "must contain the operating company's PAN", 'gstin.pan');
+  }
+
+  if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
+    input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
+
+  if (input.fssaiExpiresOn && !input.fssaiNumber)
+    throw fail('body.fssaiNumber', 'is required when an FSSAI expiry date is set', 'any.required');
+}
+
+const CINEMA = defineMaster({
+  key: 'cinemas',
+  model: 'Cinema',
+  entity: 'Cinema',
+  plural: 'Cinemas',
+  module: MODULES.Cinemas,
+  defaultSort: 'name',
+  fields: {
+    companyId: ref('CompanyId', 'Company', 'tenant', { required: true, filter: true }),
+    brandId: ref('BrandId', 'Brand', 'tenant', { filter: true }),
+    code: { column: 'Code', schema: f.code(20), required: true, search: true, sort: true },
+    erpCode: { column: 'ErpCode', schema: Joi.string().trim().max(50), search: true },
+    name: { column: 'Name', schema: f.name(150), required: true, search: true, sort: true },
+    displayName: { column: 'DisplayName', schema: f.text(150) },
+    cinemaTypeId: ref('CinemaTypeId', 'CinemaType', 'tenant', { filter: true }),
+    cinemaTierId: ref('CinemaTierId', 'CinemaTier', 'tenant', { filter: true }),
+    areaId: ref('AreaId', 'Area', 'tenant'),
+    regionId: ref('RegionId', 'Region', 'tenant', { filter: true }),
+    territoryId: ref('TerritoryId', 'Territory', 'tenant'),
+    stateId: ref('StateId', 'State', 'global', { required: true, filter: true }),
+    cityId: ref('CityId', 'City', 'global', { required: true, filter: true, sort: true }),
+    addressLine1: { column: 'AddressLine1', schema: f.text(250).min(1), required: true },
+    addressLine2: { column: 'AddressLine2', schema: f.text(250) },
+    landmark: { column: 'Landmark', schema: f.text(150) },
+    pincode: { column: 'Pincode', schema: f.pincode(), search: true },
+    latitude: { column: 'Latitude', schema: Joi.number().min(-90).max(90).precision(7), type: 'decimal' },
+    longitude: { column: 'Longitude', schema: Joi.number().min(-180).max(180).precision(7), type: 'decimal' },
+    timeZoneId: ref('TimeZoneId', 'TimeZone', 'global', { required: true }),
+    currencyId: ref('CurrencyId', 'Currency', 'global'),
+    businessDayStartHour: { column: 'BusinessDayStartHour', schema: Joi.number().integer().min(0).max(23) },
+    gstinOverride: {
+      column: 'GstinOverride',
+      schema: Joi.string().trim().uppercase().pattern(india.GSTIN, 'GSTIN'),
+    },
+    fssaiNumber: {
+      column: 'FssaiNumber',
+      schema: Joi.string().trim().pattern(india.FSSAI, '14-digit FSSAI number'),
+    },
+    fssaiExpiresOn: { column: 'FssaiExpiresOn', schema: f.isoDate(), type: 'date' },
+    phone: { column: 'Phone', schema: f.phone() },
+    alternatePhone: { column: 'AlternatePhone', schema: f.phone() },
+    email: { column: 'Email', schema: f.email() },
+    website: { column: 'Website', schema: f.url() },
+    remarks: { column: 'Remarks', schema: f.text(500) },
+  },
+  unique: {
+    UQ_Cinema_TenantId_Code: 'code',
+    UQ_Cinema_TenantId_Name: 'name',
+    UQ_Cinema_TenantId_ErpCode: 'erpCode',
+  },
+  scopeWhere: (ctx) => cinemaScope(ctx, 'Id'),
+  canCreate: (ctx) => {
+    if (ctx.cinemaIds !== null) throw new ForbiddenError('Only tenant-wide users can create cinemas.');
+  },
+  beforeWrite: cinemaRules,
+  // TODO(Week 3, roadmap "Cinema deactivation rule"): refuse deactivate while the cinema has
+  // future published shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the pending
+  // test in tests/cinema.routes.test.js tracks it.
+});
+
+module.exports = { CINEMA, cinemaRules, tenantBusinessDayStart };

@@ -139,3 +139,29 @@ describe('tenant guard hardening (tenancy audit)', () => {
     });
   });
 });
+
+describe('cinemaScope (UserCinema restriction)', () => {
+  const { Op } = require('sequelize');
+  const { cinemaScope, inCinemaScope } = require('../src/tenantGuard');
+
+  test('tenant-wide (null) adds nothing; a list filters by it on the given column', () => {
+    expect(cinemaScope({ cinemaIds: null })).toEqual({});
+    expect(cinemaScope({ cinemaIds: [3, 5] })).toEqual({ CinemaId: { [Op.in]: [3, 5] } });
+    expect(cinemaScope({ cinemaIds: [3] }, 'Id')).toEqual({ Id: { [Op.in]: [3] } });
+  });
+
+  test('empty, missing or malformed lists fail closed (match nothing)', () => {
+    const none = { CinemaId: { [Op.in]: [-1] } };
+    expect(cinemaScope({ cinemaIds: [] })).toEqual(none);
+    expect(cinemaScope({})).toEqual(none);
+    expect(cinemaScope(undefined)).toEqual(none);
+    expect(cinemaScope({ cinemaIds: ['1 OR 1=1', 2.5] })).toEqual(none);
+  });
+
+  test('inCinemaScope', () => {
+    expect(inCinemaScope({ cinemaIds: null }, 7)).toBe(true);
+    expect(inCinemaScope({ cinemaIds: [7] }, 7)).toBe(true);
+    expect(inCinemaScope({ cinemaIds: [7] }, 8)).toBe(false);
+    expect(inCinemaScope({}, 7)).toBe(false);
+  });
+});

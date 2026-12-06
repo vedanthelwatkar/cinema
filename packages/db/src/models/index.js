@@ -7,7 +7,8 @@ const { defineModel } = require('../defineModel');
 const { applyTenantGuard } = require('../tenantGuard');
 const { DATETIME2 } = require('../types');
 
-const { INTEGER, BIGINT, STRING, BOOLEAN, TEXT, UUID, SMALLINT, DATEONLY, BLOB } = DataTypes;
+const { INTEGER, BIGINT, STRING, BOOLEAN, TEXT, UUID, SMALLINT, TINYINT, DATEONLY, BLOB, DECIMAL, TIME } =
+  DataTypes;
 
 const audited = {
   CreatedBy: { type: INTEGER, allowNull: true },
@@ -462,6 +463,65 @@ function defineModels(sequelize) {
     ...master,
   });
 
+  const Cinema = tenantTable('Cinema', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+    BrandId: { type: INTEGER },
+    Code: { type: STRING(20), allowNull: false },
+    ErpCode: { type: STRING(50) },
+    Name: { type: STRING(150), allowNull: false },
+    DisplayName: { type: STRING(150) },
+    CinemaTypeId: { type: INTEGER },
+    CinemaTierId: { type: INTEGER },
+    AreaId: { type: INTEGER },
+    RegionId: { type: INTEGER },
+    TerritoryId: { type: INTEGER },
+    StateId: { type: INTEGER, allowNull: false },
+    CityId: { type: INTEGER, allowNull: false },
+    AddressLine1: { type: STRING(250), allowNull: false },
+    AddressLine2: { type: STRING(250) },
+    Landmark: { type: STRING(150) },
+    Pincode: { type: STRING(6) },
+    Latitude: { type: DECIMAL(10, 7) },
+    Longitude: { type: DECIMAL(10, 7) },
+    TimeZoneId: { type: INTEGER, allowNull: false },
+    CurrencyId: { type: INTEGER },
+    BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
+    GstinOverride: { type: STRING(15) },
+    FssaiNumber: { type: STRING(14) },
+    FssaiExpiresOn: { type: DATEONLY },
+    Phone: { type: STRING(20) },
+    AlternatePhone: { type: STRING(20) },
+    Email: { type: STRING(254) },
+    Website: { type: STRING(300) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+  const CinemaOperatingHours = tenantTable('CinemaOperatingHours', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    DayOfWeek: { type: TINYINT, allowNull: false },
+    IsClosed: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    OpensAt: { type: TIME },
+    ClosesAt: { type: TIME },
+    ...timestamps,
+    ...audited,
+  });
+  const UserCinema = tenantTable(
+    'UserCinema',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      UserId: { type: INTEGER, allowNull: false },
+      CinemaId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
@@ -495,6 +555,9 @@ function defineModels(sequelize) {
     CompanyContact,
     CompanyDocument,
     Brand,
+    Cinema,
+    CinemaOperatingHours,
+    UserCinema,
     Tenant,
     TenantDomain,
     TenantSetting,

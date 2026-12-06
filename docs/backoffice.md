@@ -99,9 +99,29 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   409 `DUPLICATE` with `details.field`. Another tenant's id is 404.
 
 ## Cinema
-- Create/edit cinema: company, brand, code (unique per tenant), address, city/state,
-  geo, time zone, business-day start hour, type, tier, operating hours, GSTIN override.
-- Deactivate only if no future published shows.
+`/api/admin/cinemas` on the generic master router (`masters/cinemaMasters.js`, module
+`Cinemas`):
+- Fields: company (required), brand, code (upper-case, unique per tenant), ERP code
+  (unique when set), name (unique per tenant), display name, type, tier, area, region,
+  territory, state + city (required; the city must belong to the state), address, pincode,
+  latitude/longitude, time zone (required, from the TimeZone master), currency,
+  business-day start hour (0–23; omitted → the tenant's `BUSINESS_DAY_START_HOUR` setting
+  on create, unchanged on update), GSTIN override, FSSAI number/expiry, phones, email,
+  website, remarks.
+- Company, brand, type, tier, area, region and territory must be active rows of the same
+  tenant (400 on the field); the brand must belong to the chosen company.
+- GSTIN override: valid check digit, first two digits = the cinema state's GST code, and
+  the PAN part = the operating company's PAN.
+- Cinema scope (D38): list/get/update/activate/deactivate and operating hours apply
+  `cinemaScope(ctx)`; a cinema outside the user's scope is 404. Only tenant-wide users
+  create cinemas (403 otherwise).
+- `GET`/`PUT /cinemas/:id/operating-hours` `{ rowVersion, items: [{ dayOfWeek 1–7,
+  isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
+  opensAt` = closes after midnight, no times on a closed day. Replaced in one transaction
+  that compare-and-sets the cinema's RowVersion.
+- Deactivate only if no future published shows. **Not enforced yet**: needs `Show`
+  (Week 3); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
+  `tests/cinema.routes.test.js`.
 
 ## Screens & seat layout
 - Screen CRUD (name, type, supported formats, cleaning minutes).
