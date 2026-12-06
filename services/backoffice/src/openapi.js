@@ -5,7 +5,8 @@ const Joi = require('joi');
 const { TENANT_MASTERS } = require('./masters/tenantMasters');
 const { GLOBAL_MASTERS } = require('./masters/globalMasters');
 const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } = require('./masters/openapi');
-const { filmTerritoryStates } = require('./routes/masters.routes');
+const { COMPANY, BRAND } = require('./masters/companyMasters');
+const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
 
 const MASTERS_BASE = '/api/admin/masters';
 
@@ -49,10 +50,100 @@ function filmTerritoryStatePaths() {
   };
 }
 
+const TAB_NAMES = { gst: 'CompanyGst', contacts: 'CompanyContacts', documents: 'CompanyDocuments' };
+
+function companyTabPaths() {
+  const id = {
+    in: 'path',
+    name: 'id',
+    required: true,
+    schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+  };
+  const paths = {};
+  for (const [tab, name] of Object.entries(TAB_NAMES)) {
+    const out = ref(name);
+    paths[`${MASTERS_BASE}/companies/{id}/${tab}`] = {
+      get: {
+        tags: ['Masters'],
+        operationId: `get${name}`,
+        summary: `Company ${tab} tab, with the company's rowVersion (Masters:read).`,
+        parameters: [id],
+        responses: {
+          200: { description: 'Tab', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+        },
+      },
+      put: {
+        tags: ['Masters'],
+        operationId: `replace${name}`,
+        summary: `Replace the company's ${tab} rows in one transaction; send the company's rowVersion (Masters:edit).`,
+        parameters: [id],
+        requestBody: { required: true, ...json(ref(`${name}Input`)) },
+        responses: {
+          200: { description: 'Tab', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+          409: { description: 'STALE_WRITE or DUPLICATE', ...json(ref('ErrorBody')) },
+        },
+      },
+    };
+  }
+  paths[`${MASTERS_BASE}/companies/{id}/documents/{documentId}/download`] = {
+    get: {
+      tags: ['Masters'],
+      operationId: 'downloadCompanyDocument',
+      summary:
+        'Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404.',
+      parameters: [id, { ...id, name: 'documentId' }],
+      responses: {
+        200: {
+          description: 'The PDF',
+          content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+        },
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+      },
+    },
+  };
+  return paths;
+}
+
+function companyTabSchemas() {
+  const out = {};
+  for (const [tab, name] of Object.entries(TAB_NAMES)) {
+    const input = toOpenApi(Joi.object(companyTabs[tab].body));
+    out[`${name}Input`] = input;
+    const item = input.properties.items.items;
+    out[name] = {
+      type: 'object',
+      required: ['items', 'rowVersion'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            ...item,
+            required: ['id', ...(item.required || [])],
+            properties: { id: { type: 'integer' }, ...item.properties },
+          },
+        },
+        rowVersion: { type: 'string' },
+      },
+    };
+  }
+  return out;
+}
+
 module.exports = function generatedOpenApi() {
   const paths = {};
   const schemas = { ...sharedSchemas };
-  for (const config of TENANT_MASTERS) {
+  for (const config of [...TENANT_MASTERS, COMPANY, BRAND]) {
     Object.assign(
       paths,
       masterPaths({
@@ -86,7 +177,8 @@ module.exports = function generatedOpenApi() {
     );
     Object.assign(schemas, masterSchemas(config));
   }
-  Object.assign(paths, filmTerritoryStatePaths());
+  Object.assign(paths, filmTerritoryStatePaths(), companyTabPaths());
+  Object.assign(schemas, companyTabSchemas());
   schemas.FilmTerritoryStatesInput = toOpenApi(Joi.object(filmTerritoryStates.body));
   schemas.FilmTerritoryStates = {
     type: 'object',

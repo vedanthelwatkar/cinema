@@ -11,6 +11,9 @@ const {
   UOM_DIMENSIONS,
   TIME_FORMATS,
   CHANNEL_TYPES,
+  COMPANY_TYPES,
+  GST_REGISTRATION_TYPES,
+  COMPANY_DOCUMENT_TYPES,
 } = require('@cbp/common/constants');
 
 const dir = path.resolve(__dirname, '..', 'migrations');
@@ -110,6 +113,13 @@ describe('constants mirror CHECK constraints', () => {
   });
   test.each([['CK_PaymentMode_ModeType'], ['CK_SalesChannel_ChannelType']])('%s = CHANNEL_TYPES', (name) => {
     expect(checkValues(source('tenant-masters'), name).sort()).toEqual(Object.values(CHANNEL_TYPES).sort());
+  });
+  test.each([
+    ['CK_Company_CompanyType', COMPANY_TYPES],
+    ['CK_CompanyGst_RegistrationType', GST_REGISTRATION_TYPES],
+    ['CK_CompanyDocument_DocumentType', COMPANY_DOCUMENT_TYPES],
+  ])('%s mirrors constants', (name, values) => {
+    expect(checkValues(source('company-brand'), name).sort()).toEqual(Object.values(values).sort());
   });
   test('UnitOfMeasure.Dimension', () => {
     expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(
