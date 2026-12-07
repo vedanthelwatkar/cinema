@@ -7,4 +7,9 @@ module.exports = {
   testPathIgnorePatterns: ['/node_modules/', '\\.int\\.test\\.js$'],
   clearMocks: true,
   restoreMocks: true,
+  // Coverage basis (D44): every src file counts, whether a test loads it or not, except process
+  // entrypoints and boot config (they listen or read the environment at start-up) and helpers
+  // only tests use. .github/scripts/coverage.js runs jest in each workspace, so CI measures
+  // the same thing.
+  collectCoverageFrom: ['src/**/*.js', '!src/server.js', '!src/worker.js', '!src/config.js', '!src/test/**'],
 };
