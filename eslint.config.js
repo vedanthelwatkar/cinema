@@ -50,6 +50,7 @@ module.exports = [
       'openapi/**',
       'docs/**',
       '**/tests/fixtures/**',
+      '.tools/**', // local tools, gh config and worktrees (git-excluded, never committed)
     ],
   },
   js.configs.recommended,

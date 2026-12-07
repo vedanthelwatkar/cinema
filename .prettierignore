@@ -8,3 +8,4 @@ docs
 *.md
 **/src/api/generated
 .keys
+.tools
