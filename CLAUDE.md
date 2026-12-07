@@ -13,10 +13,20 @@ whichever is wrong in the same change — don't leave drift.
   `netstat`/`ss`, `hostname`, `whoami`, `systeminfo`, `uname`, env dumps,
   process listings, or anything reading Windows/host configuration. Ask first
   if a task seems to need one.
-- Commits: single-line messages only. No `Co-Authored-By` trailer, and no
-  mention of Claude / Claude Code / Anthropic anywhere in the repo (files,
-  commits, PRs). `CLAUDE.md` and `.claude/` are excluded via
-  `.git/info/exclude` and must never be committed.
+- **NEVER** use anything from the developer's other employers or clients (code, data,
+  documents, credentials, accounts, infrastructure) or name them in this repo. Full rule:
+  .claude/rules/other-work-isolation.md. QBusto (the developer's own project) is the only
+  allowed outside reference.
+- Commits: single-line messages only. No `Co-Authored-By` trailer or "Generated with"
+  line. Commit messages, branch names and PR titles/descriptions never mention
+  Claude / Claude Code / Anthropic. `CLAUDE.md` and `.claude/` (skills, agents, rules,
+  settings.json) are tracked on purpose, so the tooling comes with every clone;
+  `.claude/progress/`, `.claude/settings.local.json` and `.claude/rules/*.local.md` stay
+  local (excluded via `.git/info/exclude`). Outside `CLAUDE.md` and `.claude/`, no
+  committed file mentions Claude or Anthropic.
+- After cloning: `git config core.hooksPath .claude/githooks` and recreate
+  `.claude/rules/other-work-isolation.local.md` (local only). Never bypass the hooks with
+  `--no-verify`; if a hook blocks you, fix the cause or ask.
 
 ## What this is
 

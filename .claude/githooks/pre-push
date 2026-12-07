@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Checks every commit being pushed: gmail author/committer, clean single-line messages,
+# clean branch names, and no direct pushes to master (merge through a PR instead).
+. "$(dirname "$0")/lib.sh"
+remote="$1"
+names="$(other_names_regex)"
+Z=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$Z" ] && continue   # branch deletion
+  branch="${remote_ref#refs/heads/}"
+  case "$branch" in master|main) fail "Direct push to $branch is blocked. Push a branch and merge via a pull request." ;; esac
+  printf '%s\n' "$branch" | grep -qiE "$TOOL_WORDS" && fail "Branch name mentions the coding tooling: $branch"
+  [ -n "$names" ] && printf '%s\n' "$branch" | grep -qiE "$names" && fail "Branch name names another employer/client: $branch"
+  if [ "$remote_sha" = "$Z" ]; then range=("$local_sha" --not "--remotes=$remote"); else range=("$remote_sha..$local_sha"); fi
+  while read -r sha; do
+    [ -z "$sha" ] && continue
+    check_email "Author of ${sha:0:7}"    "$(git log -1 --format=%ae "$sha")"
+    check_email "Committer of ${sha:0:7}" "$(git log -1 --format=%ce "$sha")"
+    check_message "$(git log -1 --format=%B "$sha")" "Commit ${sha:0:7}"
+  done < <(git rev-list "${range[@]}")
+done
+exit 0
