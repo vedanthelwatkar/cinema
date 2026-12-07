@@ -1,0 +1,89 @@
+'use strict';
+// Company / Brand / Company tabs against real SQL Server (RLS on): the GSTIN rules, a refused
+// tab save rolls back the rowVersion bump, the document download, and tenant B → 404.
+const fs = require('fs');
+const path = require('path');
+const request = require('supertest');
+const { closeDb, withSystemContext } = require('@cbp/db');
+const { setup, sql } = require('./intSetup');
+
+let app;
+let env;
+let A;
+let B;
+let mh;
+const C = '/api/admin/masters/companies';
+const as = (t, req) => req.set('Authorization', t.auth);
+
+beforeAll(async () => {
+  ({
+    app,
+    env,
+    tenants: [A, B],
+  } = await setup(2));
+  [mh] = await sql("SELECT TOP 1 Id FROM dbo.State WHERE GstStateCode = '27'");
+});
+afterAll(() => closeDb());
+
+async function company(t, extra = {}) {
+  const res = await as(t, request(app).post(C)).send({
+    name: `Co ${t.code}`,
+    shortName: 'Co',
+    companyType: 'PRIVATE_LIMITED',
+    pan: 'AAPFU0939F',
+    ...extra,
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+test('GST tab: valid GSTIN saved; a refused save rolls back the rowVersion bump; tenant B → 404', async () => {
+  const c = await company(A);
+  const badSave = await as(A, request(app).put(`${C}/${c.id}/gst`)).send({
+    rowVersion: c.rowVersion,
+    items: [{ stateId: mh.Id, gstin: '27AAPFU0939F1ZW', registrationType: 'REGULAR' }],
+  });
+  expect(badSave.status).toBe(400);
+  const ok = await as(A, request(app).put(`${C}/${c.id}/gst`)).send({
+    rowVersion: c.rowVersion, // still current: the failed save rolled back
+    items: [{ stateId: mh.Id, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' }],
+  });
+  expect(ok.status).toBe(200);
+  expect((await as(B, request(app).get(`${C}/${c.id}/gst`))).status).toBe(404);
+  // RLS fails closed outside a tenant context: count under an explicit system context.
+  const rows = await withSystemContext('test:company-gst-count', () =>
+    sql('SELECT COUNT(*) AS n FROM dbo.CompanyGst WHERE TenantId = :t AND CompanyId = :id', {
+      t: A.id,
+      id: c.id,
+    }),
+  );
+  expect(rows[0].n).toBe(1);
+});
+
+test('documents: own PDF attached and downloaded; tenant B → 404 on the download', async () => {
+  const c = await company(A, { name: 'Docs Co', pan: 'AAAAA1111A' });
+  const rel = `${A.id}/company-document/${'a'.repeat(32)}.pdf`;
+  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, '%PDF-1.4 int');
+  const put = await as(A, request(app).put(`${C}/${c.id}/documents`)).send({
+    rowVersion: c.rowVersion,
+    items: [{ documentType: 'PAN', filePath: rel, fileName: 'pan.pdf' }],
+  });
+  expect(put.status).toBe(200);
+  const url = `${C}/${c.id}/documents/${put.body.items[0].id}/download`;
+  const res = await as(A, request(app).get(url));
+  expect(res.status).toBe(200);
+  expect(res.headers['content-type']).toBe('application/pdf');
+  expect((await as(B, request(app).get(url))).status).toBe(404);
+});
+
+test('brand refs a same-tenant company only', async () => {
+  const theirs = await company(B, { name: 'Their Co', pan: 'AAAAA2222A' });
+  const res = await as(A, request(app).post('/api/admin/masters/brands')).send({
+    companyId: theirs.id,
+    name: 'X',
+    code: 'X',
+  });
+  expect(res.status).toBe(400);
+});

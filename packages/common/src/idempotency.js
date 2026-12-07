@@ -1,0 +1,302 @@
+'use strict';
+// Idempotency-Key middleware (docs/api-conventions.md → Idempotency, D14, D22).
+//
+//  1. requestHash = sha256(method + path + canonicalJson(body)).
+//  2. INSERT IdempotencyKey (TenantId, PrincipalKey, Scope, Key, …, IN_PROGRESS) in its own short
+//     transaction. On a unique-key clash read the existing row:
+//       same hash + DONE        → replay the stored status + body
+//       same hash + IN_PROGRESS → 409 IDEMPOTENCY_IN_PROGRESS
+//       different hash          → 409 IDEMPOTENCY_KEY_REUSED
+//  3. Handlers that write use respondIdempotent(). Its business transaction first takes an
+//     update lock on the key row (still IN_PROGRESS, or the handler is refused), then stores the
+//     response + DONE in that SAME transaction. Required-key routes must use it: a 2xx that
+//     bypasses it is logged at error level, and fails the request under NODE_ENV=test. On
+//     optional-key routes a response that did not go through it is finalised when it finishes:
+//     a 5xx deletes the row (only while still IN_PROGRESS) so the client may retry; a 2xx/4xx
+//     is stored as DONE.
+//  4. An expired row, or an IN_PROGRESS row older than the abandon threshold, is reclaimed with a
+//     compare-and-set DELETE. A request whose handler is still inside its business transaction
+//     holds the row lock, so the DELETE waits, finds the row DONE and deletes nothing: the
+//     retry replays instead of running the handler twice. Request, DB and outbound timeouts are
+//     bounded well under the threshold at boot (env.js → IDEMPOTENCY_STALE_SECONDS).
+// Concurrent requests with one key: the claim INSERT commits in its own short transaction. A
+// second INSERT either waits for that commit (if it lands while the first is still open) or
+// sees the committed row. Either way it hits the unique constraint, reads IN_PROGRESS and gets
+// 409, so exactly one handler runs.
+const { createHash } = require('node:crypto');
+const { withTransaction, getSequelize, QueryTypes, UniqueConstraintError } = require('@cbp/db');
+const { ValidationError, ConflictError, CODES } = require('./errors');
+const { logger } = require('./logger');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TTL_HOURS = 24;
+// An IN_PROGRESS row older than this was abandoned (crash). Set at boot from
+// env.IDEMPOTENCY_STALE_SECONDS via configureIdempotency(); a route may override it (tests).
+let staleSecondsDefault = 300;
+// NODE_ENV=test: a required-key route answering 2xx without respondIdempotent fails loudly.
+let strictFinalize = false;
+const MAX_CLAIM_ATTEMPTS = 3;
+const MAX_STORED_BODY = 64 * 1024;
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+function requestHash(method, path, body) {
+  return createHash('sha256')
+    .update(`${method.toUpperCase()}\n${path}\n${canonicalJson(body === undefined ? {} : body)}`, 'utf8')
+    .digest('hex');
+}
+
+function principalKeyOf(ctx) {
+  const id = ctx.userId || ctx.customerId || ctx.partnerId;
+  if (!ctx.principalType || !Number.isSafeInteger(id)) throw new Error('idempotency: ctx has no principal');
+  return `${ctx.principalType}:${id}`;
+}
+
+const q = (sql, replacements, type = QueryTypes.SELECT) => getSequelize().query(sql, { replacements, type });
+
+const INSERT_SQL = `
+INSERT INTO dbo.IdempotencyKey (TenantId, PrincipalKey, Scope, [Key], RequestHash, Status, ExpiresAtUtc)
+OUTPUT INSERTED.Id AS id
+VALUES (:tenantId, :principalKey, :scope, :key, :hash, 'IN_PROGRESS', DATEADD(HOUR, :ttlHours, SYSUTCDATETIME()));`;
+
+const SELECT_SQL = `
+SELECT Id, RequestHash, Status, ResponseCode, ResponseBody,
+       CASE WHEN ExpiresAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS Expired,
+       CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
+FROM dbo.IdempotencyKey
+WHERE TenantId = :tenantId AND PrincipalKey = :principalKey AND Scope = :scope AND [Key] = :key;`;
+
+// Compare-and-set reclaim: deletes only if the row is STILL expired or abandoned at the time of
+// the delete. READCOMMITTEDLOCK makes it wait for a business transaction holding the row.
+const RECLAIM_SQL = `
+DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id
+  AND (ExpiresAtUtc <= SYSUTCDATETIME()
+       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME())));`;
+
+// 5xx cleanup: never removes a row that another path already finalised.
+const RELEASE_SQL = `
+DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+
+// First statement of the business transaction: pin the claim. 0 rows → our claim was
+// reclaimed as abandoned (or finalised elsewhere) and the handler must not run.
+const LOCK_SQL = `
+SELECT Id FROM dbo.IdempotencyKey WITH (UPDLOCK, ROWLOCK, READCOMMITTEDLOCK)
+WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+
+const DONE_SQL = `
+UPDATE dbo.IdempotencyKey SET Status = 'DONE', ResponseCode = :code, ResponseBody = :body
+WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+
+async function tryInsert(ctx, rec) {
+  return withTransaction(ctx, async () => {
+    const [row] = await q(INSERT_SQL, rec);
+    return row.id;
+  });
+}
+
+const affectedRows = (result) => (Array.isArray(result) ? result[1] : result);
+
+const inProgress = () =>
+  new ConflictError(
+    CODES.IDEMPOTENCY_IN_PROGRESS,
+    'A request with this Idempotency-Key is still in progress. Retry shortly.',
+  );
+
+async function claim(ctx, rec) {
+  for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
+    try {
+      return { id: await tryInsert(ctx, rec) };
+    } catch (err) {
+      if (!(err instanceof UniqueConstraintError)) throw err;
+    }
+    const existing = await withTransaction(ctx, async () => (await q(SELECT_SQL, rec))[0]);
+    if (!existing) continue; // deleted in between (5xx cleanup) → try again
+    if (existing.Expired || existing.Stale) {
+      // Whether it is reclaimed or not (0 rows: finalised or retried meanwhile), the next
+      // attempt re-reads and decides again. Attempts are bounded.
+      await withTransaction(ctx, () =>
+        q(
+          RECLAIM_SQL,
+          { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
+          QueryTypes.DELETE,
+        ),
+      );
+      continue;
+    }
+    if (existing.RequestHash !== rec.hash) {
+      throw new ConflictError(
+        CODES.IDEMPOTENCY_KEY_REUSED,
+        'This Idempotency-Key was used for a different request.',
+      );
+    }
+    if (existing.Status === 'DONE') {
+      return {
+        replay: {
+          code: existing.ResponseCode,
+          body: existing.ResponseBody ? JSON.parse(existing.ResponseBody) : null,
+        },
+      };
+    }
+    throw inProgress();
+  }
+  throw inProgress();
+}
+
+function serialise(body) {
+  const s = JSON.stringify(body === undefined ? null : body);
+  return s.length > MAX_STORED_BODY ? JSON.stringify({ error: { code: 'RESPONSE_TOO_LARGE_TO_REPLAY' } }) : s;
+}
+
+/** Store DONE inside the current (business) transaction. */
+async function storeDone(handle, code, body) {
+  const affected = await q(
+    DONE_SQL,
+    { tenantId: handle.tenantId, id: handle.id, code, body: serialise(body) },
+    QueryTypes.UPDATE,
+  );
+  if (affectedRows(affected) !== 1) throw new Error('idempotency: key row was not IN_PROGRESS');
+}
+
+/** Called once at boot (buildApp) with the validated env. */
+function configureIdempotency({ staleSeconds, nodeEnv }) {
+  if (staleSeconds !== undefined) {
+    if (!Number.isSafeInteger(staleSeconds) || staleSeconds < 1)
+      throw new Error('idempotency: staleSeconds must be a positive integer');
+    staleSecondsDefault = staleSeconds;
+  }
+  if (nodeEnv !== undefined) strictFinalize = nodeEnv === 'test';
+}
+
+const NOT_FINALISED = 'IDEMPOTENCY_NOT_FINALISED';
+
+/**
+ * @param {{ required?: boolean, scope?: string, staleSeconds?: number }} [opts]
+ *   required: reject requests without the header (booking/payment/partner/stock flows)
+ *   scope: override the default "<METHOD> <route pattern>"
+ *   staleSeconds: override the abandon threshold (tests only)
+ */
+function idempotency({ required = true, scope, staleSeconds } = {}) {
+  return async function idempotencyMiddleware(req, res, next) {
+    try {
+      const key = req.get('idempotency-key');
+      if (!key) {
+        if (!required) return next();
+        throw new ValidationError('Idempotency-Key header is required.', [
+          { path: 'headers.idempotency-key', message: 'required', type: 'any.required' },
+        ]);
+      }
+      if (!UUID.test(key)) {
+        throw new ValidationError('Idempotency-Key must be a UUID.', [
+          { path: 'headers.idempotency-key', message: 'must be a UUID', type: 'string.guid' },
+        ]);
+      }
+      const ctx = req.ctx;
+      if (!ctx || !Number.isSafeInteger(ctx.tenantId))
+        throw new Error('idempotency: mount after tenantContext');
+      const rec = {
+        tenantId: ctx.tenantId,
+        principalKey: principalKeyOf(ctx),
+        scope: (
+          scope || `${req.method} ${req.routerBase || ''}${req.route ? req.route.path : req.path}`
+        ).slice(0, 150),
+        key: key.toLowerCase(),
+        hash: requestHash(req.method, req.originalUrl, req.body),
+        ttlHours: TTL_HOURS,
+        staleSeconds: staleSeconds || staleSecondsDefault,
+      };
+      const result = await claim(ctx, rec);
+      if (result.replay) {
+        res.set('Idempotent-Replayed', 'true');
+        return res.status(result.replay.code).json(result.replay.body);
+      }
+
+      const handle = { id: result.id, tenantId: ctx.tenantId, finalized: false };
+      req.idempotency = handle;
+      let captured;
+      const route = rec.scope;
+      const bypassed = () => required && !handle.finalized && res.statusCode >= 200 && res.statusCode < 300;
+      const json = res.json.bind(res);
+      res.json = (body) => {
+        if (bypassed() && strictFinalize) {
+          // Test builds: make the route's own tests fail instead of shipping a write whose DONE
+          // is stored outside its business transaction.
+          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+          res.status(500);
+          captured = { error: { code: NOT_FINALISED, message: `${route} must use respondIdempotent()` } };
+          return json(captured);
+        }
+        captured = body;
+        return json(body);
+      };
+      res.on('finish', () => {
+        if (handle.finalized) return;
+        if (bypassed()) {
+          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+        }
+        handle.finalized = true;
+        const code = res.statusCode;
+        const work =
+          code >= 500
+            ? withTransaction(ctx, () =>
+                q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
+              )
+            : withTransaction(ctx, () =>
+                q(
+                  DONE_SQL,
+                  { tenantId: ctx.tenantId, id: handle.id, code, body: serialise(captured) },
+                  QueryTypes.UPDATE,
+                ),
+              );
+        work.catch((err) => logger.error('idempotency finalise failed', { err, requestId: req.id }));
+      });
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+/**
+ * Run `fn` in the request's tenant transaction, store the response as DONE in that same
+ * transaction, then send it. Use in controllers of idempotent write routes.
+ */
+async function respondIdempotent(req, res, status, fn) {
+  const body = await withTransaction(req.ctx, async () => {
+    if (req.idempotency) {
+      const locked = await q(LOCK_SQL, { tenantId: req.idempotency.tenantId, id: req.idempotency.id });
+      if (locked.length !== 1) {
+        // Reclaimed as abandoned by a retry (which now owns the key), so this handler must not
+        // run. Nothing to clean up.
+        req.idempotency.finalized = true;
+        throw inProgress();
+      }
+    }
+    const out = await fn();
+    if (req.idempotency) await storeDone(req.idempotency, status, out);
+    return out;
+  });
+  // Only after COMMIT: if the commit fails the row is back to IN_PROGRESS and the
+  // finish handler must still clean it up (5xx → delete).
+  if (req.idempotency) req.idempotency.finalized = true;
+  return res.status(status).json(body);
+}
+
+module.exports = {
+  idempotency,
+  configureIdempotency,
+  respondIdempotent,
+  requestHash,
+  canonicalJson,
+  IDEMPOTENCY_KEY_PATTERN: UUID,
+};

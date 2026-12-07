@@ -1,0 +1,697 @@
+'use strict';
+// Sequelize models. Attribute names = PascalCase column names; services map to camelCase JSON.
+// Global masters (Country, State, …) have no TenantId and no tenant guard; tenant masters carry
+// the standard master columns (IsActive, audit columns, RowVersion) and the guard.
+const { DataTypes } = require('sequelize');
+const { defineModel } = require('../defineModel');
+const { applyTenantGuard } = require('../tenantGuard');
+const { DATETIME2 } = require('../types');
+
+const { INTEGER, BIGINT, STRING, BOOLEAN, TEXT, UUID, SMALLINT, TINYINT, DATEONLY, BLOB, DECIMAL, TIME } =
+  DataTypes;
+
+const audited = {
+  CreatedBy: { type: INTEGER, allowNull: true },
+  UpdatedBy: { type: INTEGER, allowNull: true },
+};
+const timestamps = {
+  CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+  UpdatedAtUtc: { type: DATETIME2(), allowNull: false },
+};
+
+// Master columns: RowVersion is read-only (never in a create/update `fields` list).
+const master = {
+  IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+  RowVersion: { type: BLOB },
+  ...timestamps,
+  ...audited,
+};
+
+function defineModels(sequelize) {
+  // ---- global masters (no TenantId, no RLS) ----------------------------------------------------
+  const Currency = defineModel(sequelize, 'Currency', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(3), allowNull: false },
+    Name: { type: STRING(60), allowNull: false },
+    Symbol: { type: STRING(5), allowNull: false },
+    MinorUnits: { type: INTEGER, allowNull: false },
+    ...master,
+  });
+  const TimeZone = defineModel(sequelize, 'TimeZone', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    IanaName: { type: STRING(64), allowNull: false },
+    DisplayName: { type: STRING(100), allowNull: false },
+    UtcOffsetMinutes: { type: SMALLINT, allowNull: false },
+    ...master,
+  });
+  const Language = defineModel(sequelize, 'Language', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(10), allowNull: false },
+    Name: { type: STRING(60), allowNull: false },
+    NativeName: { type: STRING(60) },
+    ...master,
+  });
+  const effective = {
+    Remarks: { type: STRING(500) },
+    EffectiveFrom: { type: DATEONLY },
+    EffectiveTo: { type: DATEONLY },
+  };
+  const Country = defineModel(sequelize, 'Country', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Name: { type: STRING(100), allowNull: false },
+    Iso2: { type: STRING(2), allowNull: false },
+    Iso3: { type: STRING(3), allowNull: false },
+    PhoneCode: { type: STRING(6), allowNull: false },
+    Nationality: { type: STRING(60) },
+    CurrencyId: { type: INTEGER },
+    TimeZoneId: { type: INTEGER },
+    LanguageId: { type: INTEGER },
+    DateFormat: { type: STRING(20), allowNull: false },
+    TimeFormat: { type: STRING(10), allowNull: false },
+    ...effective,
+    ...master,
+  });
+  const State = defineModel(sequelize, 'State', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    CountryId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    Code: { type: STRING(10), allowNull: false },
+    GstStateCode: { type: STRING(2) },
+    IsUnionTerritory: { type: BOOLEAN, allowNull: false },
+    TimeZoneId: { type: INTEGER },
+    CurrencyId: { type: INTEGER },
+    LanguageId: { type: INTEGER },
+    GstApplicable: { type: BOOLEAN, allowNull: false },
+    AllowNewCityCreation: { type: BOOLEAN, allowNull: false },
+    ...effective,
+    ...master,
+  });
+  const City = defineModel(sequelize, 'City', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    StateId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    Code: { type: STRING(10) },
+    Pincode: { type: STRING(10) },
+    TimeZoneId: { type: INTEGER },
+    IsMajorCity: { type: BOOLEAN, allowNull: false },
+    AllowNewCinemaCreation: { type: BOOLEAN, allowNull: false },
+    ...effective,
+    ...master,
+  });
+  const sortable = { SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 } };
+  const Genre = defineModel(sequelize, 'Genre', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Name: { type: STRING(50), allowNull: false },
+    ...sortable,
+    ...master,
+  });
+  const CensorRating = defineModel(sequelize, 'CensorRating', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    CountryId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(10), allowNull: false },
+    Name: { type: STRING(60), allowNull: false },
+    MinAge: { type: INTEGER },
+    Description: { type: STRING(300) },
+    ...sortable,
+    ...master,
+  });
+  const MovieFormat = defineModel(sequelize, 'MovieFormat', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(10), allowNull: false },
+    Name: { type: STRING(50), allowNull: false },
+    Is3D: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...sortable,
+    ...master,
+  });
+  const SoundFormat = defineModel(sequelize, 'SoundFormat', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(20), allowNull: false },
+    Name: { type: STRING(50), allowNull: false },
+    ...sortable,
+    ...master,
+  });
+  const UnitOfMeasure = defineModel(sequelize, 'UnitOfMeasure', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(10), allowNull: false },
+    Name: { type: STRING(50), allowNull: false },
+    Dimension: { type: STRING(10), allowNull: false },
+    ToBaseFactor: { type: INTEGER, allowNull: false },
+    IsBase: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...master,
+  });
+
+  // ---- tenant masters (generic master pattern) -------------------------------------------------
+  const tenantMaster = (name, attrs) => {
+    const m = defineModel(sequelize, name, {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      Name: { type: STRING(100), allowNull: false },
+      Code: { type: STRING(20), allowNull: false },
+      ...attrs,
+      Description: { type: STRING(300) },
+      ...master,
+    });
+    applyTenantGuard(m);
+    return m;
+  };
+  const Area = tenantMaster('Area', { CityId: { type: INTEGER }, Pincode: { type: STRING(6) } });
+  const Region = tenantMaster('Region', {});
+  const Territory = tenantMaster('Territory', { StateId: { type: INTEGER } });
+  const FilmTerritory = tenantMaster('FilmTerritory', {});
+  const CinemaType = tenantMaster('CinemaType', {});
+  const CinemaTier = tenantMaster('CinemaTier', {});
+  const PaymentMode = tenantMaster('PaymentMode', {
+    ModeType: { type: STRING(10), allowNull: false },
+    RequiresGateway: { type: BOOLEAN, allowNull: false, defaultValue: false },
+  });
+  const SeatCategory = tenantMaster('SeatCategory', {
+    Name: { type: STRING(50), allowNull: false },
+    SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+    ColorHex: { type: STRING(7), allowNull: false },
+  });
+  const SalesChannel = tenantMaster('SalesChannel', {
+    ChannelType: { type: STRING(10), allowNull: false },
+    IsSystem: { type: BOOLEAN, allowNull: false, defaultValue: false },
+  });
+  const FilmTerritoryState = defineModel(
+    sequelize,
+    'FilmTerritoryState',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      FilmTerritoryId: { type: INTEGER, allowNull: false },
+      StateId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  applyTenantGuard(FilmTerritoryState);
+
+  const Tenant = defineModel(sequelize, 'Tenant', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    Code: { type: STRING(30), allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    Status: { type: STRING(20), allowNull: false },
+    LogoPath: { type: STRING(300) },
+    PrimaryColor: { type: STRING(7) },
+    SecondaryColor: { type: STRING(7) },
+    DefaultTimeZone: { type: STRING(64), allowNull: false },
+    SupportEmail: { type: STRING(254) },
+    ...timestamps,
+    ...audited,
+  });
+  applyTenantGuard(Tenant, 'Id');
+
+  const TenantDomain = defineModel(sequelize, 'TenantDomain', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Host: { type: STRING(253), allowNull: false },
+    IsPrimary: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...timestamps,
+    ...audited,
+  });
+  applyTenantGuard(TenantDomain);
+
+  const TenantSetting = defineModel(sequelize, 'TenantSetting', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Key: { type: STRING(50), allowNull: false },
+    Value: { type: STRING(500), allowNull: false },
+    ...timestamps,
+    ...audited,
+  });
+  applyTenantGuard(TenantSetting);
+
+  const User = defineModel(sequelize, 'User', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: true },
+    Email: { type: STRING(254), allowNull: false },
+    PasswordHash: { type: STRING(100), allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    Mobile: { type: STRING(20) },
+    Status: { type: STRING(20), allowNull: false },
+    IsPlatformAdmin: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    FailedLoginCount: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    FailedWindowStartUtc: { type: DATETIME2() },
+    LockedUntilUtc: { type: DATETIME2() },
+    LastLoginAtUtc: { type: DATETIME2() },
+    PasswordChangedAtUtc: { type: DATETIME2() },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  applyTenantGuard(User);
+
+  const Role = defineModel(sequelize, 'Role', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(50), allowNull: false },
+    IsSystem: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  applyTenantGuard(Role);
+
+  const RolePermission = defineModel(sequelize, 'RolePermission', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    RoleId: { type: INTEGER, allowNull: false },
+    Module: { type: STRING(30), allowNull: false },
+    CanRead: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    CanEdit: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    CanDelete: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...timestamps,
+  });
+  applyTenantGuard(RolePermission);
+
+  const UserRole = defineModel(
+    sequelize,
+    'UserRole',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      UserId: { type: INTEGER, allowNull: false },
+      RoleId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  applyTenantGuard(UserRole);
+
+  const RefreshToken = defineModel(
+    sequelize,
+    'RefreshToken',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: true },
+      UserId: { type: INTEGER, allowNull: false },
+      TokenHash: { type: STRING(64), allowNull: false },
+      FamilyId: { type: UUID, allowNull: false },
+      ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+      RevokedAtUtc: { type: DATETIME2() },
+      RevokedReason: { type: STRING(20) },
+      ReplacedById: { type: BIGINT },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { updatedAt: false },
+  );
+  applyTenantGuard(RefreshToken);
+
+  const PasswordResetToken = defineModel(
+    sequelize,
+    'PasswordResetToken',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: true },
+      UserId: { type: INTEGER, allowNull: false },
+      TokenHash: { type: STRING(64), allowNull: false },
+      ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+      UsedAtUtc: { type: DATETIME2() },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { updatedAt: false },
+  );
+  applyTenantGuard(PasswordResetToken);
+
+  const AuditLog = defineModel(
+    sequelize,
+    'AuditLog',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: true },
+      UserId: { type: INTEGER },
+      Action: { type: STRING(50), allowNull: false },
+      Entity: { type: STRING(50), allowNull: false },
+      EntityId: { type: STRING(64) },
+      BeforeJson: { type: TEXT },
+      AfterJson: { type: TEXT },
+      Ip: { type: STRING(45) },
+      RequestId: { type: STRING(64) },
+      AtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { timestamps: false },
+  );
+  applyTenantGuard(AuditLog);
+
+  const IdempotencyKey = defineModel(
+    sequelize,
+    'IdempotencyKey',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      PrincipalKey: { type: STRING(40), allowNull: false },
+      Scope: { type: STRING(150), allowNull: false },
+      Key: { type: STRING(64), allowNull: false },
+      RequestHash: { type: STRING(64), allowNull: false },
+      Status: { type: STRING(20), allowNull: false },
+      ResponseCode: { type: INTEGER },
+      ResponseBody: { type: TEXT },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { updatedAt: false },
+  );
+  applyTenantGuard(IdempotencyKey);
+
+  const EmailOutbox = defineModel(sequelize, 'EmailOutbox', {
+    Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: true },
+    To: { type: STRING(254), allowNull: false },
+    TemplateKey: { type: STRING(50), allowNull: false },
+    PayloadJson: { type: TEXT, allowNull: false },
+    Status: { type: STRING(20), allowNull: false },
+    Attempts: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    NextAttemptAtUtc: { type: DATETIME2(), allowNull: false },
+    LastError: { type: STRING(1000) },
+    SentAtUtc: { type: DATETIME2() },
+    ...timestamps,
+  });
+  applyTenantGuard(EmailOutbox);
+
+  // ---- company & brand ------------------------------------------------------------------------
+  const tenantTable = (name, attrs, options) => {
+    const m = defineModel(sequelize, name, attrs, options);
+    applyTenantGuard(m);
+    return m;
+  };
+  const Company = tenantTable('Company', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    ShortName: { type: STRING(50), allowNull: false },
+    CompanyType: { type: STRING(20), allowNull: false },
+    Pan: { type: STRING(10), allowNull: false },
+    Cin: { type: STRING(21) },
+    Tan: { type: STRING(10) },
+    FssaiNumber: { type: STRING(14) },
+    IncorporatedOn: { type: DATEONLY },
+    LogoPath: { type: STRING(200) },
+    CurrencyId: { type: INTEGER },
+    TimeZoneId: { type: INTEGER },
+    RegAddressLine1: { type: STRING(200) },
+    RegAddressLine2: { type: STRING(200) },
+    RegStateId: { type: INTEGER },
+    RegCityId: { type: INTEGER },
+    RegPincode: { type: STRING(6) },
+    CommSameAsRegistered: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    CommAddressLine1: { type: STRING(200) },
+    CommAddressLine2: { type: STRING(200) },
+    CommStateId: { type: INTEGER },
+    CommCityId: { type: INTEGER },
+    CommPincode: { type: STRING(6) },
+    BusinessGroup: { type: STRING(150) },
+    IndustryType: { type: STRING(100) },
+    YearEstablished: { type: SMALLINT },
+    EmployeeCount: { type: INTEGER },
+    Website: { type: STRING(300) },
+    PrimaryActivity: { type: STRING(200) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+  const child = {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+  };
+  const CompanyGst = tenantTable('CompanyGst', {
+    ...child,
+    StateId: { type: INTEGER, allowNull: false },
+    Gstin: { type: STRING(15), allowNull: false },
+    RegistrationType: { type: STRING(20), allowNull: false },
+    RegisteredOn: { type: DATEONLY },
+    IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    ...timestamps,
+    ...audited,
+  });
+  const CompanyContact = tenantTable('CompanyContact', {
+    ...child,
+    Name: { type: STRING(150), allowNull: false },
+    Designation: { type: STRING(100) },
+    Email: { type: STRING(254) },
+    Phone: { type: STRING(20) },
+    Mobile: { type: STRING(20) },
+    IsPrimary: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...timestamps,
+    ...audited,
+  });
+  const CompanyDocument = tenantTable('CompanyDocument', {
+    ...child,
+    DocumentType: { type: STRING(30), allowNull: false },
+    FilePath: { type: STRING(200), allowNull: false },
+    FileName: { type: STRING(150), allowNull: false },
+    ExpiresOn: { type: DATEONLY },
+    IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    ...timestamps,
+    ...audited,
+  });
+  const Brand = tenantTable('Brand', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    ShortName: { type: STRING(50) },
+    Code: { type: STRING(20), allowNull: false },
+    LogoPath: { type: STRING(200) },
+    PrimaryColor: { type: STRING(7) },
+    SecondaryColor: { type: STRING(7) },
+    TextColor: { type: STRING(7) },
+    TagLine: { type: STRING(150) },
+    Website: { type: STRING(300) },
+    SupportEmail: { type: STRING(254) },
+    SupportPhone: { type: STRING(20) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+
+  const Cinema = tenantTable('Cinema', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CompanyId: { type: INTEGER, allowNull: false },
+    BrandId: { type: INTEGER },
+    Code: { type: STRING(20), allowNull: false },
+    ErpCode: { type: STRING(50) },
+    Name: { type: STRING(150), allowNull: false },
+    DisplayName: { type: STRING(150) },
+    CinemaTypeId: { type: INTEGER },
+    CinemaTierId: { type: INTEGER },
+    AreaId: { type: INTEGER },
+    RegionId: { type: INTEGER },
+    TerritoryId: { type: INTEGER },
+    StateId: { type: INTEGER, allowNull: false },
+    CityId: { type: INTEGER, allowNull: false },
+    AddressLine1: { type: STRING(250), allowNull: false },
+    AddressLine2: { type: STRING(250) },
+    Landmark: { type: STRING(150) },
+    Pincode: { type: STRING(6) },
+    Latitude: { type: DECIMAL(10, 7) },
+    Longitude: { type: DECIMAL(10, 7) },
+    TimeZoneId: { type: INTEGER, allowNull: false },
+    CurrencyId: { type: INTEGER },
+    BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
+    GstinOverride: { type: STRING(15) },
+    FssaiNumber: { type: STRING(14) },
+    FssaiExpiresOn: { type: DATEONLY },
+    Phone: { type: STRING(20) },
+    AlternatePhone: { type: STRING(20) },
+    Email: { type: STRING(254) },
+    Website: { type: STRING(300) },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+  const CinemaOperatingHours = tenantTable('CinemaOperatingHours', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    DayOfWeek: { type: TINYINT, allowNull: false },
+    IsClosed: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    OpensAt: { type: TIME },
+    ClosesAt: { type: TIME },
+    ...timestamps,
+    ...audited,
+  });
+  const UserCinema = tenantTable(
+    'UserCinema',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      UserId: { type: INTEGER, allowNull: false },
+      CinemaId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+
+  const Screen = tenantTable('Screen', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(20), allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    ScreenType: { type: STRING(20), allowNull: false },
+    Description: { type: STRING(500) },
+    WidthMeters: { type: DECIMAL(5, 2) },
+    HeightMeters: { type: DECIMAL(5, 2) },
+    CleaningMinutes: { type: SMALLINT, allowNull: false, defaultValue: 15 },
+    Capacity: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+    ...master,
+  });
+  const ScreenFormat = tenantTable(
+    'ScreenFormat',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      MovieFormatId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  const ScreenLayout = tenantTable('ScreenLayout', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER, allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    Status: { type: STRING(20), allowNull: false },
+    IsCurrent: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    GridRows: { type: SMALLINT, allowNull: false },
+    GridCols: { type: SMALLINT, allowNull: false },
+    SeatCount: { type: SMALLINT, allowNull: false },
+    PublishedAtUtc: { type: DATETIME2() },
+    PublishedBy: { type: INTEGER },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const Seat = tenantTable(
+    'Seat',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      ScreenLayoutId: { type: INTEGER, allowNull: false },
+      RowLabel: { type: STRING(3), allowNull: false },
+      SeatNumber: { type: SMALLINT, allowNull: false },
+      Label: { type: STRING(10), allowNull: false },
+      GridX: { type: SMALLINT, allowNull: false },
+      GridY: { type: SMALLINT, allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      SeatType: { type: STRING(20), allowNull: false, defaultValue: 'NORMAL' },
+      CoupleGroup: { type: SMALLINT },
+      IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { updatedAt: false },
+  );
+  const SeatBlock = tenantTable(
+    'SeatBlock',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      SeatId: { type: BIGINT, allowNull: false },
+      Reason: { type: STRING(20), allowNull: false },
+      FromUtc: { type: DATETIME2(), allowNull: false },
+      ToUtc: { type: DATETIME2() },
+      Note: { type: STRING(300) },
+      ReleasedAtUtc: { type: DATETIME2() },
+      ReleasedBy: { type: INTEGER },
+      RowVersion: { type: BLOB },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  const SeatStatusHistory = tenantTable(
+    'SeatStatusHistory',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      SeatId: { type: BIGINT, allowNull: false },
+      SeatBlockId: { type: BIGINT },
+      OldStatus: { type: STRING(20), allowNull: false },
+      NewStatus: { type: STRING(20), allowNull: false },
+      Reason: { type: STRING(20) },
+      Note: { type: STRING(300) },
+      ByUserId: { type: INTEGER },
+      AtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { timestamps: false },
+  );
+  const OnlineSeatRule = tenantTable('OnlineSeatRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER, allowNull: false },
+    SeatCategoryId: { type: INTEGER, allowNull: false },
+    SalesChannelId: { type: INTEGER, allowNull: false },
+    ReleaseMinutesBeforeShow: { type: SMALLINT },
+    MaxOnlinePercent: { type: TINYINT },
+    ...timestamps,
+    ...audited,
+  });
+
+  // Associations used by includes.
+  Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
+  User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
+  User.hasMany(UserCinema, { foreignKey: 'UserId', as: 'userCinemas' });
+  UserRole.belongsTo(Role, { foreignKey: 'RoleId', as: 'role' });
+  Role.hasMany(RolePermission, { foreignKey: 'RoleId', as: 'permissions' });
+
+  return {
+    Currency,
+    TimeZone,
+    Language,
+    Country,
+    State,
+    City,
+    Genre,
+    CensorRating,
+    MovieFormat,
+    SoundFormat,
+    UnitOfMeasure,
+    Area,
+    Region,
+    Territory,
+    FilmTerritory,
+    FilmTerritoryState,
+    CinemaType,
+    CinemaTier,
+    PaymentMode,
+    SeatCategory,
+    SalesChannel,
+    Company,
+    CompanyGst,
+    CompanyContact,
+    CompanyDocument,
+    Brand,
+    Cinema,
+    CinemaOperatingHours,
+    UserCinema,
+    Screen,
+    ScreenFormat,
+    ScreenLayout,
+    Seat,
+    SeatBlock,
+    SeatStatusHistory,
+    OnlineSeatRule,
+    Tenant,
+    TenantDomain,
+    TenantSetting,
+    User,
+    Role,
+    RolePermission,
+    UserRole,
+    RefreshToken,
+    PasswordResetToken,
+    AuditLog,
+    IdempotencyKey,
+    EmailOutbox,
+  };
+}
+
+module.exports = { defineModels };

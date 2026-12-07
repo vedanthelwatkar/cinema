@@ -13,6 +13,19 @@ ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON;  -- readers don't block w
 ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;
 ```
 
+The first migration (`202612040900-db-settings`) applies these. Switching RCSI needs every
+other session to leave the database, and SQL Server does not bound that wait: measured on
+SQL Server 2022, `WITH NO_WAIT` and `SET LOCK_TIMEOUT` both still block until the client gives
+up, whether the other session is idle or mid-transaction. `ROLLBACK IMMEDIATE` would kill other
+people's sessions on the client's server, so we don't use it. Instead the migration runs the
+ALTER on a pooled connection it holds exclusively, with a 5 s client-side timeout. If RCSI is still off after that, it
+stops with "close every other connection … then run db:migrate again" and changes nothing.
+**Operator step:** run the first `db:migrate` with the services stopped and no other
+connections to the database (SSMS query windows, sqlcmd, report tools). Later migrations don't
+need this, because the guard skips the ALTER once RCSI is on. `ALLOW_SNAPSHOT_ISOLATION ON` waits only for open
+transactions (idle sessions don't block it) and is bounded the same way. Covered by
+`packages/db/tests/migrations.int.test.js`.
+
 Two logins:
 - `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
   `db_datawriter` + EXECUTE. **Not** `db_owner`. Subject to RLS.
@@ -37,7 +50,11 @@ Migrations run with a separate DDL-capable login, never at app boot.
 | Status/enum | `VARCHAR(20)` + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
-`createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`. Soft delete only where
+`createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
+`@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a
+`defaultScope` excluding `PasswordHash`, `TokenHash` and `*Encrypted`.
+Tenant-owned child tables reference their parent with a composite
+`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Soft delete only where
 listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 
 **Constants mirror CHECK constraints.** Changing an enum = migration +
@@ -48,7 +65,7 @@ listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 Every tenant-owned table:
 ```
 Id            INT IDENTITY PRIMARY KEY
-TenantId      INT NOT NULL REFERENCES Tenant(Id)
+TenantId      INT NOT NULL REFERENCES Tenant(Id)   (child tables: via the composite (TenantId, ParentId) FK to their parent instead)
 ...
 IsActive      BIT NOT NULL DEFAULT 1          (masters only)
 CreatedAtUtc  DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME()
@@ -82,29 +99,36 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
 
 ### Users & access
-- `User` (TenantId NULL only for platform admins, Email, PasswordHash, Name, Mobile, Status, FailedLoginCount, LockedUntilUtc, LastLoginAtUtc)
+- `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, RowVersion — admin edits are compare-and-set)
 - `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
-- `UserRole` (UserId, RoleId), `UserCinema` (UserId, CinemaId) — restrict staff to cinemas
-- `RefreshToken` (UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
+- `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
+- `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17); composite FKs to `User` and `Cinema`, RLS; see D38
+- `RefreshToken` (TenantId NULL for platform admins (D15), UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
+- `PasswordResetToken` (TenantId NULL for platform admins, UserId, TokenHash, ExpiresAtUtc, UsedAtUtc) — single use, 30 min
 - `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
 
 ### Location & organisation masters (tenant)
-- `Area`, `Region`, `Territory`, `FilmTerritory` (+ state mapping)
+Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per tenant,
+upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
+- `Area` (+ `CityId` → City, `Pincode`), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
+- `FilmTerritoryState` (TenantId, FilmTerritoryId, StateId) — the territory's states, edited as one sub-resource
+- `CinemaType`, `CinemaTier`, `PaymentMode` (+ `ModeType` ONLINE/OFFLINE, `RequiresGateway`)
+- `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`)
+- `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
-- `CompanyContact`, `CompanyDocument` (Type, FilePath, ExpiresOn)
+- `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
 - `Brand` (CompanyId, Name, LogoPath, colours)
-- `CinemaType`, `CinemaTier`, `SalesChannel` (Code: WEB, APP, POS, BMS, DISTRICT, …), `PaymentMode`
 
 ### Cinema & screens
-- `CinemaComplex` (optional grouping), `Cinema` (CompanyId, BrandId, Code, Name, CityId, StateId, Address, Lat/Lng, TimeZone, BusinessDayStartHour default 6, CinemaTypeId, CinemaTierId, GstinOverride, IsActive)
-- `CinemaOperatingHours` (CinemaId, DayOfWeek, OpensAt, ClosesAt)
-- `Screen` (CinemaId, Name, Code, ScreenType, SupportedFormats, Capacity, CleaningMinutes default 15, IsActive)
-- `SeatCategory` (TenantId, Name e.g. Recliner/Gold/Silver, SortOrder, ColorHex)
-- `ScreenLayout` (ScreenId, Version, IsCurrent, PublishedAtUtc) — layouts are versioned
-- `Seat` BIGINT (ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup, IsActive)
-- `SeatBlock` (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL) — broken-seat blocking
-- `OnlineSeatRule` (ScreenId, SeatCategoryId, Channel, ReleaseMinutesBeforeShow / MaxOnlinePercent)
-- `SeatStatusHistory` (SeatId, OldStatus, NewStatus, Reason, ByUserId, AtUtc)
+- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
+- `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
+- `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
+- `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
+- `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent, GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
+- `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked. Not a full master on purpose: only CreatedAtUtc (draft seats are deleted and re-inserted on each save, published seats never change; who did it is in AuditLog)
+- `SeatBlock` BIGINT (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL = open, Note, ReleasedAtUtc/By) — broken-seat blocking; FK (TenantId, ScreenId, SeatId) → Seat. The only change after insert is the release (no UpdatedAtUtc/By)
+- `OnlineSeatRule` (ScreenId, SeatCategoryId, SalesChannelId, ReleaseMinutesBeforeShow 1–1440 / MaxOnlinePercent 0–100, exactly one by CHECK; unique per screen + category + channel)
+- `SeatStatusHistory` BIGINT (ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus AVAILABLE/BLOCKED, Reason, Note, ByUserId, AtUtc); FK (TenantId, SeatId, SeatBlockId) → SeatBlock, so a history row can't point at another seat's block
 
 ### Movies
 - `Distributor` (Name, GSTIN, contacts, address), `DistributorState`
@@ -139,7 +163,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentWebhookEvent` (Provider, EventId UNIQUE, Payload, SignatureValid, ProcessedAtUtc)
 - `Refund` (PaymentId, AmountPaise, GatewayRefundId, Status, Reason)
 - `CancellationPolicy` (TenantId, MinutesBeforeShow, RefundPercent, FeePaise)
-- `IdempotencyKey` (TenantId, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, Scope, Key)
+- `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
 ### Vouchers
 - `Voucher` (Code UQ per tenant, Type FLAT/PERCENT, ValuePaise / Percent, MaxDiscountPaise, MinOrderPaise, ValidFromUtc, ValidToUtc, TotalLimit, PerCustomerLimit, IsActive)
@@ -148,7 +172,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 
 ### Email
 - `EmailTemplate` (TenantId, Key BOOKING_CONFIRMED/…, Subject, BodyHtml)
-- `EmailOutbox` (TenantId, To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
+- `EmailOutbox` (TenantId NULL for platform mail (D15), To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
 
 ### Partner
 - `Partner` (TenantId, Name, Type BMS/DISTRICT/POS/OTHER, Status)
@@ -172,15 +196,33 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 
 ## Migrations
 
+- `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
+  `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
+  `IX_IdempotencyKey_ExpiresAtUtc` (purge) and filtered `IX_EmailOutbox_NextAttemptAtUtc` (sender).
+  FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
+  `IX_CompanyGst_StateId`, `IX_Company_*Id`, …) don't lead with TenantId either; they exist only
+  for the FK check on the global row. Global masters are never hard-deleted, so they are optional:
+  new tables may skip them (Cinema does).
+- Pattern CHECKs (`LIKE '[0-9]…'`) carry `COLLATE Latin1_General_BIN2`, so ranges never match
+  look-alike characters under a non-binary database collation.
+- Collation (Q22): use a Windows collation such as `Latin1_General_100_CI_AS`. Sequelize binds
+  strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
+  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans.
+
 - File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
 - **down()** must throw instead of dropping a table/column that holds rows. Never
-  run `down()` against production.
+  run `down()` against production. Row counts come from `sys.partitions` (D23) —
+  `COUNT(*)` under RLS would see zero rows.
+- Helpers: `packages/db/src/migrationHelpers.js` (`createTable`, `createIndex`,
+  `addConstraint`, `addTenantRls`, `dropTablesIfEmpty`). DDL is static SQL in the
+  migration file; existence checks take names as replacements.
 - Use `sp_rename` for renames (keeps data, indexes, FKs).
 - Name every constraint and index explicitly — no auto-generated names.
 - Large data changes run in batches, not one giant UPDATE.
-- RLS predicate/policy changes go in their own migration (see tenancy-and-security.md).
+- A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it
+  (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
 
 ## Querying rules (anti-N+1, anti-injection)
@@ -200,5 +242,23 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
    `{"$gt": …}`-style payloads). Joi strips unknown keys and validates scalar types.
 7. Heavy reads (seat maps, reports) may use hand-written parameterised SQL —
    faster and clearer than a deep ORM include.
-8. **Query-count tests:** `@cbp/common/test/queryCounter` wraps Sequelize logging;
+8. **Query-count tests:** `@cbp/db/test/queryCounter` hooks Sequelize's `beforeQuery` (D21);
    each list endpoint test asserts a fixed number of queries regardless of page size.
+9. **"Parent must be active / child must not exist" checks are lock-based** (D40). The
+   database runs `READ_COMMITTED_SNAPSHOT`: a plain read sees a snapshot and takes no locks,
+   so "deactivate a parent" and "create a child that references it" could both commit. Every
+   such check uses `LOCK` from `@cbp/db` (`packages/db/src/locks.js`):
+   - **Writer of a child** reads each *tenant-scoped* parent it depends on with `...LOCK.HOLD`
+     (`WITH (HOLDLOCK)`: shared lock held to commit). Global refs (City, State, TimeZone…)
+     stay unlocked: tenants can't deactivate them. Read the parent with HOLD even when the
+     reference didn't change if a parent-side rule depends on it (cinema → brand/company).
+   - **Deactivator / locker** does the RowVersion compare-and-set `UPDATE` *first* (X lock;
+     new HOLD readers now wait), *then* looks for children with `...LOCK.COMMITTED`
+     (`WITH (READCOMMITTEDLOCK)`: committed rows, waits for in-flight writers) and throws on
+     a hit so the whole transaction rolls back.
+   - In the generic master pattern: `checkRefs` (HOLD on tenant refs), `assertNotInUse`
+     after the CAS (`usedBy`), and `config.lockedChecks` for rules such as the brand → company
+     lock and the company PAN lock. Tests: call order in `masters.locking.test.js`; the
+     two-connection race, both orders, in `masters.locking.int.test.js`.
+   - A lock cycle is resolved by SQL Server choosing a deadlock victim (error 1205); the
+     request fails and can be retried. Keep these transactions short.

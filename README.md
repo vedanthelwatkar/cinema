@@ -22,4 +22,18 @@ npm run db:seed
 npm run dev:backoffice     # and the other services / apps you need
 ```
 
+The database must exist before `packages/db/scripts/create-logins.sql` runs, because the script
+doesn't create it. Run the **first** `db:migrate` with the services stopped and no other
+connections to the database (close SSMS query windows, sqlcmd, report tools): it switches on
+READ_COMMITTED_SNAPSHOT, and otherwise it stops after 5 s and asks you to close them.
+
 See [docs/architecture.md](docs/architecture.md) for ports, env vars and jobs.
+
+## Tests
+```bash
+npm test                   # unit tests, every workspace (no database)
+npm run test:integration   # real SQL Server; reads .env.integration (see .env.integration.example)
+TEST_LOG=1 LOG_LEVEL=debug npm run test:integration   # also print service logs (the error behind a 500)
+```
+Integration tests need a SQL Server 2019+ database with the three logins from
+`packages/db/scripts/create-logins.sql`; the run applies migrations first (as the migrator login).

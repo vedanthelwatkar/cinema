@@ -1,0 +1,529 @@
+// Every master screen is described here and talks to the server only through the generated
+// client (src/api/generated). The list/drawer page (MasterListPage) is the same for all.
+import * as api from '../api/generated/backoffice';
+import type { FieldDef, FieldGroup, Option, RefSource } from './fields';
+
+/** A generated client call; arguments are typed by the generated function itself. */
+type Call = (...args: never[]) => Promise<{ data: unknown; status: number }>;
+
+export interface Row {
+  id: number;
+  isActive: boolean;
+  rowVersion: string | null;
+  [k: string]: unknown;
+}
+
+export interface Page {
+  items: Row[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface Column {
+  key: string;
+  title: string;
+  /** render a ref id through this source's labels */
+  ref?: RefSource;
+  color?: boolean;
+  bool?: boolean;
+}
+
+export interface MasterResource {
+  key: string;
+  title: string;
+  /** singular, for buttons and drawer titles */
+  noun: string;
+  api: { list: Call; get: Call; create: Call; update: Call; activate: Call; deactivate: Call };
+  columns: Column[];
+  groups: FieldGroup[];
+  /** list filters (query params) beyond q / isActive */
+  filters: FieldDef[];
+  /** open a full page instead of the drawer (tabbed records) */
+  detailPath?: (id: number | 'new') => string;
+  /** rows that the server treats as read-only system rows */
+  isSystemRow?: (row: Row) => boolean;
+}
+
+// ---- reference sources (dropdowns) ------------------------------------------------------------
+
+type Lister = (params: never) => Promise<{ data: unknown }>;
+
+/** Options from a generated list call: active rows, searched by q, optionally filtered. */
+export function refFrom(
+  list: Lister,
+  label = (r: Row) => String(r.name),
+  dependsOn?: RefSource['dependsOn'],
+): RefSource {
+  return {
+    dependsOn,
+    async load(q, filter) {
+      const params = { pageSize: 100, isActive: true, ...(q ? { q } : {}), ...filter };
+      const res = await list(params as never);
+      return ((res.data as Page).items ?? []).map((r): Option => ({ value: r.id, label: label(r) }));
+    },
+  };
+}
+
+export const refs = {
+  state: refFrom(api.listStates as Lister),
+  city: refFrom(api.listCities as Lister, (r) => String(r.name), { field: 'stateId', param: 'stateId' }),
+  regCity: refFrom(api.listCities as Lister, (r) => String(r.name), {
+    field: 'regStateId',
+    param: 'stateId',
+  }),
+  commCity: refFrom(api.listCities as Lister, (r) => String(r.name), {
+    field: 'commStateId',
+    param: 'stateId',
+  }),
+  currency: refFrom(api.listCurrencies as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
+  timeZone: refFrom(api.listTimeZones as Lister, (r) => String(r.ianaName)),
+  company: refFrom(api.listCompanies as Lister),
+  brand: refFrom(api.listBrands as Lister, (r) => String(r.name), { field: 'companyId', param: 'companyId' }),
+  cinemaType: refFrom(api.listCinemaTypes as Lister),
+  cinemaTier: refFrom(api.listCinemaTiers as Lister),
+  area: refFrom(api.listAreas as Lister),
+  region: refFrom(api.listRegions as Lister),
+  territory: refFrom(api.listTerritories as Lister),
+  cinema: refFrom(api.listCinemas as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
+};
+
+const opts = (o: Record<string, string>): Option[] =>
+  Object.values(o).map((v) => ({
+    value: v,
+    label: v
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase()),
+  }));
+
+// ---- simple tenant masters --------------------------------------------------------------------
+
+const nameCode: FieldDef[] = [
+  { name: 'name', label: 'Name', kind: 'text', required: true },
+  { name: 'code', label: 'Code', kind: 'text', required: true, placeholder: 'UPPER_CASE' },
+];
+const description: FieldDef = { name: 'description', label: 'Description', kind: 'textarea', span: 24 };
+const baseColumns: Column[] = [
+  { key: 'code', title: 'Code' },
+  { key: 'name', title: 'Name' },
+];
+
+function simple(
+  key: string,
+  title: string,
+  noun: string,
+  calls: MasterResource['api'],
+  extra: FieldDef[] = [],
+  extraColumns: Column[] = [],
+  filters: FieldDef[] = [],
+): MasterResource {
+  return {
+    key,
+    title,
+    noun,
+    api: calls,
+    columns: [...baseColumns, ...extraColumns],
+    groups: [{ fields: [...nameCode, ...extra, description] }],
+    filters,
+  };
+}
+
+const cityField: FieldDef = {
+  name: 'cityId',
+  label: 'City',
+  kind: 'ref',
+  ref: refFrom(api.listCities as Lister),
+};
+const stateField: FieldDef = { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state };
+const channel = (name: string): FieldDef => ({
+  name,
+  label: 'Type',
+  kind: 'select',
+  required: true,
+  options: opts(api.SalesChannelInputChannelType),
+});
+
+export const SIMPLE_MASTERS: MasterResource[] = [
+  simple(
+    'areas',
+    'Areas',
+    'Area',
+    {
+      list: api.listAreas,
+      get: api.getArea,
+      create: api.createArea,
+      update: api.updateArea,
+      activate: api.activateArea,
+      deactivate: api.deactivateArea,
+    },
+    [cityField, { name: 'pincode', label: 'Pincode', kind: 'text' }],
+    [{ key: 'pincode', title: 'Pincode' }],
+    [cityField],
+  ),
+  simple('regions', 'Regions', 'Region', {
+    list: api.listRegions,
+    get: api.getRegion,
+    create: api.createRegion,
+    update: api.updateRegion,
+    activate: api.activateRegion,
+    deactivate: api.deactivateRegion,
+  }),
+  simple(
+    'territories',
+    'Territories',
+    'Territory',
+    {
+      list: api.listTerritories,
+      get: api.getTerritory,
+      create: api.createTerritory,
+      update: api.updateTerritory,
+      activate: api.activateTerritory,
+      deactivate: api.deactivateTerritory,
+    },
+    [stateField],
+    [],
+    [stateField],
+  ),
+  simple('film-territories', 'Film territories', 'Film territory', {
+    list: api.listFilmTerritories,
+    get: api.getFilmTerritory,
+    create: api.createFilmTerritory,
+    update: api.updateFilmTerritory,
+    activate: api.activateFilmTerritory,
+    deactivate: api.deactivateFilmTerritory,
+  }),
+  simple('cinema-types', 'Cinema types', 'Cinema type', {
+    list: api.listCinemaTypes,
+    get: api.getCinemaType,
+    create: api.createCinemaType,
+    update: api.updateCinemaType,
+    activate: api.activateCinemaType,
+    deactivate: api.deactivateCinemaType,
+  }),
+  simple('cinema-tiers', 'Cinema tiers', 'Cinema tier', {
+    list: api.listCinemaTiers,
+    get: api.getCinemaTier,
+    create: api.createCinemaTier,
+    update: api.updateCinemaTier,
+    activate: api.activateCinemaTier,
+    deactivate: api.deactivateCinemaTier,
+  }),
+  simple(
+    'payment-modes',
+    'Payment modes',
+    'Payment mode',
+    {
+      list: api.listPaymentModes,
+      get: api.getPaymentMode,
+      create: api.createPaymentMode,
+      update: api.updatePaymentMode,
+      activate: api.activatePaymentMode,
+      deactivate: api.deactivatePaymentMode,
+    },
+    [channel('modeType'), { name: 'requiresGateway', label: 'Requires gateway', kind: 'switch' }],
+    [{ key: 'modeType', title: 'Type' }],
+  ),
+  simple(
+    'seat-categories',
+    'Seat categories',
+    'Seat category',
+    {
+      list: api.listSeatCategories,
+      get: api.getSeatCategory,
+      create: api.createSeatCategory,
+      update: api.updateSeatCategory,
+      activate: api.activateSeatCategory,
+      deactivate: api.deactivateSeatCategory,
+    },
+    [
+      { name: 'colorHex', label: 'Colour', kind: 'color', required: true },
+      { name: 'sortOrder', label: 'Sort order', kind: 'number', min: 0 },
+    ],
+    [
+      { key: 'colorHex', title: 'Colour', color: true },
+      { key: 'sortOrder', title: 'Order' },
+    ],
+  ),
+  {
+    ...simple(
+      'sales-channels',
+      'Sales channels',
+      'Sales channel',
+      {
+        list: api.listSalesChannels,
+        get: api.getSalesChannel,
+        create: api.createSalesChannel,
+        update: api.updateSalesChannel,
+        activate: api.activateSalesChannel,
+        deactivate: api.deactivateSalesChannel,
+      },
+      [channel('channelType')],
+      [
+        { key: 'channelType', title: 'Type' },
+        { key: 'isSystem', title: 'System', bool: true },
+      ],
+    ),
+    isSystemRow: (r) => r.isSystem === true,
+  },
+];
+
+// ---- company & brand --------------------------------------------------------------------------
+
+const address = (prefix: 'reg' | 'comm', cityRef: RefSource): FieldDef[] => [
+  { name: `${prefix}AddressLine1`, label: 'Address line 1', kind: 'text', span: 24 },
+  { name: `${prefix}AddressLine2`, label: 'Address line 2', kind: 'text', span: 24 },
+  { name: `${prefix}StateId`, label: 'State', kind: 'ref', ref: refs.state, span: 8 },
+  { name: `${prefix}CityId`, label: 'City', kind: 'ref', ref: cityRef, span: 8 },
+  { name: `${prefix}Pincode`, label: 'Pincode', kind: 'text', span: 8 },
+];
+
+export const COMPANY_GROUPS: FieldGroup[] = [
+  {
+    title: 'Company',
+    fields: [
+      { name: 'name', label: 'Legal name', kind: 'text', required: true },
+      { name: 'shortName', label: 'Short name', kind: 'text', required: true },
+      {
+        name: 'companyType',
+        label: 'Company type',
+        kind: 'select',
+        required: true,
+        options: opts(api.CompanyInputCompanyType),
+      },
+      { name: 'incorporatedOn', label: 'Incorporated on', kind: 'date' },
+      { name: 'pan', label: 'PAN', kind: 'text', required: true, placeholder: 'AAAAA9999A' },
+      { name: 'cin', label: 'CIN / LLPIN', kind: 'text' },
+      { name: 'tan', label: 'TAN', kind: 'text' },
+      { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },
+      { name: 'currencyId', label: 'Currency', kind: 'ref', ref: refs.currency },
+      { name: 'timeZoneId', label: 'Time zone', kind: 'ref', ref: refs.timeZone },
+      { name: 'logoPath', label: 'Logo', kind: 'image', entity: 'company-logo', span: 24 },
+    ],
+  },
+  { title: 'Registered address', fields: address('reg', refs.regCity) },
+  {
+    title: 'Communication address',
+    fields: [
+      { name: 'commSameAsRegistered', label: 'Same as registered', kind: 'switch', span: 24 },
+      ...address('comm', refs.commCity),
+    ],
+  },
+  {
+    title: 'Business',
+    fields: [
+      { name: 'businessGroup', label: 'Business group', kind: 'text' },
+      { name: 'industryType', label: 'Industry type', kind: 'text' },
+      { name: 'yearEstablished', label: 'Year established', kind: 'number', min: 1800, max: 2100 },
+      { name: 'employeeCount', label: 'Employees', kind: 'number', min: 0 },
+      { name: 'website', label: 'Website', kind: 'text' },
+      { name: 'primaryActivity', label: 'Primary activity', kind: 'text' },
+      { name: 'remarks', label: 'Remarks', kind: 'textarea', span: 24 },
+    ],
+  },
+];
+
+export const COMPANIES: MasterResource = {
+  key: 'companies',
+  title: 'Companies',
+  noun: 'Company',
+  api: {
+    list: api.listCompanies,
+    get: api.getCompany,
+    create: api.createCompany,
+    update: api.updateCompany,
+    activate: api.activateCompany,
+    deactivate: api.deactivateCompany,
+  },
+  columns: [
+    { key: 'name', title: 'Name' },
+    { key: 'shortName', title: 'Short name' },
+    { key: 'pan', title: 'PAN' },
+    { key: 'companyType', title: 'Type' },
+  ],
+  groups: COMPANY_GROUPS,
+  filters: [
+    { name: 'companyType', label: 'Type', kind: 'select', options: opts(api.CompanyInputCompanyType) },
+  ],
+  detailPath: (id) => `/masters/companies/${id}`,
+};
+
+export const BRANDS: MasterResource = {
+  key: 'brands',
+  title: 'Brands',
+  noun: 'Brand',
+  api: {
+    list: api.listBrands,
+    get: api.getBrand,
+    create: api.createBrand,
+    update: api.updateBrand,
+    activate: api.activateBrand,
+    deactivate: api.deactivateBrand,
+  },
+  columns: [
+    { key: 'code', title: 'Code' },
+    { key: 'name', title: 'Name' },
+    { key: 'companyId', title: 'Company', ref: refs.company },
+    { key: 'primaryColor', title: 'Colour', color: true },
+  ],
+  groups: [
+    {
+      fields: [
+        { name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company, required: true, span: 24 },
+        { name: 'name', label: 'Name', kind: 'text', required: true },
+        { name: 'code', label: 'Code', kind: 'text', required: true },
+        { name: 'shortName', label: 'Short name', kind: 'text' },
+        { name: 'tagLine', label: 'Tag line', kind: 'text' },
+        { name: 'logoPath', label: 'Logo', kind: 'image', entity: 'brand', span: 24 },
+        { name: 'primaryColor', label: 'Primary colour', kind: 'color', span: 8 },
+        { name: 'secondaryColor', label: 'Secondary colour', kind: 'color', span: 8 },
+        { name: 'textColor', label: 'Text colour', kind: 'color', span: 8 },
+        { name: 'website', label: 'Website', kind: 'text' },
+        { name: 'supportEmail', label: 'Support email', kind: 'text' },
+        { name: 'supportPhone', label: 'Support phone', kind: 'text' },
+        { name: 'remarks', label: 'Remarks', kind: 'textarea', span: 24 },
+      ],
+    },
+  ],
+  filters: [{ name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company }],
+};
+
+// ---- cinema -----------------------------------------------------------------------------------
+
+export const CINEMA_GROUPS: FieldGroup[] = [
+  {
+    title: 'Cinema',
+    fields: [
+      { name: 'name', label: 'Name', kind: 'text', required: true },
+      { name: 'code', label: 'Code', kind: 'text', required: true },
+      { name: 'displayName', label: 'Display name', kind: 'text' },
+      { name: 'erpCode', label: 'ERP code', kind: 'text' },
+      { name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company, required: true },
+      { name: 'brandId', label: 'Brand', kind: 'ref', ref: refs.brand },
+      { name: 'cinemaTypeId', label: 'Cinema type', kind: 'ref', ref: refs.cinemaType },
+      { name: 'cinemaTierId', label: 'Cinema tier', kind: 'ref', ref: refs.cinemaTier },
+    ],
+  },
+  {
+    title: 'Location',
+    fields: [
+      { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true, span: 8 },
+      { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
+      { name: 'pincode', label: 'Pincode', kind: 'text', span: 8 },
+      { name: 'addressLine1', label: 'Address line 1', kind: 'text', required: true, span: 24 },
+      { name: 'addressLine2', label: 'Address line 2', kind: 'text', span: 24 },
+      { name: 'landmark', label: 'Landmark', kind: 'text' },
+      { name: 'areaId', label: 'Area', kind: 'ref', ref: refs.area },
+      { name: 'regionId', label: 'Region', kind: 'ref', ref: refs.region },
+      { name: 'territoryId', label: 'Territory', kind: 'ref', ref: refs.territory },
+      { name: 'latitude', label: 'Latitude', kind: 'number', min: -90, max: 90 },
+      { name: 'longitude', label: 'Longitude', kind: 'number', min: -180, max: 180 },
+    ],
+  },
+  {
+    title: 'Operations & compliance',
+    fields: [
+      { name: 'timeZoneId', label: 'Time zone', kind: 'ref', ref: refs.timeZone, required: true },
+      { name: 'currencyId', label: 'Currency', kind: 'ref', ref: refs.currency },
+      {
+        name: 'businessDayStartHour',
+        label: 'Business day starts at (hour)',
+        kind: 'number',
+        min: 0,
+        max: 23,
+        help: 'Empty on a new cinema = tenant default; empty on edit keeps the current hour',
+      },
+      { name: 'gstinOverride', label: 'GSTIN override', kind: 'text' },
+      { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },
+      { name: 'fssaiExpiresOn', label: 'FSSAI expires on', kind: 'date' },
+      { name: 'phone', label: 'Phone', kind: 'text' },
+      { name: 'alternatePhone', label: 'Alternate phone', kind: 'text' },
+      { name: 'email', label: 'Email', kind: 'text' },
+      { name: 'website', label: 'Website', kind: 'text' },
+      { name: 'remarks', label: 'Remarks', kind: 'textarea', span: 24 },
+    ],
+  },
+];
+
+export const CINEMAS: MasterResource = {
+  key: 'cinemas',
+  title: 'Cinemas',
+  noun: 'Cinema',
+  api: {
+    list: api.listCinemas,
+    get: api.getCinema,
+    create: api.createCinema,
+    update: api.updateCinema,
+    activate: api.activateCinema,
+    deactivate: api.deactivateCinema,
+  },
+  columns: [
+    { key: 'code', title: 'Code' },
+    { key: 'name', title: 'Name' },
+    { key: 'cityId', title: 'City', ref: refFrom(api.listCities as Lister) },
+    { key: 'companyId', title: 'Company', ref: refs.company },
+  ],
+  groups: CINEMA_GROUPS,
+  filters: [
+    { name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company },
+    { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state },
+  ],
+  detailPath: (id) => `/cinemas/${id}`,
+};
+
+export const SCREENS: MasterResource = {
+  key: 'screens',
+  title: 'Screens',
+  noun: 'Screen',
+  api: {
+    list: api.listScreens,
+    get: api.getScreen,
+    create: api.createScreen,
+    update: api.updateScreen,
+    activate: api.activateScreen,
+    deactivate: api.deactivateScreen,
+  },
+  columns: [
+    { key: 'code', title: 'Code' },
+    { key: 'name', title: 'Name' },
+    { key: 'cinemaId', title: 'Cinema', ref: refs.cinema },
+    { key: 'screenType', title: 'Type' },
+    { key: 'capacity', title: 'Seats' },
+  ],
+  groups: [
+    {
+      fields: [
+        { name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema, required: true },
+        {
+          name: 'screenType',
+          label: 'Screen type',
+          kind: 'select',
+          required: true,
+          options: opts(api.ScreenInputScreenType),
+        },
+        ...nameCode,
+        {
+          name: 'cleaningMinutes',
+          label: 'Cleaning time (minutes)',
+          kind: 'number',
+          min: 0,
+          max: 120,
+          help: 'Gap kept free after each show; empty = 15',
+        },
+        { name: 'widthMeters', label: 'Screen width (m)', kind: 'number', min: 0 },
+        { name: 'heightMeters', label: 'Screen height (m)', kind: 'number', min: 0 },
+        description,
+      ],
+    },
+  ],
+  filters: [
+    { name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema },
+    { name: 'screenType', label: 'Type', kind: 'select', options: opts(api.ScreenInputScreenType) },
+  ],
+  detailPath: (id) => `/screens/${id}`,
+};
+
+/** The Masters screen's list, in mockup order. */
+export const MASTERS_MENU: MasterResource[] = [COMPANIES, BRANDS, ...SIMPLE_MASTERS];
+
+export const allFields = (groups: FieldGroup[]): FieldDef[] => groups.flatMap((g) => g.fields);

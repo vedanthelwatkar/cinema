@@ -1,0 +1,123 @@
+'use strict';
+// Cinema against real SQL Server (RLS on, real principal loader): composite FKs and RLS keep
+// tenants apart, and UserCinema restricts a cinema_manager who logs in for real.
+const request = require('supertest');
+const bcrypt = require('bcryptjs');
+const { closeDb, withSystemContext } = require('@cbp/db');
+const { setup, sql } = require('./intSetup');
+
+let app;
+let login;
+let A;
+let B;
+let geo;
+const BASE = '/api/admin/cinemas';
+const as = (auth, req) => req.set('Authorization', auth);
+
+beforeAll(async () => {
+  ({
+    app,
+    login,
+    tenants: [A, B],
+  } = await setup(2));
+  [geo] = await sql(
+    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId
+       FROM dbo.City c WHERE c.IsActive = 1 ORDER BY c.Id`,
+  );
+});
+afterAll(() => closeDb());
+
+async function companyFor(t, pan) {
+  const res = await as(t.auth, request(app).post('/api/admin/masters/companies')).send({
+    name: `Co ${pan}`,
+    shortName: 'Co',
+    companyType: 'PRIVATE_LIMITED',
+    pan,
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+async function cinemaFor(t, companyId, code) {
+  const res = await as(t.auth, request(app).post(BASE)).send({
+    companyId,
+    code,
+    name: `Cinema ${code}`,
+    stateId: geo.StateId,
+    cityId: geo.CityId,
+    addressLine1: 'Main Road',
+    timeZoneId: geo.TimeZoneId,
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+/** A cinema_manager in tenant t, assigned to `cinemaIds`, logged in through the real endpoint. */
+async function manager(t, cinemaIds) {
+  const email = `mgr-${t.code}-${cinemaIds.join('-') || 'none'}@example.test`;
+  const password = 'cinema manager passphrase';
+  await withSystemContext('test:seed-cinema-manager', async () => {
+    const [u] = await sql(
+      `INSERT INTO dbo.[User] (TenantId, Email, PasswordHash, Name) OUTPUT INSERTED.Id AS id
+       VALUES (:t, :e, :h, 'Manager')`,
+      { t: t.id, e: email, h: bcrypt.hashSync(password, 4) },
+    );
+    await sql(
+      `INSERT INTO dbo.UserRole (TenantId, UserId, RoleId)
+       SELECT :t, :u, r.Id FROM dbo.Role r WHERE r.TenantId = :t AND r.Name = 'cinema_manager' AND r.IsSystem = 1`,
+      { t: t.id, u: u.id },
+    );
+    for (const c of cinemaIds)
+      await sql('INSERT INTO dbo.UserCinema (TenantId, UserId, CinemaId) VALUES (:t, :u, :c)', {
+        t: t.id,
+        u: u.id,
+        c,
+      });
+  });
+  return login(email, password);
+}
+
+test('business-day start defaults from the tenant setting; tenant B → 404', async () => {
+  const co = await companyFor(A, 'AAPFU0939F');
+  const c = await cinemaFor(A, co.id, 'INT01');
+  expect(c.businessDayStartHour).toBe(6);
+  expect((await as(B.auth, request(app).get(`${BASE}/${c.id}`))).status).toBe(404);
+  expect((await as(B.auth, request(app).get(`${BASE}?q=INT01`))).body.total).toBe(0);
+});
+
+test('UserCinema: assigned cinemas only; none assigned → sees nothing; cannot create', async () => {
+  const co = await companyFor(A, 'AAAAA1111A');
+  const mine = await cinemaFor(A, co.id, 'INT02');
+  const other = await cinemaFor(A, co.id, 'INT03');
+  const mgr = await manager(A, [mine.id]);
+  const list = await as(mgr, request(app).get(`${BASE}?pageSize=100`));
+  expect(list.body.items.map((i) => i.id)).toEqual([mine.id]);
+  expect((await as(mgr, request(app).get(`${BASE}/${other.id}`))).status).toBe(404);
+  const create = await as(mgr, request(app).post(BASE)).send({
+    companyId: co.id,
+    code: 'INT09',
+    name: 'Not allowed',
+    stateId: geo.StateId,
+    cityId: geo.CityId,
+    addressLine1: 'Main Road',
+    timeZoneId: geo.TimeZoneId,
+  });
+  expect(create.status).toBe(403);
+  const nobody = await manager(A, []);
+  expect((await as(nobody, request(app).get(BASE))).body.total).toBe(0);
+});
+
+test("operating hours round-trip through TIME(0); another tenant's cinema → 404", async () => {
+  const co = await companyFor(A, 'AAAAA2222A');
+  const c = await cinemaFor(A, co.id, 'INT04');
+  const res = await as(A.auth, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+    rowVersion: c.rowVersion,
+    items: [
+      { dayOfWeek: 5, opensAt: '09:30', closesAt: '01:00' },
+      { dayOfWeek: 7, isClosed: true },
+    ],
+  });
+  expect(res.status).toBe(200);
+  expect(res.body.items[0]).toEqual({ dayOfWeek: 5, isClosed: false, opensAt: '09:30', closesAt: '01:00' });
+  expect((await as(B.auth, request(app).get(`${BASE}/${c.id}/operating-hours`))).status).toBe(404);
+});

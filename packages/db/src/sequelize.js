@@ -1,0 +1,38 @@
+'use strict';
+const { Sequelize } = require('sequelize');
+const { namespace } = require('./cls');
+
+// Every query inside a transaction callback picks up the transaction from CLS.
+Sequelize.useCLS(namespace);
+
+/**
+ * @param {object} cfg validated env (DB_* keys from @cbp/common/env parts.db)
+ * @param {{ user?: string, password?: string }} [override] e.g. the migration login
+ */
+function createSequelize(cfg, override = {}) {
+  return new Sequelize(cfg.DB_NAME, override.user || cfg.DB_USER, override.password || cfg.DB_PASSWORD, {
+    dialect: 'mssql',
+    host: cfg.DB_HOST,
+    port: cfg.DB_PORT,
+    timezone: '+00:00',
+    logging: false,
+    pool: {
+      max: cfg.DB_POOL_MAX,
+      min: cfg.DB_POOL_MIN,
+      acquire: cfg.DB_POOL_ACQUIRE_MS,
+      idle: cfg.DB_POOL_IDLE_MS,
+    },
+    dialectOptions: {
+      options: {
+        encrypt: cfg.DB_ENCRYPT,
+        trustServerCertificate: cfg.DB_TRUST_SERVER_CERTIFICATE,
+        useUTC: true,
+        enableArithAbort: true,
+        requestTimeout: cfg.DB_REQUEST_TIMEOUT_MS || 30000,
+      },
+    },
+    define: { freezeTableName: true },
+  });
+}
+
+module.exports = { createSequelize };

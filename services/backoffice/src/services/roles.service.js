@@ -1,0 +1,236 @@
+'use strict';
+// Roles (docs/backoffice.md → Tenant & users; tenancy-and-security.md → Authorization). Module
+// Roles. System roles (seeded per tenant) are read-only; custom roles carry a module × action
+// grid in RolePermission. Rules (D41):
+//   - the caller must hold every permission of the role before AND after the change (nobody
+//     grants beyond themselves, nor edits a role stronger than themselves);
+//   - nobody edits or deletes a role they hold (that would change their own permissions);
+//   - delete only when no user holds it: CAS the role first (X lock; assignments read roles
+//     with LOCK.HOLD, so they wait), then look for holders with LOCK.COMMITTED (D40).
+// Permissions are returned as { Module: ['delete', 'edit', 'read'] } (same shape as /auth/me).
+const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { ACTIONS } = require('@cbp/common/constants');
+const { NotFoundError, ForbiddenError, ConflictError, CODES } = require('@cbp/common/errors');
+const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
+
+const ROLE_ATTRS = ['Id', 'Name', 'IsSystem', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
+const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'];
+const SORT = { name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' };
+
+function permsFromRows(rows) {
+  const out = {};
+  for (const p of rows) {
+    const actions = [
+      p.CanDelete && ACTIONS.delete,
+      p.CanEdit && ACTIONS.edit,
+      p.CanRead && ACTIONS.read,
+    ].filter(Boolean);
+    if (actions.length) out[p.Module] = actions;
+  }
+  return out;
+}
+
+function toDto(role, permissions) {
+  const r = typeof role.get === 'function' ? role.get({ plain: true }) : role;
+  return {
+    id: r.Id,
+    name: r.Name,
+    isSystem: Boolean(r.IsSystem),
+    permissions,
+    rowVersion: rowVersionOf(r).toString('base64'),
+    createdAtUtc: new Date(r.CreatedAtUtc).toISOString(),
+    updatedAtUtc: new Date(r.UpdatedAtUtc).toISOString(),
+  };
+}
+
+/** Every (module, action) of `perms` that the caller lacks. */
+function beyondCaller(ctx, perms) {
+  const held = ctx.permissions || {};
+  const missing = [];
+  for (const [module, actions] of Object.entries(perms))
+    for (const a of actions) if (!(held[module] || []).includes(a)) missing.push(`${module}:${a}`);
+  return missing;
+}
+
+function createRolesService() {
+  const m = () => getModels();
+
+  async function permsOf(ctx, roleIds) {
+    const byRole = new Map(roleIds.map((id) => [id, []]));
+    if (!roleIds.length) return new Map();
+    const rows = await m().RolePermission.findAll({
+      where: withTenant(ctx, { RoleId: { [Op.in]: roleIds } }),
+      attributes: PERM_ATTRS,
+    });
+    for (const r of rows) byRole.get(r.RoleId).push(r);
+    return new Map([...byRole].map(([id, list]) => [id, permsFromRows(list)]));
+  }
+
+  async function findRole(ctx, id, lock = {}) {
+    const row = await m().Role.findOne({
+      where: withTenant(ctx, { Id: id }),
+      attributes: ROLE_ATTRS,
+      ...lock,
+    });
+    if (!row) throw new NotFoundError();
+    return row;
+  }
+
+  async function detail(ctx, id) {
+    const row = await findRole(ctx, id);
+    return toDto(row, (await permsOf(ctx, [id])).get(id));
+  }
+
+  async function list(ctx, query) {
+    return withTransaction(ctx, async () => {
+      const where = {};
+      if (query.isSystem !== undefined) where.IsSystem = query.isSystem;
+      if (query.q) where.Name = { [Op.like]: `%${escapeLike(query.q)}%` };
+      const { rows, count } = await m().Role.findAndCountAll({
+        where: withTenant(ctx, where),
+        attributes: ROLE_ATTRS,
+        ...toFindOptions(query, SORT),
+      });
+      const perms = await permsOf(
+        ctx,
+        rows.map((r) => r.Id),
+      );
+      return pageResult(
+        rows.map((r) => toDto(r, perms.get(r.Id))),
+        count,
+        query,
+      );
+    });
+  }
+
+  const get = (ctx, id) => withTransaction(ctx, () => detail(ctx, id));
+
+  /** Roles are shared by every cinema of the tenant: a cinema-restricted user can't change them. */
+  function assertTenantWide(ctx) {
+    if (ctx.cinemaIds !== null)
+      throw new ForbiddenError('Roles apply to every cinema; only a tenant-wide user can change them.');
+  }
+
+  function assertWithinCaller(ctx, perms) {
+    const missing = beyondCaller(ctx, perms);
+    if (missing.length)
+      throw new ForbiddenError(`You can't grant permissions you don't hold: ${missing.join(', ')}.`);
+  }
+
+  /** Writable custom role: not system, not held by the caller. */
+  async function writable(ctx, id, rowVersion) {
+    const row = await findRole(ctx, id);
+    const r = row.get({ plain: true });
+    if (r.IsSystem) throw new ForbiddenError('System roles are read-only.');
+    const mine = await m().UserRole.findOne({
+      where: withTenant(ctx, { UserId: ctx.userId, RoleId: id }),
+      attributes: ['Id'],
+    });
+    if (mine) throw new ForbiddenError("You can't change a role you hold.");
+    if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(r))) throw stale();
+    return r;
+  }
+
+  async function casRole(ctx, id, rowVersion, values) {
+    const [n] = await m().Role.update(
+      { ...values, UpdatedBy: ctx.userId },
+      {
+        where: withTenant(ctx, { Id: id, IsSystem: false, RowVersion: Buffer.from(rowVersion, 'base64') }),
+        fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
+      },
+    );
+    if (n !== 1) throw stale();
+  }
+
+  async function writePerms(ctx, roleId, perms) {
+    const rows = Object.entries(perms)
+      .filter(([, actions]) => actions.length)
+      .map(([Module, actions]) => ({
+        TenantId: ctx.tenantId,
+        RoleId: roleId,
+        Module,
+        CanRead: actions.includes(ACTIONS.read),
+        CanEdit: actions.includes(ACTIONS.edit),
+        CanDelete: actions.includes(ACTIONS.delete),
+      }));
+    if (rows.length) await m().RolePermission.bulkCreate(rows);
+  }
+
+  const duplicate = () =>
+    new ConflictError(CODES.DUPLICATE, 'This name is already in use.', { field: 'name' });
+
+  async function create(ctx, input) {
+    assertTenantWide(ctx);
+    assertWithinCaller(ctx, input.permissions);
+    try {
+      return await withTransaction(ctx, async () => {
+        const values = {
+          TenantId: ctx.tenantId,
+          Name: input.name,
+          IsSystem: false,
+          CreatedBy: ctx.userId,
+          UpdatedBy: ctx.userId,
+        };
+        const role = await m().Role.create(values, { fields: Object.keys(values) });
+        await writePerms(ctx, role.Id, input.permissions);
+        const dto = await detail(ctx, role.Id);
+        await audit(ctx, { action: 'ROLE_CREATED', entity: 'Role', entityId: role.Id, after: dto });
+        return dto;
+      });
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) throw duplicate();
+      throw err;
+    }
+  }
+
+  async function update(ctx, id, input) {
+    assertTenantWide(ctx);
+    assertWithinCaller(ctx, input.permissions);
+    try {
+      return await withTransaction(ctx, async () => {
+        await writable(ctx, id, input.rowVersion);
+        const before = await detail(ctx, id);
+        assertWithinCaller(ctx, before.permissions);
+        await casRole(ctx, id, input.rowVersion, { Name: input.name });
+        await m().RolePermission.destroy({ where: withTenant(ctx, { RoleId: id }) });
+        await writePerms(ctx, id, input.permissions);
+        const after = await detail(ctx, id);
+        await audit(ctx, { action: 'ROLE_UPDATED', entity: 'Role', entityId: id, before, after });
+        return after;
+      });
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) throw duplicate();
+      throw err;
+    }
+  }
+
+  async function remove(ctx, id, { rowVersion }) {
+    assertTenantWide(ctx);
+    return withTransaction(ctx, async () => {
+      await writable(ctx, id, rowVersion);
+      const before = await detail(ctx, id);
+      assertWithinCaller(ctx, before.permissions);
+      // CAS first (X lock), then look for holders with a locking read (D40).
+      await casRole(ctx, id, rowVersion, {});
+      const holder = await m().UserRole.findOne({
+        where: withTenant(ctx, { RoleId: id }),
+        attributes: ['Id'],
+        ...LOCK.COMMITTED,
+      });
+      if (holder)
+        throw new ConflictError(CODES.CONFLICT, 'Users still hold this role. Remove it from them first.', {
+          reason: 'IN_USE',
+          usedBy: 'user',
+        });
+      await m().RolePermission.destroy({ where: withTenant(ctx, { RoleId: id }) });
+      await m().Role.destroy({ where: withTenant(ctx, { Id: id, IsSystem: false }) });
+      await audit(ctx, { action: 'ROLE_DELETED', entity: 'Role', entityId: id, before });
+    });
+  }
+
+  return { list, get, create, update, remove };
+}
+
+module.exports = { createRolesService, permsFromRows, beyondCaller };

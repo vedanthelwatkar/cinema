@@ -1,0 +1,222 @@
+'use strict';
+// Global masters: any signed-in staff user reads them; only platform admins write them, under
+// withSystemContext, audited with no tenant. (No tenant-B case: these rows belong to no tenant.)
+jest.mock('@cbp/db', () => {
+  const { GLOBAL_MASTERS } = require('../src/masters/globalMasters');
+  const uniqueCols = {
+    UQ_Currency_Code: ['Code'],
+    UQ_TimeZone_IanaName: ['IanaName'],
+    UQ_Language_Code: ['Code'],
+    UQ_Country_Iso2: ['Iso2'],
+    UQ_Country_Iso3: ['Iso3'],
+    UQ_Country_Name: ['Name'],
+    UQ_State_CountryId_Code: ['CountryId', 'Code'],
+    UQ_State_CountryId_Name: ['CountryId', 'Name'],
+    UQ_City_StateId_Name: ['StateId', 'Name'],
+    UQ_Genre_Name: ['Name'],
+    UQ_CensorRating_CountryId_Code: ['CountryId', 'Code'],
+    UQ_MovieFormat_Code: ['Code'],
+    UQ_SoundFormat_Code: ['Code'],
+    UQ_UnitOfMeasure_Code: ['Code'],
+  };
+  const specs = Object.fromEntries(
+    GLOBAL_MASTERS.map((c) => [
+      c.model,
+      Object.fromEntries(Object.keys(c.unique).map((name) => [name, uniqueCols[name]])),
+    ]),
+  );
+  return require('./fakeDb').createFakeDb(specs);
+});
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { GLOBAL_MASTERS } = require('../src/masters/globalMasters');
+const { makeApp, bearer, ADMIN_A, BOX_A, PLATFORM } = require('./helpers');
+
+const now = new Date();
+const row = (extra) => ({
+  IsActive: true,
+  RowVersion: Buffer.alloc(8, 1),
+  CreatedAtUtc: now,
+  UpdatedAtUtc: now,
+  ...extra,
+});
+
+let app;
+beforeEach(() => {
+  for (const m of Object.values(db.__models)) m.rows.length = 0;
+  db.__models.Currency.rows.push(
+    row({ Id: 1, Code: 'INR', Name: 'Indian Rupee', Symbol: '₹', MinorUnits: 2 }),
+  );
+  db.__models.Country.rows.push(row({ Id: 1, Name: 'India', Iso2: 'IN', Iso3: 'IND', PhoneCode: '+91' }));
+  db.__models.State.rows.push(
+    row({ Id: 1, CountryId: 1, Name: 'Maharashtra', Code: 'MH', GstStateCode: '27' }),
+    row({ Id: 2, CountryId: 1, Name: 'Kerala', Code: 'KL', GstStateCode: '32' }),
+  );
+  db.__models.City.rows.push(
+    row({ Id: 1, StateId: 1, Name: 'Mumbai', Code: 'MUM' }),
+    row({ Id: 2, StateId: 1, Name: 'Pune', Code: 'PUN' }),
+    row({ Id: 3, StateId: 2, Name: 'Kochi', Code: 'COK' }),
+  );
+  db.__models.TimeZone.rows.push(
+    row({ Id: 1, IanaName: 'Asia/Kolkata', DisplayName: 'India Standard Time', UtcOffsetMinutes: 330 }),
+  );
+  audit.mockClear();
+  app = makeApp();
+});
+
+const as = (p, req) => req.set('Authorization', bearer(p));
+
+describe('tenant reads (/api/admin/global-masters)', () => {
+  test.each(GLOBAL_MASTERS.map((c) => [c.key]))(
+    '%s: any signed-in staff user may list; 401 without a token',
+    async (key) => {
+      expect((await request(app).get(`/api/admin/global-masters/${key}`)).status).toBe(401);
+      const res = await as(BOX_A, request(app).get(`/api/admin/global-masters/${key}`));
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ page: 1, pageSize: 25 });
+    },
+  );
+
+  test('cities filter by stateId; paginated; get by id; unknown id → 404', async () => {
+    const res = await as(ADMIN_A, request(app).get('/api/admin/global-masters/cities?stateId=1&pageSize=1'));
+    expect(res.body).toMatchObject({ total: 2, pageSize: 1 });
+    expect(res.body.items[0]).toMatchObject({ name: 'Mumbai', stateId: 1 });
+    expect((await as(ADMIN_A, request(app).get('/api/admin/global-masters/cities/3'))).body.name).toBe(
+      'Kochi',
+    );
+    expect((await as(ADMIN_A, request(app).get('/api/admin/global-masters/cities/99'))).status).toBe(404);
+    expect((await as(ADMIN_A, request(app).get('/api/admin/global-masters/cities?stateId=x'))).status).toBe(
+      400,
+    );
+  });
+
+  test('tenant users cannot write: no write routes there; platform routes → 403', async () => {
+    const write = await as(ADMIN_A, request(app).post('/api/admin/global-masters/countries')).send({});
+    expect(write.status).toBe(404);
+    const platform = await as(ADMIN_A, request(app).post('/api/admin/platform/masters/countries')).send({
+      name: 'Nepal',
+      iso2: 'NP',
+      iso3: 'NPL',
+      phoneCode: '+977',
+    });
+    expect(platform.status).toBe(403);
+    expect((await as(ADMIN_A, request(app).get('/api/admin/platform/masters/countries'))).status).toBe(403);
+    expect(db.__models.Country.rows).toHaveLength(1);
+  });
+});
+
+describe('platform edits (/api/admin/platform/masters)', () => {
+  const P = '/api/admin/platform/masters';
+
+  test.each(GLOBAL_MASTERS.map((c) => [c.key]))('%s: 400 on an empty body', async (key) => {
+    const res = await as(PLATFORM, request(app).post(`${P}/${key}`)).send({});
+    expect(res.status).toBe(400);
+  });
+
+  test('create a country (normalised), audited with no tenant; duplicate iso2 → 409', async () => {
+    const res = await as(PLATFORM, request(app).post(`${P}/countries`)).send({
+      name: 'Nepal',
+      iso2: 'np',
+      iso3: 'npl',
+      phoneCode: '+977',
+      currencyId: 1,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ iso2: 'NP', iso3: 'NPL', dateFormat: 'DD-MM-YYYY', timeFormat: '24H' });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: null, isPlatformAdmin: true }),
+      expect.objectContaining({ action: 'MASTER_CREATED', entity: 'Country' }),
+    );
+    const dup = await as(PLATFORM, request(app).post(`${P}/countries`)).send({
+      name: 'Other',
+      iso2: 'NP',
+      iso3: 'NPX',
+      phoneCode: '+977',
+    });
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'iso2' } });
+  });
+
+  test('refs must exist and be active; effectiveTo before effectiveFrom → 400', async () => {
+    const bad = await as(PLATFORM, request(app).post(`${P}/states`)).send({
+      countryId: 9,
+      name: 'X',
+      code: 'X',
+    });
+    expect(bad.body.error.details).toEqual([expect.objectContaining({ path: 'body.countryId' })]);
+    const range = await as(PLATFORM, request(app).post(`${P}/cities`)).send({
+      stateId: 1,
+      name: 'Thane',
+      effectiveFrom: '2026-01-02',
+      effectiveTo: '2026-01-01',
+    });
+    expect(range.body.error.details[0].path).toBe('body.effectiveTo');
+    const date = await as(PLATFORM, request(app).post(`${P}/cities`)).send({
+      stateId: 1,
+      name: 'Thane',
+      effectiveFrom: '2026-02-30',
+    });
+    expect(date.body.error.details[0].path).toBe('body.effectiveFrom');
+  });
+
+  test('a time zone’s IANA name never changes; stale rowVersion → 409', async () => {
+    const tz = (await as(PLATFORM, request(app).get(`${P}/time-zones/1`))).body;
+    const rename = await as(PLATFORM, request(app).put(`${P}/time-zones/1`)).send({
+      ianaName: 'Asia/Calcutta',
+      displayName: 'IST',
+      utcOffsetMinutes: 330,
+      rowVersion: tz.rowVersion,
+    });
+    expect(rename.body.error.details[0].type).toBe('any.immutable');
+    const ok = await as(PLATFORM, request(app).put(`${P}/time-zones/1`)).send({
+      ianaName: 'Asia/Kolkata',
+      displayName: 'IST',
+      utcOffsetMinutes: 330,
+      rowVersion: tz.rowVersion,
+    });
+    expect(ok.status).toBe(200);
+    const stale = await as(PLATFORM, request(app).post(`${P}/time-zones/1/deactivate`)).send({
+      rowVersion: tz.rowVersion,
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+  });
+});
+
+test('a time zone the runtime does not know is refused (typos cannot be fixed later)', async () => {
+  const res = await as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
+    ianaName: 'Asia/Kolkatta',
+    displayName: 'IST',
+    utcOffsetMinutes: 330,
+  });
+  expect(res.body.error.details[0].path).toBe('body.ianaName');
+});
+
+test('aliases are refused with the canonical name; renamed current names are accepted (D32)', async () => {
+  const post = (ianaName) =>
+    as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
+      ianaName,
+      displayName: ianaName,
+      utcOffsetMinutes: 0,
+    });
+  const calcutta = await post('Asia/Calcutta');
+  expect(calcutta.status).toBe(400);
+  expect(calcutta.body.error.details[0]).toMatchObject({ path: 'body.ianaName', type: 'zone.alias' });
+  expect(calcutta.body.error.details[0].message).toMatch('Asia/Kolkata');
+  const eastern = await post('US/Eastern');
+  expect(eastern.body.error.details[0]).toMatchObject({ type: 'zone.alias' });
+  expect(eastern.body.error.details[0].message).toMatch('America/New_York');
+  expect((await post('Asia/Kathmandu')).status).toBe(201);
+  expect((await post('Europe/Kyiv')).status).toBe(201);
+});
+
+test('canonicalZone: every legacy entry is refused and its current name accepted by this runtime', () => {
+  const { canonicalZone, ICU_LEGACY } = require('../src/masters/globalMasters');
+  for (const [legacy, current] of Object.entries(ICU_LEGACY)) {
+    expect(canonicalZone(legacy)).toEqual({ ok: false, use: current });
+    expect(canonicalZone(current)).toEqual({ ok: true });
+  }
+  expect(canonicalZone('UTC')).toEqual({ ok: true });
+  expect(canonicalZone('Asia/Kolkatta')).toEqual({ ok: false });
+});

@@ -2,9 +2,12 @@
 
 - Commit messages are a **single line**. No body.
 - **Never** add a `Co-Authored-By` trailer or a "Generated with …" line.
-- **No mention of Claude, Claude Code or Anthropic anywhere in the repo**:
-  committed files, commit messages, branch names, PR titles/descriptions.
-- `CLAUDE.md` and `.claude/` are excluded via `.git/info/exclude` (not
-  `.gitignore`, so the word stays out of the repo). Never commit them.
-- Before every commit, grep the staged files (binaries included) for
-  `claude|anthropic` and stop if anything matches.
+- Commit messages, branch names and PR titles/descriptions **never mention Claude, Claude
+  Code or Anthropic**.
+- `CLAUDE.md` and `.claude/` (skills, agents, rules, `settings.json`) are **tracked on
+  purpose**, so the tooling comes with every clone, master included.
+- `.claude/progress/`, `.claude/settings.local.json` and `.claude/rules/*.local.md` stay
+  local: they are excluded via `.git/info/exclude` (not `.gitignore`). Never commit them.
+- Outside `CLAUDE.md` and `.claude/`, no committed file mentions Claude or Anthropic.
+  Before every commit, grep the staged files (binaries included) **excluding those two
+  paths** for `claude|anthropic` and stop if anything matches.

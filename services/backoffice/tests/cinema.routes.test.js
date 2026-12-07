@@ -1,0 +1,296 @@
+'use strict';
+// Cinema master + operating hours through the real app over the fake DB: field rules, refs,
+// tenant B → 404, and cinema scope (UserCinema): restricted staff see only their cinemas
+// (others 404) and can't create; a user with no cinemas and no tenant-wide role sees nothing.
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    Cinema: {
+      UQ_Cinema_TenantId_Code: ['TenantId', 'Code'],
+      UQ_Cinema_TenantId_Name: ['TenantId', 'Name'],
+    },
+    CinemaOperatingHours: {
+      UQ_CinemaOperatingHours_TenantId_CinemaId_DayOfWeek: ['TenantId', 'CinemaId', 'DayOfWeek'],
+    },
+    Company: {},
+    Brand: {},
+    CinemaType: {},
+    CinemaTier: {},
+    Area: {},
+    Region: {},
+    Territory: {},
+    State: {},
+    City: {},
+    TimeZone: {},
+    Currency: {},
+    TenantSetting: {},
+  }),
+);
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A, MGR_A } = require('./helpers');
+
+const BASE = '/api/admin/cinemas';
+const as = (p, req) => req.set('Authorization', bearer(p));
+const now = new Date();
+const seed = (extra) => ({
+  IsActive: true,
+  RowVersion: Buffer.alloc(8, 1),
+  CreatedAtUtc: now,
+  UpdatedAtUtc: now,
+  ...extra,
+});
+
+const cinema = (extra = {}) => ({
+  companyId: 1,
+  brandId: 1,
+  code: 'mum01',
+  name: 'Uttam Andheri',
+  stateId: 1,
+  cityId: 1,
+  addressLine1: 'Link Road',
+  timeZoneId: 1,
+  latitude: 19.1368,
+  longitude: 72.8277,
+  ...extra,
+});
+
+let app;
+beforeEach(() => {
+  for (const m of Object.values(db.__models)) m.rows.length = 0;
+  const M = db.__models;
+  M.State.rows.push(
+    seed({ Id: 1, Name: 'Maharashtra', GstStateCode: '27' }),
+    seed({ Id: 2, Name: 'Karnataka', GstStateCode: '29' }),
+  );
+  M.City.rows.push(
+    seed({ Id: 1, StateId: 1, Name: 'Mumbai' }),
+    seed({ Id: 2, StateId: 2, Name: 'Bengaluru' }),
+  );
+  M.TimeZone.rows.push(seed({ Id: 1, IanaName: 'Asia/Kolkata' }));
+  M.Company.rows.push(
+    seed({ Id: 1, TenantId: 10, Name: 'Uttam', Pan: 'AAPFU0939F' }),
+    seed({ Id: 2, TenantId: 10, Name: 'Other', Pan: 'AAAAA1111A' }),
+    seed({ Id: 3, TenantId: 10, Name: 'Closed', Pan: 'AAAAA2222A', IsActive: false }),
+    seed({ Id: 9, TenantId: 20, Name: 'B Co', Pan: 'AAPFU0939F' }),
+  );
+  M.Brand.rows.push(
+    seed({ Id: 1, TenantId: 10, CompanyId: 1, Name: 'Uttam Gold', Code: 'GOLD' }),
+    seed({ Id: 2, TenantId: 10, CompanyId: 2, Name: 'Other Brand', Code: 'OTH' }),
+  );
+  M.CinemaType.rows.push(seed({ Id: 1, TenantId: 20, Name: 'B type', Code: 'T' }));
+  M.TenantSetting.rows.push({ Id: 1, TenantId: 10, Key: 'BUSINESS_DAY_START_HOUR', Value: '5' });
+  MGR_A.cinemaIds = [];
+  app = makeApp();
+});
+
+async function create(extra, p = ADMIN_A) {
+  const res = await as(p, request(app).post(BASE)).send(cinema(extra));
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+describe('cinema master', () => {
+  test('create: code upper-cased; business-day start from TenantSetting; decimals round-trip', async () => {
+    const c = await create();
+    expect(c).toMatchObject({ code: 'MUM01', businessDayStartHour: 5, latitude: 19.1368, companyId: 1 });
+  });
+
+  test('explicit business-day start hour kept; 24 → 400; tenant without the setting → 6', async () => {
+    expect((await create({ businessDayStartHour: 0 })).businessDayStartHour).toBe(0);
+    const bad = await as(ADMIN_A, request(app).post(BASE)).send(
+      cinema({ code: 'X', name: 'X', businessDayStartHour: 24 }),
+    );
+    expect(bad.body.error.details[0].path).toBe('body.businessDayStartHour');
+    db.__models.City.rows.push(seed({ Id: 3, StateId: 1, Name: 'Thane' }));
+    const b = await as(ADMIN_B, request(app).post(BASE)).send(cinema({ companyId: 9, brandId: null }));
+    expect(b.status).toBe(201);
+    expect(b.body.businessDayStartHour).toBe(6);
+  });
+
+  test.each([
+    ['city of another state', { cityId: 2 }, 'body.cityId'],
+    ['brand of another company', { brandId: 2 }, 'body.brandId'],
+    ['inactive company', { companyId: 3, brandId: null }, 'body.companyId'],
+    ["another tenant's company", { companyId: 9, brandId: null }, 'body.companyId'],
+    ["another tenant's cinema type", { cinemaTypeId: 1 }, 'body.cinemaTypeId'],
+    ['latitude out of range', { latitude: 91 }, 'body.latitude'],
+    ['missing time zone', { timeZoneId: undefined }, 'body.timeZoneId'],
+    ['FSSAI expiry without number', { fssaiExpiresOn: '2027-01-01' }, 'body.fssaiNumber'],
+  ])('%s → 400 on the field', async (_, extra, field) => {
+    const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema(extra));
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path)).toContain(field);
+  });
+
+  test("GSTIN override: check digit, the cinema state's code and the company PAN", async () => {
+    const wrongState = await as(ADMIN_A, request(app).post(BASE)).send(
+      cinema({ gstinOverride: '29AAGCB7383J1Z4' }),
+    );
+    expect(wrongState.body.error.details[0]).toMatchObject({
+      path: 'body.gstinOverride',
+      type: 'gstin.state',
+    });
+    const checksum = await as(ADMIN_A, request(app).post(BASE)).send(
+      cinema({ gstinOverride: '27AAPFU0939F1ZW' }),
+    );
+    expect(checksum.body.error.details[0].type).toBe('gstin.checksum');
+    const pan = await as(ADMIN_A, request(app).post(BASE)).send(
+      cinema({ companyId: 2, brandId: 2, gstinOverride: '27AAPFU0939F1ZV' }),
+    );
+    expect(pan.body.error.details[0].type).toBe('gstin.pan');
+    expect((await create({ gstinOverride: '27aapfu0939f1zv' })).gstinOverride).toBe('27AAPFU0939F1ZV');
+  });
+
+  test('duplicate code → 409 DUPLICATE on code; tenant B gets 404; box office (no Cinemas) 403', async () => {
+    const c = await create();
+    const dup = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ name: 'Another' }));
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'code' } });
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/${c.id}`))).status).toBe(404);
+    const put = await as(ADMIN_B, request(app).put(`${BASE}/${c.id}`)).send({
+      ...cinema(),
+      rowVersion: c.rowVersion,
+    });
+    expect(put.status).toBe(404);
+    expect((await as(BOX_A, request(app).get(BASE))).status).toBe(403);
+  });
+
+  test('update keeps the business-day start hour when omitted', async () => {
+    const c = await create({ businessDayStartHour: 3 });
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({
+      ...cinema({ name: 'Renamed' }),
+      rowVersion: c.rowVersion,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: 'Renamed', businessDayStartHour: 3 });
+  });
+
+  test.todo('deactivate is refused while the cinema has future published shows (Week 3, with Show)');
+});
+
+describe('cinema scope (UserCinema)', () => {
+  test('a restricted user with no cinemas sees nothing; out-of-scope get/update/deactivate → 404', async () => {
+    const c = await create();
+    const list = await as(MGR_A, request(app).get(BASE));
+    expect(list.status).toBe(200);
+    expect(list.body.total).toBe(0);
+    expect((await as(MGR_A, request(app).get(`${BASE}/${c.id}`))).status).toBe(404);
+    const put = await as(MGR_A, request(app).put(`${BASE}/${c.id}`)).send({
+      ...cinema(),
+      rowVersion: c.rowVersion,
+    });
+    expect(put.status).toBe(404);
+    const off = await as(MGR_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(off.status).toBe(404);
+    expect((await as(MGR_A, request(app).get(`${BASE}/${c.id}/operating-hours`))).status).toBe(404);
+  });
+
+  test('a restricted user sees and edits only assigned cinemas; cannot create', async () => {
+    const mine = await create();
+    const other = await create({ code: 'PUN01', name: 'Uttam Pune' });
+    MGR_A.cinemaIds = [mine.id];
+    const list = await as(MGR_A, request(app).get(BASE));
+    expect(list.body.items.map((i) => i.id)).toEqual([mine.id]);
+    expect((await as(MGR_A, request(app).get(`${BASE}/${other.id}`))).status).toBe(404);
+    const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
+      ...cinema({ name: 'Mine' }),
+      rowVersion: mine.rowVersion,
+    });
+    expect(put.status).toBe(200);
+    const post = await as(MGR_A, request(app).post(BASE)).send(cinema({ code: 'NEW', name: 'New' }));
+    expect(post.status).toBe(403);
+  });
+
+  test('tenant-wide users (cinemaIds null) see every cinema', async () => {
+    await create();
+    await create({ code: 'PUN01', name: 'Uttam Pune' });
+    expect((await as(ADMIN_A, request(app).get(BASE))).body.total).toBe(2);
+  });
+});
+
+describe('operating hours', () => {
+  const week = [
+    { dayOfWeek: 1, opensAt: '09:00', closesAt: '23:30' },
+    { dayOfWeek: 5, opensAt: '09:00', closesAt: '02:00' }, // closes after midnight
+    { dayOfWeek: 7, isClosed: true },
+  ];
+
+  test('replace the week in one go; stale rowVersion → 409; tenant B → 404', async () => {
+    const c = await create();
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: c.rowVersion,
+      items: week,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([
+      { dayOfWeek: 1, isClosed: false, opensAt: '09:00', closesAt: '23:30' },
+      { dayOfWeek: 5, isClosed: false, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 7, isClosed: true, opensAt: null, closesAt: null },
+    ]);
+    const got = await as(ADMIN_A, request(app).get(`${BASE}/${c.id}/operating-hours`));
+    expect(got.body.rowVersion).toBe(res.body.rowVersion);
+    const stale = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: c.rowVersion,
+      items: [],
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/${c.id}/operating-hours`))).status).toBe(404);
+  });
+
+  test.each([
+    ['missing opensAt', [{ dayOfWeek: 1, closesAt: '10:00' }], 'body.items.0.opensAt'],
+    ['same open and close', [{ dayOfWeek: 1, opensAt: '10:00', closesAt: '10:00' }], 'body.items.0.closesAt'],
+    ['times on a closed day', [{ dayOfWeek: 1, isClosed: true, opensAt: '10:00' }], 'body.items.0.opensAt'],
+    ['day 8', [{ dayOfWeek: 8, opensAt: '10:00', closesAt: '11:00' }], 'body.items.0.dayOfWeek'],
+    ['25:00', [{ dayOfWeek: 1, opensAt: '25:00', closesAt: '11:00' }], 'body.items.0.opensAt'],
+    [
+      'a day twice',
+      [
+        { dayOfWeek: 1, opensAt: '10:00', closesAt: '11:00' },
+        { dayOfWeek: 1, opensAt: '12:00', closesAt: '13:00' },
+      ],
+      'body.items.1',
+    ],
+  ])('%s → 400', async (_, items, field) => {
+    const c = await create();
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: c.rowVersion,
+      items,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe(field);
+  });
+});
+
+describe('review fixes', () => {
+  test('coordinates come in pairs; ERP code must be ASCII', async () => {
+    const lat = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ longitude: undefined }));
+    expect(lat.body.error.details[0].path).toBe('body.longitude');
+    const erp = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ erpCode: 'ABC€' }));
+    expect(erp.body.error.details[0].path).toBe('body.erpCode');
+  });
+
+  test("another tenant's area → 400 on the field", async () => {
+    db.__models.Area.rows.push(seed({ Id: 1, TenantId: 20, Name: 'B area', Code: 'BA' }));
+    const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ areaId: 1 }));
+    expect(res.body.error.details[0].path).toBe('body.areaId');
+  });
+
+  test('tenant B and out-of-scope users get 404 on hours PUT and activate', async () => {
+    const c = await create();
+    const body = { rowVersion: c.rowVersion, items: [] };
+    expect((await as(ADMIN_B, request(app).put(`${BASE}/${c.id}/operating-hours`)).send(body)).status).toBe(
+      404,
+    );
+    expect((await as(MGR_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send(body)).status).toBe(
+      404,
+    );
+    expect(
+      (await as(ADMIN_B, request(app).post(`${BASE}/${c.id}/activate`)).send({ rowVersion: c.rowVersion }))
+        .status,
+    ).toBe(404);
+  });
+});

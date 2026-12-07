@@ -1,0 +1,81 @@
+'use strict';
+// Backoffice Express app factory (no listen). Mounts:
+//   /api/admin/auth                — staff auth
+//   /api/admin/platform/tenants    — platform admin only
+//   /api/admin/uploads/:entity     — tenant uploads
+//   /api/admin/masters/<key>       — tenant masters (generic pattern)
+//   /api/admin/global-masters/<key>, /api/admin/platform/masters/<key> — global masters
+//   /api/admin/users, /api/admin/roles — staff users and roles
+//   /api/admin/screens             — screens, seat layouts, seat blocks, online seat rules
+const { buildApp } = require('@cbp/common/http/buildApp');
+const { createTokenService } = require('@cbp/common/auth/tokens');
+const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
+const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
+const { loginLimiter } = require('@cbp/common/rateLimiters');
+const { createAuthService } = require('./services/auth.service');
+const { createAuthController } = require('./controllers/auth.controller');
+const { createAuthRouter } = require('./routes/auth.routes');
+const { createPlatformRouter } = require('./routes/platform.routes');
+const { createUploadRouter } = require('./routes/upload.routes');
+const { mountTenantMasters, mountGlobalMasters } = require('./routes/masters.routes');
+const { mountCinemas } = require('./routes/cinemas.routes');
+const { mountUsersAndRoles } = require('./routes/users.routes');
+const { mountScreens } = require('./routes/screens.routes');
+
+/**
+ * @param {object} env validated config (src/config.js)
+ * @param {object} [deps] test seams: tokens, loadPrincipal, limits
+ */
+function createApp(env, deps = {}) {
+  const tokens =
+    deps.tokens ||
+    createTokenService({
+      privateKeyPath: env.JWT_PRIVATE_KEY_PATH,
+      publicKeyPath: env.JWT_PUBLIC_KEY_PATH,
+      issuer: env.JWT_ISSUER,
+      accessTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
+    });
+  const auth = authenticate({ tokens, loadPrincipal: deps.loadPrincipal || loadStaffPrincipal });
+  const ctx = tenantContext();
+  const limits = deps.limits || {};
+  const limiters = {
+    login: loginLimiter(limits.login),
+    refresh: loginLimiter({ limit: 120, ...limits.refresh }),
+    logout: loginLimiter({ limit: 120, ...limits.logout }),
+    reset: loginLimiter(limits.reset),
+  };
+
+  return buildApp({
+    env,
+    limits,
+    // A 1,000-seat draft from the designer is ~110–130 KB (8 fields per seat).
+    jsonLimits: { '/api/admin/screens/:id/layouts/draft': '300kb' },
+    mount(app) {
+      const authService = createAuthService({ tokens, env });
+      app.use(
+        '/api/admin/auth',
+        createAuthRouter({
+          controller: createAuthController(authService, env),
+          authenticate: auth,
+          tenantContext: ctx,
+          limiters,
+        }),
+      );
+      app.use(
+        '/api/admin/platform/tenants',
+        createPlatformRouter({ env, authenticate: auth, tenantContext: ctx }),
+      );
+      app.use(
+        '/api/admin/uploads',
+        createUploadRouter({ env, authenticate: auth, tenantContext: ctx, limits }),
+      );
+      mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
+      mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
+      mountCinemas(app, { authenticate: auth, tenantContext: ctx });
+      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env });
+      mountScreens(app, { authenticate: auth, tenantContext: ctx });
+    },
+  });
+}
+
+module.exports = { createApp };

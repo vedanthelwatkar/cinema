@@ -1,0 +1,365 @@
+'use strict';
+const { randomUUID } = require('node:crypto');
+// Unit tests against an in-memory IdempotencyKey table with the same unique key as the DB.
+// The DB-backed version (real locks, real constraint) is tests/idempotency.int.test.js.
+jest.mock('@cbp/db', () => {
+  const { UniqueConstraintError, QueryTypes } = require('sequelize');
+  const rows = new Map();
+  const state = { failNextCommit: false, deletes: [], beforeReclaim: null };
+  let nextId = 1;
+  const k = (r) => `${r.tenantId}|${r.principalKey}|${r.scope}|${r.key}`;
+  const query = async (sql, { replacements: r }) => {
+    await new Promise((res) => setImmediate(res)); // force interleaving
+    if (sql.includes('INSERT INTO dbo.IdempotencyKey')) {
+      if (rows.has(k(r))) throw new UniqueConstraintError({ message: 'dup' });
+      const row = {
+        Id: nextId++,
+        TenantId: r.tenantId,
+        key: k(r),
+        RequestHash: r.hash,
+        Status: 'IN_PROGRESS',
+        ResponseCode: null,
+        ResponseBody: null,
+        Expired: 0,
+        Stale: 0,
+      };
+      rows.set(k(r), row);
+      if (state.failCommitAfterClaim) {
+        state.failCommitAfterClaim = false;
+        state.failNextCommit = true; // the claim's own transaction is already running
+      }
+      return [{ id: row.Id }];
+    }
+    if (sql.includes('UPDLOCK')) {
+      const held = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
+      return held && held.Status === 'IN_PROGRESS' ? [{ Id: held.Id }] : [];
+    }
+    if (sql.trim().startsWith('SELECT')) {
+      const row = rows.get(k(r));
+      return row ? [{ ...row }] : [];
+    }
+    const byId = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
+    if (sql.trim().startsWith('DELETE')) {
+      state.deletes.push(sql.includes('ExpiresAtUtc') ? 'reclaim' : 'release');
+      if (sql.includes('ExpiresAtUtc')) {
+        // Compare-and-set reclaim: the row may have moved on since the claim read it.
+        if (state.beforeReclaim) state.beforeReclaim(byId);
+        const cur = [...rows.values()].find((x) => x.Id === r.id && x.TenantId === r.tenantId);
+        if (cur && (cur.Expired || (cur.Status === 'IN_PROGRESS' && cur.Stale))) rows.delete(cur.key);
+        return undefined;
+      }
+      if (byId && byId.Status === 'IN_PROGRESS') rows.delete(byId.key);
+      return undefined;
+    }
+    if (sql.includes("SET Status = 'DONE'")) {
+      if (!byId || byId.Status !== 'IN_PROGRESS') return [undefined, 0];
+      Object.assign(byId, { Status: 'DONE', ResponseCode: r.code, ResponseBody: r.body });
+      return [undefined, 1];
+    }
+    throw new Error(`unexpected SQL ${sql}`);
+  };
+  return {
+    __rows: rows,
+    QueryTypes,
+    UniqueConstraintError,
+    getSequelize: () => ({ query }),
+    __state: state,
+    // Optional failing COMMIT: run fn, then roll the fake table back to its snapshot and throw.
+    withTransaction: async (_ctx, fn) => {
+      if (!state.failNextCommit) return fn();
+      state.failNextCommit = false;
+      const snapshot = new Map([...rows].map(([k, v]) => [k, { ...v }]));
+      await fn();
+      rows.clear();
+      for (const [k, v] of snapshot) rows.set(k, v);
+      throw new Error('commit failed');
+    },
+  };
+});
+
+const express = require('express');
+const request = require('supertest');
+const db = require('@cbp/db');
+const {
+  idempotency,
+  respondIdempotent,
+  requestHash,
+  canonicalJson,
+  configureIdempotency: configure,
+} = require('../src/idempotency');
+
+configure({ nodeEnv: 'test' });
+const { errorHandler } = require('../src/errorHandler');
+
+const KEY = randomUUID(); // any valid key; fresh per run
+const flush = () => new Promise((r) => setTimeout(r, 20));
+
+function makeApp({ principal = { userId: 1 }, handler } = {}) {
+  const app = express();
+  app.use(express.json());
+  const calls = { n: 0 };
+  app.use((req, res, next) => {
+    req.ctx = { tenantId: Number(req.get('x-test-tenant') || 10), principalType: 'staff', ...principal };
+    next();
+  });
+  app.post(
+    '/things',
+    idempotency(),
+    handler ||
+      (async (req, res) => {
+        calls.n += 1;
+        await new Promise((r) => setTimeout(r, 30));
+        await respondIdempotent(req, res, 201, async () => ({ id: calls.n, name: req.body.name }));
+      }),
+  );
+  app.use(errorHandler());
+  return { app, calls };
+}
+
+beforeEach(() => {
+  db.__rows.clear();
+  db.__state.deletes = [];
+  db.__state.beforeReclaim = null;
+});
+
+test('canonical hash ignores key order but not values', () => {
+  expect(canonicalJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
+  expect(requestHash('post', '/x', { a: 1, b: 2 })).toBe(requestHash('POST', '/x', { b: 2, a: 1 }));
+  expect(requestHash('POST', '/x', { a: 1 })).not.toBe(requestHash('POST', '/x', { a: 2 }));
+  expect(requestHash('POST', '/x', { a: 1 })).not.toBe(requestHash('POST', '/y', { a: 1 }));
+});
+
+test('400 without the header, 400 for a non-UUID key', async () => {
+  const { app } = makeApp();
+  expect((await request(app).post('/things').send({})).status).toBe(400);
+  const res = await request(app).post('/things').set('Idempotency-Key', 'abc').send({});
+  expect(res.status).toBe(400);
+  expect(res.body.error.code).toBe('VALIDATION_ERROR');
+});
+
+test('same key + same body replays the stored response; the handler runs once', async () => {
+  const { app, calls } = makeApp();
+  const first = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const second = await request(app)
+    .post('/things')
+    .set('Idempotency-Key', KEY.toUpperCase())
+    .send({ name: 'a' });
+  expect(first.status).toBe(201);
+  expect(second.status).toBe(201);
+  expect(second.body).toEqual(first.body);
+  expect(second.headers['idempotent-replayed']).toBe('true');
+  expect(calls.n).toBe(1);
+});
+
+test('same key + different body → 409 IDEMPOTENCY_KEY_REUSED', async () => {
+  const { app } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'b' });
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+});
+
+test('two concurrent requests with one key → exactly one handler run; the other gets 409 IN_PROGRESS', async () => {
+  const { app, calls } = makeApp();
+  const [a, b] = await Promise.all([
+    request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' }),
+    request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' }),
+  ]);
+  expect(calls.n).toBe(1);
+  expect([a.status, b.status].sort()).toEqual([201, 409]);
+  expect([a, b].find((r) => r.status === 409).body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+});
+
+test('a 5xx deletes the key so the client can retry; a 4xx is stored and replayed', async () => {
+  let fail = true;
+  const { app } = makeApp({
+    handler: (req, res) =>
+      fail
+        ? res.status(503).json({ error: { code: 'X' } })
+        : res.status(422).json({ error: { code: 'NOPE' } }),
+  });
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({})).status).toBe(503);
+  await flush();
+  expect(db.__rows.size).toBe(0);
+  fail = false;
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({})).status).toBe(422);
+  await flush();
+  const replay = await request(app).post('/things').set('Idempotency-Key', KEY).send({});
+  expect(replay.status).toBe(422);
+  expect(replay.headers['idempotent-replayed']).toBe('true');
+});
+
+test('expired or stale IN_PROGRESS rows are reclaimed', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  [...db.__rows.values()][0].Expired = 1;
+  const res = await request(app)
+    .post('/things')
+    .set('Idempotency-Key', KEY)
+    .send({ name: 'other body is fine after expiry' });
+  expect(res.status).toBe(201);
+  expect(calls.n).toBe(2);
+  const row = [...db.__rows.values()][0];
+  Object.assign(row, { Status: 'IN_PROGRESS', Stale: 1 });
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'x' })).status).toBe(
+    201,
+  );
+});
+
+test('keys are scoped per tenant and per principal', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const otherTenant = await request(app)
+    .post('/things')
+    .set('Idempotency-Key', KEY)
+    .set('x-test-tenant', '20')
+    .send({ name: 'b' });
+  expect(otherTenant.status).toBe(201);
+  expect(otherTenant.headers['idempotent-replayed']).toBeUndefined();
+  const { app: app2 } = makeApp({ principal: { userId: 2 } });
+  const otherUser = await request(app2).post('/things').set('Idempotency-Key', KEY).send({ name: 'c' });
+  expect(otherUser.status).toBe(201);
+  expect(calls.n).toBe(2);
+});
+
+test('a failed business commit (after DONE was written in it) leaves the key cleanable, not stuck', async () => {
+  const { app, calls } = makeApp();
+  db.__state.failCommitAfterClaim = true;
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
+    500,
+  );
+  await flush();
+  expect(calls.n).toBe(1);
+  expect(db.__rows.size).toBe(0); // 5xx → deleted, so a retry runs again
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
+    201,
+  );
+});
+
+test('reclaim is compare-and-set: a stale row finalised meanwhile is replayed, not re-run', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const row = [...db.__rows.values()][0];
+  const done = { Status: row.Status, ResponseCode: row.ResponseCode, ResponseBody: row.ResponseBody };
+  // The retry reads the row as stale IN_PROGRESS; by the time its DELETE runs, the original
+  // request has committed DONE (it held the row lock until then).
+  Object.assign(row, { Status: 'IN_PROGRESS', Stale: 1 });
+  db.__state.beforeReclaim = (r) => Object.assign(r, done, { Stale: 0 });
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  expect(res.status).toBe(201);
+  expect(res.headers['idempotent-replayed']).toBe('true');
+  expect(calls.n).toBe(1);
+  expect(db.__state.deletes).toEqual(['reclaim']);
+});
+
+test('reclaim attempts are bounded: a row that never becomes reclaimable → 409 IN_PROGRESS', async () => {
+  const { app, calls } = makeApp();
+  await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  const row = [...db.__rows.values()][0];
+  Object.assign(row, { Status: 'IN_PROGRESS', Stale: 1 });
+  db.__state.beforeReclaim = (r) => Object.assign(r, { Status: 'DONE_ELSEWHERE' }); // never deletable
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+  expect(db.__state.deletes).toEqual(['reclaim', 'reclaim', 'reclaim']);
+  expect(calls.n).toBe(1);
+});
+
+test('a handler whose claim was reclaimed as abandoned does not run its business work', async () => {
+  let ran = false;
+  const { app } = makeApp({
+    handler: async (req, res, next) => {
+      // A retry reclaimed this request's row and claimed the key for itself meanwhile.
+      const mine = [...db.__rows.values()][0];
+      db.__rows.set(mine.key, { ...mine, Id: 999 });
+      try {
+        await respondIdempotent(req, res, 201, async () => {
+          ran = true;
+          return {};
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  });
+  const res = await request(app).post('/things').set('Idempotency-Key', KEY).send({});
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
+  expect(ran).toBe(false);
+  await flush();
+  expect([...db.__rows.values()][0].Id).toBe(999); // the new owner's row is untouched
+});
+
+test('5xx cleanup only deletes a row that is still IN_PROGRESS', async () => {
+  const { app } = makeApp({
+    handler: (req, res) => {
+      const mine = [...db.__rows.values()][0];
+      mine.Status = 'DONE'; // finalised by another path before the 5xx was sent
+      res.status(503).json({ error: { code: 'X' } });
+    },
+  });
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({})).status).toBe(503);
+  await flush();
+  expect(db.__state.deletes).toEqual(['release']);
+  expect(db.__rows.size).toBe(1);
+});
+
+describe('required-key routes must finalise through respondIdempotent', () => {
+  const { configureIdempotency } = require('../src/idempotency');
+  const { logger } = require('../src/logger');
+  let errorLog;
+
+  function bareApp(required) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.ctx = { tenantId: 10, principalType: 'staff', userId: 1 };
+      next();
+    });
+    app.post('/plain', idempotency({ required }), (req, res) => res.status(201).json({ ok: true }));
+    app.use(errorHandler());
+    return app;
+  }
+
+  beforeEach(() => {
+    errorLog = jest.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorLog.mockRestore();
+    configureIdempotency({ nodeEnv: 'test' });
+  });
+
+  test('NODE_ENV=test: a 2xx that bypassed it fails the request and logs the route', async () => {
+    configureIdempotency({ nodeEnv: 'test' });
+    const res = await request(bareApp(true)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('IDEMPOTENCY_NOT_FINALISED');
+    expect(errorLog).toHaveBeenCalledWith(
+      'idempotent write answered without respondIdempotent',
+      expect.objectContaining({ route: 'POST /plain' }),
+    );
+    await flush();
+    expect(db.__rows.size).toBe(0); // the 500 released the key
+  });
+
+  test('other environments: the response goes out, is stored by the fallback, and is logged at error level', async () => {
+    configureIdempotency({ nodeEnv: 'production' });
+    const res = await request(bareApp(true)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(201);
+    expect(errorLog).toHaveBeenCalledWith(
+      'idempotent write answered without respondIdempotent',
+      expect.objectContaining({ route: 'POST /plain' }),
+    );
+    await flush();
+    expect([...db.__rows.values()][0].Status).toBe('DONE');
+  });
+
+  test('optional-key routes may use the finish-handler fallback without an error', async () => {
+    configureIdempotency({ nodeEnv: 'test' });
+    const res = await request(bareApp(false)).post('/plain').set('Idempotency-Key', KEY).send({});
+    expect(res.status).toBe(201);
+    await flush();
+    expect(errorLog).not.toHaveBeenCalled();
+    expect([...db.__rows.values()][0].Status).toBe('DONE');
+  });
+});

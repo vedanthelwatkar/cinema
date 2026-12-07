@@ -1,0 +1,12 @@
+'use strict';
+// `npm run test:integration`: real SQL Server, run serially. scripts/require-db-env.js has
+// already failed the run if the DB variables are missing.
+module.exports = {
+  testEnvironment: 'node',
+  rootDir: __dirname,
+  testMatch: ['<rootDir>/{packages,services}/*/tests/**/*.int.test.js'],
+  globalSetup: '<rootDir>/scripts/integration/globalSetup.js',
+  setupFiles: ['<rootDir>/scripts/integration/setupEnv.js'],
+  testTimeout: 60000,
+  maxWorkers: 1, // serial from the config itself, not only via --runInBand (shared database)
+};

@@ -1,0 +1,512 @@
+'use strict';
+// Company and Brand masters plus the Company tabs (GST, contacts, documents) and the document
+// download, through the real app over the fake DB: validation, refs, tenant B → 404, stale writes.
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    Company: { UQ_Company_TenantId_Name: ['TenantId', 'Name'], UQ_Company_TenantId_Pan: ['TenantId', 'Pan'] },
+    Brand: { UQ_Brand_TenantId_Code: ['TenantId', 'Code'], UQ_Brand_TenantId_Name: ['TenantId', 'Name'] },
+    CompanyGst: {
+      UQ_CompanyGst_TenantId_CompanyId_StateId: ['TenantId', 'CompanyId', 'StateId'],
+      UQ_CompanyGst_TenantId_Gstin: ['TenantId', 'Gstin'],
+    },
+    CompanyContact: {},
+    CompanyDocument: { UQ_CompanyDocument_TenantId_FilePath: ['TenantId', 'FilePath'] },
+    Cinema: {},
+    State: {},
+    City: {},
+    Currency: {},
+    TimeZone: {},
+  }),
+);
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const fs = require('fs');
+const path = require('path');
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A } = require('./helpers');
+
+const C = '/api/admin/masters/companies';
+const B = '/api/admin/masters/brands';
+const as = (p, req) => req.set('Authorization', bearer(p));
+const now = new Date();
+const seed = (extra) => ({
+  IsActive: true,
+  RowVersion: Buffer.alloc(8, 1),
+  CreatedAtUtc: now,
+  UpdatedAtUtc: now,
+  ...extra,
+});
+
+const company = (extra = {}) => ({
+  name: 'Uttam Cinemas Pvt Ltd',
+  shortName: 'Uttam',
+  companyType: 'PRIVATE_LIMITED',
+  pan: 'aapfu0939f',
+  cin: 'U92130MH2010PTC123456',
+  regStateId: 1,
+  regCityId: 1,
+  regPincode: '400053',
+  ...extra,
+});
+
+let env;
+let app;
+beforeEach(() => {
+  for (const m of Object.values(db.__models)) m.rows.length = 0;
+  db.__models.State.rows.push(
+    seed({ Id: 1, CountryId: 1, Name: 'Maharashtra', Code: 'MH', GstStateCode: '27', GstApplicable: true }),
+    seed({ Id: 2, CountryId: 1, Name: 'Karnataka', Code: 'KA', GstStateCode: '29', GstApplicable: true }),
+  );
+  db.__models.City.rows.push(
+    seed({ Id: 1, StateId: 1, Name: 'Mumbai' }),
+    seed({ Id: 2, StateId: 2, Name: 'Bengaluru' }),
+  );
+  audit.mockClear();
+  env = makeEnv();
+  app = makeApp(env);
+});
+
+// Re-read the company's RowVersion between saves (each successful tab save bumps it).
+async function rv(id) {
+  return (await as(ADMIN_A, request(app).get(`${C}/${id}`))).body.rowVersion;
+}
+
+async function createCompany(p = ADMIN_A, extra = {}) {
+  const res = await as(p, request(app).post(C)).send(company(extra));
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+describe('company master', () => {
+  test('create normalises PAN, copies the registered address when commSameAsRegistered', async () => {
+    const c = await createCompany();
+    expect(c).toMatchObject({
+      pan: 'AAPFU0939F',
+      commSameAsRegistered: true,
+      commStateId: 1,
+      commCityId: 1,
+      commPincode: '400053',
+    });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 10 }),
+      expect.objectContaining({ action: 'MASTER_CREATED', entity: 'Company' }),
+    );
+  });
+
+  test.each([
+    ['bad PAN', { pan: 'AAPF0939F' }, 'body.pan'],
+    ['CIN wrong shape', { cin: 'U9213' }, 'body.cin'],
+    ['LLP needs an LLPIN', { companyType: 'LLP' }, 'body.cin'],
+    ['city of another state', { regCityId: 2 }, 'body.regCityId'],
+    ['city without a state', { regStateId: undefined }, 'body.regStateId'],
+    ['bad TAN', { tan: 'ABC' }, 'body.tan'],
+  ])('%s → 400 on the field', async (_, extra, field) => {
+    const res = await as(ADMIN_A, request(app).post(C)).send(company(extra));
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path)).toContain(field);
+  });
+
+  test('an LLPIN is accepted for an LLP', async () => {
+    await createCompany(ADMIN_A, { companyType: 'LLP', cin: 'AAB-1234' });
+  });
+
+  test('duplicate PAN → 409 DUPLICATE on pan; another tenant may reuse it', async () => {
+    await createCompany();
+    const dup = await as(ADMIN_A, request(app).post(C)).send(company({ name: 'Other' }));
+    expect(dup.status).toBe(409);
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'pan' } });
+    await createCompany(ADMIN_B);
+  });
+
+  test("logo must be this tenant's company-logo image: another tenant's path → 404", async () => {
+    const mine = `10/company-logo/${'a'.repeat(32)}-md.webp`;
+    expect((await as(ADMIN_A, request(app).post(C)).send(company({ logoPath: mine }))).status).toBe(201);
+    const theirs = `20/company-logo/${'b'.repeat(32)}-md.webp`;
+    const res = await as(ADMIN_A, request(app).post(C)).send(
+      company({ name: 'X', pan: 'AAAAA1111A', logoPath: theirs }),
+    );
+    expect(res.status).toBe(404);
+    const pdf = `10/company-document/${'c'.repeat(32)}.pdf`;
+    expect(
+      (await as(ADMIN_A, request(app).post(C)).send(company({ name: 'Y', pan: 'AAAAA2222A', logoPath: pdf })))
+        .status,
+    ).toBe(404);
+  });
+
+  test('tenant B cannot see or edit it (404); box office has no Masters permission (403)', async () => {
+    const c = await createCompany();
+    expect((await as(ADMIN_B, request(app).get(`${C}/${c.id}`))).status).toBe(404);
+    expect(
+      (await as(ADMIN_B, request(app).put(`${C}/${c.id}`)).send({ ...company(), rowVersion: c.rowVersion }))
+        .status,
+    ).toBe(404);
+    expect((await as(BOX_A, request(app).get(C))).status).toBe(403);
+  });
+});
+
+describe('brand master', () => {
+  test('brand belongs to a company of the same tenant; colours validated', async () => {
+    const c = await createCompany();
+    const ok = await as(ADMIN_A, request(app).post(B)).send({
+      companyId: c.id,
+      name: 'Uttam Gold',
+      code: 'gold',
+      primaryColor: '#E10600',
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ companyId: c.id, code: 'GOLD' });
+
+    const theirs = await createCompany(ADMIN_B);
+    const cross = await as(ADMIN_A, request(app).post(B)).send({
+      companyId: theirs.id,
+      name: 'X',
+      code: 'X',
+    });
+    expect(cross.status).toBe(400);
+    expect(cross.body.error.details[0].path).toBe('body.companyId');
+
+    const colour = await as(ADMIN_A, request(app).post(B)).send({
+      companyId: c.id,
+      name: 'Y',
+      code: 'Y',
+      primaryColor: 'red',
+    });
+    expect(colour.body.error.details[0].path).toBe('body.primaryColor');
+    const list = await as(ADMIN_A, request(app).get(`${B}?companyId=${c.id}`));
+    expect(list.body.total).toBe(1);
+  });
+});
+
+describe('company GST tab', () => {
+  const gst = (extra = {}) => ({
+    stateId: 1,
+    gstin: '27AAPFU0939F1ZV',
+    registrationType: 'REGULAR',
+    ...extra,
+  });
+
+  test('replace in one go, returns the new rowVersion; stale rowVersion → 409', async () => {
+    const c = await createCompany();
+    const tab = (await as(ADMIN_A, request(app).get(`${C}/${c.id}/gst`))).body;
+    expect(tab).toEqual({ items: [], rowVersion: c.rowVersion });
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: tab.rowVersion,
+      items: [gst()],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.items[0]).toMatchObject({ stateId: 1, gstin: '27AAPFU0939F1ZV', isActive: true });
+    expect(res.body.rowVersion).not.toBe(tab.rowVersion);
+    const stale = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: tab.rowVersion,
+      items: [],
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    expect(db.__models.CompanyGst.rows).toHaveLength(1);
+  });
+
+  test.each([
+    ['check digit', gst({ gstin: '27AAPFU0939F1ZW' }), 'gstin.checksum'],
+    ['state prefix', gst({ stateId: 2 }), 'gstin.state'],
+    ['PAN of another company', gst({ gstin: '29AAGCB7383J1Z4', stateId: 2 }), 'gstin.pan'],
+    ['inactive/unknown state', gst({ stateId: 9 }), 'ref.invalid'],
+  ])('%s → 400', async (_, item, type) => {
+    const c = await createCompany();
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: c.rowVersion,
+      items: [item],
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0]).toMatchObject({
+      path: 'body.items.0.gstin'.replace('gstin', type === 'ref.invalid' ? 'stateId' : 'gstin'),
+      type,
+    });
+  });
+
+  test('one registration per state; a GSTIN used by another company of the tenant → 400', async () => {
+    const c = await createCompany();
+    const twice = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: c.rowVersion,
+      items: [gst(), gst({ registrationType: 'SEZ' })],
+    });
+    expect(twice.status).toBe(400);
+    await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: await rv(c.id),
+      items: [gst()],
+    });
+    // A's PAN is changed underneath (legacy data); B now holds the PAN embedded in A's GSTIN.
+    db.__models.Company.rows.find((r) => r.Id === c.id).Pan = 'AAAAA9999Z';
+    const other = await createCompany(ADMIN_A, { name: 'Twin' });
+    const res = await as(ADMIN_A, request(app).put(`${C}/${other.id}/gst`)).send({
+      rowVersion: other.rowVersion,
+      items: [gst()],
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.items.0.gstin', type: 'any.duplicate' });
+  });
+
+  test('PAN cannot change while GST registrations exist', async () => {
+    const c = await createCompany();
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: c.rowVersion,
+      items: [gst()],
+    });
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}`)).send({
+      ...company({ pan: 'AAAAA1111A' }),
+      rowVersion: put.body.rowVersion,
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.pan', type: 'any.locked' });
+    const same = await as(ADMIN_A, request(app).put(`${C}/${c.id}`)).send({
+      ...company({ shortName: 'U' }),
+      rowVersion: await rv(c.id),
+    });
+    expect(same.status).toBe(200);
+  });
+
+  test('tenant B → 404 on read and write', async () => {
+    const c = await createCompany();
+    expect((await as(ADMIN_B, request(app).get(`${C}/${c.id}/gst`))).status).toBe(404);
+    expect(
+      (await as(ADMIN_B, request(app).put(`${C}/${c.id}/gst`)).send({ rowVersion: c.rowVersion, items: [] }))
+        .status,
+    ).toBe(404);
+  });
+});
+
+describe('company contacts tab', () => {
+  test('at most one primary contact', async () => {
+    const c = await createCompany();
+    const items = [
+      { name: 'A', isPrimary: true, email: 'A@Example.com' },
+      { name: 'B', isPrimary: true },
+    ];
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}/contacts`)).send({
+      rowVersion: c.rowVersion,
+      items,
+    });
+    expect(res.body.error.details[0].path).toBe('body.items.1.isPrimary');
+    items[1].isPrimary = false;
+    const ok = await as(ADMIN_A, request(app).put(`${C}/${c.id}/contacts`)).send({
+      rowVersion: await rv(c.id),
+      items,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.items[0]).toMatchObject({ name: 'A', email: 'a@example.com', isPrimary: true });
+  });
+});
+
+describe('company documents tab and download', () => {
+  const rel = (tenant, hex = 'd') => `${tenant}/company-document/${hex.repeat(32)}.pdf`;
+  function plant(r) {
+    const abs = path.join(env.UPLOAD_ROOT, ...r.split('/'));
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, '%PDF-1.4 test');
+    return abs;
+  }
+  const doc = (filePath) => ({ documentType: 'PAN', filePath, fileName: 'PAN card "scan".pdf' });
+
+  test('attach own PDF; download is an authenticated, no-store attachment; tenant B → 404', async () => {
+    const c = await createCompany();
+    plant(rel(10));
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: c.rowVersion,
+      items: [doc(rel(10))],
+    });
+    expect(put.status).toBe(200);
+    const id = put.body.items[0].id;
+    const url = `${C}/${c.id}/documents/${id}/download`;
+    expect((await request(app).get(url)).status).toBe(401);
+    const res = await as(ADMIN_A, request(app).get(url).buffer(true));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="PAN card _scan_.pdf"/);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
+    expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
+  });
+
+  test('download needs Masters:edit: box office and a Masters:read-only manager → 403', async () => {
+    const c = await createCompany();
+    plant(rel(10));
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: c.rowVersion,
+      items: [doc(rel(10))],
+    });
+    const url = `${C}/${c.id}/documents/${put.body.items[0].id}/download`;
+    expect((await as(BOX_A, request(app).get(url))).status).toBe(403);
+    expect((await as(MGR_A, request(app).get(url))).status).toBe(403);
+    expect((await as(MGR_A, request(app).get(`${C}/${c.id}/documents`))).status).toBe(200);
+  });
+
+  test("another tenant's or an image path → 404; a path never uploaded → 400; a file gone from disk → 404", async () => {
+    const c = await createCompany();
+    const theirs = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: c.rowVersion,
+      items: [doc(rel(20))],
+    });
+    expect(theirs.status).toBe(404);
+    const image = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: await rv(c.id),
+      items: [doc(`10/brand/${'e'.repeat(32)}-md.webp`)],
+    });
+    expect(image.status).toBe(404);
+    const neverUploaded = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: await rv(c.id),
+      items: [doc(rel(10, 'f'))],
+    });
+    expect(neverUploaded.body.error.details[0].path).toBe('body.items.0.filePath');
+    const abs = plant(rel(10, 'f'));
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: await rv(c.id),
+      items: [doc(rel(10, 'f'))],
+    });
+    fs.unlinkSync(abs);
+    const missing = await as(
+      ADMIN_A,
+      request(app).get(`${C}/${c.id}/documents/${put.body.items[0].id}/download`),
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  test('a file dropped from the list is deleted after the save', async () => {
+    const c = await createCompany();
+    const abs = plant(rel(10));
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: c.rowVersion,
+      items: [doc(rel(10))],
+    });
+    expect(fs.existsSync(abs)).toBe(true);
+    const cleared = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: put.body.rowVersion,
+      items: [],
+    });
+    expect(cleared.status).toBe(200);
+    expect(fs.existsSync(abs)).toBe(false);
+  });
+
+  test('a document attached to another company of the tenant cannot be re-attached', async () => {
+    plant(rel(10));
+    const a = await createCompany();
+    const b = await createCompany(ADMIN_A, { name: 'B', pan: 'AAAAA1111A' });
+    await as(ADMIN_A, request(app).put(`${C}/${a.id}/documents`)).send({
+      rowVersion: a.rowVersion,
+      items: [doc(rel(10))],
+    });
+    const res = await as(ADMIN_A, request(app).put(`${C}/${b.id}/documents`)).send({
+      rowVersion: b.rowVersion,
+      items: [doc(rel(10))],
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.items.0.filePath', type: 'any.duplicate' });
+  });
+});
+
+describe('review fixes: in-use rules', () => {
+  const cinemaRow = (extra) => seed({ TenantId: 10, Code: 'X', Name: 'X', ...extra });
+
+  test('a brand used by a cinema cannot move to another company', async () => {
+    const a = await createCompany();
+    const b = await createCompany(ADMIN_A, { name: 'B', pan: 'AAAAA1111A' });
+    const brand = (await as(ADMIN_A, request(app).post(B)).send({ companyId: a.id, name: 'G', code: 'G' }))
+      .body;
+    db.__models.Cinema.rows.push(cinemaRow({ Id: 1, CompanyId: a.id, BrandId: brand.id }));
+    const res = await as(ADMIN_A, request(app).put(`${B}/${brand.id}`)).send({
+      companyId: b.id,
+      name: 'G',
+      code: 'G',
+      rowVersion: brand.rowVersion,
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.companyId', type: 'any.locked' });
+  });
+
+  test('PAN is locked while a cinema GSTIN override uses it', async () => {
+    const c = await createCompany();
+    db.__models.Cinema.rows.push(cinemaRow({ Id: 1, CompanyId: c.id, GstinOverride: '27AAPFU0939F1ZV' }));
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}`)).send({
+      ...company({ pan: 'AAAAA1111A' }),
+      rowVersion: c.rowVersion,
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.pan', type: 'any.locked' });
+  });
+
+  test('deactivating a company with an active brand or cinema → 409 IN_USE', async () => {
+    const c = await createCompany();
+    await as(ADMIN_A, request(app).post(B)).send({ companyId: c.id, name: 'G', code: 'G' });
+    const res = await as(ADMIN_A, request(app).post(`${C}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'IN_USE', usedBy: 'brand' },
+    });
+  });
+
+  test("a brand can't be reactivated while its company is inactive → 409 REF_INACTIVE", async () => {
+    const c = await createCompany();
+    const b = (await as(ADMIN_A, request(app).post(B)).send({ companyId: c.id, name: 'R', code: 'R' })).body;
+    const off = await as(ADMIN_A, request(app).post(`${B}/${b.id}/deactivate`)).send({
+      rowVersion: b.rowVersion,
+    });
+    expect(off.status).toBe(200);
+    const coOff = await as(ADMIN_A, request(app).post(`${C}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(coOff.status).toBe(200);
+    const back = await as(ADMIN_A, request(app).post(`${B}/${b.id}/activate`)).send({
+      rowVersion: off.body.rowVersion,
+    });
+    expect(back.status).toBe(409);
+    expect(back.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'REF_INACTIVE', field: 'companyId' },
+    });
+    const coOn = await as(ADMIN_A, request(app).post(`${C}/${c.id}/activate`)).send({
+      rowVersion: coOff.body.rowVersion,
+    });
+    expect(coOn.status).toBe(200);
+    const ok = await as(ADMIN_A, request(app).post(`${B}/${b.id}/activate`)).send({
+      rowVersion: off.body.rowVersion,
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  test('GST: a state where GST does not apply → 400; a retired state is kept for an unchanged row', async () => {
+    const c = await createCompany();
+    db.__models.State.rows.push(seed({ Id: 3, Name: 'Nowhere', GstStateCode: '97', GstApplicable: false }));
+    const na = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: c.rowVersion,
+      items: [{ stateId: 3, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' }],
+    });
+    expect(na.body.error.details[0].type).toBe('gst.notApplicable');
+    const item = { stateId: 1, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' };
+    const ok = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: await rv(c.id),
+      items: [item],
+    });
+    expect(ok.status).toBe(200);
+    db.__models.State.rows.find((r) => r.Id === 1).IsActive = false;
+    const again = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: ok.body.rowVersion,
+      items: [{ ...item, registrationType: 'SEZ' }],
+    });
+    expect(again.status).toBe(200);
+  });
+
+  test('names with invisible characters → 400', async () => {
+    const res = await as(ADMIN_A, request(app).post(C)).send(company({ name: 'Uttam\u200b' }));
+    expect(res.body.error.details[0].path).toBe('body.name');
+  });
+
+  test('tenant B → 404 on the contacts and documents tabs', async () => {
+    const c = await createCompany();
+    for (const tab of ['contacts', 'documents']) {
+      expect((await as(ADMIN_B, request(app).get(`${C}/${c.id}/${tab}`))).status).toBe(404);
+      const put = await as(ADMIN_B, request(app).put(`${C}/${c.id}/${tab}`)).send({
+        rowVersion: c.rowVersion,
+        items: [],
+      });
+      expect(put.status).toBe(404);
+    }
+  });
+});

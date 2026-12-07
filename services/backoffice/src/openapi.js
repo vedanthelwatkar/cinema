@@ -1,0 +1,278 @@
+'use strict';
+// OpenAPI for config-driven routes (generic masters), merged by scripts/gen-spec.js. Built from
+// the same configs and Joi schemas the routers validate with.
+const Joi = require('joi');
+const { TENANT_MASTERS } = require('./masters/tenantMasters');
+const { GLOBAL_MASTERS } = require('./masters/globalMasters');
+const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } = require('./masters/openapi');
+const { COMPANY, BRAND } = require('./masters/companyMasters');
+const { CINEMA } = require('./masters/cinemaMasters');
+const { operatingHours } = require('./routes/cinemas.routes');
+const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
+const { usersOpenApi } = require('./routes/users.routes');
+const { screensOpenApi } = require('./routes/screens.routes');
+const { SCREEN } = require('./masters/screenMasters');
+
+const MASTERS_BASE = '/api/admin/masters';
+
+function filmTerritoryStatePaths() {
+  const idParam = [
+    { in: 'path', name: 'id', required: true, schema: { type: 'integer', minimum: 1, maximum: 2147483647 } },
+  ];
+  const out = ref('FilmTerritoryStates');
+  return {
+    [`${MASTERS_BASE}/film-territories/{id}/states`]: {
+      get: {
+        tags: ['Masters'],
+        operationId: 'getFilmTerritoryStates',
+        summary: 'States mapped to a film territory, with the territory’s rowVersion (Masters:read).',
+        parameters: idParam,
+        responses: {
+          200: { description: 'Mapping', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+        },
+      },
+      put: {
+        tags: ['Masters'],
+        operationId: 'replaceFilmTerritoryStates',
+        summary:
+          'Replace the mapped states in one transaction; send the territory’s rowVersion (Masters:edit).',
+        parameters: idParam,
+        requestBody: { required: true, ...json(ref('FilmTerritoryStatesInput')) },
+        responses: {
+          200: { description: 'Mapping', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+          409: { description: 'STALE_WRITE', ...json(ref('ErrorBody')) },
+        },
+      },
+    },
+  };
+}
+
+function operatingHoursPaths() {
+  const id = {
+    in: 'path',
+    name: 'id',
+    required: true,
+    schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+  };
+  const out = ref('CinemaOperatingHours');
+  const errors = {
+    400: err('BadRequest'),
+    401: err('Unauthenticated'),
+    403: err('Forbidden'),
+    404: err('NotFound'),
+  };
+  return {
+    '/api/admin/cinemas/{id}/operating-hours': {
+      get: {
+        tags: ['Cinemas'],
+        operationId: 'getCinemaOperatingHours',
+        summary: 'Weekly operating hours (cinema-local HH:MM), with the cinema rowVersion (Cinemas:read).',
+        parameters: [id],
+        responses: { 200: { description: 'Hours', ...json(out) }, ...errors },
+      },
+      put: {
+        tags: ['Cinemas'],
+        operationId: 'replaceCinemaOperatingHours',
+        summary:
+          'Replace the week in one transaction; send the cinema rowVersion. closesAt <= opensAt means after midnight (Cinemas:edit).',
+        parameters: [id],
+        requestBody: { required: true, ...json(ref('CinemaOperatingHoursInput')) },
+        responses: {
+          200: { description: 'Hours', ...json(out) },
+          ...errors,
+          409: { description: 'STALE_WRITE', ...json(ref('ErrorBody')) },
+        },
+      },
+    },
+  };
+}
+
+const TAB_NAMES = { gst: 'CompanyGst', contacts: 'CompanyContacts', documents: 'CompanyDocuments' };
+
+function companyTabPaths() {
+  const id = {
+    in: 'path',
+    name: 'id',
+    required: true,
+    schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+  };
+  const paths = {};
+  for (const [tab, name] of Object.entries(TAB_NAMES)) {
+    const out = ref(name);
+    paths[`${MASTERS_BASE}/companies/{id}/${tab}`] = {
+      get: {
+        tags: ['Masters'],
+        operationId: `get${name}`,
+        summary: `Company ${tab} tab, with the company's rowVersion (Masters:read).`,
+        parameters: [id],
+        responses: {
+          200: { description: 'Tab', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+        },
+      },
+      put: {
+        tags: ['Masters'],
+        operationId: `replace${name}`,
+        summary: `Replace the company's ${tab} rows in one transaction; send the company's rowVersion (Masters:edit).`,
+        parameters: [id],
+        requestBody: { required: true, ...json(ref(`${name}Input`)) },
+        responses: {
+          200: { description: 'Tab', ...json(out) },
+          400: err('BadRequest'),
+          401: err('Unauthenticated'),
+          403: err('Forbidden'),
+          404: err('NotFound'),
+          409: { description: 'STALE_WRITE or DUPLICATE', ...json(ref('ErrorBody')) },
+        },
+      },
+    };
+  }
+  paths[`${MASTERS_BASE}/companies/{id}/documents/{documentId}/download`] = {
+    get: {
+      tags: ['Masters'],
+      operationId: 'downloadCompanyDocument',
+      summary:
+        'Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404.',
+      parameters: [id, { ...id, name: 'documentId' }],
+      responses: {
+        200: {
+          description: 'The PDF',
+          content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+        },
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+      },
+    },
+  };
+  return paths;
+}
+
+function companyTabSchemas() {
+  const out = {};
+  for (const [tab, name] of Object.entries(TAB_NAMES)) {
+    const input = toOpenApi(Joi.object(companyTabs[tab].body));
+    out[`${name}Input`] = input;
+    const item = input.properties.items.items;
+    out[name] = {
+      type: 'object',
+      required: ['items', 'rowVersion'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            ...item,
+            required: ['id', ...(item.required || [])],
+            properties: { id: { type: 'integer' }, ...item.properties },
+          },
+        },
+        rowVersion: { type: 'string' },
+      },
+    };
+  }
+  return out;
+}
+
+module.exports = function generatedOpenApi() {
+  const paths = {};
+  const schemas = { ...sharedSchemas };
+  for (const config of [...TENANT_MASTERS, COMPANY, BRAND]) {
+    Object.assign(
+      paths,
+      masterPaths({
+        config,
+        basePath: `${MASTERS_BASE}/${config.key}`,
+        tag: 'Masters',
+        readNote: `${config.module}:read`,
+        editNote: `${config.module}:edit`,
+      }),
+    );
+    Object.assign(schemas, masterSchemas(config));
+  }
+  for (const config of GLOBAL_MASTERS) {
+    Object.assign(
+      paths,
+      masterPaths({
+        config,
+        basePath: `/api/admin/global-masters/${config.key}`,
+        tag: 'Global masters',
+        editable: false,
+        readNote: 'any signed-in staff user',
+      }),
+      masterPaths({
+        config,
+        basePath: `/api/admin/platform/masters/${config.key}`,
+        tag: 'Platform',
+        opPrefix: 'platform',
+        readNote: 'platform admin only',
+        editNote: 'platform admin only, audited',
+      }),
+    );
+    Object.assign(schemas, masterSchemas(config));
+  }
+  Object.assign(
+    paths,
+    masterPaths({
+      config: CINEMA,
+      basePath: '/api/admin/cinemas',
+      tag: 'Cinemas',
+      readNote: 'Cinemas:read; cinema-restricted staff see only their cinemas',
+      editNote: 'Cinemas:edit; create is tenant-wide users only',
+    }),
+  );
+  Object.assign(schemas, masterSchemas(CINEMA));
+  Object.assign(paths, operatingHoursPaths());
+  schemas.CinemaOperatingHoursInput = toOpenApi(Joi.object(operatingHours.body));
+  // Joi .when() isn't expressible here: times are required unless isClosed, then null.
+  for (const k of ['opensAt', 'closesAt'])
+    Object.assign(schemas.CinemaOperatingHoursInput.properties.items.items.properties[k], {
+      nullable: true,
+      description: 'HH:MM cinema-local; required unless isClosed (then null)',
+    });
+  schemas.CinemaOperatingHours = {
+    type: 'object',
+    required: ['items', 'rowVersion'],
+    properties: {
+      items: { type: 'array', items: schemas.CinemaOperatingHoursInput.properties.items.items },
+      rowVersion: { type: 'string' },
+    },
+  };
+  Object.assign(paths, filmTerritoryStatePaths(), companyTabPaths());
+  Object.assign(schemas, companyTabSchemas());
+  Object.assign(
+    paths,
+    masterPaths({
+      config: SCREEN,
+      basePath: '/api/admin/screens',
+      tag: 'Screens',
+      readNote: 'Screens:read; cinema-restricted staff see only screens of their cinemas',
+      editNote: 'Screens:edit; capacity is set by publishing a layout',
+    }),
+  );
+  Object.assign(schemas, masterSchemas(SCREEN));
+  const screensSpec = screensOpenApi();
+  Object.assign(paths, screensSpec.paths);
+  Object.assign(schemas, screensSpec.schemas);
+  const usersSpec = usersOpenApi();
+  Object.assign(paths, usersSpec.paths);
+  Object.assign(schemas, usersSpec.schemas);
+  schemas.FilmTerritoryStatesInput = toOpenApi(Joi.object(filmTerritoryStates.body));
+  schemas.FilmTerritoryStates = {
+    type: 'object',
+    required: ['stateIds', 'rowVersion'],
+    properties: { stateIds: { type: 'array', items: { type: 'integer' } }, rowVersion: { type: 'string' } },
+  };
+  return { paths, schemas };
+};

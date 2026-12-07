@@ -1,0 +1,179 @@
+'use strict';
+// Shared test wiring: throwaway RS256 keys, a token service, fake principals (no DB).
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { generateKeyPairSync } = require('node:crypto');
+const { loadEnv, parts } = require('@cbp/common/env');
+const { createTokenService } = require('@cbp/common/auth/tokens');
+const { UnauthenticatedError } = require('@cbp/common/errors');
+const { MODULES } = require('@cbp/common/constants');
+const { createApp } = require('../src/app');
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+});
+
+const tokens = createTokenService({ privateKey, publicKey, issuer: 'cbp', accessTtlSeconds: 900 });
+
+function makeEnv(extra = {}) {
+  const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-uploads-'));
+  return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.upload], {
+    NODE_ENV: 'test',
+    PORT: '1',
+    DB_HOST: 'unused',
+    DB_NAME: 'unused',
+    DB_USER: 'unused',
+    DB_PASSWORD: 'unused',
+    JWT_PUBLIC_KEY_PATH: '/unused',
+    JWT_PRIVATE_KEY_PATH: '/unused',
+    BCRYPT_COST: '4',
+    UPLOAD_ROOT: uploadRoot,
+    MAX_UPLOAD_MB: '1',
+    ...extra,
+  });
+}
+
+const all = ['delete', 'edit', 'read'];
+const principals = {
+  1: {
+    userId: 1,
+    tenantId: 10,
+    email: 'admin@a.test',
+    name: 'Admin A',
+    isPlatformAdmin: false,
+    roles: ['tenant_admin'],
+    permissions: Object.fromEntries(Object.values(MODULES).map((m) => [m, all])),
+    cinemaIds: null,
+  },
+  2: {
+    userId: 2,
+    tenantId: 10,
+    email: 'box@a.test',
+    name: 'Box A',
+    isPlatformAdmin: false,
+    roles: ['box_office'],
+    permissions: { Bookings: ['edit', 'read'], Dashboard: ['read'] },
+    cinemaIds: [],
+  },
+  3: {
+    userId: 3,
+    tenantId: null,
+    email: 'root@platform.test',
+    name: 'Platform',
+    isPlatformAdmin: true,
+    roles: ['platform_admin'],
+    permissions: {},
+    cinemaIds: null,
+  },
+  4: {
+    userId: 4,
+    tenantId: 20,
+    email: 'admin@b.test',
+    name: 'Admin B',
+    isPlatformAdmin: false,
+    roles: ['tenant_admin'],
+    permissions: Object.fromEntries(Object.values(MODULES).map((m) => [m, all])),
+    cinemaIds: null,
+  },
+  // Cinema manager restricted by UserCinema; tests set cinemaIds per case.
+  5: {
+    userId: 5,
+    tenantId: 10,
+    email: 'manager@a.test',
+    name: 'Manager A',
+    isPlatformAdmin: false,
+    roles: ['cinema_manager'],
+    permissions: { Cinemas: ['edit', 'read'], Masters: ['read'], Dashboard: ['read'] },
+    cinemaIds: [],
+  },
+  // Cinema-restricted staff administrator (custom role): manages users, roles and screens of
+  // cinema 100 only.
+  6: {
+    userId: 6,
+    tenantId: 10,
+    email: 'site-admin@a.test',
+    name: 'Site Admin A',
+    isPlatformAdmin: false,
+    roles: ['site_admin'],
+    permissions: {
+      Users: ['edit', 'read'],
+      Roles: ['delete', 'edit', 'read'],
+      Cinemas: ['read'],
+      Screens: ['delete', 'edit', 'read'],
+      Bookings: ['edit', 'read'],
+      Dashboard: ['read'],
+    },
+    cinemaIds: [100],
+  },
+  // Tenant-wide staff administrator (holds accountant, so not cinema-restricted) without
+  // Settings or Cinemas:edit: for "not beyond your own permissions" checks on tenant-wide writes.
+  11: {
+    userId: 11,
+    tenantId: 10,
+    email: 'hr@a.test',
+    name: 'HR A',
+    isPlatformAdmin: false,
+    roles: ['accountant', 'site_admin'],
+    permissions: {
+      Users: ['edit', 'read'],
+      Roles: ['delete', 'edit', 'read'],
+      Cinemas: ['read'],
+      Screens: ['delete', 'edit', 'read'],
+      Bookings: ['edit', 'read'],
+      Dashboard: ['read'],
+    },
+    cinemaIds: null,
+  },
+};
+const ADMIN_A = principals[1];
+const BOX_A = principals[2];
+const PLATFORM = principals[3];
+const ADMIN_B = principals[4];
+const MGR_A = principals[5];
+const SITE_A = principals[6];
+const HR_A = principals[11];
+
+async function loadPrincipal(claims) {
+  const p = principals[claims.userId];
+  if (!p || p.tenantId !== claims.tenantId) throw new UnauthenticatedError();
+  return p;
+}
+
+const bearer = (p) =>
+  `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff' }).token}`;
+
+const generous = { limit: 100000 };
+function makeApp(env = makeEnv(), limits = {}) {
+  return createApp(env, {
+    tokens,
+    loadPrincipal,
+    limits: {
+      global: generous,
+      login: generous,
+      refresh: generous,
+      logout: generous,
+      reset: generous,
+      upload: generous,
+      ...limits,
+    },
+  });
+}
+
+module.exports = {
+  tokens,
+  makeEnv,
+  makeApp,
+  bearer,
+  ADMIN_A,
+  BOX_A,
+  MGR_A,
+  SITE_A,
+  HR_A,
+  PLATFORM,
+  ADMIN_B,
+  privateKey,
+  publicKey,
+};

@@ -47,12 +47,14 @@ jobs:
           ALLOWED_ACTORS: ${{ vars.ALLOWED_ACTORS }}
           ACTOR: ${{ github.actor }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT" = "pull_request" ]; then
             git fetch --no-tags origin master
             BASE="$(git merge-base origin/master HEAD)"
           else
-            BASE="${{ github.event.before }}"
+            BASE="$BEFORE"
           fi
           bash .github/scripts/access-check.sh "$BASE" HEAD
 
@@ -70,9 +72,10 @@ jobs:
           HYGIENE_PATTERN: ${{ vars.HYGIENE_PATTERN }}
           HYGIENE_PATTERN_ALL_FILES: ${{ vars.HYGIENE_PATTERN_ALL_FILES }}
           TOOLING_PATHS: ${{ vars.TOOLING_PATHS }}
+          BRANCH: ${{ github.head_ref }}
         run: |
           git fetch --no-tags origin master
-          bash .github/scripts/hygiene.sh "$(git merge-base origin/master HEAD)" HEAD "${{ github.head_ref }}"
+          bash .github/scripts/hygiene.sh "$(git merge-base origin/master HEAD)" HEAD "$BRANCH"
 
   files:
     name: 'checks: no unnecessary files'
@@ -123,14 +126,20 @@ jobs:
         with:
           fetch-depth: 0
       - name: gitleaks on new commits (PR range, or the pushed range) and on the current files
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
           Z=0000000000000000000000000000000000000000
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
-          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "$Z" ]; then
-            RANGE="${{ github.event.before }}..${{ github.sha }}"
+          if [ "$EVENT" = "pull_request" ]; then
+            RANGE="$PR_BASE..$PR_HEAD"
+          elif [ "$EVENT" = "push" ] && [ "$BEFORE" != "$Z" ]; then
+            RANGE="$BEFORE..$SHA"
           else
-            RANGE="-1 ${{ github.sha }}"
+            RANGE="-1 $SHA"
           fi
           GL="docker run --rm -v $PWD:/repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=* ghcr.io/gitleaks/gitleaks:v8.30.1"
           echo "Commits: $RANGE"
@@ -265,11 +274,13 @@ jobs:
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --no-audit --no-fund
       - name: Create database and logins
+        env:
+          C: ${{ job.services.mssql.id }}
         run: |
-          C="${{ job.services.mssql.id }}"
           SQL="docker exec $C /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $SA_PASSWORD -b"
           $SQL -Q "CREATE DATABASE [$DB_NAME]"
-          sed -e "s/<strong-password-app>/$DB_PASSWORD/" \
+          sed -e "s/^:setvar DbName .*/:setvar DbName \"$DB_NAME\"/" \
+              -e "s/<strong-password-app>/$DB_PASSWORD/" \
               -e "s/<strong-password-migrator>/$DB_MIGRATION_PASSWORD/" \
               -e "s/<strong-password-reporting>/Ci_Rep_Passw0rd!/" \
               packages/db/scripts/create-logins.sql > /tmp/create-logins.sql
@@ -288,12 +299,30 @@ jobs:
   ci-passed:
     name: ci-passed
     if: always()
-    needs: [detect, access, hygiene, files, rebase, lint, secrets, dependencies, sast, tenancy, unit, frontend, api-drift, integration]
+    needs:
+      [
+        detect,
+        access,
+        hygiene,
+        files,
+        rebase,
+        lint,
+        secrets,
+        dependencies,
+        sast,
+        tenancy,
+        unit,
+        frontend,
+        api-drift,
+        integration,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded (or was skipped because it does not apply)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          if echo '${{ toJSON(needs) }}' | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
             echo "::error::Pipeline failed"; exit 1
           fi

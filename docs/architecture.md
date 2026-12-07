@@ -90,10 +90,14 @@ use Windows services / pm2 / NSSM — their call.
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
-| `DB_POOL_MAX` | default 20 per process |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
+| `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |
+| `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
 | `JWT_PUBLIC_KEY_PATH` | every service (verify) |
 | `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) | |
+| `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
+| `ADMIN_APP_URL` | base URL of the admin app, used in password-reset links |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; no wildcard in production |
 | `TRUST_PROXY` | default `1` |
@@ -102,6 +106,8 @@ use Windows services / pm2 / NSSM — their call.
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
 | `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
+| `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
+| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS` or boot fails |
 | `LOG_LEVEL` | default `info` |
 
 Gateway credentials are **per tenant, in the database, encrypted** — never env vars.
@@ -109,6 +115,8 @@ Gateway credentials are **per tenant, in the database, encrypted** — never env
 ## Deployment handover (client deploys)
 
 We deliver: build scripts, `docs/deploy.md` (written in week 8) covering
-DB creation, the two DB logins, `ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`,
-running migrations/seeds, key generation, proxy config samples (IIS + nginx),
+DB creation (before `create-logins.sql`, which doesn't create it), the DB logins,
+`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON` (done by the first migration, which needs
+**no other connections to the database** while it runs; see docs/database.md → Database-level
+settings), running migrations/seeds, key generation, proxy config samples (IIS + nginx),
 and process manager setup. Hosting and operations are theirs.

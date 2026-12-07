@@ -9,7 +9,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Principal | How it authenticates | Tenant comes from |
 | --- | --- | --- |
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
-| Platform admin | same, role `platform_admin`, `TenantId` NULL | none; acts on a tenant only through `/platform/tenants/:id/*` |
+| Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts on a tenant only through `/platform/tenants/:id/*` |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
 | Anonymous visitor (customer app) | none | request host → `TenantDomain` |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
@@ -36,6 +36,11 @@ data takes `ctx` as its first argument.
 - **Cinema-level restriction:** staff with `UserCinema` rows see only those
   cinemas. `cinemaScope(ctx)` adds `CinemaId IN (...)` where relevant. A user
   with no cinema rows and no tenant-wide role sees nothing (not everything).
+  The principal loader sets `cinemaIds = null` for the tenant-wide system roles
+  `tenant_admin`, `accountant`, `report_viewer` (`IsSystem` roles only, D38), else
+  the user's `UserCinema` ids. `tenantContext` turns a missing `cinemaIds` into `[]`
+  (fail closed). `cinemaScope(ctx, 'Id')` on `dbo.Cinema` itself; the generic master
+  service ANDs the scope with the caller's filter, never spreads it. Out of scope → 404.
 - A Sequelize `beforeFind`/`beforeUpdate`/`beforeDestroy`/`beforeCount` hook on
   every tenant model **throws** if the query's `where` lacks `TenantId`. Catches
   forgotten scopes in tests instead of in production. (Bypass only with an
@@ -64,14 +69,37 @@ WITH (STATE = ON);
   Fail closed.
 - `@cbp/db.withTransaction(ctx, fn)` opens a transaction and first runs
   `EXEC sp_set_session_context @key=N'TenantId', @value=@t;` on that connection,
-  then clears it in `finally`. Uses Sequelize CLS (AsyncLocalStorage) so every
-  query in `fn` uses that connection.
-- Every request that touches tenant data runs inside `withTransaction`
-  (middleware does this for tenant routes). Reads are cheap under RCSI.
+  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both in
+  `finally`; if clearing fails the connection is closed so the pool discards it.
+  Uses Sequelize CLS — an AsyncLocalStorage adapter in `@cbp/db/cls`, because
+  Sequelize 6 expects a cls-hooked style namespace (D21) — so every query in `fn`
+  uses that connection. Only `packages/db/src/context.js` sets session context (D16).
+- `@cbp/db.withSystemContext(reason, fn)` is the same with `TenantId = NULL`,
+  `Bypass = 1`, and logs `reason`. Pre-tenant lookups (D13) use it through one
+  module of named functions (`@cbp/db/system`).
+- There is **no per-request transaction middleware**. The DB work of a request runs in
+  explicit `withTransaction(ctx, fn)` calls:
+  - the principal loader (`loadStaffPrincipal`) runs its user/roles/permissions query in
+    one, under the token's tenant;
+  - each service function opens its own around its reads and writes (re-entrant for the
+    same tenant, so helpers it calls join it);
+  - idempotent writes go through `respondIdempotent`, which opens it and stores DONE inside.
+
+  The tenant guard (`@cbp/db` model hooks) throws on any tenant-model query that runs
+  outside a `withTransaction`/`withSystemContext` transaction, or in a transaction other
+  than the scope's. A forgotten wrapper therefore fails in tests instead of running with
+  no session context (RLS would return nothing anyway, fail closed). Reads are cheap under RCSI.
 - `Bypass` is set only by background jobs and `/platform/*` handlers, and every
   bypass is logged.
-- **Test:** an integration test runs a raw `SELECT * FROM Cinema` with tenant A's
-  context and asserts zero rows of tenant B — and with no context, zero rows.
+- **Test:** `packages/db/tests/rls.int.test.js` reads Tenant, TenantSetting and User with
+  tenant A's context and asserts only A's rows come back, and with no context, zero rows from
+  every policy table. Test 3b refuses a NULL-tenant row under a tenant context, and
+  `migrations.int.test.js` checks every TenantId table has 1 filter + 2 block predicates.
+  The fail-closed test reads the policy's table list from `sys.security_predicates` with the
+  **migrator** login. The app login (`cbp_app`) gets no `VIEW DEFINITION`: it never needs the
+  catalog, and seeing the predicate definitions would only help an attacker who already has
+  SQL injection. The block-predicate test changes one row whose key exists only in tenant A,
+  so the error it asserts is the block predicate itself, not a unique key that fires first.
 - **Child tables carry `TenantId` too** (`Seat`, `ShowSeat`, `BookingSeat`,
   `StockLedger`, …). It's 4 bytes a row and keeps one simple rule: every
   non-global table is covered by the security policy. No exceptions without an
@@ -93,7 +121,32 @@ WITH (STATE = ON);
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
-  revoked after reset.
+  revoked after reset. Access tokens issued before `User.PasswordChangedAtUtc`
+  are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
+
+Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
+`POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated
+and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
+in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
+never in a body. Rotation is a compare-and-set on the old row; losing that race is
+treated as reuse. Reset links use `ADMIN_APP_URL`; the email goes through
+`EmailOutbox` (template key `PASSWORD_RESET`, see D28).
+
+Race rules (D30):
+- Login: wrong password, unknown, locked **and inactive** accounts all get the same
+  401 (an inactive-specific answer would confirm the password). Passwords over 72
+  bytes are refused (bcrypt would truncate). The session is created by one
+  transaction that compare-and-sets the `User` row on the password hash that was
+  verified (plus active, not locked) and only then inserts the refresh token, so a
+  login racing a password reset never survives it.
+- Refresh rotation locks the `User` row (UPDLOCK), compare-and-sets the old token,
+  then inserts the successor, so a concurrent reset or family revoke always sees it.
+  The admin app serialises refreshes across tabs with a Web Lock.
+- Logout revokes the presented token's whole family.
+- Forgot-password responds before doing any account-dependent work (no timing
+  oracle) and queues at most one email per account per 60 s.
+- Reset passwords must not equal the account email; passwords may not contain
+  control characters and need 10 characters after trimming.
 
 ## Authorization
 
@@ -107,8 +160,42 @@ WITH (STATE = ON);
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can
   create custom roles. Nobody can grant a permission they don't hold, or change
-  their own roles.
+  their own roles. Enforced in `users.service.js` / `roles.service.js` (D41): granting or
+  removing a role, and creating or editing one, needs every permission involved; nobody
+  changes their own roles, cinemas or status, or a role they hold; cinema-restricted
+  callers manage only users inside their cinemas and never grant tenant-wide roles; the
+  last active `tenant_admin` is protected with a lock.
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
+- Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
+  `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
+  as their authorize step. `GET /auth/me` uses `authorize.self()` (any signed-in
+  staff user, own record only).
+
+System role permissions (R = read, E = edit, D = delete), from `SYSTEM_ROLES`
+in `@cbp/common/constants`, copied into each tenant's `RolePermission` rows at
+tenant creation:
+
+| Module | `tenant_admin` | `cinema_manager` | `box_office` | `inventory_manager` | `accountant` | `report_viewer` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | RED | R | R | R | R | R |
+| Users | RED | R | — | — | — | — |
+| Roles | RED | — | — | — | — | — |
+| Masters | RED | R | — | R | — | — |
+| Cinemas | RED | RE | R | R | R | — |
+| Screens | RED | RED | R | — | — | — |
+| Movies | RED | RE | R | — | — | — |
+| Schedules | RED | RED | R | — | — | — |
+| Pricing | RED | RE | R | — | R | — |
+| Tax | RED | R | — | — | R | — |
+| Vouchers | RED | R | R | — | — | — |
+| Bookings | RED | RE | RE | — | R | — |
+| Refunds | RED | RE | — | — | RE | — |
+| Customers | RED | R | R | — | — | — |
+| Inventory | RED | R | — | RED | — | — |
+| Purchasing | RED | — | — | RED | R | — |
+| Reports | RED | R | — | R | R | R |
+| Partners | RED | — | — | — | — | — |
+| Settings | RED | — | — | — | — | — |
 
 ## Partner API security — see partner-api.md
 API key (prefix + hashed secret), HMAC-SHA256 request signature over
@@ -155,20 +242,30 @@ Node ports must not be exposed directly.
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
   `product`, `company-document`). The entity decides the folder and permission.
+  An entity is enabled only once its owning module ships (D29): `tenant-logo`
+  (`Settings:edit`); `company-logo`, `brand` and `company-document` (`Masters:edit`,
+  Week 2). Others → 400. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
   before validation.
 - Type decided by **magic number** (JPEG, PNG, WebP; PDF only for documents).
   Extension and MIME from the browser are ignored. **No SVG** (stored XSS).
+  Wrong type → 415 `UNSUPPORTED_MEDIA_TYPE`; too large → 413; undecodable → 400.
+- A record may only reference its own tenant's files: `assertOwnUploadPath(ctx,
+  path, entity)` → 404 for another tenant's or a malformed path.
 - Images re-encoded with `sharp` (strips metadata/EXIF, kills polyglots) into
   WebP variants: `thumb` 200px, `md` 600px, `lg` 1200px.
-- Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`,
-  written with flag `wx`. The DB stores the relative path only.
+- Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`
+  (documents: `{random32hex}.pdf`, stored as uploaded after the magic-number check),
+  written with flag `wx`. The DB stores the relative path only. The upload response
+  has no public URL for documents.
 - Read paths are parsed with a strict regex before touching the filesystem —
   no `..`, no absolute paths, ever.
 - Public images (posters, logos) are served by the proxy as static files with
   long cache headers (names are random so they never go stale). Company
-  documents (PDFs) are **not** public: served through an authenticated,
-  tenant-checked download endpoint.
+  documents (PDFs) are **not** public: served only through
+  `GET /api/admin/masters/companies/:id/documents/:documentId/download` (authenticated,
+  `Masters:read`, tenant- and company-checked, attachment, `no-store`). The proxy must
+  serve only `*.webp` from `UPLOAD_ROOT` and never the `company-document` folders.
 - Deleting a record deletes its files **after** the DB commit; a failed file
   delete only logs.
 

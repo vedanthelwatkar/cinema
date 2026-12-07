@@ -1,0 +1,76 @@
+'use strict';
+const express = require('express');
+const request = require('supertest');
+const Joi = require('joi');
+const { errorHandler, notFoundHandler } = require('../src/errorHandler');
+const { NotFoundError, ConflictError, CODES } = require('../src/errors');
+const { requestId } = require('../src/requestId');
+
+const silent = { info: jest.fn(), error: jest.fn() };
+
+function appThrowing(err) {
+  const app = express();
+  app.use(requestId());
+  app.use(express.json());
+  app.post('/x', () => {
+    throw err;
+  });
+  app.get('/x', () => {
+    throw err;
+  });
+  app.use(notFoundHandler());
+  app.use(errorHandler({ log: silent }));
+  return app;
+}
+
+describe('errorHandler', () => {
+  test('AppError → its status and code with requestId', async () => {
+    const res = await request(appThrowing(new NotFoundError())).get('/x');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: { code: 'NOT_FOUND', message: 'Not found.', requestId: res.headers['x-request-id'] },
+    });
+  });
+
+  test('details are passed through for 409', async () => {
+    const res = await request(
+      appThrowing(new ConflictError(CODES.SEATS_UNAVAILABLE, 'Gone', { seatIds: [1] })),
+    ).get('/x');
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toEqual({ seatIds: [1] });
+  });
+
+  test('Joi error → 400 VALIDATION_ERROR with field details', async () => {
+    const { error } = Joi.object({ a: Joi.number().required() }).validate({}, { abortEarly: false });
+    const res = await request(appThrowing(error)).get('/x');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details[0]).toMatchObject({ path: 'a' });
+  });
+
+  test('unknown error → 500 INTERNAL, never the stack or SQL text', async () => {
+    const err = new Error('Invalid column name SELECT * FROM [User]');
+    err.sql = 'SELECT secret';
+    const res = await request(appThrowing(err)).get('/x');
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('INTERNAL');
+    const text = JSON.stringify(res.body);
+    expect(text).not.toMatch(/SELECT|stack|User|at /);
+    expect(silent.error).toHaveBeenCalled();
+  });
+
+  test('malformed JSON → 400', async () => {
+    const res = await request(appThrowing(new Error('unused')))
+      .post('/x')
+      .set('Content-Type', 'application/json')
+      .send('{"a":');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('unknown route → 404 NOT_FOUND body', async () => {
+    const res = await request(appThrowing(new Error('x'))).get('/nope');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+});

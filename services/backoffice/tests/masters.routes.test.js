@@ -1,0 +1,276 @@
+'use strict';
+// Every tenant master mounted in the real app (auth, permissions, validation) over the fake DB:
+// create 201, 400, 403, tenant B 404, duplicate 409. Master-specific rules follow.
+jest.mock('@cbp/db', () => {
+  const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
+  const specs = Object.fromEntries(
+    TENANT_MASTERS.map((c) => [
+      c.model,
+      {
+        [`UQ_${c.model}_TenantId_Code`]: ['TenantId', 'Code'],
+        [`UQ_${c.model}_TenantId_Name`]: ['TenantId', 'Name'],
+      },
+    ]),
+  );
+  return require('./fakeDb').createFakeDb({
+    ...specs,
+    City: {},
+    State: {},
+    FilmTerritoryState: { UQ_FilmTerritoryState: ['TenantId', 'FilmTerritoryId', 'StateId'] },
+  });
+});
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
+const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
+
+const SAMPLE = {
+  areas: { cityId: 1, pincode: '400053' },
+  territories: { stateId: 1 },
+  'payment-modes': { modeType: 'ONLINE' },
+  'seat-categories': { colorHex: '#e10600', sortOrder: 2 },
+  'sales-channels': { channelType: 'OFFLINE' },
+};
+const body = (key, n = 1) => ({ name: `${key} ${n}`, code: `C${n}`, ...(SAMPLE[key] || {}) });
+
+let app;
+beforeEach(() => {
+  for (const m of Object.values(db.__models)) m.rows.length = 0;
+  db.__models.City.rows.push({ Id: 1, StateId: 1, IsActive: true }, { Id: 2, StateId: 1, IsActive: false });
+  db.__models.State.rows.push(
+    { Id: 1, IsActive: true },
+    { Id: 2, IsActive: true },
+    { Id: 3, IsActive: false },
+  );
+  audit.mockClear();
+  app = makeApp();
+});
+
+const as = (p, req) => req.set('Authorization', bearer(p));
+
+describe.each(TENANT_MASTERS.map((c) => [c.key, c]))('%s', (key) => {
+  const BASE = `/api/admin/masters/${key}`;
+
+  test('create 201 scoped to the caller’s tenant; list and get return it', async () => {
+    const res = await as(ADMIN_A, request(app).post(BASE)).send({ ...body(key), tenantId: 20 });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ name: `${key} 1`, code: 'C1', isActive: true });
+    expect(db.__models[TENANT_MASTERS.find((c) => c.key === key).model].rows[0].TenantId).toBe(10);
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/${res.body.id}`))).status).toBe(200);
+    expect((await as(ADMIN_A, request(app).get(BASE))).body.total).toBe(1);
+  });
+
+  test('400 without name and code', async () => {
+    const res = await as(ADMIN_A, request(app).post(BASE)).send({});
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path)).toEqual(
+      expect.arrayContaining(['body.name', 'body.code']),
+    );
+  });
+
+  test('403 without Masters permission and for platform admins', async () => {
+    expect((await as(BOX_A, request(app).get(BASE))).status).toBe(403);
+    expect((await as(BOX_A, request(app).post(BASE)).send(body(key))).status).toBe(403);
+    expect((await as(PLATFORM, request(app).get(BASE))).status).toBe(403);
+  });
+
+  test('tenant B gets 404 for tenant A’s row', async () => {
+    const a = (await as(ADMIN_A, request(app).post(BASE)).send(body(key))).body;
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/${a.id}`))).status).toBe(404);
+    const put = await as(ADMIN_B, request(app).put(`${BASE}/${a.id}`)).send({
+      ...body(key, 2),
+      rowVersion: a.rowVersion,
+    });
+    expect(put.status).toBe(404);
+    const off = await as(ADMIN_B, request(app).post(`${BASE}/${a.id}/deactivate`)).send({
+      rowVersion: a.rowVersion,
+    });
+    expect(off.status).toBe(404);
+  });
+
+  test('duplicate code → 409 DUPLICATE { field: code }; duplicate name → { field: name }', async () => {
+    await as(ADMIN_A, request(app).post(BASE)).send(body(key, 1));
+    const dupCode = await as(ADMIN_A, request(app).post(BASE)).send({ ...body(key, 2), code: 'c1' });
+    expect(dupCode.status).toBe(409);
+    expect(dupCode.body.error.details).toEqual({ field: 'code' });
+    const dupName = await as(ADMIN_A, request(app).post(BASE)).send({ ...body(key, 3), name: `${key} 1` });
+    expect(dupName.body.error.details).toEqual({ field: 'name' });
+  });
+});
+
+describe('master-specific rules', () => {
+  test('areas: an inactive or unknown city → 400 on cityId; bad PIN → 400', async () => {
+    for (const cityId of [2, 99]) {
+      const res = await as(ADMIN_A, request(app).post('/api/admin/masters/areas')).send({
+        ...body('areas'),
+        cityId,
+      });
+      expect(res.body.error.details).toEqual([expect.objectContaining({ path: 'body.cityId' })]);
+    }
+    const pin = await as(ADMIN_A, request(app).post('/api/admin/masters/areas')).send({
+      ...body('areas'),
+      pincode: '012345',
+    });
+    expect(pin.body.error.details[0].path).toBe('body.pincode');
+  });
+
+  test('seat categories: colour normalised to #RRGGBB upper-case; invalid colour or sortOrder → 400', async () => {
+    const res = await as(ADMIN_A, request(app).post('/api/admin/masters/seat-categories')).send(
+      body('seat-categories'),
+    );
+    expect(res.body).toMatchObject({ colorHex: '#E10600', sortOrder: 2 });
+    for (const patch of [
+      { colorHex: '#E106' },
+      { colorHex: 'e10600' },
+      { sortOrder: -1 },
+      { colorHex: undefined },
+    ]) {
+      const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/seat-categories')).send({
+        ...body('seat-categories', 5),
+        ...patch,
+      });
+      expect(bad.status).toBe(400);
+    }
+  });
+
+  test('payment modes: requiresGateway defaults to false; modeType must be ONLINE/OFFLINE', async () => {
+    const res = await as(ADMIN_A, request(app).post('/api/admin/masters/payment-modes')).send(
+      body('payment-modes'),
+    );
+    expect(res.body.requiresGateway).toBe(false);
+    const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/payment-modes')).send({
+      ...body('payment-modes', 2),
+      modeType: 'CASH',
+    });
+    expect(bad.body.error.details[0].path).toBe('body.modeType');
+  });
+
+  describe('sales channels', () => {
+    const BASE = '/api/admin/masters/sales-channels';
+    let sys;
+    beforeEach(async () => {
+      db.__models.SalesChannel.rows.push({
+        Id: 900,
+        TenantId: 10,
+        Code: 'WEB',
+        Name: 'Website',
+        ChannelType: 'ONLINE',
+        IsSystem: true,
+        IsActive: true,
+        Description: null,
+        RowVersion: Buffer.from([0, 0, 0, 0, 0, 0, 9, 0]),
+        CreatedAtUtc: new Date(),
+        UpdatedAtUtc: new Date(),
+      });
+      sys = (await as(ADMIN_A, request(app).get(`${BASE}/900`))).body;
+    });
+
+    test('system channel codes are reserved for new channels', async () => {
+      const res = await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'POS' });
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
+    });
+
+    test('a client cannot create a system channel (isSystem is read-only)', async () => {
+      const res = await as(ADMIN_A, request(app).post(BASE)).send({
+        ...body('sales-channels'),
+        isSystem: true,
+      });
+      expect(res.body.isSystem).toBe(false);
+    });
+
+    test('system channels cannot be renamed, re-coded, re-typed or deactivated; description may change', async () => {
+      const put = (patch) =>
+        as(ADMIN_A, request(app).put(`${BASE}/900`)).send({
+          name: 'Website',
+          code: 'WEB',
+          channelType: 'ONLINE',
+          rowVersion: sys.rowVersion,
+          ...patch,
+        });
+      for (const patch of [{ name: 'Site' }, { code: 'SITE' }, { channelType: 'OFFLINE' }]) {
+        const res = await put(patch);
+        expect(res.status).toBe(400);
+        expect(res.body.error.details[0].type).toBe('system.readOnly');
+      }
+      const off = await as(ADMIN_A, request(app).post(`${BASE}/900/deactivate`)).send({
+        rowVersion: sys.rowVersion,
+      });
+      expect(off.status).toBe(409);
+      expect(off.body.error.details).toEqual({ reason: 'SYSTEM_ROW' });
+      const ok = await put({ description: 'Customer website' });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({ description: 'Customer website', isSystem: true, isActive: true });
+    });
+  });
+
+  describe('film territory states', () => {
+    const BASE = '/api/admin/masters/film-territories';
+    let ft;
+    beforeEach(async () => {
+      ft = (await as(ADMIN_A, request(app).post(BASE)).send(body('film-territories'))).body;
+    });
+
+    test('PUT replaces the mapping, bumps the territory rowVersion, audits; GET returns it', async () => {
+      const put = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: ft.rowVersion,
+        stateIds: [2, 1],
+      });
+      expect(put.status).toBe(200);
+      expect(put.body.stateIds).toEqual([1, 2]);
+      expect(put.body.rowVersion).not.toBe(ft.rowVersion);
+      const again = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: put.body.rowVersion,
+        stateIds: [2],
+      });
+      expect(again.body.stateIds).toEqual([2]);
+      expect(db.__models.FilmTerritoryState.rows.map((r) => [r.TenantId, r.StateId])).toEqual([[10, 2]]);
+      const got = await as(ADMIN_A, request(app).get(`${BASE}/${ft.id}/states`));
+      expect(got.body).toEqual({ stateIds: [2], rowVersion: again.body.rowVersion });
+      expect(audit).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          entity: 'FilmTerritoryState',
+          before: { stateIds: [1, 2] },
+          after: { stateIds: [2] },
+        }),
+      );
+    });
+
+    test('stale rowVersion → 409; unknown/inactive state → 400 per item; duplicates → 400', async () => {
+      await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: ft.rowVersion,
+        stateIds: [1],
+      });
+      const stale = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: ft.rowVersion,
+        stateIds: [2],
+      });
+      expect(stale.body.error.code).toBe('STALE_WRITE');
+      const fresh = (await as(ADMIN_A, request(app).get(`${BASE}/${ft.id}/states`))).body;
+      const bad = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: fresh.rowVersion,
+        stateIds: [1, 3, 99],
+      });
+      expect(bad.body.error.details.map((d) => d.path)).toEqual(['body.stateIds.1', 'body.stateIds.2']);
+      const dup = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: fresh.rowVersion,
+        stateIds: [1, 1],
+      });
+      expect(dup.status).toBe(400);
+      expect(db.__models.FilmTerritoryState.rows.map((r) => r.StateId)).toEqual([1]);
+    });
+
+    test('tenant B → 404 on GET and PUT; Masters:read users can GET but not PUT', async () => {
+      expect((await as(ADMIN_B, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(404);
+      const put = await as(ADMIN_B, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: ft.rowVersion,
+        stateIds: [1],
+      });
+      expect(put.status).toBe(404);
+      expect((await as(BOX_A, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(403);
+    });
+  });
+});

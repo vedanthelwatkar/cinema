@@ -1,0 +1,23 @@
+{
+  "name": "@cbp/db",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "test": "jest",
+    "migrate": "sequelize-cli db:migrate",
+    "seed": "sequelize-cli db:seed:all"
+  },
+  "dependencies": {
+    "@cbp/common": "*",
+    "joi": "^18.3.2",
+    "sequelize": "^6.37.8",
+    "sequelize-cli": "^6.6.5",
+    "tedious": "^20.4.3"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./global-masters": "./seeders/data/global-masters.js",
+    "./*": "./src/*.js"
+  }
+}

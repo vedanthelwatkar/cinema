@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { visibleNav } from './nav';
+import { apiFetch, refreshAccessToken, tokenStore } from './api/http';
+import { LoginPage } from './pages/LoginPage';
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  tokenStore.set(null);
+});
+
+describe('navigation', () => {
+  test('box office sees only what it can read; platform admin sees only Platform', () => {
+    const box = visibleNav({
+      isPlatformAdmin: false,
+      permissions: { Dashboard: ['read'], Bookings: ['read', 'edit'] },
+    });
+    expect(box.map((g) => g.label)).toEqual(['Dashboard', 'Ticketing']);
+    expect(box[1]!.items.map((i) => i.label)).toEqual(['Bookings']);
+    const platform = visibleNav({ isPlatformAdmin: true, permissions: {} });
+    expect(platform.map((g) => g.label)).toEqual(['Platform']);
+  });
+});
+
+describe('http client', () => {
+  test('concurrent 401s share ONE refresh, then retry with the new token', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push(url);
+        if (url === '/api/admin/auth/refresh') {
+          await new Promise((r) => setTimeout(r, 10));
+          return json(200, { accessToken: 'new' });
+        }
+        const auth = new Headers(init.headers).get('Authorization');
+        return auth === 'Bearer new'
+          ? json(200, { ok: true })
+          : json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } });
+      }),
+    );
+    tokenStore.set('old');
+    const results = await Promise.all([
+      apiFetch<{ data: unknown }>('/api/admin/a'),
+      apiFetch<{ data: unknown }>('/api/admin/b'),
+    ]);
+    expect(results.map((r) => r.data)).toEqual([{ ok: true }, { ok: true }]);
+    expect(calls.filter((c) => c === '/api/admin/auth/refresh')).toHaveLength(1);
+    expect(tokenStore.get()).toBe('new');
+  });
+
+  test('failed refresh clears the token and surfaces the error code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(401, { error: { code: 'UNAUTHENTICATED', message: 'x' } })),
+    );
+    tokenStore.set('old');
+    expect(await refreshAccessToken()).toBe(false);
+    expect(tokenStore.get()).toBeNull();
+    await expect(apiFetch('/api/admin/a')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+  });
+});
+
+test('login page renders the form', () => {
+  render(<LoginPage />);
+  expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+  expect(screen.getByLabelText('Email')).toBeInTheDocument();
+});

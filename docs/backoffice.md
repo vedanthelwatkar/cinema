@@ -14,41 +14,193 @@ and drop anything the scope excludes.
 - Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
 - Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation
   policy, business-day start hour default, booking-code prefix.
-- Users: CRUD, assign roles and cinemas, deactivate, reset password. Nobody edits
-  their own roles. Can't grant permissions you don't have.
-- Roles: system roles read-only; custom roles editable (module × action grid).
+- Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
+  filter status/role/cinema), get, create, update (name, email, mobile), activate /
+  deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,
+  `GET /assignable-roles`. Every write is audited.
+  - An admin never sets a password: create queues a `USER_INVITE` email and reset a
+    `PASSWORD_RESET` email through the PasswordResetToken + EmailOutbox flow (invite valid
+    24 h, reset 30 min; same 60 s cooldown as forgot-password, 409 `COOLDOWN`).
+  - Changing another user at all (details, email, status, reset, roles, cinemas) needs
+    every permission that user holds (403), so a weaker admin can't redirect a stronger
+    user's email and reset their password. An email change voids open invite/reset links
+    and revokes the user's sessions.
+  - Deactivation revokes every refresh token in the same transaction (`RevokedReason ADMIN`).
+  - Nobody changes their own roles, cinemas or status (403).
+  - Nobody grants **or removes** a role holding a permission they don't hold (403).
+  - Cinema-restricted callers see users that share one of their cinemas, manage only users
+    entirely inside their cinemas who hold no tenant-wide role, assign only their cinemas
+    (a new user needs at least one) and never grant or remove a tenant-wide role.
+  - The last active `tenant_admin` can't be deactivated or lose the role: 409 `LAST_ADMIN`
+    (lock-based: the tenant's `tenant_admin` role row is the mutex, database.md rule 9).
+  - Email is unique platform-wide (D13): 409 `DUPLICATE` `field: email`, no tenant hint.
+- Roles (`/api/admin/roles`, module Roles, D41): list/get with the grid
+  `{ Module: [actions] }`; system roles read-only (403); custom roles create / update
+  (whole grid) / delete (`?rowVersion=`). Edit or delete needs read. The caller must hold
+  every permission of the role before and after the change and must not hold the role.
+  Role writes need a tenant-wide caller (403 for cinema-restricted users: roles are shared
+  by every cinema).
+  Delete only while nobody holds it (409 `IN_USE`, lock-based). Audited.
 
 ## Masters
 Simple CRUD with search + pagination + `IsActive` toggle + RowVersion.
 Global ones (Country/State/City/Currency/TimeZone/Language/Genre/CensorRating/
-formats) are editable only by platform admin; tenants read them.
+formats/UnitOfMeasure) are editable only by platform admin; tenants read them:
+- `GET /api/admin/global-masters/<key>` (+ `/:id`): any signed-in staff user (D36),
+  paginated; filters `states?countryId=`, `cities?stateId=`, `censor-ratings?countryId=`,
+  `units-of-measure?dimension=`.
+- `/api/admin/platform/masters/<key>`: the full generic CRUD for platform admins, run
+  under `withSystemContext`, audited with no tenant. A time zone's IANA name can't change
+  after creation (tenants and cinemas store it).
 
 Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state,
 contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,
 SeatCategory, Distributor.
 
-Build one generic pattern (`createMasterRouter(model, schema, options)`) and reuse
-it, then customise only the masters that need more (Company, Distributor).
+Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regions`,
+`territories`, `film-territories`, `cinema-types`, `cinema-tiers`, `payment-modes`,
+`seat-categories`, `sales-channels`) with `Masters:read` / `Masters:edit`. Configs:
+`services/backoffice/src/masters/tenantMasters.js`. Specifics:
+- `film-territories/:id/states`: `GET` and `PUT { rowVersion, stateIds[] }`. The PUT
+  replaces the mapping in one transaction and compare-and-sets the territory's RowVersion.
+- `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
+  code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
+  SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
+- `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
+
+Company and Brand (`masters/companyMasters.js`) use the same pattern at
+`/api/admin/masters/companies` and `/api/admin/masters/brands` (`Masters:read` / `Masters:edit`):
+- Company: `pan` required (`AAAAA9999A`, unique per tenant); `cin` is a 21-character CIN,
+  or an LLPIN (`AAA-9999`) when `companyType = LLP`; `tan` and `fssaiNumber` format-checked
+  (`@cbp/common/india`). Registered/communication addresses: a city must belong to the
+  chosen state; `commSameAsRegistered` (default true) copies the registered address.
+  `logoPath` must be this tenant's `company-logo` image (else 404). The PAN can't change
+  while GST registrations or a cinema GSTIN override exist (400 `any.locked`): every GSTIN
+  embeds it (D37).
+- Company tabs, each `GET` + `PUT { rowVersion, items[] }` on `/companies/:id/<tab>`.
+  A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
+  RowVersion (same as film-territory states), so ids change on every save (D37):
+  - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`. The
+    GSTIN check digit must match; its first two digits must equal the state's
+    `GstStateCode`; its PAN part must equal the company PAN. One per state per company; a
+    GSTIN is unique per tenant.
+  - `contacts` (≤ 20): name, designation, email, phone, mobile, `isPrimary` (at most one).
+  - `documents` (≤ 30): `documentType`, `filePath` (an uploaded `company-document` PDF of
+    this tenant, not attached to another company), `fileName`, `expiresOn`. Files dropped
+    from the list are deleted after the commit.
+  - `GET /companies/:id/documents/:documentId/download` (`Masters:edit`, D37): streams the PDF
+    as an attachment with `no-store`, `nosniff` and a sandbox CSP. Another tenant's
+    company or document → 404.
+- Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`
+  (company → brands/cinemas; brand, cinema type/tier, area, region, territory → cinemas), D39.
+- Reactivating a master whose tenant parent is inactive (e.g. a brand of an inactive company)
+  is 409 `CONFLICT` `reason: REF_INACTIVE` with the `field`; reactivate the parent first (D40).
+  Both checks take locks, so they hold under concurrent writes (database.md → Querying rules 9).
+- Brand: `companyId` (required, an active company of the same tenant; locked while cinemas use
+  the brand), `name`, `code`
+  (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text
+  colours (`#RRGGBB`), tag line, website, support email/phone. Filter `?companyId=`.
+
+Build one generic pattern and reuse it, then customise only the masters that need
+more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
+- `defineMaster(config)`: the config gives the model, the fields (each with a column, a
+  Joi schema and flags: `required`, `search`, `sort`, `filter`, `ref`, `readOnly`), the
+  default sort, unique constraint → field names, the module (default `Masters`), and
+  optional hooks: `beforeWrite(ctx, input, { op, existing })` (throws to refuse),
+  `scopeWhere(ctx)` (e.g. cinema scope) and `canCreate(ctx)`. From it come the
+  validator schemas, the sort/filter allow-lists, the attribute list, the DTO mapping
+  and the OpenAPI (`masters/openapi.js`, merged by `scripts/gen-spec.js`), so the spec
+  can't drift from the validator.
+- `createMasterService(config)`: `list` (paginated, `q` LIKE search on configured
+  columns with wildcards escaped, `isActive` and exact-match filters, allow-listed sort,
+  explicit attributes, two queries whatever the page size), `get`, `create`, `update`,
+  `setActive`. Tenant masters run in `withTransaction(ctx)` with `withTenant`. Global
+  masters are read without a tenant context and written only by platform admins under
+  `withSystemContext`. Each `ref` field must point at an existing, active row (own
+  tenant for tenant refs) when set or changed, else 400 on that field.
+- `createMasterRouter({ service, readGuard, editGuard, extend })`:
+  - `GET /` and `GET /:id` (read guard);
+  - `POST /`, `PUT /:id` (whole record + `rowVersion`), `POST /:id/activate` and
+    `POST /:id/deactivate` (`{ rowVersion }`) (edit guard);
+  - `extend` mounts sub-resource routes.
+
+  There is never a hard delete.
+- Writes are compare-and-set on `RowVersion` (409 `STALE_WRITE`), audited in the same
+  transaction (`MASTER_CREATED/UPDATED/ACTIVATED/DEACTIVATED`). A unique-key clash is
+  409 `DUPLICATE` with `details.field`. Another tenant's id is 404.
 
 ## Cinema
-- Create/edit cinema: company, brand, code (unique per tenant), address, city/state,
-  geo, time zone, business-day start hour, type, tier, operating hours, GSTIN override.
-- Deactivate only if no future published shows.
+`/api/admin/cinemas` on the generic master router (`masters/cinemaMasters.js`, module
+`Cinemas`):
+- Fields: company (required), brand, code (upper-case, unique per tenant), ERP code
+  (unique when set), name (unique per tenant), display name, type, tier, area, region,
+  territory, state + city (required; the city must belong to the state), address, pincode,
+  latitude/longitude, time zone (required, from the TimeZone master), currency,
+  business-day start hour (0–23; omitted → the tenant's `BUSINESS_DAY_START_HOUR` setting
+  on create, unchanged on update), GSTIN override, FSSAI number/expiry, phones, email,
+  website, remarks.
+- Company, brand, type, tier, area, region and territory must be active rows of the same
+  tenant (400 on the field); the brand must belong to the chosen company.
+- GSTIN override: valid check digit, first two digits = the cinema state's GST code, and
+  the PAN part = the operating company's PAN.
+- Cinema scope (D38): list/get/update/activate/deactivate and operating hours apply
+  `cinemaScope(ctx)`; a cinema outside the user's scope is 404. Only tenant-wide users
+  create cinemas (403 otherwise).
+- `GET`/`PUT /cinemas/:id/operating-hours` `{ rowVersion, items: [{ dayOfWeek 1–7,
+  isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
+  opensAt` = closes after midnight, no times on a closed day. Replaced in one transaction
+  that compare-and-sets the cinema's RowVersion.
+- Deactivate only if no future published shows. **Not enforced yet**: needs `Show`
+  (Week 3); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
+  `tests/cinema.routes.test.js`.
 
 ## Screens & seat layout
-- Screen CRUD (name, type, supported formats, cleaning minutes).
-- **Layout designer API**: layout is saved as a new `ScreenLayout` version (draft),
-  then published. Body: grid size + list of seats `{row, number, label, x, y,
-  seatCategoryId, type, coupleGroup}` + aisles/gaps implied by empty cells.
-  Validation: unique labels, unique (x,y), every seat has an active category,
-  couple seats come in pairs, max 1,000 seats.
+All under `/api/admin/screens` (module Screens, cinema-scoped through the screen's cinema;
+out of scope = 404), D42.
+- Screen CRUD on the generic master pattern: `cinemaId` (list filter; never changes after
+  create), `code` (unique per cinema), `name` (unique per cinema), `screenType`
+  (STANDARD/PREMIUM/IMAX/4DX/SCREENX/OTHER), description, width/height (m),
+  `cleaningMinutes` 0–120 (default 15). `capacity` is read-only: publishing a layout sets it
+  to the seat count. Supported formats: `GET/PUT /:id/formats { rowVersion, movieFormatIds }`
+  (MovieFormat master; saved as a whole list against the screen's rowVersion).
+- **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
+  the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it; `GET /:id/layouts`
+  lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
+  query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
+  coupleGroup}` + aisles/gaps implied by empty cells.
+  Validation (400 details on `body.seats.<i>.<field>`): 1–1,000 seats; unique labels;
+  unique (x,y) inside the grid; unique (row, number); one row label per grid row and one grid
+  row per label; every seat has an active category of the tenant; COUPLE seats carry a
+  `coupleGroup` and come in exact pairs, adjacent in the same row, in one category;
+  `label` is exactly `row + number` (what the ticket shows is where the seat is);
+  WHEELCHAIR / COMPANION allowed. This route accepts a 300 KB JSON body (1,000 seats in the
+  designer's shape are ~110–130 KB; every other route keeps 100 KB).
+- Publishing is refused while any seat block of the screen is active (409 `ACTIVE_BLOCKS`
+  listing the seats): blocks point at the old layout's seats. Release, publish, block again
+  (Q23). Block creation reads the current layout with HOLDLOCK, so it can't race a publish.
+  Seats are inserted with one `INSERT … SELECT FROM OPENJSON(:seats)` (one parameter: no
+  2,100-parameter limit, fixed query count). At most one draft and one current version per
+  screen (filtered unique indexes); published versions never change.
 - Publishing a new version affects only shows created after it.
-- **Seat blocks**: block/unblock seats (BROKEN/HOUSE/VIP) with a date range. Blocking a
-  seat with existing bookings in that range is refused, listing the bookings.
-  On block, update `ShowSeat` AVAILABLE → BLOCKED for affected future shows (single UPDATE).
-- **Online seat rules**: per screen + category + channel, release N minutes before
-  show or cap % online.
-- `SeatStatusHistory` written for every block/unblock.
+- **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
+  toUtc|null, note }` blocks seats of the **current** layout (409 `NO_LAYOUT` without one);
+  an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
+  `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
+  `ENDED` once its range is over); times need `Z` or an offset (never a server-local wall
+  time), may start at most 24 h back and must end in the future;
+  `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
+  range is refused, listing the bookings, and on block `ShowSeat` AVAILABLE → BLOCKED is
+  updated for affected future shows (single UPDATE) — **both wait for Show/ShowSeat
+  (Week 4)**: TODOs in `seatBlocks.service.js` and `test.todo`s.
+- **Online seat rules**: `GET/PUT /:id/online-seat-rules { rowVersion, items }` per screen +
+  seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
+  cap % online (0–100), exactly one (CHECK).
+- `SeatStatusHistory` written for every block/unblock in the same transaction
+  (`GET /:id/seats/:seatId/history`).
+- A seat category used by a current or draft layout or by an online seat rule can't be
+  deactivated (409 `IN_USE`); a sales channel used by a rule can't be deactivated or made
+  OFFLINE.
 
 ## Movies
 Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`:

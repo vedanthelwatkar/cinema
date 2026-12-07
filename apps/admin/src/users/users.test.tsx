@@ -1,0 +1,201 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App as AntApp } from 'antd';
+import type { ReactNode } from 'react';
+import { tokenStore } from '../api/http';
+import { useAuth } from '../auth/store';
+import { MODULES_COMPLETE, toggle } from './permissions';
+import { RolesPage } from './RolesPage';
+import { userListParams, UsersPage } from './UsersPage';
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  tokenStore.set(null);
+  useAuth.setState({ me: null });
+});
+
+function wrap(url: string, path: string, el: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <AntApp>
+        <MemoryRouter initialEntries={[url]}>
+          <Routes>
+            <Route path={path} element={el} />
+          </Routes>
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  );
+}
+
+const ME = {
+  id: 1,
+  email: 'admin@a.test',
+  name: 'Admin',
+  isPlatformAdmin: false,
+  tenantId: 1,
+  roles: ['site_admin'],
+  permissions: { Users: ['read', 'edit'], Roles: ['read', 'edit', 'delete'], Screens: ['read'] },
+};
+
+describe('permission grid', () => {
+  test('edit/delete pull in read; clearing read clears the module', () => {
+    expect(MODULES_COMPLETE).toBe(true);
+    let g = toggle({}, 'Screens', 'edit', true);
+    expect(g).toEqual({ Screens: ['read', 'edit'] });
+    g = toggle(g, 'Screens', 'delete', true);
+    expect(g).toEqual({ Screens: ['read', 'edit', 'delete'] });
+    g = toggle(g, 'Screens', 'edit', false);
+    expect(g).toEqual({ Screens: ['read', 'delete'] });
+    expect(toggle(g, 'Screens', 'read', false)).toEqual({});
+  });
+});
+
+describe('RolesPage', () => {
+  test('system roles open read-only; custom role save sends the grid; cells you lack are greyed', async () => {
+    useAuth.setState({ me: ME as never });
+    const custom = {
+      id: 8,
+      name: 'night_shift',
+      isSystem: false,
+      permissions: { Screens: ['read'] },
+      rowVersion: 'AAAAAAAAB9E=',
+      createdAtUtc: '2026-12-01T00:00:00.000Z',
+      updatedAtUtc: '2026-12-01T00:00:00.000Z',
+    };
+    const system = {
+      ...custom,
+      id: 2,
+      name: 'box_office',
+      isSystem: true,
+      permissions: { Bookings: ['read'] },
+    };
+    const calls: { url: string; method: string; body?: string }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        calls.push({ url, method, body: init.body as string | undefined });
+        if (method === 'GET' && url.startsWith('/api/admin/roles?'))
+          return json(200, { items: [system, custom], page: 1, pageSize: 25, total: 2 });
+        if (method === 'PUT') return json(200, custom);
+        return json(404, { error: { code: 'NOT_FOUND', message: 'x' } });
+      }),
+    );
+    wrap('/roles', '/roles', <RolesPage />);
+    expect(await screen.findByText('night_shift')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'View' }));
+    let drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('System roles are read-only.')).toBeInTheDocument();
+    expect(within(drawer).getByRole('checkbox', { name: 'Bookings read' })).toBeDisabled();
+    expect(within(drawer).queryByRole('button', { name: 'Save' })).toBeNull();
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    drawer = await screen.findByRole('dialog', { name: 'Edit role' });
+    // The caller holds Users:edit but not Movies at all.
+    expect(within(drawer).getByRole('checkbox', { name: 'Movies read' })).toBeDisabled();
+    await userEvent.click(within(drawer).getByRole('checkbox', { name: 'Users edit' }));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(put.url).toBe('/api/admin/roles/8');
+    expect(JSON.parse(put.body!)).toEqual({
+      name: 'night_shift',
+      permissions: { Screens: ['read'], Users: ['read', 'edit'] },
+      rowVersion: 'AAAAAAAAB9E=',
+    });
+  });
+});
+
+describe('UsersPage', () => {
+  test('URL filters are typed; unknown values dropped', () => {
+    expect(userListParams(new URLSearchParams('q=an&status=ACTIVE&roleId=4&page=2&evil=1'))).toEqual({
+      page: 2,
+      pageSize: 25,
+      q: 'an',
+      status: 'ACTIVE',
+      roleId: 4,
+    });
+    expect(userListParams(new URLSearchParams('status=DELETED'))).toEqual({ page: 1, pageSize: 25 });
+  });
+
+  test('your own record locks roles/cinemas/status; another user saves roles with their rowVersion', async () => {
+    useAuth.setState({ me: ME as never });
+    const user = (id: number, name: string) => ({
+      id,
+      name,
+      email: `${name.toLowerCase()}@a.test`,
+      mobile: null,
+      status: 'ACTIVE',
+      lastLoginAtUtc: null,
+      lockedUntilUtc: null,
+      roles: [{ id: 3, name: 'usher', isSystem: true }],
+      cinemaIds: [100],
+      rowVersion: `AAAAAAAAB9${id}=`,
+      createdAtUtc: '2026-12-01T00:00:00.000Z',
+      updatedAtUtc: '2026-12-01T00:00:00.000Z',
+    });
+    const calls: { url: string; method: string; body?: string }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        calls.push({ url, method, body: init.body as string | undefined });
+        if (method === 'GET' && url.startsWith('/api/admin/users?'))
+          return json(200, { items: [user(1, 'Admin'), user(5, 'Ravi')], page: 1, pageSize: 25, total: 2 });
+        if (method === 'GET' && url === '/api/admin/users/assignable-roles')
+          return json(200, {
+            items: [
+              { id: 3, name: 'usher', isSystem: true },
+              { id: 4, name: 'box_office', isSystem: true },
+            ],
+          });
+        if (method === 'GET' && url.startsWith('/api/admin/users/')) {
+          const id = Number(url.split('/').pop());
+          return json(200, user(id, id === 1 ? 'Admin' : 'Ravi'));
+        }
+        if (method === 'GET' && url.startsWith('/api/admin/roles?'))
+          return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+        if (method === 'GET' && url.startsWith('/api/admin/cinemas?'))
+          return json(200, {
+            items: [{ id: 100, code: 'C1', name: 'Andheri' }],
+            page: 1,
+            pageSize: 100,
+            total: 1,
+          });
+        if (method === 'PUT') return json(200, user(5, 'Ravi'));
+        return json(404, { error: { code: 'NOT_FOUND', message: 'x' } });
+      }),
+    );
+    wrap('/users?status=ACTIVE', '/users', <UsersPage />);
+    expect(await screen.findByText('Ravi')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.startsWith('/api/admin/users?'))!.url).toContain('status=ACTIVE');
+
+    const rows = screen.getAllByRole('button', { name: 'Open' });
+    await userEvent.click(rows[0]!);
+    let drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText(/This is you/)).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Deactivate' })).toBeDisabled();
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+
+    await userEvent.click(rows[1]!);
+    drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('Ravi')).toBeInTheDocument();
+    await userEvent.click(await within(drawer).findByRole('tab', { name: 'Roles' }));
+    await userEvent.click(await within(drawer).findByRole('checkbox', { name: /box_office/ }));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Save roles' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(put.url).toBe('/api/admin/users/5/roles');
+    expect(JSON.parse(put.body!)).toEqual({ rowVersion: 'AAAAAAAAB95=', roleIds: [3, 4] });
+  });
+});
