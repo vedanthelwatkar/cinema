@@ -1,0 +1,12 @@
+{
+  "_comment": "Minimum unit-test coverage (%) per workspace. Raise these as coverage grows; never lower them without a decision in docs/decisions.md. packages/db is mostly exercised by the integration suite, hence the lower unit floor.",
+  "packages/common":      { "lines": 85, "statements": 85, "functions": 85, "branches": 65 },
+  "packages/db":          { "lines": 40, "statements": 40, "functions": 30, "branches": 40 },
+  "packages/booking-core":{ "lines": 80, "statements": 80, "functions": 80, "branches": 70 },
+  "packages/tax":         { "lines": 90, "statements": 90, "functions": 90, "branches": 85 },
+  "services/backoffice":  { "lines": 90, "statements": 90, "functions": 90, "branches": 75 },
+  "services/booking":     { "lines": 85, "statements": 85, "functions": 85, "branches": 75 },
+  "services/inventory":   { "lines": 80, "statements": 80, "functions": 80, "branches": 70 },
+  "services/partner":     { "lines": 85, "statements": 85, "functions": 85, "branches": 75 },
+  "services/reporting":   { "lines": 80, "statements": 80, "functions": 80, "branches": 70 }
+}

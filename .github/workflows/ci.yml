@@ -1,0 +1,294 @@
+# Merge-request pipeline: runs on every pull request into master and on every push to master.
+# Stages (like a GitLab pipeline): checks → security → test → integration → gate.
+# The single "ci-passed" job is the one to mark as required in branch protection.
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  HUSKY: '0'
+
+jobs:
+  # ───────────────────────────── stage: checks ─────────────────────────────
+  detect:
+    name: 'checks: detect app'
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.d.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: d
+        run: echo "app=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  access:
+    name: 'checks: allowed accounts & emails only'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Actor and PR author allow-listed; every commit from the allowed email domain
+        env:
+          ALLOWED_ACTORS: ${{ vars.ALLOWED_ACTORS }}
+          ACTOR: ${{ github.actor }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags origin master
+            BASE="$(git merge-base origin/master HEAD)"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          bash .github/scripts/access-check.sh "$BASE" HEAD
+
+  hygiene:
+    name: 'checks: commits, branch & words'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Commit identity, single-line messages, no trailers, forbidden words
+        env:
+          HYGIENE_PATTERN: ${{ vars.HYGIENE_PATTERN }}
+          HYGIENE_PATTERN_ALL_FILES: ${{ vars.HYGIENE_PATTERN_ALL_FILES }}
+          TOOLING_PATHS: ${{ vars.TOOLING_PATHS }}
+        run: |
+          git fetch --no-tags origin master
+          bash .github/scripts/hygiene.sh "$(git merge-base origin/master HEAD)" HEAD "${{ github.head_ref }}"
+
+  files:
+    name: 'checks: no unnecessary files'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - env:
+          LOCAL_ONLY_GLOBS: ${{ vars.LOCAL_ONLY_GLOBS }}
+        run: |
+          git fetch --no-tags origin master
+          bash .github/scripts/files-check.sh origin/master HEAD
+
+  rebase:
+    name: 'checks: rebased on master'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - run: |
+          git fetch --no-tags origin master
+          bash .github/scripts/rebase-check.sh origin/master HEAD
+
+  lint:
+    name: 'checks: lint & format'
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+
+  # ───────────────────────────── stage: security ───────────────────────────
+  secrets:
+    name: 'security: secret scan'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks (PR commits, or full history on master)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            RANGE="HEAD"
+          fi
+          docker run --rm -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --log-opts="$RANGE" --redact --no-banner --exit-code 1
+
+  dependencies:
+    name: 'security: dependency audit'
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - name: npm audit (production dependencies, high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
+  sast:
+    name: 'security: static analysis'
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: semgrep (JavaScript, Node.js, OWASP Top 10; ERROR severity fails)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.188.0 \
+            semgrep scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
+            --severity ERROR --error --metrics off \
+            --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**'
+
+  tenancy:
+    name: 'security: tenancy rules'
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - name: Static tenancy checks (RLS on every TenantId table, no tenant from the request, no string-built SQL)
+        run: node .github/scripts/tenancy-check.js .
+
+  # ───────────────────────────── stage: test ───────────────────────────────
+  unit:
+    name: 'test: unit + coverage'
+    needs: [detect, lint]
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Backend unit tests with coverage thresholds
+        run: node .github/scripts/coverage.js
+      - name: Frontend unit tests
+        run: npm test -w apps/admin --if-present
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  frontend:
+    name: 'test: frontend typecheck & build'
+    needs: [detect, lint]
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build -w apps/web -w apps/admin
+
+  api-drift:
+    name: 'test: API spec & clients up to date'
+    needs: [detect, lint]
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run gen:spec && npm run gen:api
+      - name: Generated files must match what is committed
+        run: |
+          if ! git diff --quiet; then
+            git diff --stat
+            echo "::error::OpenAPI specs or generated clients are stale or hand-edited. Run 'npm run gen:spec && npm run gen:api' and commit."
+            exit 1
+          fi
+
+  # ───────────────────────────── stage: integration ────────────────────────
+  integration:
+    name: 'integration: SQL Server, RLS, migrations'
+    needs: [detect, unit, tenancy]
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: Ci_Sa_Passw0rd! # must match SA_PASSWORD below (service containers can't read env)
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"
+          --health-interval 10s --health-timeout 5s --health-retries 20
+    env:
+      # Throwaway credentials for a disposable CI container (not secrets).
+      SA_PASSWORD: Ci_Sa_Passw0rd!
+      DB_HOST: localhost
+      DB_PORT: '1433'
+      DB_NAME: cbp_test
+      DB_USER: cbp_app
+      DB_PASSWORD: Ci_App_Passw0rd!
+      DB_MIGRATION_USER: cbp_migrator
+      DB_MIGRATION_PASSWORD: Ci_Mig_Passw0rd!
+      DB_ENCRYPT: 'false'
+      DB_TRUST_SERVER_CERTIFICATE: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Create database and logins
+        run: |
+          C="${{ job.services.mssql.id }}"
+          SQL="docker exec $C /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $SA_PASSWORD -b"
+          $SQL -Q "CREATE DATABASE [$DB_NAME]"
+          sed -e "s/<strong-password-app>/$DB_PASSWORD/" \
+              -e "s/<strong-password-migrator>/$DB_MIGRATION_PASSWORD/" \
+              -e "s/<strong-password-reporting>/Ci_Rep_Passw0rd!/" \
+              packages/db/scripts/create-logins.sql > /tmp/create-logins.sql
+          docker cp /tmp/create-logins.sql "$C:/tmp/create-logins.sql"
+          $SQL -v DbName="$DB_NAME" -i /tmp/create-logins.sql
+      - name: Migrate (first run)
+        run: npm run db:migrate
+      - name: Migrate again (must be a no-op)
+        run: |
+          npm run db:migrate | tee /tmp/migrate2.log
+          if grep -q ': migrating' /tmp/migrate2.log; then echo "::error::Second migration run was not a no-op"; exit 1; fi
+      - name: Integration tests
+        run: npm run test:integration
+
+  # ───────────────────────────── gate ──────────────────────────────────────
+  ci-passed:
+    name: ci-passed
+    if: always()
+    needs: [detect, access, hygiene, files, rebase, lint, secrets, dependencies, sast, tenancy, unit, frontend, api-drift, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded (or was skipped because it does not apply)
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo '${{ toJSON(needs) }}' | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
+            echo "::error::Pipeline failed"; exit 1
+          fi
