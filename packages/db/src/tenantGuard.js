@@ -6,7 +6,6 @@
 // for the skip itself, withSystemContext (jobs and /platform/* only).
 const { namespace } = require('./cls');
 
-// tenancy-check: allow this module is the guard that enforces the reason + system-context rule
 const SKIP = 'skipTenantCheck';
 
 class TenantGuardError extends Error {
