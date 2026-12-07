@@ -10,7 +10,7 @@ Each `PartnerApiKey` has a public **key id** (`pk_live_…`, prefix stored) and 
 
 Every request carries:
 ```
-X-Api-Key:     pk_live_ab12cd34
+X-Api-Key:     <key id>
 X-Timestamp:   2026-12-04T10:15:30Z
 X-Signature:   hex(HMAC_SHA256(secret, timestamp + "\n" + METHOD + "\n" + path?query + "\n" + sha256hex(body)))
 Idempotency-Key: <uuid>          (all POST/DELETE)
