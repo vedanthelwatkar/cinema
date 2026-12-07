@@ -24,6 +24,8 @@ requestId → helmet → cors → (raw body for webhooks) → express.json(limit
 → controller → service (inside withTransaction for tenant data)
 → errorHandler
 ```
+JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for named paths only
+(backoffice: the seat layout draft, 300 KB).
 
 ## Errors
 ```json

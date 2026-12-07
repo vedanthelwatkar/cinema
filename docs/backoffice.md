@@ -172,8 +172,13 @@ out of scope = 404), D42.
   Validation (400 details on `body.seats.<i>.<field>`): 1–1,000 seats; unique labels;
   unique (x,y) inside the grid; unique (row, number); one row label per grid row and one grid
   row per label; every seat has an active category of the tenant; COUPLE seats carry a
-  `coupleGroup` and come in exact pairs, adjacent in the same row; WHEELCHAIR / COMPANION
-  allowed.
+  `coupleGroup` and come in exact pairs, adjacent in the same row, in one category;
+  `label` is exactly `row + number` (what the ticket shows is where the seat is);
+  WHEELCHAIR / COMPANION allowed. This route accepts a 300 KB JSON body (1,000 seats in the
+  designer's shape are ~110–130 KB; every other route keeps 100 KB).
+- Publishing is refused while any seat block of the screen is active (409 `ACTIVE_BLOCKS`
+  listing the seats): blocks point at the old layout's seats. Release, publish, block again
+  (Q23). Block creation reads the current layout with HOLDLOCK, so it can't race a publish.
   Seats are inserted with one `INSERT … SELECT FROM OPENJSON(:seats)` (one parameter: no
   2,100-parameter limit, fixed query count). At most one draft and one current version per
   screen (filtered unique indexes); published versions never change.
@@ -181,7 +186,9 @@ out of scope = 404), D42.
 - **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
   toUtc|null, note }` blocks seats of the **current** layout (409 `NO_LAYOUT` without one);
   an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
-  `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time);
+  `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
+  `ENDED` once its range is over); times need `Z` or an offset (never a server-local wall
+  time), may start at most 24 h back and must end in the future;
   `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
   range is refused, listing the bookings, and on block `ShowSeat` AVAILABLE → BLOCKED is
   updated for affected future shows (single UPDATE) — **both wait for Show/ShowSeat
@@ -191,7 +198,9 @@ out of scope = 404), D42.
   cap % online (0–100), exactly one (CHECK).
 - `SeatStatusHistory` written for every block/unblock in the same transaction
   (`GET /:id/seats/:seatId/history`).
-- A seat category used by a current or draft layout can't be deactivated (409 `IN_USE`).
+- A seat category used by a current or draft layout or by an online seat rule can't be
+  deactivated (409 `IN_USE`); a sales channel used by a rule can't be deactivated or made
+  OFFLINE.
 
 ## Movies
 Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`:

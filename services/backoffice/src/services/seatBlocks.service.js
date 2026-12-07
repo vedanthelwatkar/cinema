@@ -41,6 +41,8 @@ SELECT :tenantId, :screenId, i.SeatId, i.Id, 'AVAILABLE', 'BLOCKED', :reason, :n
 SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
 
 const iso = (v) => (v ? new Date(v).toISOString() : null);
+// A block may start a little in the past (the seat broke this morning), never long ago.
+const MAX_BACKDATE_MS = 24 * 60 * 60 * 1000;
 
 function blockDto(r, label) {
   return {
@@ -99,11 +101,26 @@ function createSeatBlocks(screens) {
   async function create(ctx, screenId, input) {
     const fromUtc = new Date(input.fromUtc);
     const toUtc = input.toUtc ? new Date(input.toUtc) : null;
+    const now = Date.now();
+    const bad = [];
+    if (fromUtc.getTime() < now - MAX_BACKDATE_MS)
+      bad.push({
+        path: 'body.fromUtc',
+        message: 'must not be more than 24 hours in the past',
+        type: 'date.min',
+      });
+    if (toUtc && toUtc <= fromUtc)
+      bad.push({ path: 'body.toUtc', message: 'must be after fromUtc', type: 'date.greater' });
+    else if (toUtc && toUtc.getTime() <= now)
+      bad.push({ path: 'body.toUtc', message: 'must be in the future', type: 'date.min' });
+    if (bad.length) throw new ValidationError('Request validation failed.', bad);
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
+      // HOLDLOCK: a concurrent publish (which X-locks this row) waits for us, then sees our block.
       const current = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
         attributes: ['Id'],
+        ...LOCK.HOLD,
       });
       if (!current)
         throw new ConflictError(CODES.CONFLICT, 'Publish a seat layout for this screen first.', {
@@ -201,6 +218,8 @@ function createSeatBlocks(screens) {
       });
       if (!block) throw new NotFoundError();
       const now = new Date();
+      if (block.ToUtc && new Date(block.ToUtc) <= now && !block.ReleasedAtUtc)
+        throw new ConflictError(CODES.CONFLICT, 'This block has already ended.', { reason: 'ENDED' });
       // Compare-and-set: only an unreleased block is released, once.
       const [n] = await m().SeatBlock.update(
         { ReleasedAtUtc: now, ReleasedBy: ctx.userId },

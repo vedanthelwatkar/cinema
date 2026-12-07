@@ -183,6 +183,11 @@ export function applyTool(l: Layout, tool: Tool, keys: string[], categoryId: num
     } else if (tool === 'paint') {
       if (categoryId === null || cur.seatCategoryId === categoryId) continue;
       next.cells.set(k, { ...cur, seatCategoryId: categoryId });
+      // A couple is sold as one: its partner takes the same category.
+      if (cur.pair !== null)
+        for (const [ok, other] of next.cells)
+          if (ok !== k && other.pair === cur.pair)
+            next.cells.set(ok, { ...other, seatCategoryId: categoryId });
       changed = true;
     } else if (tool === 'wheelchair' || tool === 'companion' || tool === 'normal') {
       const type: SeatType =
@@ -218,7 +223,14 @@ export function pairSeats(l: Layout, keys: string[]): Layout {
     unpair(next.cells, right);
     maxPair += 1;
     next.cells.set(k, { ...next.cells.get(k)!, type: 'COUPLE', pair: maxPair });
-    next.cells.set(right, { ...next.cells.get(right)!, type: 'COUPLE', pair: maxPair });
+    // Both seats of a couple share the left seat's category.
+    const category = next.cells.get(k)!.seatCategoryId;
+    next.cells.set(right, {
+      ...next.cells.get(right)!,
+      type: 'COUPLE',
+      pair: maxPair,
+      seatCategoryId: category,
+    });
     done.add(k).add(right);
     changed = true;
   }

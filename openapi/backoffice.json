@@ -20359,7 +20359,11 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "fromUtc": {},
+                  "fromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
                   "note": {
                     "default": null,
                     "maxLength": 300,
@@ -20386,7 +20390,10 @@
                   },
                   "toUtc": {
                     "default": null,
-                    "nullable": true
+                    "maxLength": 40,
+                    "nullable": true,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -21339,7 +21346,7 @@
             "description": "CONFLICT (INACTIVE or COOLDOWN)"
           }
         },
-        "summary": "Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit)",
+        "summary": "Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit)",
         "tags": [
           "Users"
         ]

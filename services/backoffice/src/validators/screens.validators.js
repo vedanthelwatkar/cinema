@@ -7,7 +7,20 @@ const f = require('../masters/fields');
 
 const screenParam = { id: f.id().required() };
 const bigId = () => Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER);
-const utc = () => Joi.date().iso().max('2100-01-01T00:00:00Z');
+// An instant, never a wall time: the offset is required (Z or ±hh:mm), otherwise the server's own
+// zone would decide what "10:00" means. Ordering and "not in the past" are checked by the service.
+// (isoDate() is not used: it converts before other rules run, so a missing offset would pass.)
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+const utc = () =>
+  Joi.string()
+    .trim()
+    .max(40)
+    .pattern(INSTANT, 'ISO 8601 instant with Z or ±hh:mm')
+    .custom((v, h) => {
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) || d.getUTCFullYear() >= 2100 ? h.error('date.base') : d.toISOString();
+    })
+    .messages({ 'date.base': '{{#label}} must be a valid date before 2100' });
 
 const formats = {
   get: { params: screenParam },
@@ -81,7 +94,10 @@ const blocks = {
         .valid(...Object.values(SEAT_BLOCK_REASONS))
         .required(),
       fromUtc: utc().required(),
-      toUtc: utc().greater(Joi.ref('fromUtc')).allow(null).default(null),
+      toUtc: utc()
+        .allow(null)
+        .default(null)
+        .description('null = open-ended; after fromUtc and in the future'),
       note: f.text(300).allow(null).empty('').default(null),
     },
   },

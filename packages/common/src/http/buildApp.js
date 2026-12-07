@@ -43,8 +43,10 @@ function healthRoute(app) {
  * @param {(app: import('express').Express) => void} opts.mount mounts the service's routers
  * @param {(app: import('express').Express) => void} [opts.webhooks] raw-body routes, mounted before express.json()
  * @param {object} [opts.limits] override rate limiter options (tests)
+ * @param {Record<string, string>} [opts.jsonLimits] larger JSON body limits for named paths
+ *   (default 100kb everywhere else), e.g. a 1,000-seat layout
  */
-function buildApp({ env, mount, webhooks, limits = {} }) {
+function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {} }) {
   configureIdempotency({ staleSeconds: env.IDEMPOTENCY_STALE_SECONDS, nodeEnv: env.NODE_ENV });
   const app = express();
   app.disable('x-powered-by');
@@ -66,6 +68,8 @@ function buildApp({ env, mount, webhooks, limits = {} }) {
     }),
   );
   if (webhooks) webhooks(app);
+  // A body parsed by a path-specific parser is not parsed again by the default one.
+  for (const [path, limit] of Object.entries(jsonLimits)) app.use(path, express.json({ limit }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use(pinQuery());

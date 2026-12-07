@@ -89,6 +89,10 @@ describe('layout model', () => {
         .seats.filter((s) => s.type === 'COUPLE')
         .map((s) => s.coupleGroup),
     ).toEqual([1, 1]);
+    // Pairs share a category: painting one seat paints its partner.
+    let c = pairSeats(block(emptyLayout(2, 2), 0, 0, 2, 1), [key(0, 0)]);
+    c = applyTool(c, 'paint', [key(1, 0)], 5);
+    expect([...c.cells.values()].map((x) => x.seatCategoryId)).toEqual([5, 5]);
     // A seat without a right neighbour can't start a pair.
     expect(pairSeats(l, [key(3, 0)])).toBe(l);
   });

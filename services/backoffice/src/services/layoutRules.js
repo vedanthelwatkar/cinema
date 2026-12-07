@@ -28,6 +28,9 @@ function layoutProblems(grid, seats) {
     if (s.x >= grid.cols) add(i, 'x', `must be less than the grid width (${grid.cols})`, 'seat.outOfGrid');
     if (s.y >= grid.rows) add(i, 'y', `must be less than the grid height (${grid.rows})`, 'seat.outOfGrid');
 
+    // The ticket shows the label: it must say where the seat is.
+    if (s.label !== `${s.row}${s.number}`)
+      add(i, 'label', `must be ${s.row}${s.number} (row + number)`, 'seat.label');
     if (labels.has(s.label)) add(i, 'label', `duplicates seat ${labels.get(s.label)}`, 'seat.duplicate');
     else labels.set(s.label, i);
 
@@ -78,6 +81,9 @@ function layoutProblems(grid, seats) {
     if (a.y !== b.y || a.row !== b.row || Math.abs(a.x - b.x) !== 1)
       for (const i of members)
         add(i, 'coupleGroup', `couple ${group} seats must be adjacent in the same row`, 'seat.couple');
+    else if (a.seatCategoryId !== b.seatCategoryId)
+      for (const i of members)
+        add(i, 'seatCategoryId', `couple ${group} seats must share one category`, 'seat.couple');
   }
   return out;
 }
