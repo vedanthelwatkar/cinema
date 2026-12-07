@@ -4,7 +4,7 @@
 // by UserCinema see only their cinemas (scopeWhere → cinemaScope, out of scope = 404) and
 // can't create new ones (D38). Operating hours are a sub-resource (services/cinemaHours.service.js).
 const Joi = require('joi');
-const { getModels, withTenant, cinemaScope } = require('@cbp/db');
+const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
 const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
 const { ValidationError, ForbiddenError } = require('@cbp/common/errors');
 const india = require('@cbp/common/india');
@@ -38,10 +38,13 @@ async function cinemaRules(ctx, input, { op, existing }) {
 
   await assertCityInState(ctx, input, 'cityId', 'stateId');
 
+  // Brand and company are read with LOCK.HOLD even when unchanged: their locked checks (brand
+  // moving company, company PAN change) run after their CAS and must see this cinema.
   if (input.brandId !== null && input.brandId !== undefined) {
     const brand = await models.Brand.findOne({
       where: withTenant(ctx, { Id: input.brandId, CompanyId: input.companyId }),
       attributes: ['Id'],
+      ...LOCK.HOLD,
     });
     if (!brand) throw fail('body.brandId', 'does not belong to the selected company', 'ref.mismatch');
   }
@@ -62,6 +65,7 @@ async function cinemaRules(ctx, input, { op, existing }) {
     const company = await models.Company.findOne({
       where: withTenant(ctx, { Id: input.companyId }),
       attributes: ['Id', 'Pan'],
+      ...LOCK.HOLD,
     });
     if (!company || india.gstinPan(input.gstinOverride) !== company.Pan)
       throw fail('body.gstinOverride', "must contain the operating company's PAN", 'gstin.pan');
