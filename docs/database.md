@@ -112,10 +112,10 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
 - `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent, GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
-- `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked
-- `SeatBlock` BIGINT (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL = open, Note, ReleasedAtUtc) — broken-seat blocking; FK (TenantId, ScreenId, SeatId) → Seat
+- `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked. Not a full master on purpose: only CreatedAtUtc (draft seats are deleted and re-inserted on each save, published seats never change; who did it is in AuditLog)
+- `SeatBlock` BIGINT (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL = open, Note, ReleasedAtUtc/By) — broken-seat blocking; FK (TenantId, ScreenId, SeatId) → Seat. The only change after insert is the release (no UpdatedAtUtc/By)
 - `OnlineSeatRule` (ScreenId, SeatCategoryId, SalesChannelId, ReleaseMinutesBeforeShow 1–1440 / MaxOnlinePercent 0–100, exactly one by CHECK; unique per screen + category + channel)
-- `SeatStatusHistory` BIGINT (ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus AVAILABLE/BLOCKED, Reason, Note, ByUserId, AtUtc)
+- `SeatStatusHistory` BIGINT (ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus AVAILABLE/BLOCKED, Reason, Note, ByUserId, AtUtc); FK (TenantId, SeatId, SeatBlockId) → SeatBlock, so a history row can't point at another seat's block
 
 ### Movies
 - `Distributor` (Name, GSTIN, contacts, address), `DistributorState`
