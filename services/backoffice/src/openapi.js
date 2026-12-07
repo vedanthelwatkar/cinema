@@ -10,6 +10,8 @@ const { CINEMA } = require('./masters/cinemaMasters');
 const { operatingHours } = require('./routes/cinemas.routes');
 const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
 const { usersOpenApi } = require('./routes/users.routes');
+const { screensOpenApi } = require('./routes/screens.routes');
+const { SCREEN } = require('./masters/screenMasters');
 
 const MASTERS_BASE = '/api/admin/masters';
 
@@ -249,6 +251,20 @@ module.exports = function generatedOpenApi() {
   };
   Object.assign(paths, filmTerritoryStatePaths(), companyTabPaths());
   Object.assign(schemas, companyTabSchemas());
+  Object.assign(
+    paths,
+    masterPaths({
+      config: SCREEN,
+      basePath: '/api/admin/screens',
+      tag: 'Screens',
+      readNote: 'Screens:read; cinema-restricted staff see only screens of their cinemas',
+      editNote: 'Screens:edit; capacity is set by publishing a layout',
+    }),
+  );
+  Object.assign(schemas, masterSchemas(SCREEN));
+  const screensSpec = screensOpenApi();
+  Object.assign(paths, screensSpec.paths);
+  Object.assign(schemas, screensSpec.schemas);
   const usersSpec = usersOpenApi();
   Object.assign(paths, usersSpec.paths);
   Object.assign(schemas, usersSpec.schemas);

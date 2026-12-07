@@ -525,6 +525,116 @@ function defineModels(sequelize) {
     { updatedAt: false },
   );
 
+  const Screen = tenantTable('Screen', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(20), allowNull: false },
+    Name: { type: STRING(100), allowNull: false },
+    ScreenType: { type: STRING(10), allowNull: false },
+    Description: { type: STRING(500) },
+    WidthMeters: { type: DECIMAL(5, 2) },
+    HeightMeters: { type: DECIMAL(5, 2) },
+    CleaningMinutes: { type: SMALLINT, allowNull: false, defaultValue: 15 },
+    Capacity: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+    ...master,
+  });
+  const ScreenFormat = tenantTable(
+    'ScreenFormat',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      MovieFormatId: { type: INTEGER, allowNull: false },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  const ScreenLayout = tenantTable('ScreenLayout', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER, allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    Status: { type: STRING(10), allowNull: false },
+    IsCurrent: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    GridRows: { type: SMALLINT, allowNull: false },
+    GridCols: { type: SMALLINT, allowNull: false },
+    SeatCount: { type: SMALLINT, allowNull: false },
+    PublishedAtUtc: { type: DATETIME2() },
+    PublishedBy: { type: INTEGER },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const Seat = tenantTable(
+    'Seat',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      ScreenLayoutId: { type: INTEGER, allowNull: false },
+      RowLabel: { type: STRING(3), allowNull: false },
+      SeatNumber: { type: SMALLINT, allowNull: false },
+      Label: { type: STRING(10), allowNull: false },
+      GridX: { type: SMALLINT, allowNull: false },
+      GridY: { type: SMALLINT, allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      SeatType: { type: STRING(12), allowNull: false },
+      CoupleGroup: { type: SMALLINT },
+      IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { updatedAt: false },
+  );
+  const SeatBlock = tenantTable(
+    'SeatBlock',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      SeatId: { type: BIGINT, allowNull: false },
+      Reason: { type: STRING(10), allowNull: false },
+      FromUtc: { type: DATETIME2(), allowNull: false },
+      ToUtc: { type: DATETIME2() },
+      Note: { type: STRING(300) },
+      ReleasedAtUtc: { type: DATETIME2() },
+      ReleasedBy: { type: INTEGER },
+      RowVersion: { type: BLOB },
+      CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedBy: { type: INTEGER },
+    },
+    { updatedAt: false },
+  );
+  const SeatStatusHistory = tenantTable(
+    'SeatStatusHistory',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ScreenId: { type: INTEGER, allowNull: false },
+      SeatId: { type: BIGINT, allowNull: false },
+      SeatBlockId: { type: BIGINT },
+      OldStatus: { type: STRING(12), allowNull: false },
+      NewStatus: { type: STRING(12), allowNull: false },
+      Reason: { type: STRING(10) },
+      Note: { type: STRING(300) },
+      ByUserId: { type: INTEGER },
+      AtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { timestamps: false },
+  );
+  const OnlineSeatRule = tenantTable('OnlineSeatRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER, allowNull: false },
+    SeatCategoryId: { type: INTEGER, allowNull: false },
+    SalesChannelId: { type: INTEGER, allowNull: false },
+    ReleaseMinutesBeforeShow: { type: SMALLINT },
+    MaxOnlinePercent: { type: TINYINT },
+    ...timestamps,
+    ...audited,
+  });
+
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
@@ -562,6 +672,13 @@ function defineModels(sequelize) {
     Cinema,
     CinemaOperatingHours,
     UserCinema,
+    Screen,
+    ScreenFormat,
+    ScreenLayout,
+    Seat,
+    SeatBlock,
+    SeatStatusHistory,
+    OnlineSeatRule,
     Tenant,
     TenantDomain,
     TenantSetting,

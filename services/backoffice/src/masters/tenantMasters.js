@@ -127,6 +127,9 @@ const TENANT_MASTERS = [
       sortOrder: { column: 'SortOrder', schema: f.sortOrder(), default: 0, sort: true },
       colorHex: { column: 'ColorHex', schema: f.hexColor(), required: true },
     },
+    // Refused while a current or draft seat layout uses the category (D42). Required lazily so
+    // this config module doesn't load @cbp/db (tests build their fake DB from it).
+    lockedChecks: (...args) => require('./screenMasters').seatCategoryLocks(...args),
   }),
   simple({
     key: 'sales-channels',

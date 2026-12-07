@@ -6,6 +6,7 @@
 //   /api/admin/masters/<key>       — tenant masters (generic pattern)
 //   /api/admin/global-masters/<key>, /api/admin/platform/masters/<key> — global masters
 //   /api/admin/users, /api/admin/roles — staff users and roles
+//   /api/admin/screens             — screens, seat layouts, seat blocks, online seat rules
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
@@ -19,6 +20,7 @@ const { createUploadRouter } = require('./routes/upload.routes');
 const { mountTenantMasters, mountGlobalMasters } = require('./routes/masters.routes');
 const { mountCinemas } = require('./routes/cinemas.routes');
 const { mountUsersAndRoles } = require('./routes/users.routes');
+const { mountScreens } = require('./routes/screens.routes');
 
 /**
  * @param {object} env validated config (src/config.js)
@@ -69,6 +71,7 @@ function createApp(env, deps = {}) {
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env });
+      mountScreens(app, { authenticate: auth, tenantContext: ctx });
     },
   });
 }

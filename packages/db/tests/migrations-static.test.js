@@ -121,6 +121,17 @@ describe('constants mirror CHECK constraints', () => {
   ])('%s mirrors constants', (name, values) => {
     expect(checkValues(source('company-brand'), name).sort()).toEqual(Object.values(values).sort());
   });
+  test.each([
+    ['CK_Screen_ScreenType', 'SCREEN_TYPES'],
+    ['CK_ScreenLayout_Status', 'LAYOUT_STATUS'],
+    ['CK_Seat_SeatType', 'SEAT_TYPES'],
+    ['CK_SeatBlock_Reason', 'SEAT_BLOCK_REASONS'],
+    ['CK_SeatStatusHistory_OldStatus', 'SEAT_STATUS'],
+    ['CK_SeatStatusHistory_NewStatus', 'SEAT_STATUS'],
+  ])('%s mirrors %s', (name, key) => {
+    const values = require('@cbp/common/constants')[key];
+    expect(checkValues(source('screens-layouts'), name).sort()).toEqual(Object.values(values).sort());
+  });
   test('UnitOfMeasure.Dimension', () => {
     expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(
       Object.values(UOM_DIMENSIONS).sort(),
