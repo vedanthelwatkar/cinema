@@ -6404,7 +6404,11 @@ export const CreateSeatBlocksBodyReason = {
 } as const;
 
 export type CreateSeatBlocksBody = {
-  fromUtc: unknown;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  fromUtc: string;
   /**
      * @maxLength 300
      * @nullable
@@ -6418,7 +6422,12 @@ export type CreateSeatBlocksBody = {
      * @items.maximum 9007199254740991
      */
   seatIds: number[];
-  toUtc?: unknown;
+  /**
+     * @maxLength 40
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  toUtc?: string | null;
 };
 
 export type ListSeatStatusHistoryParams = {
@@ -32540,7 +32549,7 @@ export const getResetUserPasswordUrl = (id: number,) => {
 }
 
 /**
- * @summary Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit)
+ * @summary Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit)
  */
 export const resetUserPassword = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<resetUserPasswordResponse> => {
 
@@ -32591,7 +32600,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResetUserPasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type ResetUserPasswordMutationVariables = {id: number}
 
-    /** @summary Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit) */
+    /** @summary Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit) */
 export const useResetUserPassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

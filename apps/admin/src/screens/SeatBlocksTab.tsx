@@ -203,6 +203,8 @@ export function SeatBlocksTab({
           showTime={{ format: 'HH:mm' }}
           format="YYYY-MM-DD HH:mm"
           allowEmpty={[false, true]}
+          // UX only: the server refuses a start more than 24 h back or an end in the past.
+          disabledDate={(d) => d.valueOf() < Date.now() - 24 * 60 * 60 * 1000}
           placeholder={['From', 'Until (open-ended)']}
           onChange={(_, s) => setRange([s[0] ?? '', s[1] ?? ''])}
         />

@@ -6,8 +6,16 @@
 // Sub-resources: supported formats (services/screenFormats.service.js), layouts, seat blocks,
 // online seat rules (routes/screens.routes.js).
 const Joi = require('joi');
-const { getSequelize, QueryTypes, cinemaScope, inCinemaScope } = require('@cbp/db');
-const { MODULES, SCREEN_TYPES } = require('@cbp/common/constants');
+const {
+  getSequelize,
+  getModels,
+  QueryTypes,
+  cinemaScope,
+  inCinemaScope,
+  withTenant,
+  LOCK,
+} = require('@cbp/db');
+const { MODULES, SCREEN_TYPES, CHANNEL_TYPES } = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
@@ -72,8 +80,24 @@ const CATEGORY_IN_USE_SQL = `SELECT TOP 1 l.Id AS layoutId
   JOIN dbo.ScreenLayout l WITH (READCOMMITTEDLOCK) ON l.TenantId = s.TenantId AND l.Id = s.ScreenLayoutId
  WHERE s.TenantId = :tenantId AND s.SeatCategoryId = :categoryId AND (l.IsCurrent = 1 OR l.Status = 'DRAFT')`;
 
+/** An online seat rule of any screen uses this category / channel (locking read, D40). */
+async function usedByOnlineRule(ctx, where) {
+  return getModels().OnlineSeatRule.findOne({
+    where: withTenant(ctx, where),
+    attributes: ['Id'],
+    ...LOCK.COMMITTED,
+  });
+}
+const RULE_IN_USE = (what) =>
+  new ConflictError(
+    CODES.CONFLICT,
+    `This ${what} is used by a screen's online seat rules. Remove those rules first.`,
+    { reason: 'IN_USE', usedBy: 'online seat rule' },
+  );
+
 async function seatCategoryLocks(ctx, input, { op, existing }) {
   if (op !== 'deactivate') return;
+  if (await usedByOnlineRule(ctx, { SeatCategoryId: existing.Id })) throw RULE_IN_USE('seat category');
   const hit = await getSequelize().query(CATEGORY_IN_USE_SQL, {
     replacements: { tenantId: ctx.tenantId, categoryId: existing.Id },
     type: QueryTypes.SELECT,
@@ -86,4 +110,18 @@ async function seatCategoryLocks(ctx, input, { op, existing }) {
     );
 }
 
-module.exports = { SCREEN, screenRules, seatCategoryLocks, CATEGORY_IN_USE_SQL };
+/**
+ * Sales channel: online seat rules only make sense for an active ONLINE channel, so
+ * deactivating it or changing its type away from ONLINE is refused while a rule uses it.
+ */
+async function salesChannelLocks(ctx, input, { op, existing }) {
+  const leavesOnline =
+    op === 'deactivate' ||
+    (op === 'update' &&
+      existing.ChannelType === CHANNEL_TYPES.ONLINE &&
+      input.channelType !== CHANNEL_TYPES.ONLINE);
+  if (leavesOnline && (await usedByOnlineRule(ctx, { SalesChannelId: existing.Id })))
+    throw RULE_IN_USE('sales channel');
+}
+
+module.exports = { SCREEN, screenRules, seatCategoryLocks, salesChannelLocks, CATEGORY_IN_USE_SQL };

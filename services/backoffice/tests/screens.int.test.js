@@ -27,6 +27,8 @@ const seats = (n) =>
       x: i % 40,
       y,
       seatCategoryId: categoryId,
+      type: 'NORMAL',
+      coupleGroup: null,
     };
   });
 
@@ -124,7 +126,7 @@ test('blocks write history; tenant B sees neither layouts nor blocks', async () 
   const res = await as(A.auth, request(app).post(`/api/admin/screens/${screen.id}/seat-blocks`)).send({
     seatIds,
     reason: 'BROKEN',
-    fromUtc: '2026-12-20T00:00:00Z',
+    fromUtc: new Date(Date.now() + 864e5).toISOString(),
     toUtc: null,
   });
   expect(res.status).toBe(201);

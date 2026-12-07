@@ -21,7 +21,7 @@ const {
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { LAYOUT_STATUS } = require('@cbp/common/constants');
-const { NotFoundError, ValidationError } = require('@cbp/common/errors');
+const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { stale, rowVersionOf } = require('../masters/createMasterService');
 const { layoutProblems } = require('./layoutRules');
 
@@ -271,6 +271,31 @@ function createScreenLayouts(screens) {
         },
       );
       if (n !== 1) throw stale();
+      // Seat blocks point at the old layout's seats: refuse while any is active (release, publish,
+      // block again). The old current row is X-locked above, and seat-block create reads it
+      // with HOLDLOCK, so a block can't slip in against the old layout meanwhile; a locking read
+      // here also sees blocks committed just before.
+      const now = new Date();
+      const active = await m().SeatBlock.findAll({
+        where: withTenant(ctx, {
+          ScreenId: screenId,
+          ReleasedAtUtc: null,
+          [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: now } }],
+        }),
+        attributes: ['SeatId'],
+        ...LOCK.COMMITTED,
+      });
+      if (active.length) {
+        const seats = await m().Seat.findAll({
+          where: withTenant(ctx, { Id: { [Op.in]: [...new Set(active.map((b) => b.SeatId))] } }),
+          attributes: ['Label'],
+        });
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Release the active seat blocks of this screen before publishing a new layout.',
+          { reason: 'ACTIVE_BLOCKS', seats: seats.map((x) => x.Label).sort() },
+        );
+      }
       // Capacity follows the current layout (read-only on the screen).
       await m().Screen.update(
         { Capacity: draft.SeatCount, UpdatedBy: ctx.userId },

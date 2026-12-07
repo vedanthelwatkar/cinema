@@ -170,7 +170,7 @@ async function screen(p = ADMIN_A, extra = {}) {
   return res.body;
 }
 const ROWS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-/** n seats in a 40-wide block, row labels A, B, … (one per grid row). */
+/** n seats in a 40-wide block, row labels A, B, … (one per grid row), in the designer's full shape. */
 function seats(n, extra = {}) {
   return Array.from({ length: n }, (_, i) => {
     const y = Math.floor(i / 40);
@@ -182,6 +182,8 @@ function seats(n, extra = {}) {
       x: i % 40,
       y,
       seatCategoryId: 1,
+      type: 'NORMAL',
+      coupleGroup: null,
       ...extra,
     };
   });
@@ -262,11 +264,10 @@ describe('seat layouts', () => {
       request(app).delete(`${S}/${s.id}/layouts/draft`).query({ rowVersion: small.body.rowVersion }),
     );
     db.__calls.n = 0;
-    const big = await draft(ADMIN_A, s.id, {
-      rowVersion: null,
-      grid: { rows: 30, cols: 40 },
-      seats: seats(1000),
-    });
+    const bigBody = { rowVersion: null, grid: { rows: 30, cols: 40 }, seats: seats(1000) };
+    // The designer's 1,000 seats exceed the default 100 KB JSON limit; this route allows more.
+    expect(JSON.stringify(bigBody).length).toBeGreaterThan(100 * 1024);
+    const big = await draft(ADMIN_A, s.id, bigBody);
     expect(big.status).toBe(200);
     expect(db.__calls.n).toBe(smallCount);
     expect(big.body).toMatchObject({ version: 1, status: 'DRAFT', isCurrent: false, seatCount: 1000 });
@@ -321,6 +322,9 @@ describe('seat layouts', () => {
       { row: 'C', number: 2, label: 'C2', x: 3, y: 2, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 1 }, // not adjacent
       { row: 'C', number: 4, label: 'C4', x: 5, y: 2, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 7 }, // alone
       { row: 'D', number: 1, label: 'D1', x: 0, y: 3, seatCategoryId: 1, coupleGroup: 2 }, // group on a normal seat
+      { row: 'D', number: 2, label: 'B5', x: 1, y: 3, seatCategoryId: 1 }, // label not row + number
+      { row: 'D', number: 3, label: 'D3', x: 2, y: 3, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 9 },
+      { row: 'D', number: 4, label: 'D4', x: 3, y: 3, seatCategoryId: 2, type: 'COUPLE', coupleGroup: 9 }, // other category
     ];
     const res = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 4, cols: 8 }, seats: bad });
     expect(res.status).toBe(400);
@@ -328,6 +332,9 @@ describe('seat layouts', () => {
     expect(got).toEqual(
       expect.arrayContaining([
         'body.seats.1.label:seat.duplicate',
+        'body.seats.8.label:seat.label',
+        'body.seats.9.seatCategoryId:seat.couple',
+        'body.seats.10.seatCategoryId:seat.couple',
         'body.seats.2.x:seat.overlap',
         'body.seats.3.x:seat.outOfGrid',
         'body.seats.3.row:seat.rowMismatch',
@@ -453,7 +460,12 @@ describe('seat blocks and history', () => {
     return { s, layout: p.body };
   }
   const block = (p, id, body) => as(p, request(app).post(`${S}/${id}/seat-blocks`)).send(body);
-  const range = { fromUtc: '2026-12-10T00:00:00Z', toUtc: '2026-12-12T00:00:00Z' };
+  // Relative to now: blocks must end in the future and start at most 24 h back.
+  const day = (n) =>
+    new Date(
+      Date.UTC(2000, 0, 1) + Math.ceil((Date.now() - Date.UTC(2000, 0, 1)) / 864e5 + n) * 864e5,
+    ).toISOString();
+  const range = { fromUtc: day(3), toUtc: day(5) };
 
   test('no current layout → 409 NO_LAYOUT', async () => {
     const s = await screen();
@@ -479,14 +491,14 @@ describe('seat blocks and history', () => {
     const overlap = await block(ADMIN_A, s.id, {
       seatIds: [a2.id, a3.id],
       reason: 'HOUSE',
-      fromUtc: '2026-12-11T00:00:00Z',
+      fromUtc: day(4),
       toUtc: null,
     });
     expect(overlap.body.error.details).toEqual({ reason: 'OVERLAP', seats: ['A2'] });
     const after = await block(ADMIN_A, s.id, {
       seatIds: [a2.id],
       reason: 'VIP',
-      fromUtc: '2026-12-12T00:00:00Z',
+      fromUtc: day(5),
       toUtc: null,
     });
     expect(after.status).toBe(201);
@@ -523,6 +535,55 @@ describe('seat blocks and history', () => {
     expect(backwards.body.error.details[0].path).toBe('body.toUtc');
     expect((await block(ADMIN_B, s.id, { seatIds: [1], reason: 'BROKEN', ...range })).status).toBe(404);
     expect((await block(BOX_A, s.id, { seatIds: [1], reason: 'BROKEN', ...range })).status).toBe(403);
+  });
+
+  test('times: an offset is required, no start > 24 h back, no end in the past; an ended block can’t be released', async () => {
+    const { s, layout } = await published();
+    const seatIds = [layout.seats[0].id];
+    const noZone = await block(ADMIN_A, s.id, { seatIds, reason: 'BROKEN', fromUtc: '2030-01-01T10:00:00' });
+    expect(noZone.body.error.details[0].path).toBe('body.fromUtc');
+    const old = await block(ADMIN_A, s.id, {
+      seatIds,
+      reason: 'BROKEN',
+      fromUtc: '2000-01-01T00:00:00Z',
+      toUtc: '2000-01-02T00:00:00Z',
+    });
+    expect(old.body.error.details.map((d) => d.path)).toEqual(['body.fromUtc', 'body.toUtc']);
+    expect(M.SeatBlock.rows).toHaveLength(0);
+    const offset = await block(ADMIN_A, s.id, {
+      seatIds,
+      reason: 'BROKEN',
+      fromUtc: new Date(Date.now() - 3600e3).toISOString().replace('Z', '+00:00'),
+      toUtc: null,
+    });
+    expect(offset.status).toBe(201);
+    // An ended block (e.g. its end passed while it stayed open in the table) can't be released.
+    M.SeatBlock.rows[0].ToUtc = new Date(Date.now() - 1000);
+    const rel = await as(
+      ADMIN_A,
+      request(app).post(`${S}/${s.id}/seat-blocks/${M.SeatBlock.rows[0].Id}/release`),
+    );
+    expect(rel.body.error.details).toEqual({ reason: 'ENDED' });
+  });
+
+  test('publishing a new layout is refused while seat blocks are active (they point at the old seats)', async () => {
+    const { s, layout } = await published();
+    await block(ADMIN_A, s.id, {
+      seatIds: [layout.seats[1].id],
+      reason: 'BROKEN',
+      fromUtc: day(1),
+      toUtc: null,
+    });
+    const d = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(6) });
+    const pub = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+      rowVersion: d.body.rowVersion,
+    });
+    expect(pub.status).toBe(409);
+    expect(pub.body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A2'] });
+    // Rolled back: v1 is still current.
+    expect(M.ScreenLayout.rows.find((l) => l.IsCurrent).Id).toBe(layout.id);
+    const hold = db.__log.find((l) => l.model === 'ScreenLayout' && l.hint === 'HOLDLOCK');
+    expect(hold).toBeTruthy();
   });
 
   test.todo('Week 4: a block over a range with bookings is refused, listing the bookings (needs ShowSeat)');
@@ -569,5 +630,32 @@ describe('online seat rules', () => {
       items: [items[0], items[0]],
     });
     expect(dupes.status).toBe(400);
+  });
+
+  test('a category or channel used by a rule can’t be deactivated, nor the channel made offline', async () => {
+    const s = await screen();
+    await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: s.rowVersion,
+      items: [{ seatCategoryId: 2, salesChannelId: 1, maxOnlinePercent: 50 }],
+    });
+    const rv = (row) => Buffer.from(row.RowVersion).toString('base64');
+    const cat = await as(ADMIN_A, request(app).post('/api/admin/masters/seat-categories/2/deactivate')).send({
+      rowVersion: rv(M.SeatCategory.rows[1]),
+    });
+    expect(cat.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'online seat rule' });
+    expect(M.SeatCategory.rows[1].IsActive).toBe(true);
+    const web = M.SalesChannel.rows[0];
+    const off = await as(ADMIN_A, request(app).post('/api/admin/masters/sales-channels/1/deactivate')).send({
+      rowVersion: rv(web),
+    });
+    expect(off.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'online seat rule' });
+    const offline = await as(ADMIN_A, request(app).put('/api/admin/masters/sales-channels/1')).send({
+      name: 'Web',
+      code: 'WEB',
+      channelType: 'OFFLINE',
+      rowVersion: rv(M.SalesChannel.rows[0]),
+    });
+    expect(offline.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'online seat rule' });
+    expect(M.SalesChannel.rows[0].ChannelType).toBe('ONLINE');
   });
 });

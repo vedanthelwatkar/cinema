@@ -140,6 +140,8 @@ const TENANT_MASTERS = [
       isSystem: { column: 'IsSystem', readOnly: true, default: false, type: 'boolean' },
     },
     beforeWrite: salesChannelRules,
+    // Refused while online seat rules use the channel (lazy require: see seat-categories).
+    lockedChecks: (...args) => require('./screenMasters').salesChannelLocks(...args),
   }),
 ];
 
