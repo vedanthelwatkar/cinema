@@ -93,6 +93,11 @@ WITH (STATE = ON);
   bypass is logged.
 - **Test:** an integration test runs a raw `SELECT * FROM Cinema` with tenant A's
   context and asserts zero rows of tenant B — and with no context, zero rows.
+  The fail-closed test reads the policy's table list from `sys.security_predicates` with the
+  **migrator** login. The app login (`cbp_app`) gets no `VIEW DEFINITION`: it never needs the
+  catalog, and seeing the predicate definitions would only help an attacker who already has
+  SQL injection. The block-predicate test changes one row whose key exists only in tenant A,
+  so the error it asserts is the block predicate itself, not a unique key that fires first.
 - **Child tables carry `TenantId` too** (`Seat`, `ShowSeat`, `BookingSeat`,
   `StockLedger`, …). It's 4 bytes a row and keeps one simple rule: every
   non-global table is covered by the security policy. No exceptions without an

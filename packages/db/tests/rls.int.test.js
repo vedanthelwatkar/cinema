@@ -11,7 +11,7 @@ const {
   getModels,
   QueryTypes,
 } = require('@cbp/db');
-const { testEnv } = require('../../../scripts/integration/migrator');
+const { testEnv, migratorSequelize } = require('../../../scripts/integration/migrator');
 const { createTenant } = require('../../../scripts/integration/fixtures');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
@@ -46,16 +46,24 @@ describe('RLS isolation', () => {
   });
 
   test('2. with no context, every table in sec.TenantPolicy returns zero rows (fail closed)', async () => {
-    // Read the table list from the policy itself, so every new tenant table is covered.
-    const tables = await withSystemContext('test:list-rls-tables', () =>
-      select(
+    // Read the table list from the policy itself, so every new tenant table is covered. The app
+    // login can't see sys.security_predicates (no VIEW DEFINITION, on purpose: it doesn't need
+    // the catalog), so the list is read with the migrator login; the counts below run as the app.
+    const migrator = migratorSequelize();
+    let tables;
+    try {
+      tables = await migrator.query(
         `SELECT DISTINCT QUOTENAME(OBJECT_SCHEMA_NAME(sp.target_object_id)) + '.' +
                 QUOTENAME(OBJECT_NAME(sp.target_object_id)) AS name
            FROM sys.security_predicates sp
            JOIN sys.security_policies p ON p.object_id = sp.object_id
-          WHERE p.name = N'TenantPolicy' AND sp.predicate_type_desc = 'FILTER'`,
-      ),
-    );
+          WHERE p.name = N'TenantPolicy' AND p.is_enabled = 1 AND sp.predicate_type_desc = 'FILTER'`,
+        { type: QueryTypes.SELECT },
+      );
+    } finally {
+      await migrator.close();
+    }
+    expect(tables.length).toBeGreaterThan(30);
     const names = tables.map((t) => t.name);
     for (const required of ['[dbo].[Tenant]', '[dbo].[Cinema]', '[dbo].[UserCinema]', '[dbo].[Company]'])
       expect(names).toContain(required);
@@ -78,13 +86,31 @@ describe('RLS isolation', () => {
       ),
     ).rejects.toThrow(/block predicate/i);
 
+    // UPDATE one row A owns to tenant B. Its key exists only under A, so the unique key
+    // (TenantId, Key) can't fire first (moving every row would collide with B's own settings
+    // before the AFTER UPDATE block predicate runs): the error proves the block predicate.
+    await withTransaction({ tenantId: A.id }, () =>
+      getSequelize().query(
+        "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (:a, 'X_MOVE', '1')",
+        {
+          replacements: { a: A.id },
+        },
+      ),
+    );
     await expect(
       withTransaction({ tenantId: A.id }, () =>
-        getSequelize().query('UPDATE dbo.TenantSetting SET TenantId = :b WHERE TenantId = :a', {
-          replacements: { a: A.id, b: B.id },
-        }),
+        getSequelize().query(
+          "UPDATE dbo.TenantSetting SET TenantId = :b WHERE TenantId = :a AND [Key] = 'X_MOVE'",
+          {
+            replacements: { a: A.id, b: B.id },
+          },
+        ),
       ),
     ).rejects.toThrow(/block predicate/i);
+    await withSystemContext('test:verify-block', async () => {
+      const rows = await select("SELECT TenantId FROM dbo.TenantSetting WHERE [Key] = 'X_MOVE'");
+      expect(rows.map((x) => x.TenantId)).toEqual([A.id]);
+    });
 
     await withSystemContext('test:verify-block', async () => {
       const [row] = await select("SELECT COUNT(*) AS n FROM dbo.TenantSetting WHERE [Key] = 'X_INJECT'");
