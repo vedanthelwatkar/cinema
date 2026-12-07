@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = process.argv[2] || process.cwd();
+const root = path.resolve(process.argv[2] || process.cwd()); // absolute, so path checks below work for '.'
 const problems = [];
 const report = (file, line, msg) => problems.push(`${path.relative(root, file)}:${line}: ${msg}`);
 

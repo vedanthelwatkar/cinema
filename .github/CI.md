@@ -10,7 +10,7 @@ and on every push to `master`. Merge only when the **ci-passed** check is green.
 | checks | no unnecessary files | no local tooling (`.tools/` and the `LOCAL_ONLY_GLOBS` repository variable), logs, env files, keys, build/coverage output, dependencies; files over 1 MB (except client reference material and generated API files) |
 | checks | rebased on master | the branch contains the current `master` and has no merge commits |
 | checks | lint & format | `npm run lint` (eslint + prettier) |
-| security | secret scan | gitleaks over the PR's commits (full history on `master`) |
+| security | secret scan | gitleaks over the new commits (the PR's, or the pushed range) and over the current files; no allow-list, so fix the content instead |
 | security | dependency audit | `npm audit --omit=dev --audit-level=high` |
 | security | static analysis | semgrep JavaScript, Node.js and OWASP Top 10 rules; ERROR findings fail |
 | security | tenancy rules | every `TenantId` table gets RLS in its migration; tenant never taken from the request; no `${}`-built SQL; guard bypasses only in platform-admin code with a reason |

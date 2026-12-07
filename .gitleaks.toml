@@ -1,9 +1,0 @@
-# Secret-scan config: default rules plus reviewed exceptions only.
-# Never allow-list a folder, a file type or a value pattern; fix the content instead.
-# The one exception below is a past commit that git history can't change.
-[extend]
-useDefault = true
-
-[[allowlists]]
-description = "Initial docs commit: a made-up sample key in docs/partner-api.md, replaced by a placeholder later"
-commits = ["d9c2df42f25b112f3ea6d0b90132561100e0a9a2"]
