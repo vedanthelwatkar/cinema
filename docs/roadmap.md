@@ -22,15 +22,16 @@ OpenAPI + (where relevant) admin screen.
 - [x] Company (+ GST, contacts, documents with authenticated download), Brand
 - [x] Cinema (+ operating hours); UserCinema + `cinemaScope` (D38)
 - [ ] Cinema deactivation refused while future published shows exist (needs Show; TODO + `test.todo`)
-- [ ] Screen, ScreenLayout versions, Seat; layout designer UI; publish
-- [ ] Seat blocks, online seat rules, seat status history
+- [x] Screen, ScreenLayout versions, Seat; layout designer UI (canvas, 1,000 seats measured); publish (D42; integration tests written, **integration pending**)
+- [x] Seat blocks, online seat rules, seat status history. **Week 4 follow-up (needs ShowSeat):** refuse a block while bookings exist in its range (409 listing them) and flip affected future ShowSeat rows AVAILABLE ↔ BLOCKED on block/release (TODOs in seatBlocks.service.js, `test.todo` in screens.routes.test.js)
 - [ ] Distributor, Person, Movie + all tabs; media uploads
-- [ ] Users & roles screens, cinema assignment (UserCinema table and scoping done; assignment API/UI pending)
+- [x] Users & roles APIs and screens, cinema assignment (D41; integration tests written, **integration pending**)
 - [ ] `packages/tax` calculator + unit tests; tax policy CRUD/versioning/publish; simulator; show tax rules; admin tax screens
 
 ## Week 4 — scheduling + booking engine
 - [ ] Price cards; Show create/edit with overlap check under applock; tax preview
 - [ ] Publish show → ShowSeat bulk insert; cancel/unpublish rules
+- [ ] Seat blocks × ShowSeat: publish copies active SeatBlocks into ShowSeat as BLOCKED; block/release flips future ShowSeat rows in one UPDATE; block refused (409 with bookings) when a booked seat falls in range (see Week 2–3 note)
 - [ ] Copy-paste day, bulk copy (result list)
 - [ ] Day/week schedule UI
 - [ ] booking-core: availability, seat map query, hold, release, expiry sweeper
