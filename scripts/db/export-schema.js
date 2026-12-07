@@ -44,6 +44,9 @@ const sequelize = new Sequelize(
 const q = (sql) => sequelize.query(sql, { type: QueryTypes.SELECT });
 
 const br = (name) => `[${String(name).replace(/]/g, ']]')}]`;
+// Names SQL Server generated itself (e.g. PK__SequelizeMeta__72E1…) differ in every database, so they
+// are left out and SQL Server generates fresh ones on restore. Named constraints keep their names.
+const named = (name, systemNamed) => (systemNamed ? '' : ` CONSTRAINT ${br(name)}`);
 const full = (s, t) => `${br(s)}.${br(t)}`;
 const byKey = (rows, key) =>
   rows.reduce((m, r) => (m.get(r[key]) || m.set(r[key], []).get(r[key])).push(r) && m, new Map());
@@ -89,7 +92,7 @@ async function main() {
     SELECT c.object_id AS id, c.column_id AS ord, c.name, ty.name AS type, c.max_length, c.precision, c.scale,
            c.is_nullable, c.is_identity, CAST(ic.seed_value AS BIGINT) AS seed, CAST(ic.increment_value AS BIGINT) AS incr,
            c.collation_name AS collation, cc.definition AS computed, cc.is_persisted,
-           dc.name AS default_name, dc.definition AS default_def
+           dc.name AS default_name, dc.definition AS default_def, dc.is_system_named AS default_sysnamed
       FROM sys.columns c
       JOIN sys.types ty ON ty.user_type_id = c.user_type_id
       JOIN sys.tables t ON t.object_id = c.object_id AND t.is_ms_shipped = 0
@@ -103,8 +106,9 @@ async function main() {
     SELECT i.object_id AS id, i.index_id AS ix, i.name, i.type_desc AS kind, i.is_unique, i.is_primary_key AS pk,
            i.is_unique_constraint AS uq, i.filter_definition AS filter,
            c.name AS col, ic.key_ordinal AS ko, ic.is_descending_key AS descending, ic.is_included_column AS included,
-           ic.index_column_id AS ico
+           ic.index_column_id AS ico, kc.is_system_named AS sysnamed
       FROM sys.indexes i
+      LEFT JOIN sys.key_constraints kc ON kc.parent_object_id = i.object_id AND kc.unique_index_id = i.index_id
       JOIN sys.tables t ON t.object_id = i.object_id AND t.is_ms_shipped = 0
       JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
       JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
@@ -120,14 +124,14 @@ async function main() {
   }
   const indexesByTable = byKey([...indexes.values()], 'id');
   const checks = byKey(
-    await q(`SELECT cc.parent_object_id AS id, cc.name, cc.definition, COL_NAME(cc.parent_object_id, cc.parent_column_id) AS col
+    await q(`SELECT cc.parent_object_id AS id, cc.name, cc.definition, cc.is_system_named AS sysnamed, COL_NAME(cc.parent_object_id, cc.parent_column_id) AS col
                FROM sys.check_constraints cc ORDER BY cc.parent_object_id, cc.name`),
     'id',
   );
   const fkRows = await q(`
     SELECT fk.object_id AS fid, fk.name, fk.parent_object_id AS id, ps.name AS psch, pt.name AS ptbl,
            rs.name AS rsch, rt.name AS rtbl, pc.name AS pcol, rc.name AS rcol, fkc.constraint_column_id AS ord,
-           fk.delete_referential_action_desc AS on_delete, fk.update_referential_action_desc AS on_update
+           fk.is_system_named AS sysnamed, fk.delete_referential_action_desc AS on_delete, fk.update_referential_action_desc AS on_update
       FROM sys.foreign_keys fk
       JOIN sys.tables pt ON pt.object_id = fk.parent_object_id JOIN sys.schemas ps ON ps.schema_id = pt.schema_id
       JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id JOIN sys.schemas rs ON rs.schema_id = rt.schema_id
@@ -201,13 +205,14 @@ async function main() {
       if (c.collation && c.collation !== db.collation) s += ` COLLATE ${c.collation}`;
       if (c.is_identity) s += ` IDENTITY(${c.seed},${c.incr})`;
       s += c.is_nullable ? ' NULL' : ' NOT NULL';
-      if (c.default_name) s += ` CONSTRAINT ${br(c.default_name)} DEFAULT ${c.default_def}`;
+      if (c.default_name) s += `${named(c.default_name, c.default_sysnamed)} DEFAULT ${c.default_def}`;
       return s;
     });
     for (const x of indexesByTable.get(t.id) || []) {
       if (!x.pk && !x.uq) continue;
       const keys = x.keys.map((k) => `${br(k.col)}${k.desc ? ' DESC' : ''}`).join(', ');
-      lines.push(`  CONSTRAINT ${br(x.name)} ${x.pk ? 'PRIMARY KEY' : 'UNIQUE'} ${x.kind} (${keys})`);
+      const name = named(x.name, x.sysnamed).trimStart();
+      lines.push(`  ${name ? `${name} ` : ''}${x.pk ? 'PRIMARY KEY' : 'UNIQUE'} ${x.kind} (${keys})`);
     }
     out.push(`CREATE TABLE ${full(t.sch, t.tbl)} (`, lines.join(',\n'), ');');
     for (const x of indexesByTable.get(t.id) || []) {
@@ -219,12 +224,12 @@ async function main() {
       out.push(`${s};`);
     }
     for (const c of checks.get(t.id) || [])
-      out.push(`ALTER TABLE ${full(t.sch, t.tbl)} ADD CONSTRAINT ${br(c.name)} CHECK ${c.definition};`);
+      out.push(`ALTER TABLE ${full(t.sch, t.tbl)} ADD${named(c.name, c.sysnamed)} CHECK ${c.definition};`);
     go();
   }
   out.push('-- Foreign keys');
   for (const f of fks.values()) {
-    let s = `ALTER TABLE ${full(f.psch, f.ptbl)} ADD CONSTRAINT ${br(f.name)} FOREIGN KEY (${f.pcols.map(br).join(', ')}) REFERENCES ${full(f.rsch, f.rtbl)} (${f.rcols.map(br).join(', ')})`;
+    let s = `ALTER TABLE ${full(f.psch, f.ptbl)} ADD${named(f.name, f.sysnamed)} FOREIGN KEY (${f.pcols.map(br).join(', ')}) REFERENCES ${full(f.rsch, f.rtbl)} (${f.rcols.map(br).join(', ')})`;
     if (f.on_delete !== 'NO_ACTION') s += ` ON DELETE ${f.on_delete.replace(/_/g, ' ')}`;
     if (f.on_update !== 'NO_ACTION') s += ` ON UPDATE ${f.on_update.replace(/_/g, ' ')}`;
     out.push(`${s};`);
