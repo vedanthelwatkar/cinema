@@ -92,9 +92,10 @@ function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
         res.status(200).json(await company.replace(req.ctx, name, req.params.id, req.body));
       });
     }
+    // Masters:edit, not read: the files are PAN/GST/bank scans (D37, Q20).
     router.get(
       '/:id/documents/:documentId/download',
-      ...readGuard,
+      ...editGuard,
       validate(documentDownload),
       async (req, res) => {
         const { abs, fileName } = await company.documentFile(req.ctx, req.params.id, req.params.documentId);
