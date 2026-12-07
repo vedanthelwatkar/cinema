@@ -15,14 +15,21 @@ const Joi = require('joi');
 const MAX_INT = 2147483647;
 
 const id = () => Joi.number().integer().min(1).max(MAX_INT);
-const name = (max = 100) => Joi.string().trim().min(1).max(max);
+// No control or invisible format characters (zero-width space etc.): two names must not look
+// identical while differing in bytes.
+const VISIBLE = /^[^\p{Cc}\p{Cf}]*$/u;
+const name = (max = 100) => Joi.string().trim().min(1).max(max).pattern(VISIBLE, 'visible characters');
 const code = (max = 20) =>
   Joi.string()
     .trim()
     .uppercase()
     .max(max)
     .pattern(/^[A-Z0-9][A-Z0-9_-]*$/, 'code (letters, digits, - and _)');
-const text = (max = 300) => Joi.string().trim().max(max);
+const text = (max = 300) =>
+  Joi.string()
+    .trim()
+    .max(max)
+    .pattern(/^[^\p{Cf}]*$/u, 'visible characters');
 const hexColor = () =>
   Joi.string()
     .trim()

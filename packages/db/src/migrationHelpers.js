@@ -85,15 +85,36 @@ async function rowCount(qi, name) {
   return Number(n);
 }
 
-/** down(): drop tables in order, but throw (naming table + rows) if any holds data. */
+/**
+ * down(): drop tables in order, but throw (naming table + rows) if any holds data, or if a table
+ * outside `names` still references one of them (its DROP would fail half-way). Each table's RLS
+ * predicates are removed in the same transaction as its DROP, so a failed DROP never leaves a
+ * table without RLS.
+ */
 async function dropTablesIfEmpty(qi, names) {
   for (const name of names) {
     const n = await rowCount(qi, name);
     if (n > 0) throw new Error(`Refusing to drop ${name}: it holds ${n} row(s). down() never drops data.`);
   }
+  const list = names.map(oid).join(',');
+  const blockers = await qi.sequelize.query(
+    `SELECT fk.name AS fk, OBJECT_SCHEMA_NAME(fk.parent_object_id) + N'.' + OBJECT_NAME(fk.parent_object_id) AS child
+       FROM sys.foreign_keys fk
+      WHERE fk.referenced_object_id IN (SELECT OBJECT_ID(value) FROM STRING_SPLIT(:list, N','))
+        AND fk.parent_object_id NOT IN (SELECT OBJECT_ID(value) FROM STRING_SPLIT(:list, N','))`,
+    { replacements: { list }, type: QueryTypes.SELECT },
+  );
+  if (blockers.length)
+    throw new Error(
+      `Refusing to drop ${names.join(', ')}: still referenced by ${blockers.map((b) => `${b.child} (${b.fk})`).join(', ')}. Undo the later migration first.`,
+    );
   for (const name of names) {
-    await removeTenantRls(qi, name);
-    if (await tableExists(qi, name)) await run(qi, `DROP TABLE ${qualified(name).quoted}`);
+    if (!(await tableExists(qi, name))) continue;
+    const rls = await rlsDropSql(qi, name);
+    await run(
+      qi,
+      `SET XACT_ABORT ON; BEGIN TRANSACTION; ${rls || ''} DROP TABLE ${qualified(name).quoted}; COMMIT TRANSACTION;`,
+    );
   }
 }
 
@@ -135,9 +156,12 @@ async function addTenantRls(qi, table, column = 'TenantId') {
   await run(qi, sql);
 }
 
-/** Remove every predicate for `table` from sec.TenantPolicy (used by down()). */
-async function removeTenantRls(qi, table) {
-  if (!(await policyExists(qi, 'sec.TenantPolicy'))) return;
+/**
+ * The statement that removes every predicate for `table` from sec.TenantPolicy, or null if it
+ * has none. The last table's removal drops the policy itself (a policy can't be empty).
+ */
+async function rlsDropSql(qi, table) {
+  if (!(await policyExists(qi, 'sec.TenantPolicy'))) return null;
   const t = qualified(table).quoted;
   const drops = [];
   if (await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: 'FILTER', op: null }))
@@ -146,7 +170,7 @@ async function removeTenantRls(qi, table) {
     if (await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: 'BLOCK', op }))
       drops.push(`DROP BLOCK PREDICATE ON ${t} ${op}`);
   }
-  if (!drops.length) return;
+  if (!drops.length) return null;
   const others = await scalar(
     qi,
     `SELECT COUNT(*) AS n FROM sys.security_predicates sp
@@ -155,9 +179,14 @@ async function removeTenantRls(qi, table) {
         AND sp.target_object_id <> OBJECT_ID(:table)`,
     { table: oid(table) },
   );
-  // A policy can't be left without predicates: drop it with the last table (rls-foundation down()).
-  if (Number(others) === 0) await run(qi, 'DROP SECURITY POLICY sec.TenantPolicy;');
-  else await run(qi, 'ALTER SECURITY POLICY sec.TenantPolicy ' + drops.join(', ') + ';');
+  if (Number(others) === 0) return 'DROP SECURITY POLICY sec.TenantPolicy;';
+  return 'ALTER SECURITY POLICY sec.TenantPolicy ' + drops.join(', ') + ';';
+}
+
+/** Remove every predicate for `table` from sec.TenantPolicy (used by down()). */
+async function removeTenantRls(qi, table) {
+  const sql = await rlsDropSql(qi, table);
+  if (sql) await run(qi, sql);
 }
 
 module.exports = {

@@ -75,7 +75,14 @@ async function loadStaffPrincipal(claims) {
     );
     // Only the seeded system roles are tenant-wide: a custom role that copies the name can't
     // widen the scope (names are unique per tenant, so this can't collide anyway).
-    const tenantWide = rows.some((r) => r.IsSystem && TENANT_WIDE_ROLES.includes(r.RoleName));
+    // Permissions are the union of the user's roles, so one restricted role keeps the user
+    // restricted: e.g. cinema_manager + report_viewer must not edit every cinema. tenant_admin
+    // already holds every permission, so it widens nothing (D38).
+    const roleRows = rows.filter((r, i, all) => all.findIndex((x) => x.RoleName === r.RoleName) === i);
+    const wide = (r) => r.IsSystem && TENANT_WIDE_ROLES.includes(r.RoleName);
+    const tenantWide =
+      roleRows.some((r) => r.IsSystem && r.RoleName === 'tenant_admin') ||
+      (roleRows.length > 0 && roleRows.every(wide));
     let cinemaIds = null;
     if (!tenantWide) {
       const cinemas = await select(

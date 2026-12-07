@@ -11,6 +11,7 @@ jest.mock('@cbp/db', () =>
     },
     CompanyContact: {},
     CompanyDocument: { UQ_CompanyDocument_TenantId_FilePath: ['TenantId', 'FilePath'] },
+    Cinema: {},
     State: {},
     City: {},
     Currency: {},
@@ -55,8 +56,8 @@ let app;
 beforeEach(() => {
   for (const m of Object.values(db.__models)) m.rows.length = 0;
   db.__models.State.rows.push(
-    seed({ Id: 1, CountryId: 1, Name: 'Maharashtra', Code: 'MH', GstStateCode: '27' }),
-    seed({ Id: 2, CountryId: 1, Name: 'Karnataka', Code: 'KA', GstStateCode: '29' }),
+    seed({ Id: 1, CountryId: 1, Name: 'Maharashtra', Code: 'MH', GstStateCode: '27', GstApplicable: true }),
+    seed({ Id: 2, CountryId: 1, Name: 'Karnataka', Code: 'KA', GstStateCode: '29', GstApplicable: true }),
   );
   db.__models.City.rows.push(
     seed({ Id: 1, StateId: 1, Name: 'Mumbai' }),
@@ -326,7 +327,7 @@ describe('company documents tab and download', () => {
     expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
   });
 
-  test("another tenant's or an image path → 404; a file deleted from disk → 404", async () => {
+  test("another tenant's or an image path → 404; a path never uploaded → 400; a file gone from disk → 404", async () => {
     const c = await createCompany();
     const theirs = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
       rowVersion: c.rowVersion,
@@ -338,10 +339,17 @@ describe('company documents tab and download', () => {
       items: [doc(`10/brand/${'e'.repeat(32)}-md.webp`)],
     });
     expect(image.status).toBe(404);
+    const neverUploaded = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: await rv(c.id),
+      items: [doc(rel(10, 'f'))],
+    });
+    expect(neverUploaded.body.error.details[0].path).toBe('body.items.0.filePath');
+    const abs = plant(rel(10, 'f'));
     const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
       rowVersion: await rv(c.id),
       items: [doc(rel(10, 'f'))],
     });
+    fs.unlinkSync(abs);
     const missing = await as(
       ADMIN_A,
       request(app).get(`${C}/${c.id}/documents/${put.body.items[0].id}/download`),
@@ -366,6 +374,7 @@ describe('company documents tab and download', () => {
   });
 
   test('a document attached to another company of the tenant cannot be re-attached', async () => {
+    plant(rel(10));
     const a = await createCompany();
     const b = await createCompany(ADMIN_A, { name: 'B', pan: 'AAAAA1111A' });
     await as(ADMIN_A, request(app).put(`${C}/${a.id}/documents`)).send({
@@ -377,5 +386,86 @@ describe('company documents tab and download', () => {
       items: [doc(rel(10))],
     });
     expect(res.body.error.details[0]).toMatchObject({ path: 'body.items.0.filePath', type: 'any.duplicate' });
+  });
+});
+
+describe('review fixes: in-use rules', () => {
+  const cinemaRow = (extra) => seed({ TenantId: 10, Code: 'X', Name: 'X', ...extra });
+
+  test('a brand used by a cinema cannot move to another company', async () => {
+    const a = await createCompany();
+    const b = await createCompany(ADMIN_A, { name: 'B', pan: 'AAAAA1111A' });
+    const brand = (await as(ADMIN_A, request(app).post(B)).send({ companyId: a.id, name: 'G', code: 'G' }))
+      .body;
+    db.__models.Cinema.rows.push(cinemaRow({ Id: 1, CompanyId: a.id, BrandId: brand.id }));
+    const res = await as(ADMIN_A, request(app).put(`${B}/${brand.id}`)).send({
+      companyId: b.id,
+      name: 'G',
+      code: 'G',
+      rowVersion: brand.rowVersion,
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.companyId', type: 'any.locked' });
+  });
+
+  test('PAN is locked while a cinema GSTIN override uses it', async () => {
+    const c = await createCompany();
+    db.__models.Cinema.rows.push(cinemaRow({ Id: 1, CompanyId: c.id, GstinOverride: '27AAPFU0939F1ZV' }));
+    const res = await as(ADMIN_A, request(app).put(`${C}/${c.id}`)).send({
+      ...company({ pan: 'AAAAA1111A' }),
+      rowVersion: c.rowVersion,
+    });
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.pan', type: 'any.locked' });
+  });
+
+  test('deactivating a company with an active brand or cinema → 409 IN_USE', async () => {
+    const c = await createCompany();
+    await as(ADMIN_A, request(app).post(B)).send({ companyId: c.id, name: 'G', code: 'G' });
+    const res = await as(ADMIN_A, request(app).post(`${C}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'IN_USE', usedBy: 'brand' },
+    });
+  });
+
+  test('GST: a state where GST does not apply → 400; a retired state is kept for an unchanged row', async () => {
+    const c = await createCompany();
+    db.__models.State.rows.push(seed({ Id: 3, Name: 'Nowhere', GstStateCode: '97', GstApplicable: false }));
+    const na = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: c.rowVersion,
+      items: [{ stateId: 3, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' }],
+    });
+    expect(na.body.error.details[0].type).toBe('gst.notApplicable');
+    const item = { stateId: 1, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' };
+    const ok = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: await rv(c.id),
+      items: [item],
+    });
+    expect(ok.status).toBe(200);
+    db.__models.State.rows.find((r) => r.Id === 1).IsActive = false;
+    const again = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
+      rowVersion: ok.body.rowVersion,
+      items: [{ ...item, registrationType: 'SEZ' }],
+    });
+    expect(again.status).toBe(200);
+  });
+
+  test('names with invisible characters → 400', async () => {
+    const res = await as(ADMIN_A, request(app).post(C)).send(company({ name: 'Uttam\u200b' }));
+    expect(res.body.error.details[0].path).toBe('body.name');
+  });
+
+  test('tenant B → 404 on the contacts and documents tabs', async () => {
+    const c = await createCompany();
+    for (const tab of ['contacts', 'documents']) {
+      expect((await as(ADMIN_B, request(app).get(`${C}/${c.id}/${tab}`))).status).toBe(404);
+      const put = await as(ADMIN_B, request(app).put(`${C}/${c.id}/${tab}`)).send({
+        rowVersion: c.rowVersion,
+        items: [],
+      });
+      expect(put.status).toBe(404);
+    }
   });
 });

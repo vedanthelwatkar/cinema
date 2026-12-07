@@ -7,6 +7,7 @@
 // Documents are never public: PDFs are uploaded as entity `company-document` and fetched only
 // through the authenticated, tenant-checked download route. Files dropped from the list are
 // deleted after the commit; a failed delete only logs (orphans: D33).
+const fs = require('fs/promises');
 const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { logger } = require('@cbp/common/logger');
@@ -111,20 +112,32 @@ function createCompanyService(master, { uploadRoot }) {
   }
 
   /** GSTIN: check digit, state prefix = State.GstStateCode, embedded PAN = company PAN, unused elsewhere. */
-  async function checkGst(ctx, companyId, company, items) {
+  async function checkGst(ctx, companyId, company, items, before) {
     const errors = [];
     const { State, CompanyGst } = getModels();
     const stateIds = [...new Set(items.map((i) => i.stateId))];
     const states = stateIds.length
       ? await State.findAll({
-          where: { Id: { [Op.in]: stateIds }, IsActive: true },
-          attributes: ['Id', 'GstStateCode', 'GstApplicable'],
+          where: { Id: { [Op.in]: stateIds } },
+          attributes: ['Id', 'GstStateCode', 'GstApplicable', 'IsActive'],
         })
       : [];
     const byId = new Map(states.map((s) => [s.Id, s]));
+    // A registration saved earlier stays valid if its state was retired since (D37); new or
+    // changed rows need an active state where GST applies.
+    const kept = new Set(before.map((b) => `${b.stateId}|${b.gstin}`));
     items.forEach((i, n) => {
       const state = byId.get(i.stateId);
-      if (!state) {
+      const unchanged = kept.has(`${i.stateId}|${i.gstin}`);
+      if (state && !unchanged && !state.GstApplicable) {
+        errors.push({
+          path: `body.items.${n}.stateId`,
+          message: 'GST does not apply in this state',
+          type: 'gst.notApplicable',
+        });
+        return;
+      }
+      if (!state || (!state.IsActive && !unchanged)) {
         errors.push({
           path: `body.items.${n}.stateId`,
           message: 'does not exist or is inactive',
@@ -194,7 +207,14 @@ function createCompanyService(master, { uploadRoot }) {
     for (const [n, i] of items.entries()) {
       if (known.has(i.filePath)) continue;
       const parsed = assertOwnUploadPath(ctx, i.filePath, 'company-document');
-      if (parsed.ext !== 'pdf')
+      const abs = resolveStoredPath(uploadRoot, i.filePath);
+      const onDisk = abs
+        ? await fs.access(abs).then(
+            () => true,
+            () => false,
+          )
+        : false;
+      if (parsed.ext !== 'pdf' || !onDisk)
         errors.push({
           path: `body.items.${n}.filePath`,
           message: 'must be an uploaded PDF',
@@ -231,7 +251,7 @@ function createCompanyService(master, { uploadRoot }) {
       const before = await load(ctx, tab, companyId);
       if (tab === 'gst') {
         const company = await master.findById(ctx, companyId, ['Id', 'Pan']);
-        await checkGst(ctx, companyId, company, items);
+        await checkGst(ctx, companyId, company, items, before);
       } else if (tab === 'contacts') {
         checkContacts(items);
       } else {
@@ -273,8 +293,19 @@ function createCompanyService(master, { uploadRoot }) {
       });
       return { items: after, rowVersion: newRowVersion };
     });
-    // Committed: now drop files no longer referenced. A failed delete only logs (D33).
-    for (const rel of removedFiles) {
+    // Committed: now drop files no longer referenced. Re-check first: another save may have
+    // attached the path since this one committed. A failed delete only logs (D33).
+    const stillUsed = removedFiles.length
+      ? await master.read(ctx, async () =>
+          (
+            await getModels().CompanyDocument.findAll({
+              where: withTenant(ctx, { FilePath: { [Op.in]: removedFiles } }),
+              attributes: ['FilePath'],
+            })
+          ).map((r) => r.FilePath),
+        )
+      : [];
+    for (const rel of removedFiles.filter((p) => !stillUsed.includes(p))) {
       await deleteStored(uploadRoot, rel).catch((err) =>
         logger.warn('company document delete failed', { err: err.message, path: rel }),
       );

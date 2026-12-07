@@ -165,6 +165,7 @@ function defineModels(sequelize) {
     RequiresGateway: { type: BOOLEAN, allowNull: false, defaultValue: false },
   });
   const SeatCategory = tenantMaster('SeatCategory', {
+    Name: { type: STRING(50), allowNull: false },
     SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
     ColorHex: { type: STRING(7), allowNull: false },
   });

@@ -57,7 +57,7 @@ module.exports = {
         CONSTRAINT UQ_Cinema_TenantId_Name UNIQUE (TenantId, Name),
         CONSTRAINT FK_Cinema_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id),
         CONSTRAINT FK_Cinema_Company FOREIGN KEY (TenantId, CompanyId) REFERENCES dbo.Company (TenantId, Id),
-        CONSTRAINT FK_Cinema_Brand FOREIGN KEY (TenantId, BrandId) REFERENCES dbo.Brand (TenantId, Id),
+        CONSTRAINT FK_Cinema_Brand FOREIGN KEY (TenantId, CompanyId, BrandId) REFERENCES dbo.Brand (TenantId, CompanyId, Id),
         CONSTRAINT FK_Cinema_CinemaType FOREIGN KEY (TenantId, CinemaTypeId) REFERENCES dbo.CinemaType (TenantId, Id),
         CONSTRAINT FK_Cinema_CinemaTier FOREIGN KEY (TenantId, CinemaTierId) REFERENCES dbo.CinemaTier (TenantId, Id),
         CONSTRAINT FK_Cinema_Area FOREIGN KEY (TenantId, AreaId) REFERENCES dbo.Area (TenantId, Id),
@@ -71,7 +71,9 @@ module.exports = {
         CONSTRAINT CK_Cinema_BusinessDayStartHour CHECK (BusinessDayStartHour BETWEEN 0 AND 23),
         CONSTRAINT CK_Cinema_Latitude CHECK (Latitude IS NULL OR Latitude BETWEEN -90 AND 90),
         CONSTRAINT CK_Cinema_Longitude CHECK (Longitude IS NULL OR Longitude BETWEEN -180 AND 180),
-        CONSTRAINT CK_Cinema_Pincode CHECK (Pincode IS NULL OR Pincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]'),
+        CONSTRAINT CK_Cinema_LatLong CHECK ((Latitude IS NULL AND Longitude IS NULL) OR (Latitude IS NOT NULL AND Longitude IS NOT NULL)),
+        CONSTRAINT CK_Cinema_Pincode CHECK (Pincode IS NULL OR Pincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2),
+        CONSTRAINT CK_Cinema_FssaiNumber CHECK (FssaiNumber IS NULL OR FssaiNumber LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2),
         CONSTRAINT CK_Cinema_GstinOverride CHECK (GstinOverride IS NULL OR GstinOverride LIKE '[0-9][0-9][A-Z][A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][A-Z][1-9A-Z]Z[0-9A-Z]' COLLATE Latin1_General_BIN2)
       );`,
     );
@@ -87,11 +89,48 @@ module.exports = {
       'IX_Cinema_TenantId_CityId',
       'CREATE INDEX IX_Cinema_TenantId_CityId ON dbo.Cinema (TenantId, CityId) INCLUDE (IsActive);',
     );
+    // FK support (in-use checks before deactivating a master); filtered, most are optional.
     await createIndex(
       qi,
       'dbo.Cinema',
       'IX_Cinema_TenantId_CompanyId',
       'CREATE INDEX IX_Cinema_TenantId_CompanyId ON dbo.Cinema (TenantId, CompanyId);',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_BrandId',
+      'CREATE INDEX IX_Cinema_TenantId_BrandId ON dbo.Cinema (TenantId, BrandId) WHERE BrandId IS NOT NULL;',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_CinemaTypeId',
+      'CREATE INDEX IX_Cinema_TenantId_CinemaTypeId ON dbo.Cinema (TenantId, CinemaTypeId) WHERE CinemaTypeId IS NOT NULL;',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_CinemaTierId',
+      'CREATE INDEX IX_Cinema_TenantId_CinemaTierId ON dbo.Cinema (TenantId, CinemaTierId) WHERE CinemaTierId IS NOT NULL;',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_AreaId',
+      'CREATE INDEX IX_Cinema_TenantId_AreaId ON dbo.Cinema (TenantId, AreaId) WHERE AreaId IS NOT NULL;',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_RegionId',
+      'CREATE INDEX IX_Cinema_TenantId_RegionId ON dbo.Cinema (TenantId, RegionId) WHERE RegionId IS NOT NULL;',
+    );
+    await createIndex(
+      qi,
+      'dbo.Cinema',
+      'IX_Cinema_TenantId_TerritoryId',
+      'CREATE INDEX IX_Cinema_TenantId_TerritoryId ON dbo.Cinema (TenantId, TerritoryId) WHERE TerritoryId IS NOT NULL;',
     );
     await addTenantRls(qi, 'dbo.Cinema');
 
@@ -116,7 +155,7 @@ module.exports = {
         CONSTRAINT UQ_CinemaOperatingHours_TenantId_CinemaId_DayOfWeek UNIQUE (TenantId, CinemaId, DayOfWeek),
         CONSTRAINT FK_CinemaOperatingHours_Cinema FOREIGN KEY (TenantId, CinemaId) REFERENCES dbo.Cinema (TenantId, Id),
         CONSTRAINT CK_CinemaOperatingHours_DayOfWeek CHECK (DayOfWeek BETWEEN 1 AND 7),
-        CONSTRAINT CK_CinemaOperatingHours_Times CHECK (
+        CONSTRAINT CK_CinemaOperatingHours_IsClosed_OpensAt_ClosesAt CHECK (
           (IsClosed = 1 AND OpensAt IS NULL AND ClosesAt IS NULL)
           OR (IsClosed = 0 AND OpensAt IS NOT NULL AND ClosesAt IS NOT NULL AND OpensAt <> ClosesAt)
         )

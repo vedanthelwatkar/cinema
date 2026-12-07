@@ -131,6 +131,13 @@ function createAuthService({ tokens, env }) {
       throw new UnauthenticatedError();
     }
     if (row.IsExpired) throw new UnauthenticatedError();
+    // Hardening: the token's tenant must be the user's (platform admins: both NULL).
+    const userTenant = row.UserTenantId === undefined ? row.TenantId : row.UserTenantId;
+    if (
+      (row.TenantId ?? null) !== (userTenant ?? null) ||
+      Boolean(row.IsPlatformAdmin) !== (row.TenantId === null)
+    )
+      throw new UnauthenticatedError();
     if (row.UserStatus !== 'ACTIVE' || (!row.IsPlatformAdmin && row.TenantStatus !== 'ACTIVE')) {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
