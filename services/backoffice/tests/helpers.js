@@ -89,12 +89,32 @@ const principals = {
     permissions: { Cinemas: ['edit', 'read'], Masters: ['read'], Dashboard: ['read'] },
     cinemaIds: [],
   },
+  // Cinema-restricted staff administrator (custom role): manages users, roles and screens of
+  // cinema 100 only.
+  6: {
+    userId: 6,
+    tenantId: 10,
+    email: 'site-admin@a.test',
+    name: 'Site Admin A',
+    isPlatformAdmin: false,
+    roles: ['site_admin'],
+    permissions: {
+      Users: ['edit', 'read'],
+      Roles: ['delete', 'edit', 'read'],
+      Cinemas: ['read'],
+      Screens: ['delete', 'edit', 'read'],
+      Bookings: ['edit', 'read'],
+      Dashboard: ['read'],
+    },
+    cinemaIds: [100],
+  },
 };
 const ADMIN_A = principals[1];
 const BOX_A = principals[2];
 const PLATFORM = principals[3];
 const ADMIN_B = principals[4];
 const MGR_A = principals[5];
+const SITE_A = principals[6];
 
 async function loadPrincipal(claims) {
   const p = principals[claims.userId];
@@ -130,6 +150,7 @@ module.exports = {
   ADMIN_A,
   BOX_A,
   MGR_A,
+  SITE_A,
   PLATFORM,
   ADMIN_B,
   privateKey,

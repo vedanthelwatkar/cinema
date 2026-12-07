@@ -7,8 +7,13 @@
 // __log records each call with its lock hint (call-order tests for the LOCK pattern).
 // The real-database versions of these tests are *.int.test.js.
 
-/** @param {Record<string, Record<string, string[]>>} specs model name → { constraint: columns } */
-function createFakeDb(specs) {
+/**
+ * @param {Record<string, Record<string, string[]>>} specs model name → { constraint: columns }
+ * @param {{ assoc?: Record<string, Record<string, [string, string]>> }} [opts] model →
+ *   association name → [child model, foreign key]; required includes filter like a semi-join
+ */
+function createFakeDb(specs, opts = {}) {
+  const assoc = opts.assoc || {};
   const { Op, UniqueConstraintError, QueryTypes } = require('sequelize');
   const calls = { n: 0 };
   const log = [];
@@ -47,6 +52,15 @@ function createFakeDb(specs) {
     return true;
   }
   const wrap = (r) => ({ ...r, get: () => ({ ...r }) });
+  /** Required hasMany includes: keep rows that have a matching child (attributes: [] only). */
+  function includeOk(name, row, include) {
+    for (const inc of include || []) {
+      if (!inc.required) continue;
+      const [child, fk] = assoc[name][inc.association];
+      if (!models[child].rows.some((c) => c[fk] === row.Id && matches(c, inc.where || {}))) return false;
+    }
+    return true;
+  }
   function fakeModel(name, unique) {
     const rows = [];
     let id = 1;
@@ -67,10 +81,10 @@ function createFakeDb(specs) {
     return {
       name,
       rows,
-      async findAndCountAll({ where, limit, offset, order }) {
+      async findAndCountAll({ where, limit, offset, order, include }) {
         calls.n += 2; // COUNT + SELECT
         note(name, 'findAndCountAll');
-        const hit = rows.filter((r) => matches(r, where));
+        const hit = rows.filter((r) => matches(r, where) && includeOk(name, r, include));
         const [[col, dir]] = order;
         hit.sort(
           (a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : a.Id - b.Id) * (dir === 'DESC' ? -1 : 1),
@@ -81,14 +95,14 @@ function createFakeDb(specs) {
         const { where } = opts;
         calls.n += 1;
         note(name, 'findOne', opts);
-        const r = rows.find((x) => matches(x, where));
+        const r = rows.find((x) => matches(x, where) && includeOk(name, x, opts.include));
         return r ? wrap(r) : null;
       },
       async findAll(opts) {
         const { where, order } = opts;
         calls.n += 1;
         note(name, 'findAll', opts);
-        const hit = rows.filter((r) => matches(r, where));
+        const hit = rows.filter((r) => matches(r, where) && includeOk(name, r, opts.include));
         if (order && order[0]) {
           const [[col, dir]] = order;
           hit.sort((a, c) => (a[col] > c[col] ? 1 : a[col] < c[col] ? -1 : 0) * (dir === 'DESC' ? -1 : 1));

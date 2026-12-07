@@ -9,6 +9,7 @@ const { COMPANY, BRAND } = require('./masters/companyMasters');
 const { CINEMA } = require('./masters/cinemaMasters');
 const { operatingHours } = require('./routes/cinemas.routes');
 const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
+const { usersOpenApi } = require('./routes/users.routes');
 
 const MASTERS_BASE = '/api/admin/masters';
 
@@ -248,6 +249,9 @@ module.exports = function generatedOpenApi() {
   };
   Object.assign(paths, filmTerritoryStatePaths(), companyTabPaths());
   Object.assign(schemas, companyTabSchemas());
+  const usersSpec = usersOpenApi();
+  Object.assign(paths, usersSpec.paths);
+  Object.assign(schemas, usersSpec.schemas);
   schemas.FilmTerritoryStatesInput = toOpenApi(Joi.object(filmTerritoryStates.body));
   schemas.FilmTerritoryStates = {
     type: 'object',

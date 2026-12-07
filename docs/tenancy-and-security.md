@@ -153,7 +153,11 @@ Race rules (D30):
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can
   create custom roles. Nobody can grant a permission they don't hold, or change
-  their own roles.
+  their own roles. Enforced in `users.service.js` / `roles.service.js` (D41): granting or
+  removing a role, and creating or editing one, needs every permission involved; nobody
+  changes their own roles, cinemas or status, or a role they hold; cinema-restricted
+  callers manage only users inside their cinemas and never grant tenant-wide roles; the
+  last active `tenant_admin` is protected with a lock.
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
 - Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
   `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`

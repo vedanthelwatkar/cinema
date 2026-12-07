@@ -24,6 +24,11 @@ const LOCK = Object.freeze({
   HOLD: Object.freeze({ tableHint: 'HOLDLOCK' }),
   /** Locking read-committed (no snapshot): for "is anything still using this?" after the CAS. */
   COMMITTED: Object.freeze({ tableHint: 'READCOMMITTEDLOCK' }),
+  /**
+   * Update lock held to commit: a mutex row. Two writers that both take it run one after the
+   * other (e.g. the tenant_admin role row serialises "last active admin" checks).
+   */
+  UPDATE: Object.freeze({ tableHint: 'UPDLOCK' }),
 });
 
 module.exports = { LOCK };

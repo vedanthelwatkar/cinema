@@ -68,8 +68,7 @@ beforeEach(() => {
   app = makeApp(env);
 });
 
-// The fake DB has no rollback, so a refused tab save still bumps the company's RowVersion
-// (a real transaction rolls it back): re-read it after a 400 before the next save.
+// Re-read the company's RowVersion between saves (each successful tab save bumps it).
 async function rv(id) {
   return (await as(ADMIN_A, request(app).get(`${C}/${id}`))).body.rowVersion;
 }

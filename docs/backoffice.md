@@ -14,9 +14,27 @@ and drop anything the scope excludes.
 - Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
 - Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation
   policy, business-day start hour default, booking-code prefix.
-- Users: CRUD, assign roles and cinemas, deactivate, reset password. Nobody edits
-  their own roles. Can't grant permissions you don't have.
-- Roles: system roles read-only; custom roles editable (module × action grid).
+- Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
+  filter status/role/cinema), get, create, update (name, email, mobile), activate /
+  deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,
+  `GET /assignable-roles`. Every write is audited.
+  - An admin never sets a password: create queues a `USER_INVITE` email and reset a
+    `PASSWORD_RESET` email through the PasswordResetToken + EmailOutbox flow (link valid
+    24 h; same 60 s cooldown as forgot-password, 409 `COOLDOWN`).
+  - Deactivation revokes every refresh token in the same transaction (`RevokedReason ADMIN`).
+  - Nobody changes their own roles, cinemas or status (403).
+  - Nobody grants **or removes** a role holding a permission they don't hold (403).
+  - Cinema-restricted callers see users that share one of their cinemas, manage only users
+    entirely inside their cinemas who hold no tenant-wide role, assign only their cinemas
+    (a new user needs at least one) and never grant or remove a tenant-wide role.
+  - The last active `tenant_admin` can't be deactivated or lose the role: 409 `LAST_ADMIN`
+    (lock-based: the tenant's `tenant_admin` role row is the mutex, database.md rule 9).
+  - Email is unique platform-wide (D13): 409 `DUPLICATE` `field: email`, no tenant hint.
+- Roles (`/api/admin/roles`, module Roles, D41): list/get with the grid
+  `{ Module: [actions] }`; system roles read-only (403); custom roles create / update
+  (whole grid) / delete (`?rowVersion=`). Edit or delete needs read. The caller must hold
+  every permission of the role before and after the change and must not hold the role.
+  Delete only while nobody holds it (409 `IN_USE`, lock-based). Audited.
 
 ## Masters
 Simple CRUD with search + pagination + `IsActive` toggle + RowVersion.
