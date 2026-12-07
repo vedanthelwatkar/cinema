@@ -192,3 +192,31 @@ test('a time zone the runtime does not know is refused (typos cannot be fixed la
   });
   expect(res.body.error.details[0].path).toBe('body.ianaName');
 });
+
+test('aliases are refused with the canonical name; renamed current names are accepted (D32)', async () => {
+  const post = (ianaName) =>
+    as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
+      ianaName,
+      displayName: ianaName,
+      utcOffsetMinutes: 0,
+    });
+  const calcutta = await post('Asia/Calcutta');
+  expect(calcutta.status).toBe(400);
+  expect(calcutta.body.error.details[0]).toMatchObject({ path: 'body.ianaName', type: 'zone.alias' });
+  expect(calcutta.body.error.details[0].message).toMatch('Asia/Kolkata');
+  const eastern = await post('US/Eastern');
+  expect(eastern.body.error.details[0]).toMatchObject({ type: 'zone.alias' });
+  expect(eastern.body.error.details[0].message).toMatch('America/New_York');
+  expect((await post('Asia/Kathmandu')).status).toBe(201);
+  expect((await post('Europe/Kyiv')).status).toBe(201);
+});
+
+test('canonicalZone: every legacy entry is refused and its current name accepted by this runtime', () => {
+  const { canonicalZone, ICU_LEGACY } = require('../src/masters/globalMasters');
+  for (const [legacy, current] of Object.entries(ICU_LEGACY)) {
+    expect(canonicalZone(legacy)).toEqual({ ok: false, use: current });
+    expect(canonicalZone(current)).toEqual({ ok: true });
+  }
+  expect(canonicalZone('UTC')).toEqual({ ok: true });
+  expect(canonicalZone('Asia/Kolkatta')).toEqual({ ok: false });
+});
