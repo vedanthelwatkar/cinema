@@ -443,6 +443,35 @@ describe('review fixes: in-use rules', () => {
     });
   });
 
+  test("a brand can't be reactivated while its company is inactive → 409 REF_INACTIVE", async () => {
+    const c = await createCompany();
+    const b = (await as(ADMIN_A, request(app).post(B)).send({ companyId: c.id, name: 'R', code: 'R' })).body;
+    const off = await as(ADMIN_A, request(app).post(`${B}/${b.id}/deactivate`)).send({
+      rowVersion: b.rowVersion,
+    });
+    expect(off.status).toBe(200);
+    const coOff = await as(ADMIN_A, request(app).post(`${C}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(coOff.status).toBe(200);
+    const back = await as(ADMIN_A, request(app).post(`${B}/${b.id}/activate`)).send({
+      rowVersion: off.body.rowVersion,
+    });
+    expect(back.status).toBe(409);
+    expect(back.body.error).toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'REF_INACTIVE', field: 'companyId' },
+    });
+    const coOn = await as(ADMIN_A, request(app).post(`${C}/${c.id}/activate`)).send({
+      rowVersion: coOff.body.rowVersion,
+    });
+    expect(coOn.status).toBe(200);
+    const ok = await as(ADMIN_A, request(app).post(`${B}/${b.id}/activate`)).send({
+      rowVersion: off.body.rowVersion,
+    });
+    expect(ok.status).toBe(200);
+  });
+
   test('GST: a state where GST does not apply → 400; a retired state is kept for an unchanged row', async () => {
     const c = await createCompany();
     db.__models.State.rows.push(seed({ Id: 3, Name: 'Nowhere', GstStateCode: '97', GstApplicable: false }));

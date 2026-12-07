@@ -127,3 +127,29 @@ test('brand → company lock and the PAN lock read children with READCOMMITTEDLO
   ).resolves.toBeUndefined();
   expect(ops()).toEqual(['CompanyGst.findOne:READCOMMITTEDLOCK', 'Cinema.findOne:READCOMMITTEDLOCK']);
 });
+
+test('reactivation re-checks current tenant refs with HOLDLOCK; global refs are not re-checked', async () => {
+  M.Parent.rows[0].IsActive = false;
+  M.Planet.rows[0].IsActive = false;
+  M.Child.rows.push({
+    Id: 5,
+    TenantId: 10,
+    Name: 'C',
+    ParentId: 1,
+    PlanetId: 7,
+    IsActive: false,
+    RowVersion: Buffer.alloc(8, 2),
+    CreatedAtUtc: new Date(),
+    UpdatedAtUtc: new Date(),
+  });
+  await expect(child.setActive(ctx, 5, { rowVersion: rv(M.Child.rows[0]) }, true)).rejects.toMatchObject({
+    status: 409,
+    details: { reason: 'REF_INACTIVE', field: 'parentId' },
+  });
+  expect(ops()).toContain('Parent.findOne:HOLDLOCK');
+  expect(ops()).not.toContain('Planet.findOne');
+  M.Parent.rows[0].IsActive = true;
+  await expect(child.setActive(ctx, 5, { rowVersion: rv(M.Child.rows[0]) }, true)).resolves.toMatchObject({
+    isActive: true,
+  });
+});
