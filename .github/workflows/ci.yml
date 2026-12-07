@@ -6,7 +6,7 @@ name: CI
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
     branches: [master]
   workflow_dispatch:
@@ -104,6 +104,21 @@ jobs:
       - run: |
           git fetch --no-tags origin master
           bash .github/scripts/rebase-check.sh origin/master HEAD
+
+  docs:
+    name: 'checks: docs updated with the code'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          git fetch --no-tags origin master
+          bash .github/scripts/docs-check.sh origin/master HEAD
 
   lint:
     name: 'checks: lint & format'
@@ -303,6 +318,7 @@ jobs:
       [
         detect,
         access,
+        docs,
         hygiene,
         files,
         rebase,

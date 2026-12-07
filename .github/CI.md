@@ -8,6 +8,7 @@ and on every push to `master`. Merge only when the **ci-passed** check is green.
 | checks | allowed accounts & emails only | the GitHub account running the pipeline and the PR author are in the `ALLOWED_ACTORS` repository variable; every commit (PRs and pushes to `master`) has author and committer emails on the allowed domain (gmail.com) |
 | checks | commits, branch & words | every commit author/committer is on the allowed email domain; single-line messages, no trailers; no forbidden words or names (regex from the `HYGIENE_PATTERN` / `HYGIENE_PATTERN_ALL_FILES` repository variables; paths in `TOOLING_PATHS` are exempt from the first) |
 | checks | no unnecessary files | no local tooling (`.tools/` and the `LOCAL_ONLY_GLOBS` repository variable), logs, env files, keys, build/coverage output, dependencies; files over 1 MB (except client reference material and generated API files) |
+| checks | docs updated with the code | a PR that changes application code must change a file under `docs/`; a migration must change `docs/database.md`. Override with the `no-docs-needed` label and say why in the PR |
 | checks | rebased on master | the branch contains the current `master` and has no merge commits |
 | checks | lint & format | `npm run lint` (eslint + prettier) |
 | security | secret scan | gitleaks over the new commits (the PR's, or the pushed range) and over the current files; no allow-list, so fix the content instead |
