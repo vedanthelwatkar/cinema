@@ -3,12 +3,16 @@
 // require('./fakeDb').createFakeDb(specs))). Same semantics the services rely on: tenant filter
 // in where, Op.or / Op.and / Op.like (with [x] escapes) / Op.in / Op.ne, unique keys → UniqueConstraintError naming
 // the constraint, RowVersion bumped on every write. Calls are counted for query-count tests.
+// withTransaction/withSystemContext roll every model back when the outermost fn throws, and
+// __log records each call with its lock hint (call-order tests for the LOCK pattern).
 // The real-database versions of these tests are *.int.test.js.
 
 /** @param {Record<string, Record<string, string[]>>} specs model name → { constraint: columns } */
 function createFakeDb(specs) {
   const { Op, UniqueConstraintError, QueryTypes } = require('sequelize');
   const calls = { n: 0 };
+  const log = [];
+  const note = (model, op, opts) => log.push({ model, op, hint: (opts && opts.tableHint) || null });
   let rv = 1;
   const nextRv = () => {
     const b = Buffer.alloc(8);
@@ -65,6 +69,7 @@ function createFakeDb(specs) {
       rows,
       async findAndCountAll({ where, limit, offset, order }) {
         calls.n += 2; // COUNT + SELECT
+        note(name, 'findAndCountAll');
         const hit = rows.filter((r) => matches(r, where));
         const [[col, dir]] = order;
         hit.sort(
@@ -72,13 +77,17 @@ function createFakeDb(specs) {
         );
         return { count: hit.length, rows: hit.slice(offset, offset + limit).map(wrap) };
       },
-      async findOne({ where }) {
+      async findOne(opts) {
+        const { where } = opts;
         calls.n += 1;
+        note(name, 'findOne', opts);
         const r = rows.find((x) => matches(x, where));
         return r ? wrap(r) : null;
       },
-      async findAll({ where, order }) {
+      async findAll(opts) {
+        const { where, order } = opts;
         calls.n += 1;
+        note(name, 'findAll', opts);
         const hit = rows.filter((r) => matches(r, where));
         if (order && order[0]) {
           const [[col, dir]] = order;
@@ -88,12 +97,14 @@ function createFakeDb(specs) {
       },
       async destroy({ where }) {
         calls.n += 1;
+        note(name, 'destroy');
         const before = rows.length;
         for (let i = rows.length - 1; i >= 0; i -= 1) if (matches(rows[i], where)) rows.splice(i, 1);
         return before - rows.length;
       },
       async bulkCreate(list) {
         calls.n += 1;
+        note(name, 'bulkCreate');
         const out = [];
         for (const values of list) {
           const now = new Date();
@@ -106,6 +117,7 @@ function createFakeDb(specs) {
       },
       async create(values) {
         calls.n += 1;
+        note(name, 'create');
         const now = new Date();
         const row = { Id: nextId(), ...values, RowVersion: nextRv(), CreatedAtUtc: now, UpdatedAtUtc: now };
         clash(row, null);
@@ -114,6 +126,7 @@ function createFakeDb(specs) {
       },
       async update(values, { where }) {
         calls.n += 1;
+        note(name, 'update');
         const hit = rows.filter((r) => matches(r, where));
         for (const r of hit) {
           clash({ ...r, ...values }, r);
@@ -125,6 +138,21 @@ function createFakeDb(specs) {
   }
   const models = Object.fromEntries(Object.entries(specs).map(([n, u]) => [n, fakeModel(n, u)]));
   const txns = [];
+  let depth = 0;
+  /** Outermost transaction: snapshot every table, restore it if fn throws (rollback). */
+  async function inTxn(fn) {
+    if (depth > 0) return fn();
+    const snap = Object.values(models).map((m) => [m.rows, m.rows.map((r) => ({ ...r }))]);
+    depth += 1;
+    try {
+      return await fn();
+    } catch (err) {
+      for (const [rows, copy] of snap) rows.splice(0, rows.length, ...copy);
+      throw err;
+    } finally {
+      depth -= 1;
+    }
+  }
   return {
     Op,
     QueryTypes,
@@ -132,6 +160,7 @@ function createFakeDb(specs) {
     __calls: calls,
     __models: models,
     __txns: txns,
+    __log: log,
     getModels: () => models,
     getSequelize: () => ({ query: async () => [] }),
     withTenant: (ctx, where) => ({ ...where, TenantId: ctx.tenantId }),
@@ -140,11 +169,12 @@ function createFakeDb(specs) {
       const { cinemaScope, inCinemaScope } = require('../../../packages/db/src/tenantGuard');
       return { cinemaScope, inCinemaScope };
     })(),
+    LOCK: require('../../../packages/db/src/locks').LOCK,
     withTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
-      return fn();
+      return inTxn(fn);
     },
-    withSystemContext: async (reason, fn) => fn(),
+    withSystemContext: async (reason, fn) => inTxn(fn),
   };
 }
 

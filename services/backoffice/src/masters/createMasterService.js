@@ -4,12 +4,18 @@
 // without a tenant context (no RLS on them) and written only by platform admins under
 // withSystemContext. Writes are compare-and-set on RowVersion (409 STALE_WRITE) and audited in
 // the same transaction. Rows are never hard-deleted: activate/deactivate toggles IsActive.
+//
+// Concurrency (docs/database.md → Querying rules, "parent active / child absent"): tenant refs
+// are read with LOCK.HOLD, so a write that depends on a parent holds a shared lock on it to
+// commit. Deactivation and config.lockedChecks run AFTER the RowVersion compare-and-set (which
+// holds the X lock) and read children with LOCK.COMMITTED; a hit throws and rolls back.
 const {
   withTransaction,
   withSystemContext,
   withTenant,
   getModels,
   Op,
+  LOCK,
   UniqueConstraintError,
 } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
@@ -70,7 +76,11 @@ function createMasterService(config) {
     return row;
   }
 
-  /** Every ref field that is set (and changed, on update) must exist and be active. */
+  /**
+   * Every ref field that is set (and changed, on update) must exist and be active. Tenant refs
+   * are read with a shared lock held to commit, so the parent can't be deactivated under us;
+   * global refs (City, TimeZone…) stay unlocked: tenants can't deactivate them.
+   */
   async function checkRefs(ctx, input, existing) {
     const details = [];
     for (const [k, fld] of Object.entries(config.fields)) {
@@ -78,9 +88,11 @@ function createMasterService(config) {
       if (existing && existing[fld.column] === input[k]) continue;
       const Ref = getModels()[fld.ref.model];
       const where = { Id: input[k], IsActive: true };
+      const tenantRef = fld.ref.scope === 'tenant';
       const row = await Ref.findOne({
-        where: fld.ref.scope === 'tenant' ? withTenant(ctx, where) : where,
+        where: tenantRef ? withTenant(ctx, where) : where,
         attributes: ['Id'],
+        ...(tenantRef ? LOCK.HOLD : {}),
       });
       if (!row)
         details.push({ path: `body.${k}`, message: 'does not exist or is inactive', type: 'ref.invalid' });
@@ -168,6 +180,7 @@ function createMasterService(config) {
         await checkRefs(ctx, input, existing);
         if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'update', existing });
         await casUpdate(ctx, id, rowVersion, config.toColumns(input));
+        if (config.lockedChecks) await config.lockedChecks(ctx, input, { op: 'update', existing });
         const before = config.toDto(existingRow);
         const dto = config.toDto(await findById(ctx, id));
         await audit(ctx, {
@@ -188,7 +201,8 @@ function createMasterService(config) {
   /**
    * Deactivating is refused while an active row of the same tenant still references this one
    * (config.usedBy), e.g. a company with active cinemas: 409 CONFLICT, reason IN_USE. One
-   * indexed lookup per dependent table.
+   * indexed lookup per dependent table. Runs after the CAS (X lock on this row) with locking
+   * reads, so it sees every committed child and waits for in-flight ones.
    */
   async function assertNotInUse(ctx, id) {
     if (!isTenant || !config.usedBy) return;
@@ -196,6 +210,7 @@ function createMasterService(config) {
       const hit = await getModels()[dep.model].findOne({
         where: withTenant(ctx, { [dep.column]: id, IsActive: true }),
         attributes: ['Id'],
+        ...LOCK.COMMITTED,
       });
       if (hit)
         throw new ConflictError(
@@ -214,8 +229,11 @@ function createMasterService(config) {
       const existing = existingRow.get({ plain: true });
       if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
       if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
-      if (!active) await assertNotInUse(ctx, id);
+      // CAS first: the X lock makes concurrent child writers (LOCK.HOLD on this row) wait, and
+      // the check below then sees every child that committed before us.
       await casUpdate(ctx, id, rowVersion, { IsActive: active });
+      if (!active) await assertNotInUse(ctx, id);
+      if (config.lockedChecks) await config.lockedChecks(ctx, {}, { op, existing });
       const dto = config.toDto(await findById(ctx, id));
       await audit(ctx, {
         action: auditAction(active ? 'ACTIVATED' : 'DEACTIVATED'),

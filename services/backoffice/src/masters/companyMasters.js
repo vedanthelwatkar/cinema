@@ -3,7 +3,7 @@
 // Company's GST registrations, contacts and documents are sub-resources
 // (services/company.service.js), each saved in its own transaction like a mockup tab.
 const Joi = require('joi');
-const { getModels, withTenant, Op } = require('@cbp/db');
+const { getModels, withTenant, Op, LOCK } = require('@cbp/db');
 const { COMPANY_TYPES } = require('@cbp/common/constants');
 const { ValidationError, NotFoundError } = require('@cbp/common/errors');
 const { assertOwnUploadPath } = require('@cbp/common/upload');
@@ -56,32 +56,40 @@ async function companyRules(ctx, input, { op, existing }) {
   }
   if (input.logoPath && (!existing || existing.LogoPath !== input.logoPath))
     assertOwnImage(ctx, input.logoPath, 'company-logo');
-  // Every GSTIN embeds the PAN: changing it would orphan the company's registrations and any
-  // cinema GSTIN override (which must carry the operating company's PAN).
-  if (existing && existing.Pan !== input.pan) {
-    const { CompanyGst, Cinema } = getModels();
-    const gst = await CompanyGst.findOne({
-      where: withTenant(ctx, { CompanyId: existing.Id }),
-      attributes: ['Id'],
-    });
-    const cinema = gst
-      ? null
-      : await Cinema.findOne({
-          where: withTenant(ctx, { CompanyId: existing.Id, GstinOverride: { [Op.ne]: null } }),
-          attributes: ['Id'],
-        });
-    if (gst || cinema)
-      throw fail(
-        'body.pan',
-        'cannot change while GST registrations or cinema GSTIN overrides use it; remove them first',
-        'any.locked',
-      );
-  }
   if (input.commSameAsRegistered) {
     for (const col of ADDRESS) input[camel(`comm${col}`)] = input[camel(`reg${col}`)];
   }
   await assertCityInState(ctx, input, 'regCityId', 'regStateId');
   if (!input.commSameAsRegistered) await assertCityInState(ctx, input, 'commCityId', 'commStateId');
+}
+
+/**
+ * PAN lock (lockedChecks: after the CAS, locking reads). Every GSTIN embeds the PAN: changing it
+ * would orphan the company's registrations and any cinema GSTIN override (which must carry the
+ * operating company's PAN). Cinema writes read the company with LOCK.HOLD, GST tab saves CAS the
+ * company's RowVersion, so neither can slip in between.
+ */
+async function companyLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || existing.Pan === input.pan) return;
+  const { CompanyGst, Cinema } = getModels();
+  const gst = await CompanyGst.findOne({
+    where: withTenant(ctx, { CompanyId: existing.Id }),
+    attributes: ['Id'],
+    ...LOCK.COMMITTED,
+  });
+  const cinema = gst
+    ? null
+    : await Cinema.findOne({
+        where: withTenant(ctx, { CompanyId: existing.Id, GstinOverride: { [Op.ne]: null } }),
+        attributes: ['Id'],
+        ...LOCK.COMMITTED,
+      });
+  if (gst || cinema)
+    throw fail(
+      'body.pan',
+      'cannot change while GST registrations or cinema GSTIN overrides use it; remove them first',
+      'any.locked',
+    );
 }
 
 const addressFields = (prefix, Prefix) => ({
@@ -140,20 +148,27 @@ const COMPANY = defineMaster({
     { model: 'Cinema', column: 'CompanyId', label: 'cinema' },
   ],
   beforeWrite: companyRules,
+  lockedChecks: companyLocks,
 });
 
 async function brandRules(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
-  // Cinemas reference (TenantId, CompanyId, BrandId): a brand in use can't move company.
-  if (existing && existing.CompanyId !== input.companyId) {
-    const cinema = await getModels().Cinema.findOne({
-      where: withTenant(ctx, { BrandId: existing.Id }),
-      attributes: ['Id'],
-    });
-    if (cinema) throw fail('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
-  }
   if (input.logoPath && (!existing || existing.LogoPath !== input.logoPath))
     assertOwnImage(ctx, input.logoPath, 'brand');
+}
+
+/**
+ * Cinemas reference (TenantId, CompanyId, BrandId): a brand in use can't move company. After
+ * the CAS with a locking read; cinema writes read the brand with LOCK.HOLD.
+ */
+async function brandLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || existing.CompanyId === input.companyId) return;
+  const cinema = await getModels().Cinema.findOne({
+    where: withTenant(ctx, { BrandId: existing.Id }),
+    attributes: ['Id'],
+    ...LOCK.COMMITTED,
+  });
+  if (cinema) throw fail('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
 }
 
 const BRAND = defineMaster({
@@ -180,6 +195,15 @@ const BRAND = defineMaster({
   unique: { UQ_Brand_TenantId_Code: 'code', UQ_Brand_TenantId_Name: 'name' },
   usedBy: [{ model: 'Cinema', column: 'BrandId', label: 'cinema' }],
   beforeWrite: brandRules,
+  lockedChecks: brandLocks,
 });
 
-module.exports = { COMPANY, BRAND, assertOwnImage, assertCityInState, companyRules };
+module.exports = {
+  COMPANY,
+  BRAND,
+  assertOwnImage,
+  assertCityInState,
+  companyRules,
+  companyLocks,
+  brandLocks,
+};

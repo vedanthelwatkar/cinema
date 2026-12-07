@@ -5,6 +5,7 @@ const { createSequelize } = require('./sequelize');
 const { defineModels } = require('./models');
 const { withTransaction, withSystemContext, currentTransaction, activeScope } = require('./context');
 const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./tenantGuard');
+const { LOCK } = require('./locks');
 
 let models = null;
 
@@ -51,6 +52,7 @@ module.exports = {
   currentTransaction,
   activeScope,
   TenantGuardError,
+  LOCK,
   QueryTypes,
   Op,
   UniqueConstraintError,

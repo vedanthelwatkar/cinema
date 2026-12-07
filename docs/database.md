@@ -231,3 +231,21 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
    faster and clearer than a deep ORM include.
 8. **Query-count tests:** `@cbp/db/test/queryCounter` hooks Sequelize's `beforeQuery` (D21);
    each list endpoint test asserts a fixed number of queries regardless of page size.
+9. **"Parent must be active / child must not exist" checks are lock-based** (D40). The
+   database runs `READ_COMMITTED_SNAPSHOT`: a plain read sees a snapshot and takes no locks,
+   so "deactivate a parent" and "create a child that references it" could both commit. Every
+   such check uses `LOCK` from `@cbp/db` (`packages/db/src/locks.js`):
+   - **Writer of a child** reads each *tenant-scoped* parent it depends on with `...LOCK.HOLD`
+     (`WITH (HOLDLOCK)`: shared lock held to commit). Global refs (City, State, TimeZone…)
+     stay unlocked: tenants can't deactivate them. Read the parent with HOLD even when the
+     reference didn't change if a parent-side rule depends on it (cinema → brand/company).
+   - **Deactivator / locker** does the RowVersion compare-and-set `UPDATE` *first* (X lock;
+     new HOLD readers now wait), *then* looks for children with `...LOCK.COMMITTED`
+     (`WITH (READCOMMITTEDLOCK)`: committed rows, waits for in-flight writers) and throws on
+     a hit so the whole transaction rolls back.
+   - In the generic master pattern: `checkRefs` (HOLD on tenant refs), `assertNotInUse`
+     after the CAS (`usedBy`), and `config.lockedChecks` for rules such as the brand → company
+     lock and the company PAN lock. Tests: call order in `masters.locking.test.js`; the
+     two-connection race, both orders, in `masters.locking.int.test.js`.
+   - A lock cycle is resolved by SQL Server choosing a deadlock victim (error 1205); the
+     request fails and can be retried. Keep these transactions short.
