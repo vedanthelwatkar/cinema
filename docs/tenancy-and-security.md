@@ -91,8 +91,10 @@ WITH (STATE = ON);
   no session context (RLS would return nothing anyway, fail closed). Reads are cheap under RCSI.
 - `Bypass` is set only by background jobs and `/platform/*` handlers, and every
   bypass is logged.
-- **Test:** an integration test runs a raw `SELECT * FROM Cinema` with tenant A's
-  context and asserts zero rows of tenant B — and with no context, zero rows.
+- **Test:** `packages/db/tests/rls.int.test.js` reads Tenant, TenantSetting and User with
+  tenant A's context and asserts only A's rows come back, and with no context, zero rows from
+  every policy table. Test 3b refuses a NULL-tenant row under a tenant context, and
+  `migrations.int.test.js` checks every TenantId table has 1 filter + 2 block predicates.
   The fail-closed test reads the policy's table list from `sys.security_predicates` with the
   **migrator** login. The app login (`cbp_app`) gets no `VIEW DEFINITION`: it never needs the
   catalog, and seeing the predicate definitions would only help an attacker who already has

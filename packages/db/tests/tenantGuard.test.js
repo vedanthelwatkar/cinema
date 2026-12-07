@@ -80,6 +80,14 @@ describe('tenant guard hooks', () => {
       await expect(run(models.User, 'beforeFind', { skipTenantCheck: '  ' })).rejects.toThrow(
         TenantGuardError,
       );
+      // Only `undefined` means "no skip": every other non-string or blank value is refused.
+      for (const bad of ['', true, null, false, 0, {}])
+        await expect(run(models.User, 'beforeFind', { skipTenantCheck: bad })).rejects.toThrow(
+          /needs a reason/,
+        );
+    });
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(run(models.User, 'beforeFind', null)).rejects.toThrow(/where lacks TenantId/);
     });
   });
 
