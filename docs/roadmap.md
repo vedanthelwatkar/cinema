@@ -8,7 +8,7 @@ OpenAPI + (where relevant) admin screen.
 - [x] `@cbp/common`: env (Joi), logger, requestId, AppError + errorHandler, validate, pagination, money, time/business-day
 - [x] `@cbp/db`: sequelize instance (tedious, UTC), CLS, `withTransaction(ctx)` with SESSION_CONTEXT, migration conventions, queryCounter test helper
 - [x] Migrations: DB settings (RCSI), global masters, Tenant, TenantDomain, TenantSetting, User/Role/Permission/RefreshToken, AuditLog, IdempotencyKey
-- [x] RLS: predicate function + policy generator helper; integration test proving isolation and fail-closed (integration tests written; run once SQL Server is available)
+- [x] RLS: predicate function + policy generator helper; integration test proving isolation and fail-closed (integration tests written; **integration pending**: run once SQL Server is available)
 - [x] Auth: login, refresh rotation, logout, password reset; lockout; RS256 keys; `authenticate`, `authorize`, `tenantContext`, tenant model hook
 - [x] Platform: create tenant (+ seed roles/settings/templates), platform admin seed script (email templates deferred to Week 5, D28)
 - [x] Upload pipeline (magic number, sharp variants, safe paths)
@@ -17,14 +17,15 @@ OpenAPI + (where relevant) admin screen.
 - [ ] Confirm with client: screens & fields list (freeze), Q1–Q15 in decisions.md
 
 ## Weeks 2–3 — back office
-- [ ] Generic master router + admin generic master screen
-- [ ] Masters: Area, Region, Territory, FilmTerritory, CinemaType, CinemaTier, SalesChannel, PaymentMode, SeatCategory
-- [ ] Company (+ GST, contacts, documents), Brand
-- [ ] Cinema (+ operating hours)
+- [x] Generic master router + admin generic master screen (integration tests written; run pending SQL Server)
+- [x] Masters: Area, Region, Territory, FilmTerritory, CinemaType, CinemaTier, SalesChannel, PaymentMode, SeatCategory; global master reads + platform edits
+- [x] Company (+ GST, contacts, documents with authenticated download), Brand
+- [x] Cinema (+ operating hours); UserCinema + `cinemaScope` (D38)
+- [ ] Cinema deactivation refused while future published shows exist (needs Show; TODO + `test.todo`)
 - [ ] Screen, ScreenLayout versions, Seat; layout designer UI; publish
 - [ ] Seat blocks, online seat rules, seat status history
 - [ ] Distributor, Person, Movie + all tabs; media uploads
-- [ ] Users & roles screens, cinema assignment
+- [ ] Users & roles screens, cinema assignment (UserCinema table and scoping done; assignment API/UI pending)
 - [ ] `packages/tax` calculator + unit tests; tax policy CRUD/versioning/publish; simulator; show tax rules; admin tax screens
 
 ## Week 4 — scheduling + booking engine
