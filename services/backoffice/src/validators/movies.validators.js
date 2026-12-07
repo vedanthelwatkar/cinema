@@ -1,0 +1,127 @@
+'use strict';
+// Movie tab bodies (docs/backoffice.md → Movies). Each tab is a whole list saved against the
+// movie's rowVersion. Shape rules live here; rules that need the database (refs active,
+// overlapping distributor periods, own-tenant image paths) live in movieTabs.service.js.
+const Joi = require('joi');
+const { CREDIT_TYPES, MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
+const f = require('../masters/fields');
+
+const params = { id: f.id().required() };
+const ids = (min, max = 20) => Joi.array().items(f.id()).min(min).max(max).unique().required();
+const list = (item, max) => Joi.array().items(item).max(max).required();
+
+const MAX_STILLS = 20;
+
+const classification = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      languageIds: ids(1),
+      genreIds: ids(1),
+      movieFormatIds: ids(1),
+      soundFormatIds: ids(0),
+    },
+  },
+};
+
+const credit = Joi.object({
+  personId: f.id().required(),
+  creditType: Joi.string()
+    .valid(...Object.values(CREDIT_TYPES))
+    .required(),
+  characterName: Joi.when('creditType', {
+    is: CREDIT_TYPES.ACTOR,
+    then: f.name(100).allow(null).empty('').default(null),
+    otherwise: Joi.valid(null).empty('').default(null),
+  }),
+  sortOrder: f.sortOrder().default(0),
+});
+const credits = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      items: list(credit, 200).unique((a, b) => a.personId === b.personId && a.creditType === b.creditType),
+    },
+  },
+};
+
+const share = Joi.object({
+  weekNo: Joi.number().integer().min(0).max(52).required(),
+  shareBp: Joi.number().integer().min(0).max(10000).required(),
+});
+const distributorItem = Joi.object({
+  distributorId: f.id().required(),
+  filmTerritoryId: f.id().required(),
+  fromDate: f.isoDate().required(),
+  toDate: f.isoDate().allow(null).default(null),
+  shares: Joi.array().items(share).min(1).max(53).unique('weekNo').required(),
+})
+  .custom((v, h) => (v.toDate && v.toDate < v.fromDate ? h.error('date.order') : v), 'period order')
+  .messages({ 'date.order': '"toDate" must be on or after "fromDate"' });
+const distributors = {
+  get: { params },
+  put: { params, body: { rowVersion: f.rowVersion(), items: list(distributorItem, 50) } },
+};
+
+const mediaItem = Joi.object({
+  mediaType: Joi.string()
+    .valid(...Object.values(MOVIE_MEDIA_TYPES))
+    .required(),
+  filePath: Joi.string().max(200).required(),
+  sortOrder: f.sortOrder().default(0),
+});
+const media = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      // https only: the customer app embeds it (CK_Movie_TrailerUrl enforces it too).
+      trailerUrl: Joi.string()
+        .trim()
+        .max(500)
+        .uri({ scheme: ['https'] })
+        .allow(null)
+        .empty('')
+        .default(null),
+      items: list(mediaItem, MAX_STILLS + 2).unique('filePath'),
+    },
+  },
+};
+
+const salesChannels = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      items: list(
+        Joi.object({ salesChannelId: f.id().required(), isAllowed: Joi.boolean().required() }),
+        100,
+      ).unique('salesChannelId'),
+    },
+  },
+};
+
+const cinemaIntervals = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      items: list(
+        Joi.object({
+          cinemaId: f.id().required(),
+          intervalMinutes: Joi.number().integer().min(0).max(60).required(),
+        }),
+        500,
+      ).unique('cinemaId'),
+    },
+  },
+};
+
+module.exports = { classification, credits, distributors, media, salesChannels, cinemaIntervals, MAX_STILLS };

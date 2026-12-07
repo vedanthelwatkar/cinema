@@ -203,12 +203,38 @@ out of scope = 404), D42.
   OFFLINE.
 
 ## Movies
-Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`:
-details, languages, formats, sound formats, genres, censor, cast & crew (people
-master with photos), media, distributors + territory + agreement PDF + weekly
-share %, sales-channel allow/disallow, cinema-wise interval override, state tax
-exemptions. `FilmType` (used by LBET) is a required field.
-- Saving tabs is one transaction per tab (PUT per sub-resource), not one giant payload.
+Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`.
+Permission module `Movies` for movies, distributors and people (D45).
+
+**Masters (generic pattern, D39/D40)**
+- `/api/admin/masters/distributors`: code, name, GSTIN (checked), contact, address, state,
+  remarks. Can't be deactivated while an active movie's distributor terms use it (409 `IN_USE`).
+- `/api/admin/masters/people`: cast & crew; code, name, photo (upload entity `person`), bio.
+  Can't be deactivated while credited on an active movie.
+- A film territory can't be deactivated while an active movie's distributor terms use it.
+- `/api/admin/movies`: code, title, original title, tag line, synopsis, duration, interval
+  (default 15), end-credit minutes, censor rating, release date, `FilmType`
+  (REGIONAL/HOLLYWOOD/OTHERS, used by LBET), display order. List: search on code/title/original
+  title, filters censor rating/film type/active, sort code/title/duration/release date/display
+  order (default newest release first). `trailerUrl` is read-only here (the media tab sets it).
+- TODO Week 4: deactivating a movie with future non-cancelled shows → 409 `IN_USE`.
+
+**Tabs** — `GET`/`PUT /api/admin/movies/:id/<tab>`, each a whole list saved in one transaction
+against the movie's `rowVersion` (stale → 409 `STALE_WRITE`; the response carries the new one).
+Refs added by a save must exist and be active (tenant refs read `WITH (HOLDLOCK)`, D40); refs
+already on the movie stay even if since deactivated. 400 details point at `body.<field>.<i>`.
+
+| Tab | Body | Rules |
+| --- | --- | --- |
+| `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
+| `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
+| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000} | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
+| `media` | `trailerUrl` (https only), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
+| `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
+| `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 | cinema-restricted staff see and replace only their cinemas' rows (D38) |
+
+- Distributor agreement PDF (`MovieDistributor.AgreementPath`) and state tax exemptions are not
+  exposed yet (D45): exemptions belong to the tax policy (tax-engine.md).
 
 ## Scheduling
 - Day view per cinema (all screens × timeline) and week view, as in the schedule mockups.

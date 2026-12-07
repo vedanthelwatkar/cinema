@@ -6,6 +6,8 @@ const { TENANT_MASTERS } = require('./masters/tenantMasters');
 const { GLOBAL_MASTERS } = require('./masters/globalMasters');
 const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } = require('./masters/openapi');
 const { COMPANY, BRAND } = require('./masters/companyMasters');
+const { DISTRIBUTOR, PERSON, MOVIE } = require('./masters/movieMasters');
+const { moviesOpenApi } = require('./routes/movies.routes');
 const { CINEMA } = require('./masters/cinemaMasters');
 const { operatingHours } = require('./routes/cinemas.routes');
 const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
@@ -188,13 +190,13 @@ function companyTabSchemas() {
 module.exports = function generatedOpenApi() {
   const paths = {};
   const schemas = { ...sharedSchemas };
-  for (const config of [...TENANT_MASTERS, COMPANY, BRAND]) {
+  for (const config of [...TENANT_MASTERS, COMPANY, BRAND, DISTRIBUTOR, PERSON]) {
     Object.assign(
       paths,
       masterPaths({
         config,
         basePath: `${MASTERS_BASE}/${config.key}`,
-        tag: 'Masters',
+        tag: config.module === 'Movies' ? 'Movies' : 'Masters',
         readNote: `${config.module}:read`,
         editNote: `${config.module}:edit`,
       }),
@@ -265,6 +267,20 @@ module.exports = function generatedOpenApi() {
   const screensSpec = screensOpenApi();
   Object.assign(paths, screensSpec.paths);
   Object.assign(schemas, screensSpec.schemas);
+  Object.assign(
+    paths,
+    masterPaths({
+      config: MOVIE,
+      basePath: '/api/admin/movies',
+      tag: 'Movies',
+      readNote: 'Movies:read',
+      editNote: 'Movies:edit; the trailer URL is set on the media tab',
+    }),
+  );
+  Object.assign(schemas, masterSchemas(MOVIE));
+  const moviesSpec = moviesOpenApi();
+  Object.assign(paths, moviesSpec.paths);
+  Object.assign(schemas, moviesSpec.schemas);
   const usersSpec = usersOpenApi();
   Object.assign(paths, usersSpec.paths);
   Object.assign(schemas, usersSpec.schemas);

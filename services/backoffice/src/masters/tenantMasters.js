@@ -95,7 +95,13 @@ const TENANT_MASTERS = [
     },
     usedBy: [{ model: 'Cinema', column: 'TerritoryId', label: 'cinema' }],
   }),
-  simple({ key: 'film-territories', model: 'FilmTerritory', plural: 'FilmTerritories' }),
+  simple({
+    key: 'film-territories',
+    model: 'FilmTerritory',
+    plural: 'FilmTerritories',
+    // Refused while an active movie's distributor terms use the territory (lazy require: see seat-categories).
+    lockedChecks: (...args) => require('./movieMasters').territoryInUse(...args),
+  }),
   simple({
     key: 'cinema-types',
     model: 'CinemaType',

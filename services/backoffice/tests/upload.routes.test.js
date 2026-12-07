@@ -101,7 +101,7 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
   expect(
     (
       await request(app)
-        .post('/api/admin/uploads/movie-poster')
+        .post('/api/admin/uploads/product')
         .set('Authorization', bearer(ADMIN_A))
         .attach('file', png, 'a.png')
     ).status,

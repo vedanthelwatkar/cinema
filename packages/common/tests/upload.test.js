@@ -91,6 +91,8 @@ describe('stored paths', () => {
   test('every enabled entity has a permission; disabled ones have none', () => {
     for (const e of u.ENABLED_ENTITIES) expect(u.ENTITY_CONFIG[e].permission).toHaveLength(2);
     expect(u.ENABLED_ENTITIES).not.toContain('cinema');
+    for (const e of ['movie-poster', 'movie-still', 'person'])
+      expect(u.ENTITY_CONFIG[e].permission).toEqual(['Movies', 'edit']);
   });
 });
 

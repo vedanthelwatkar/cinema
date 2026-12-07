@@ -14,6 +14,7 @@ const { createMasterRouter } = require('../masters/createMasterRouter');
 const { TENANT_MASTERS } = require('../masters/tenantMasters');
 const { GLOBAL_MASTERS } = require('../masters/globalMasters');
 const { COMPANY, BRAND } = require('../masters/companyMasters');
+const { DISTRIBUTOR, PERSON } = require('../masters/movieMasters');
 const { createFilmTerritoryStates } = require('../services/filmTerritory.service');
 const { createCompanyService, contentDisposition } = require('../services/company.service');
 const f = require('../masters/fields');
@@ -121,7 +122,7 @@ function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
 /** Mounts every tenant master router on `app` under /api/admin/masters. Returns the services. */
 function mountTenantMasters(app, { authenticate, tenantContext, env }) {
   const services = {};
-  for (const config of [...TENANT_MASTERS, COMPANY, BRAND]) {
+  for (const config of [...TENANT_MASTERS, COMPANY, BRAND, DISTRIBUTOR, PERSON]) {
     const service = createMasterService(config);
     services[config.key] = service;
     const readGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.read)];

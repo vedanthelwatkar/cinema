@@ -1,0 +1,552 @@
+'use strict';
+// Movies (master + tabs), distributors and people through the real app over the fake DB:
+// validation (400), permission (403), tenant B → 404, stale rowVersion → 409, refs active,
+// distributor periods, media limits and own-tenant images, cinema scope, query counts.
+// The same flows against SQL Server: movies.int.test.js.
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    Movie: { UQ_Movie_TenantId_Code: ['TenantId', 'Code'] },
+    Distributor: {
+      UQ_Distributor_TenantId_Code: ['TenantId', 'Code'],
+      UQ_Distributor_TenantId_Name: ['TenantId', 'Name'],
+    },
+    Person: { UQ_Person_TenantId_Code: ['TenantId', 'Code'] },
+    MovieLanguage: {},
+    MovieGenre: {},
+    MovieVideoFormat: {},
+    MovieSoundFormat: {},
+    MovieCredit: {},
+    MovieDistributor: {
+      UQ_MovieDistributor_TenantId_MovieId_FilmTerritoryId_FromDate: [
+        'TenantId',
+        'MovieId',
+        'FilmTerritoryId',
+        'FromDate',
+      ],
+    },
+    MovieShareTerm: {},
+    MovieMedia: { UQ_MovieMedia_TenantId_FilePath: ['TenantId', 'FilePath'] },
+    MovieSalesChannel: {},
+    MovieCinemaSetting: {},
+    CensorRating: {},
+    Language: {},
+    Genre: {},
+    MovieFormat: {},
+    SoundFormat: {},
+    FilmTerritory: {},
+    SalesChannel: {},
+    Cinema: {},
+    State: {},
+  }),
+);
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+
+const BASE = '/api/admin/movies';
+const M = db.__models;
+const as = (p, req) => req.set('Authorization', bearer(p));
+const HEX = 'ab'.repeat(16);
+const img = (entity, tenant = 10, n = 0) =>
+  `${tenant}/${entity}/${HEX.slice(0, 30)}${String(n).padStart(2, '0')}-md.webp`;
+let rvN = 1;
+const rvBuf = () => {
+  const b = Buffer.alloc(8);
+  b.writeUInt32BE(9000 + rvN++, 4);
+  return b;
+};
+const seed = (r) => ({
+  IsActive: true,
+  RowVersion: rvBuf(),
+  CreatedAtUtc: new Date(),
+  UpdatedAtUtc: new Date(),
+  ...r,
+});
+
+// Box office staff hold no Movies permission.
+const READER = BOX_A;
+
+let app;
+beforeEach(() => {
+  for (const mdl of Object.values(M)) mdl.rows.length = 0;
+  db.__setSql((sql, { replacements: p }, models) => {
+    // usedByActiveMovie: link table joined to an active movie of the tenant.
+    const active = new Set(
+      models.Movie.rows.filter((m) => m.TenantId === p.tenantId && m.IsActive).map((m) => m.Id),
+    );
+    const link = sql.includes('MovieCredit')
+      ? models.MovieCredit.rows.filter((r) => r.PersonId === p.id)
+      : sql.includes('FilmTerritoryId = :id')
+        ? models.MovieDistributor.rows.filter((r) => r.FilmTerritoryId === p.id)
+        : models.MovieDistributor.rows.filter((r) => r.DistributorId === p.id);
+    return link
+      .filter((r) => r.TenantId === p.tenantId && active.has(r.MovieId))
+      .map((r) => ({ Id: r.MovieId }));
+  });
+  audit.mockClear();
+  M.CensorRating.rows.push(seed({ Id: 1, Code: 'U' }), seed({ Id: 2, Code: 'A', IsActive: false }));
+  M.Language.rows.push(
+    seed({ Id: 1, Code: 'HI' }),
+    seed({ Id: 2, Code: 'EN' }),
+    seed({ Id: 3, Code: 'XX', IsActive: false }),
+  );
+  M.Genre.rows.push(seed({ Id: 1, Code: 'DRAMA' }));
+  M.MovieFormat.rows.push(seed({ Id: 1, Code: '2D' }));
+  M.SoundFormat.rows.push(seed({ Id: 1, Code: 'DOLBY' }));
+  M.FilmTerritory.rows.push(
+    seed({ Id: 1, TenantId: 10, Name: 'Mumbai' }),
+    seed({ Id: 2, TenantId: 10, Name: 'Delhi' }),
+    seed({ Id: 3, TenantId: 20, Name: 'B territory' }),
+  );
+  M.SalesChannel.rows.push(
+    seed({ Id: 1, TenantId: 10, Code: 'WEB', Name: 'Web', ChannelType: 'ONLINE' }),
+    seed({ Id: 2, TenantId: 10, Code: 'POS', Name: 'Box office', ChannelType: 'OFFLINE' }),
+    seed({ Id: 3, TenantId: 10, Code: 'OLD', Name: 'Old', ChannelType: 'ONLINE', IsActive: false }),
+    seed({ Id: 4, TenantId: 20, Code: 'BWEB', Name: 'B web', ChannelType: 'ONLINE' }),
+  );
+  M.Cinema.rows.push(
+    seed({ Id: 100, TenantId: 10, Name: 'Andheri' }),
+    seed({ Id: 200, TenantId: 10, Name: 'Pune' }),
+    seed({ Id: 300, TenantId: 20, Name: 'Other' }),
+  );
+  app = makeApp();
+});
+
+const movieBody = (extra = {}) => ({
+  code: 'm001',
+  title: 'The Film',
+  durationMinutes: 150,
+  censorRatingId: 1,
+  releaseDate: '2026-12-25',
+  filmType: 'REGIONAL',
+  ...extra,
+});
+async function movie(p = ADMIN_A, extra = {}) {
+  const res = await as(p, request(app).post(BASE)).send(movieBody(extra));
+  expect(res.status).toBe(201);
+  return res.body;
+}
+async function person(name, p = ADMIN_A) {
+  const res = await as(p, request(app).post('/api/admin/masters/people')).send({
+    code: name.slice(0, 5),
+    name,
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+async function distributor(name, p = ADMIN_A) {
+  const res = await as(p, request(app).post('/api/admin/masters/distributors')).send({
+    code: name.slice(0, 5),
+    name,
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+const tab = (p, id, path) => as(p, request(app).get(`${BASE}/${id}/${path}`));
+const put = (p, id, path, body) => as(p, request(app).put(`${BASE}/${id}/${path}`)).send(body);
+
+describe('movie master', () => {
+  test('create: code upper-cased, interval default 15; trailerUrl read-only; inactive censor rating → 400', async () => {
+    const m = await movie(ADMIN_A, { trailerUrl: 'https://evil.test/x' });
+    expect(m).toMatchObject({
+      code: 'M001',
+      intervalMinutes: 15,
+      trailerUrl: null,
+      releaseDate: '2026-12-25',
+    });
+    const bad = await as(ADMIN_A, request(app).post(BASE)).send(movieBody({ code: 'm2', censorRatingId: 2 }));
+    expect(bad.status).toBe(400);
+    for (const b of [
+      movieBody({ durationMinutes: 0 }),
+      movieBody({ filmType: 'BOLLYWOOD' }),
+      movieBody({ releaseDate: '25-12-2026' }),
+      movieBody({ title: '' }),
+    ])
+      expect((await as(ADMIN_A, request(app).post(BASE)).send(b)).status).toBe(400);
+  });
+
+  test('tenant B → 404; no Movies permission → 403; list paginated with allow-listed sort', async () => {
+    const m = await movie();
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/${m.id}`))).status).toBe(404);
+    expect((await as(READER, request(app).get(BASE))).status).toBe(403);
+    expect((await as(READER, request(app).post(BASE)).send(movieBody({ code: 'x' }))).status).toBe(403);
+    const list = await as(ADMIN_A, request(app).get(`${BASE}?sort=-releaseDate&q=film`));
+    expect(list.status).toBe(200);
+    expect(list.body.items).toHaveLength(1);
+    expect((await as(ADMIN_A, request(app).get(`${BASE}?sort=synopsis`))).status).toBe(400);
+    expect((await as(ADMIN_B, request(app).get(BASE))).body.items).toHaveLength(0);
+  });
+
+  test('list query count does not grow with page size', async () => {
+    for (let i = 0; i < 30; i++) await movie(ADMIN_A, { code: `m${i}` });
+    const count = async (size) => {
+      db.__calls.n = 0;
+      const res = await as(ADMIN_A, request(app).get(`${BASE}?pageSize=${size}`));
+      expect(res.status).toBe(200);
+      return db.__calls.n;
+    };
+    expect(await count(1)).toBe(await count(100));
+  });
+
+  test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
+});
+
+describe('distributors and people', () => {
+  test('distributor: GSTIN checked; deactivation refused while an active movie uses it', async () => {
+    const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/distributors')).send({
+      code: 'd1',
+      name: 'D',
+      gstin: '27AAAAA0000A1Z0',
+    });
+    expect(bad.status).toBe(400);
+    const d = await distributor('Yash Raj');
+    const m = await movie();
+    const saved = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: m.rowVersion,
+      items: [
+        {
+          distributorId: d.id,
+          filmTerritoryId: 1,
+          fromDate: '2026-12-25',
+          shares: [{ weekNo: 1, shareBp: 5000 }],
+        },
+      ],
+    });
+    expect(saved.status).toBe(200);
+    const deact = await as(
+      ADMIN_A,
+      request(app).post(`/api/admin/masters/distributors/${d.id}/deactivate`),
+    ).send({
+      rowVersion: d.rowVersion,
+    });
+    expect(deact.status).toBe(409);
+    expect(deact.body.error.details).toMatchObject({ reason: 'IN_USE', usedBy: 'movie' });
+    const terr = await as(ADMIN_A, request(app).get('/api/admin/masters/film-territories/1'));
+    const tDeact = await as(
+      ADMIN_A,
+      request(app).post('/api/admin/masters/film-territories/1/deactivate'),
+    ).send({
+      rowVersion: terr.body.rowVersion,
+    });
+    expect(tDeact.status).toBe(409);
+  });
+
+  test('person: photo must be this tenant’s person image; deactivation refused while credited on an active movie', async () => {
+    for (const photoPath of [img('person', 20), img('brand'), '../etc/passwd'])
+      expect(
+        (
+          await as(ADMIN_A, request(app).post('/api/admin/masters/people')).send({
+            code: 'p1',
+            name: 'P',
+            photoPath,
+          })
+        ).status,
+      ).toBe(404);
+    const ok = await as(ADMIN_A, request(app).post('/api/admin/masters/people')).send({
+      code: 'p1',
+      name: 'P',
+      photoPath: img('person'),
+    });
+    expect(ok.status).toBe(201);
+    const m = await movie();
+    await put(ADMIN_A, m.id, 'credits', {
+      rowVersion: m.rowVersion,
+      items: [{ personId: ok.body.id, creditType: 'DIRECTOR' }],
+    });
+    const deact = await as(
+      ADMIN_A,
+      request(app).post(`/api/admin/masters/people/${ok.body.id}/deactivate`),
+    ).send({
+      rowVersion: ok.body.rowVersion,
+    });
+    expect(deact.status).toBe(409);
+    expect((await as(ADMIN_B, request(app).get(`/api/admin/masters/people/${ok.body.id}`))).status).toBe(404);
+  });
+});
+
+describe('movie tabs', () => {
+  const TABS = ['classification', 'credits', 'distributors', 'media', 'sales-channels', 'cinema-intervals'];
+  const empty = {
+    classification: { languageIds: [1], genreIds: [1], movieFormatIds: [1], soundFormatIds: [] },
+    credits: { items: [] },
+    distributors: { items: [] },
+    media: { items: [] },
+    'sales-channels': { items: [] },
+    'cinema-intervals': { items: [] },
+  };
+
+  test('every tab: tenant B → 404, no permission → 403, bad id/body → 400, stale rowVersion → 409', async () => {
+    const m = await movie();
+    for (const t of TABS) {
+      expect((await tab(ADMIN_A, m.id, t)).status).toBe(200);
+      expect((await tab(ADMIN_B, m.id, t)).status).toBe(404);
+      expect((await put(ADMIN_B, m.id, t, { rowVersion: m.rowVersion, ...empty[t] })).status).toBe(404);
+      expect((await tab(READER, m.id, t)).status).toBe(403);
+      expect((await put(READER, m.id, t, { rowVersion: m.rowVersion, ...empty[t] })).status).toBe(403);
+      expect((await tab(ADMIN_A, 'abc', t)).status).toBe(400);
+      expect((await put(ADMIN_A, m.id, t, { ...empty[t] })).status).toBe(400);
+      const stale = await put(ADMIN_A, m.id, t, {
+        rowVersion: Buffer.alloc(8).toString('base64'),
+        ...empty[t],
+      });
+      expect(stale.status).toBe(409);
+      expect((await put(ADMIN_A, 99999, t, { rowVersion: m.rowVersion, ...empty[t] })).status).toBe(404);
+    }
+  });
+
+  test('classification: saved in order; rowVersion moves; inactive language only if already there', async () => {
+    const m = await movie();
+    const r = await put(ADMIN_A, m.id, 'classification', {
+      rowVersion: m.rowVersion,
+      languageIds: [2, 1],
+      genreIds: [1],
+      movieFormatIds: [1],
+      soundFormatIds: [1],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ languageIds: [2, 1], soundFormatIds: [1] });
+    expect(r.body.rowVersion).not.toBe(m.rowVersion);
+    expect(audit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'MOVIE_CLASSIFICATION_REPLACED' }),
+    );
+    const bad = await put(ADMIN_A, m.id, 'classification', {
+      rowVersion: r.body.rowVersion,
+      languageIds: [3],
+      genreIds: [1],
+      movieFormatIds: [1],
+      soundFormatIds: [],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details[0].path).toBe('body.languageIds.0');
+    for (const b of [{ languageIds: [] }, { languageIds: [1, 1] }, { genreIds: undefined }])
+      expect(
+        (
+          await put(ADMIN_A, m.id, 'classification', {
+            ...empty.classification,
+            rowVersion: r.body.rowVersion,
+            ...b,
+          })
+        ).status,
+      ).toBe(400);
+  });
+
+  test('credits: names joined; characterName only for actors; other tenant / inactive person → 400', async () => {
+    const m = await movie();
+    const a = await person('Actor One');
+    const b = await person('Other', ADMIN_B);
+    const r = await put(ADMIN_A, m.id, 'credits', {
+      rowVersion: m.rowVersion,
+      items: [
+        { personId: a.id, creditType: 'ACTOR', characterName: 'Hero', sortOrder: 1 },
+        { personId: a.id, creditType: 'PRODUCER' },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.items[0]).toMatchObject({
+      personName: 'Actor One',
+      creditType: 'PRODUCER',
+      characterName: null,
+    });
+    const cross = await put(ADMIN_A, m.id, 'credits', {
+      rowVersion: r.body.rowVersion,
+      items: [{ personId: b.id, creditType: 'ACTOR' }],
+    });
+    expect(cross.status).toBe(400);
+    for (const items of [
+      [{ personId: a.id, creditType: 'DIRECTOR', characterName: 'X' }],
+      [{ personId: a.id, creditType: 'GAFFER' }],
+      [
+        { personId: a.id, creditType: 'ACTOR' },
+        { personId: a.id, creditType: 'ACTOR' },
+      ],
+    ])
+      expect((await put(ADMIN_A, m.id, 'credits', { rowVersion: r.body.rowVersion, items })).status).toBe(
+        400,
+      );
+  });
+
+  test('distributors: shares saved per period; overlapping periods of a territory → 400; other tenant territory → 400', async () => {
+    const m = await movie();
+    const d = await distributor('Dist');
+    const period = (extra) => ({
+      distributorId: d.id,
+      filmTerritoryId: 1,
+      fromDate: '2026-12-25',
+      toDate: '2027-01-31',
+      shares: [
+        { weekNo: 1, shareBp: 5000 },
+        { weekNo: 2, shareBp: 4250 },
+      ],
+      ...extra,
+    });
+    const r = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: m.rowVersion,
+      items: [
+        period(),
+        period({ fromDate: '2027-02-01', toDate: null, shares: [{ weekNo: 0, shareBp: 3000 }] }),
+        period({ filmTerritoryId: 2 }),
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.items).toHaveLength(3);
+    expect(r.body.items.find((x) => x.fromDate === '2027-02-01').shares).toEqual([
+      { weekNo: 0, shareBp: 3000 },
+    ]);
+    expect(r.body.items[0]).toMatchObject({ distributorName: 'Dist', filmTerritoryName: 'Mumbai' });
+    expect(M.MovieShareTerm.rows).toHaveLength(5);
+    const overlap = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: r.body.rowVersion,
+      items: [period({ toDate: null }), period({ fromDate: '2027-06-01', toDate: '2027-07-01' })],
+    });
+    expect(overlap.status).toBe(400);
+    expect(overlap.body.error.details[0].type).toBe('period.overlap');
+    const cross = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: r.body.rowVersion,
+      items: [period({ filmTerritoryId: 3 })],
+    });
+    expect(cross.status).toBe(400);
+    for (const items of [
+      [period({ toDate: '2026-01-01' })],
+      [period({ shares: [] })],
+      [period({ shares: [{ weekNo: 1, shareBp: 10001 }] })],
+      [
+        period({
+          shares: [
+            { weekNo: 1, shareBp: 1 },
+            { weekNo: 1, shareBp: 2 },
+          ],
+        }),
+      ],
+    ])
+      expect(
+        (await put(ADMIN_A, m.id, 'distributors', { rowVersion: r.body.rowVersion, items })).status,
+      ).toBe(400);
+    // Replacing with nothing removes the share terms too.
+    const cleared = await put(ADMIN_A, m.id, 'distributors', { rowVersion: r.body.rowVersion, items: [] });
+    expect(cleared.status).toBe(200);
+    expect(M.MovieShareTerm.rows).toHaveLength(0);
+  });
+
+  test('media: own-tenant images of the right entity; one poster, one banner; https trailer', async () => {
+    const m = await movie();
+    const r = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: m.rowVersion,
+      trailerUrl: 'https://videos.example.com/t.mp4',
+      items: [
+        { mediaType: 'POSTER', filePath: img('movie-poster', 10, 1) },
+        { mediaType: 'BANNER', filePath: img('movie-poster', 10, 2) },
+        { mediaType: 'STILL', filePath: img('movie-still', 10, 3), sortOrder: 1 },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.trailerUrl).toBe('https://videos.example.com/t.mp4');
+    expect(r.body.items).toHaveLength(3);
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).body.trailerUrl).toBe(
+      'https://videos.example.com/t.mp4',
+    );
+    const rv = r.body.rowVersion;
+    for (const filePath of [img('movie-poster', 20, 1), img('movie-still', 10, 1), 'x/../../etc'])
+      expect(
+        (await put(ADMIN_A, m.id, 'media', { rowVersion: rv, items: [{ mediaType: 'POSTER', filePath }] }))
+          .status,
+      ).toBe(404);
+    const twoPosters = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: rv,
+      items: [
+        { mediaType: 'POSTER', filePath: img('movie-poster', 10, 4) },
+        { mediaType: 'POSTER', filePath: img('movie-poster', 10, 5) },
+      ],
+    });
+    expect(twoPosters.status).toBe(400);
+    for (const trailerUrl of ['http://videos.example.com/t.mp4', 'javascript:alert(1)', 'ftp://x.test/a'])
+      expect((await put(ADMIN_A, m.id, 'media', { rowVersion: rv, trailerUrl, items: [] })).status).toBe(400);
+    const stills = Array.from({ length: 21 }, (_, i) => ({
+      mediaType: 'STILL',
+      filePath: img('movie-still', 10, 10 + i),
+    }));
+    expect((await put(ADMIN_A, m.id, 'media', { rowVersion: rv, items: stills })).status).toBe(400);
+  });
+
+  test('sales channels: every active channel, allowed unless a row says otherwise; inactive or other tenant → 400', async () => {
+    const m = await movie();
+    const g = await tab(ADMIN_A, m.id, 'sales-channels');
+    expect(g.body.items.map((c) => [c.salesChannelId, c.isAllowed])).toEqual([
+      [2, true],
+      [1, true],
+    ]);
+    const r = await put(ADMIN_A, m.id, 'sales-channels', {
+      rowVersion: m.rowVersion,
+      items: [{ salesChannelId: 1, isAllowed: false }],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.items.find((c) => c.salesChannelId === 1).isAllowed).toBe(false);
+    for (const id of [3, 4])
+      expect(
+        (
+          await put(ADMIN_A, m.id, 'sales-channels', {
+            rowVersion: r.body.rowVersion,
+            items: [{ salesChannelId: id, isAllowed: false }],
+          })
+        ).status,
+      ).toBe(400);
+  });
+
+  test('cinema intervals: other tenant cinema → 400; cinema-restricted staff touch only their cinemas', async () => {
+    const m = await movie();
+    const r = await put(ADMIN_A, m.id, 'cinema-intervals', {
+      rowVersion: m.rowVersion,
+      items: [
+        { cinemaId: 100, intervalMinutes: 20 },
+        { cinemaId: 200, intervalMinutes: 10 },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.items).toEqual([
+      { cinemaId: 100, cinemaName: 'Andheri', intervalMinutes: 20 },
+      { cinemaId: 200, cinemaName: 'Pune', intervalMinutes: 10 },
+    ]);
+    expect(
+      (
+        await put(ADMIN_A, m.id, 'cinema-intervals', {
+          rowVersion: r.body.rowVersion,
+          items: [{ cinemaId: 300, intervalMinutes: 5 }],
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await put(ADMIN_A, m.id, 'cinema-intervals', {
+          rowVersion: r.body.rowVersion,
+          items: [{ cinemaId: 100, intervalMinutes: 61 }],
+        })
+      ).status,
+    ).toBe(400);
+    // The same admin restricted to cinema 100 (loadPrincipal returns this object).
+    ADMIN_A.cinemaIds = [100];
+    try {
+      const g = await tab(ADMIN_A, m.id, 'cinema-intervals');
+      expect(g.body.items.map((x) => x.cinemaId)).toEqual([100]);
+      const out = await put(ADMIN_A, m.id, 'cinema-intervals', {
+        rowVersion: g.body.rowVersion,
+        items: [{ cinemaId: 200, intervalMinutes: 5 }],
+      });
+      expect(out.status).toBe(400);
+      const ok = await put(ADMIN_A, m.id, 'cinema-intervals', {
+        rowVersion: g.body.rowVersion,
+        items: [{ cinemaId: 100, intervalMinutes: 30 }],
+      });
+      expect(ok.status).toBe(200);
+    } finally {
+      ADMIN_A.cinemaIds = null;
+    }
+    // Pune's override is untouched.
+    expect(M.MovieCinemaSetting.rows.map((x) => [x.CinemaId, x.IntervalMinutes]).sort()).toEqual([
+      [100, 30],
+      [200, 10],
+    ]);
+  });
+});

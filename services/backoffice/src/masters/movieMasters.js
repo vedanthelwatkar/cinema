@@ -1,0 +1,158 @@
+'use strict';
+// Movie masters on the generic pattern (docs/backoffice.md → Movies; mockups Film-Master,
+// Detail-creations-required-for-Movie-Creation). Permission module Movies. The movie's tabs
+// (classification, cast & crew, distributors, media, sales channels, cinema intervals) are
+// whole-list sub-resources in services/movieTabs.service.js, saved against the movie's
+// RowVersion. TrailerUrl is read-only here: the media tab owns it (a master PUT is whole-record,
+// D39d, and would otherwise clear it).
+const Joi = require('joi');
+const { MODULES, FILM_TYPES } = require('@cbp/common/constants');
+const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
+const india = require('@cbp/common/india');
+const { defineMaster } = require('./defineMaster');
+const { assertOwnImage } = require('./companyMasters');
+const f = require('./fields');
+
+const fail = (path, message, type = 'any.invalid') =>
+  new ValidationError('Request validation failed.', [{ path, message, type }]);
+const codeField = () => ({ column: 'Code', schema: f.code(20), required: true, search: true, sort: true });
+
+/**
+ * "Used by an active movie" for a row referenced from a movie tab table (D39a, D40): after the
+ * master's CAS, read the links with READCOMMITTEDLOCK so a movie tab saving concurrently (which
+ * reads this row WITH HOLDLOCK) is either seen or blocked. Lazy @cbp/db: tests build their fake
+ * DB from these configs.
+ */
+function usedByActiveMovie(table, column, label) {
+  // Static SQL per caller: table and column come from this module, never from a request.
+  const sql = {
+    MovieDistributor: `SELECT TOP 1 m.Id FROM dbo.MovieDistributor x WITH (READCOMMITTEDLOCK)
+        JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
+       WHERE x.TenantId = :tenantId AND x.DistributorId = :id AND m.IsActive = 1`,
+    MovieDistributorTerritory: `SELECT TOP 1 m.Id FROM dbo.MovieDistributor x WITH (READCOMMITTEDLOCK)
+        JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
+       WHERE x.TenantId = :tenantId AND x.FilmTerritoryId = :id AND m.IsActive = 1`,
+    MovieCredit: `SELECT TOP 1 m.Id FROM dbo.MovieCredit x WITH (READCOMMITTEDLOCK)
+        JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
+       WHERE x.TenantId = :tenantId AND x.PersonId = :id AND m.IsActive = 1`,
+  }[`${table}${column === 'FilmTerritoryId' ? 'Territory' : ''}`];
+  if (!sql) throw new Error(`usedByActiveMovie: ${table}.${column}`);
+  return async function movieInUse(ctx, input, { op, existing }) {
+    if (op !== 'deactivate') return;
+    const { getSequelize, QueryTypes } = require('@cbp/db');
+    const hit = await getSequelize().query(sql, {
+      replacements: { tenantId: ctx.tenantId, id: existing.Id },
+      type: QueryTypes.SELECT,
+    });
+    if (hit.length)
+      throw new ConflictError(
+        CODES.CONFLICT,
+        `This ${label} is used by an active movie. Deactivate the movie or remove it from the movie first.`,
+        { reason: 'IN_USE', usedBy: 'movie' },
+      );
+  };
+}
+
+async function distributorRules(ctx, input, { op }) {
+  if (op !== 'create' && op !== 'update') return;
+  if (input.gstin && !india.isGstin(input.gstin))
+    throw fail('body.gstin', 'must be a valid 15-character GSTIN');
+}
+
+const DISTRIBUTOR = defineMaster({
+  key: 'distributors',
+  model: 'Distributor',
+  entity: 'Distributor',
+  plural: 'Distributors',
+  module: MODULES.Movies,
+  defaultSort: 'name',
+  fields: {
+    code: codeField(),
+    name: { column: 'Name', schema: f.name(150), required: true, search: true, sort: true },
+    gstin: { column: 'Gstin', schema: Joi.string().trim().uppercase().length(15), search: true },
+    contactName: { column: 'ContactName', schema: f.name(100) },
+    contactEmail: { column: 'ContactEmail', schema: f.email() },
+    contactPhone: { column: 'ContactPhone', schema: f.phone().max(15) },
+    addressLine: { column: 'AddressLine', schema: f.text(300) },
+    stateId: { column: 'StateId', schema: f.id(), filter: true, ref: { model: 'State', scope: 'global' } },
+    remarks: { column: 'Remarks', schema: f.text(500) },
+  },
+  unique: { UQ_Distributor_TenantId_Code: 'code', UQ_Distributor_TenantId_Name: 'name' },
+  beforeWrite: distributorRules,
+  lockedChecks: usedByActiveMovie('MovieDistributor', 'DistributorId', 'distributor'),
+});
+
+async function personRules(ctx, input, { op, existing }) {
+  if (op !== 'create' && op !== 'update') return;
+  if (input.photoPath && (!existing || existing.PhotoPath !== input.photoPath))
+    assertOwnImage(ctx, input.photoPath, 'person');
+}
+
+const PERSON = defineMaster({
+  key: 'people',
+  model: 'Person',
+  entity: 'Person',
+  plural: 'People',
+  module: MODULES.Movies,
+  defaultSort: 'name',
+  fields: {
+    code: codeField(),
+    name: { column: 'Name', schema: f.name(150), required: true, search: true, sort: true },
+    photoPath: { column: 'PhotoPath', schema: Joi.string().max(200) },
+    bio: { column: 'Bio', schema: f.text(1000) },
+  },
+  unique: { UQ_Person_TenantId_Code: 'code' },
+  beforeWrite: personRules,
+  lockedChecks: usedByActiveMovie('MovieCredit', 'PersonId', 'person'),
+});
+
+const MOVIE = defineMaster({
+  key: 'movies',
+  model: 'Movie',
+  entity: 'Movie',
+  plural: 'Movies',
+  module: MODULES.Movies,
+  defaultSort: '-releaseDate',
+  fields: {
+    code: codeField(),
+    title: { column: 'Title', schema: f.name(200), required: true, search: true, sort: true },
+    originalTitle: { column: 'OriginalTitle', schema: f.name(200), search: true },
+    tagLine: { column: 'TagLine', schema: f.text(200) },
+    synopsis: { column: 'Synopsis', schema: f.text(1000) },
+    durationMinutes: {
+      column: 'DurationMinutes',
+      schema: Joi.number().integer().min(1).max(600),
+      required: true,
+      sort: true,
+    },
+    intervalMinutes: {
+      column: 'IntervalMinutes',
+      schema: Joi.number().integer().min(0).max(60),
+      default: 15,
+    },
+    endCreditMinutes: { column: 'EndCreditMinutes', schema: Joi.number().integer().min(0).max(60) },
+    censorRatingId: {
+      column: 'CensorRatingId',
+      schema: f.id(),
+      required: true,
+      filter: true,
+      ref: { model: 'CensorRating', scope: 'global' },
+    },
+    releaseDate: { column: 'ReleaseDate', schema: f.isoDate(), required: true, sort: true, type: 'date' },
+    filmType: {
+      column: 'FilmType',
+      schema: Joi.string().valid(...Object.values(FILM_TYPES)),
+      required: true,
+      filter: true,
+    },
+    displayOrder: { column: 'DisplayOrder', schema: f.sortOrder(), default: 0, sort: true },
+    trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string' },
+  },
+  unique: { UQ_Movie_TenantId_Code: 'code' },
+  // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
+  // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
+});
+
+const territoryInUse = usedByActiveMovie('MovieDistributor', 'FilmTerritoryId', 'film territory');
+
+module.exports = { DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie, territoryInUse };
