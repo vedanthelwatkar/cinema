@@ -98,6 +98,7 @@ npm run db:seed                  # platform master data (countries, states, stat
 npm run db:export                # regenerate db/schema.dbml + db/backup/schema.sql (commit with the migration)
 npm run dev:booking              # same for dev:backoffice | dev:inventory | dev:reporting | dev:partner
 npm run dev:web | dev:admin
+make dev | make web | make admin # Makefile: all five services together, or one app
 npm test                         # all workspaces
 npm test -w services/booking     # one workspace
 npm run lint                     # eslint + prettier check
