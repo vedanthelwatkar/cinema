@@ -196,6 +196,10 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 
 ## Migrations
 
+The generated schema picture lives in [`db/`](../db/README.md): `schema.dbml` (diagram) and
+`backup/schema.sql` (schema backup). Run `npm run db:export` after every migration and commit both
+files with it. CI fails if they drift from the migrations.
+
 - `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
   `IX_IdempotencyKey_ExpiresAtUtc` (purge) and filtered `IX_EmailOutbox_NextAttemptAtUtc` (sender).

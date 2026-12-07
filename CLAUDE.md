@@ -95,6 +95,7 @@ its own model or table.
 npm install                      # all workspaces
 npm run db:migrate               # packages/db: sequelize-cli db:migrate
 npm run db:seed                  # platform master data (countries, states, statuses...)
+npm run db:export                # regenerate db/schema.dbml + db/backup/schema.sql (commit with the migration)
 npm run dev:booking              # same for dev:backoffice | dev:inventory | dev:reporting | dev:partner
 npm run dev:web | dev:admin
 npm test                         # all workspaces
