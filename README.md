@@ -15,11 +15,13 @@ reporting, partner) on one Microsoft SQL Server database.
 ## Getting started (once the code is scaffolded)
 ```bash
 npm install
-cp services/booking/.env.example services/booking/.env   # repeat per service
+cp services/booking/.env.example services/booking/.env   # repeat per service; loaded by the dev scripts
 npm run keys:generate      # dev RS256 key pair into ./.keys (gitignored)
 npm run db:migrate
 npm run db:seed
-npm run dev:backoffice     # and the other services / apps you need
+make dev                   # all five API services; Ctrl-C stops them all
+make web                   # customer app  :5173 (separate terminal)
+make admin                 # admin app     :5174 (separate terminal)
 ```
 
 The database must exist before `packages/db/scripts/create-logins.sql` runs, because the script

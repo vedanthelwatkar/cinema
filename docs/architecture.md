@@ -84,6 +84,10 @@ use Windows services / pm2 / NSSM — their call.
 
 ## Environment variables (validated in `@cbp/common/env`)
 
+In development each service reads `services/<name>/.env` (copied from its `.env.example`; git-ignored)
+through Node's `--env-file-if-exists` in its `dev` script. `make dev` starts all five. In production
+the client sets real environment variables; no `.env` file is read.
+
 | Var | Notes |
 | --- | --- |
 | `NODE_ENV` | `development` / `test` / `production` |

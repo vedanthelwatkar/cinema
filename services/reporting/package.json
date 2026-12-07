@@ -4,7 +4,7 @@
   "private": true,
   "main": "src/index.js",
   "scripts": {
-    "dev": "node --watch src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node src/server.js",
     "test": "jest",
     "gen:spec": "node ../../scripts/gen-spec.js reporting"
