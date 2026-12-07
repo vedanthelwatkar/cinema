@@ -66,7 +66,30 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Screen + **seat layout designer**: grid editor — click/drag to add seats, set
   row labels, numbering direction, category paint tool, aisle/gap, wheelchair/couple,
   preview as customer sees it, save draft / publish version
-- Seat blocks (calendar range), online seat rules
+  - Built (`src/screens/`): `/screens` list, `/screens/:id` tabs (Screen, Formats, Seat
+    layout, Seat blocks, Online seat rules) and a Screens tab on each cinema. The model
+    (`layoutModel.ts`) is pure: seats are kept per grid cell; row labels (auto A, B, …
+    or custom per grid row) and seat numbers (gaps skipped, left→right or right→left)
+    are derived when the request is built. Couple seats pair with their right neighbour.
+  - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
+    frame, never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
+    drag-paint 0.08 ms, request serialisation 0.55 ms (medians; asserted < 50 ms). The
+    designer shows "N seats drawn in X ms" under the canvas for an in-browser reading.
+  - Server 400 details `body.seats.<i>.<field>` are mapped to cells through the request's
+    seat order: outlined red, listed with the seat label, explained on hover.
+  - The editor works on the draft, or on a copy of the current layout that becomes a new
+    draft (`rowVersion: null`) on first save. Publish needs a saved, unchanged draft and
+    reloads the screen (capacity and rowVersion change). Older versions open read-only.
+- Seat blocks (calendar range), online seat rules: blocks pick seats on the current
+  layout's map, a range in the **cinema's** time zone (`lib/time.ts` converts to UTC),
+  reason and note; active blocks are hatched; release and per-seat history. Online rules
+  use `TabListEditor`; the channel list offers ONLINE channels only (server enforces).
+- Users (`/users`): list with search / status / role filters in the URL; drawer with
+  Details, Roles (assignable roles; held roles the caller can't change shown locked) and
+  Cinemas tabs, activate/deactivate and password reset. Your own record is locked in the
+  UI (the server refuses self changes). Roles (`/roles`): permission grid
+  (module × read/edit/delete); system roles read-only; cells the caller lacks are greyed.
+  The module list is type-checked against the generated request type.
 - Movie master: tabbed form (details, languages/formats, cast & crew, media,
   distributors & share terms, sales channels, cinema intervals, tax exemptions)
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,

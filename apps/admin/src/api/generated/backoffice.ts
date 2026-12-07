@@ -2936,6 +2936,20 @@ export interface MovieFormatUpdate {
   sortOrder?: number;
 }
 
+export interface OnlineSeatRule {
+  /** @nullable */
+  maxOnlinePercent: number | null;
+  /** @nullable */
+  releaseMinutesBeforeShow: number | null;
+  salesChannelId: number;
+  seatCategoryId: number;
+}
+
+export interface OnlineSeatRules {
+  items: OnlineSeatRule[];
+  rowVersion: string;
+}
+
 export type PaymentModeModeType = typeof PaymentModeModeType[keyof typeof PaymentModeModeType];
 
 
@@ -3128,6 +3142,44 @@ export interface ResetPasswordRequest {
   token: string;
 }
 
+export type RolePermissionsItem = typeof RolePermissionsItem[keyof typeof RolePermissionsItem];
+
+
+export const RolePermissionsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type RolePermissions = {[key: string]: RolePermissionsItem[]};
+
+export interface Role {
+  createdAtUtc: string;
+  id: number;
+  isSystem: boolean;
+  name: string;
+  permissions: RolePermissions;
+  rowVersion: string;
+  updatedAtUtc: string;
+}
+
+export interface RolePage {
+  items: Role[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface RoleRef {
+  id: number;
+  isSystem: boolean;
+  name: string;
+}
+
+export interface RoleRefList {
+  items: RoleRef[];
+}
+
 export interface RowVersionInput {
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
@@ -3236,6 +3288,311 @@ export interface SalesChannelUpdate {
   rowVersion: string;
 }
 
+export type ScreenScreenType = typeof ScreenScreenType[keyof typeof ScreenScreenType];
+
+
+export const ScreenScreenType = {
+  STANDARD: 'STANDARD',
+  PREMIUM: 'PREMIUM',
+  IMAX: 'IMAX',
+  '4DX': '4DX',
+  SCREENX: 'SCREENX',
+  OTHER: 'OTHER',
+} as const;
+
+export interface Screen {
+  capacity: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minimum 0
+     * @maximum 120
+     * @nullable
+     */
+  cleaningMinutes: number | null;
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  description: string | null;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  heightMeters: number | null;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  screenType: ScreenScreenType;
+  updatedAtUtc: string;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  widthMeters: number | null;
+}
+
+export interface ScreenFormats {
+  movieFormatIds: number[];
+  rowVersion: string;
+}
+
+export type ScreenInputScreenType = typeof ScreenInputScreenType[keyof typeof ScreenInputScreenType];
+
+
+export const ScreenInputScreenType = {
+  STANDARD: 'STANDARD',
+  PREMIUM: 'PREMIUM',
+  IMAX: 'IMAX',
+  '4DX': '4DX',
+  SCREENX: 'SCREENX',
+  OTHER: 'OTHER',
+} as const;
+
+export interface ScreenInput {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minimum 0
+     * @maximum 120
+     */
+  cleaningMinutes?: number;
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  description?: string | null;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  heightMeters?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  screenType: ScreenInputScreenType;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  widthMeters?: number | null;
+}
+
+export type ScreenLayoutGrid = {
+  cols: number;
+  rows: number;
+};
+
+export type ScreenLayoutStatus = typeof ScreenLayoutStatus[keyof typeof ScreenLayoutStatus];
+
+
+export const ScreenLayoutStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+} as const;
+
+export interface ScreenLayout {
+  createdAtUtc: string;
+  grid: ScreenLayoutGrid;
+  id: number;
+  isCurrent: boolean;
+  /** @nullable */
+  publishedAtUtc: string | null;
+  rowVersion: string;
+  screenId: number;
+  seatCount: number;
+  status: ScreenLayoutStatus;
+  updatedAtUtc: string;
+  version: number;
+}
+
+export type ScreenLayoutDetailGrid = {
+  cols: number;
+  rows: number;
+};
+
+export type ScreenLayoutDetailStatus = typeof ScreenLayoutDetailStatus[keyof typeof ScreenLayoutDetailStatus];
+
+
+export const ScreenLayoutDetailStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+} as const;
+
+export type SeatType = typeof SeatType[keyof typeof SeatType];
+
+
+export const SeatType = {
+  NORMAL: 'NORMAL',
+  WHEELCHAIR: 'WHEELCHAIR',
+  COMPANION: 'COMPANION',
+  COUPLE: 'COUPLE',
+} as const;
+
+export interface Seat {
+  /** @nullable */
+  coupleGroup: number | null;
+  id: number;
+  label: string;
+  number: number;
+  row: string;
+  seatCategoryId: number;
+  type: SeatType;
+  x: number;
+  y: number;
+}
+
+export interface ScreenLayoutDetail {
+  createdAtUtc: string;
+  grid: ScreenLayoutDetailGrid;
+  id: number;
+  isCurrent: boolean;
+  /** @nullable */
+  publishedAtUtc: string | null;
+  rowVersion: string;
+  screenId: number;
+  seatCount: number;
+  seats: Seat[];
+  status: ScreenLayoutDetailStatus;
+  updatedAtUtc: string;
+  version: number;
+}
+
+export interface ScreenLayoutPage {
+  items: ScreenLayout[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface ScreenPage {
+  items: Screen[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export type ScreenUpdateScreenType = typeof ScreenUpdateScreenType[keyof typeof ScreenUpdateScreenType];
+
+
+export const ScreenUpdateScreenType = {
+  STANDARD: 'STANDARD',
+  PREMIUM: 'PREMIUM',
+  IMAX: 'IMAX',
+  '4DX': '4DX',
+  SCREENX: 'SCREENX',
+  OTHER: 'OTHER',
+} as const;
+
+export interface ScreenUpdate {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minimum 0
+     * @maximum 120
+     */
+  cleaningMinutes?: number;
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  description?: string | null;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  heightMeters?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  screenType: ScreenUpdateScreenType;
+  /**
+     * @maximum 999.99
+     * @nullable
+     */
+  widthMeters?: number | null;
+}
+
+export type SeatBlockReason = typeof SeatBlockReason[keyof typeof SeatBlockReason];
+
+
+export const SeatBlockReason = {
+  BROKEN: 'BROKEN',
+  HOUSE: 'HOUSE',
+  VIP: 'VIP',
+} as const;
+
+export interface SeatBlock {
+  createdAtUtc: string;
+  fromUtc: string;
+  id: number;
+  /** @nullable */
+  note: string | null;
+  reason: SeatBlockReason;
+  /** @nullable */
+  releasedAtUtc: string | null;
+  screenId: number;
+  seatId: number;
+  /** @nullable */
+  seatLabel: string | null;
+  /** @nullable */
+  toUtc: string | null;
+}
+
+export interface SeatBlockList {
+  items: SeatBlock[];
+}
+
+export interface SeatBlockPage {
+  items: SeatBlock[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface SeatCategory {
   /**
      * @maxLength 20
@@ -3331,6 +3688,30 @@ export interface SeatCategoryUpdate {
      * @maximum 32767
      */
   sortOrder?: number;
+}
+
+export interface SeatStatusHistory {
+  atUtc: string;
+  /** @nullable */
+  byUserId: number | null;
+  id: number;
+  newStatus: string;
+  /** @nullable */
+  note: string | null;
+  oldStatus: string;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  seatBlockId: number | null;
+  seatId: number;
+  seatLabel: string;
+}
+
+export interface SeatStatusHistoryPage {
+  items: SeatStatusHistory[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
 export interface SoundFormat {
@@ -3961,6 +4342,64 @@ export interface UploadResult {
   paths: UploadResultPaths;
   /** public URLs for images; empty for documents (never public — use the download endpoint) */
   urls: UploadResultUrls;
+}
+
+export type UserStatus = typeof UserStatus[keyof typeof UserStatus];
+
+
+export const UserStatus = {
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+} as const;
+
+export interface User {
+  createdAtUtc: string;
+  email: string;
+  id: number;
+  /** @nullable */
+  lastLoginAtUtc: string | null;
+  /** @nullable */
+  lockedUntilUtc: string | null;
+  /** @nullable */
+  mobile: string | null;
+  name: string;
+  roles: RoleRef[];
+  rowVersion: string;
+  status: UserStatus;
+  updatedAtUtc: string;
+}
+
+export type UserDetailStatus = typeof UserDetailStatus[keyof typeof UserDetailStatus];
+
+
+export const UserDetailStatus = {
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+} as const;
+
+export interface UserDetail {
+  cinemaIds: number[];
+  createdAtUtc: string;
+  email: string;
+  id: number;
+  /** @nullable */
+  lastLoginAtUtc: string | null;
+  /** @nullable */
+  lockedUntilUtc: string | null;
+  /** @nullable */
+  mobile: string | null;
+  name: string;
+  roles: RoleRef[];
+  rowVersion: string;
+  status: UserDetailStatus;
+  updatedAtUtc: string;
+}
+
+export interface UserPage {
+  items: User[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
 /**
@@ -5247,9 +5686,899 @@ export const GetApiAdminPlatformTenantsStatus = {
   SUSPENDED: 'SUSPENDED',
 } as const;
 
+export type ListRolesParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListRolesSort;
+  /** @maxLength 50 */
+  q?: string;
+  isSystem?: boolean;
+};
+
+export type ListRolesSort = typeof ListRolesSort[keyof typeof ListRolesSort];
+
+
+export const ListRolesSort = {
+  name: 'name',
+  '-name': '-name',
+  createdAt: 'createdAt',
+  '-createdAt': '-createdAt',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreateRoleBodyPermissionsBookingsItem = typeof CreateRoleBodyPermissionsBookingsItem[keyof typeof CreateRoleBodyPermissionsBookingsItem];
+
+
+export const CreateRoleBodyPermissionsBookingsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsCinemasItem = typeof CreateRoleBodyPermissionsCinemasItem[keyof typeof CreateRoleBodyPermissionsCinemasItem];
+
+
+export const CreateRoleBodyPermissionsCinemasItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsCustomersItem = typeof CreateRoleBodyPermissionsCustomersItem[keyof typeof CreateRoleBodyPermissionsCustomersItem];
+
+
+export const CreateRoleBodyPermissionsCustomersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsDashboardItem = typeof CreateRoleBodyPermissionsDashboardItem[keyof typeof CreateRoleBodyPermissionsDashboardItem];
+
+
+export const CreateRoleBodyPermissionsDashboardItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsInventoryItem = typeof CreateRoleBodyPermissionsInventoryItem[keyof typeof CreateRoleBodyPermissionsInventoryItem];
+
+
+export const CreateRoleBodyPermissionsInventoryItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsMastersItem = typeof CreateRoleBodyPermissionsMastersItem[keyof typeof CreateRoleBodyPermissionsMastersItem];
+
+
+export const CreateRoleBodyPermissionsMastersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsMoviesItem = typeof CreateRoleBodyPermissionsMoviesItem[keyof typeof CreateRoleBodyPermissionsMoviesItem];
+
+
+export const CreateRoleBodyPermissionsMoviesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsPartnersItem = typeof CreateRoleBodyPermissionsPartnersItem[keyof typeof CreateRoleBodyPermissionsPartnersItem];
+
+
+export const CreateRoleBodyPermissionsPartnersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsPricingItem = typeof CreateRoleBodyPermissionsPricingItem[keyof typeof CreateRoleBodyPermissionsPricingItem];
+
+
+export const CreateRoleBodyPermissionsPricingItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsPurchasingItem = typeof CreateRoleBodyPermissionsPurchasingItem[keyof typeof CreateRoleBodyPermissionsPurchasingItem];
+
+
+export const CreateRoleBodyPermissionsPurchasingItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsRefundsItem = typeof CreateRoleBodyPermissionsRefundsItem[keyof typeof CreateRoleBodyPermissionsRefundsItem];
+
+
+export const CreateRoleBodyPermissionsRefundsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsReportsItem = typeof CreateRoleBodyPermissionsReportsItem[keyof typeof CreateRoleBodyPermissionsReportsItem];
+
+
+export const CreateRoleBodyPermissionsReportsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsRolesItem = typeof CreateRoleBodyPermissionsRolesItem[keyof typeof CreateRoleBodyPermissionsRolesItem];
+
+
+export const CreateRoleBodyPermissionsRolesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsSchedulesItem = typeof CreateRoleBodyPermissionsSchedulesItem[keyof typeof CreateRoleBodyPermissionsSchedulesItem];
+
+
+export const CreateRoleBodyPermissionsSchedulesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsScreensItem = typeof CreateRoleBodyPermissionsScreensItem[keyof typeof CreateRoleBodyPermissionsScreensItem];
+
+
+export const CreateRoleBodyPermissionsScreensItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsSettingsItem = typeof CreateRoleBodyPermissionsSettingsItem[keyof typeof CreateRoleBodyPermissionsSettingsItem];
+
+
+export const CreateRoleBodyPermissionsSettingsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsTaxItem = typeof CreateRoleBodyPermissionsTaxItem[keyof typeof CreateRoleBodyPermissionsTaxItem];
+
+
+export const CreateRoleBodyPermissionsTaxItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsUsersItem = typeof CreateRoleBodyPermissionsUsersItem[keyof typeof CreateRoleBodyPermissionsUsersItem];
+
+
+export const CreateRoleBodyPermissionsUsersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissionsVouchersItem = typeof CreateRoleBodyPermissionsVouchersItem[keyof typeof CreateRoleBodyPermissionsVouchersItem];
+
+
+export const CreateRoleBodyPermissionsVouchersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type CreateRoleBodyPermissions = {
+  /** @maxItems 3 */
+  Bookings?: CreateRoleBodyPermissionsBookingsItem[];
+  /** @maxItems 3 */
+  Cinemas?: CreateRoleBodyPermissionsCinemasItem[];
+  /** @maxItems 3 */
+  Customers?: CreateRoleBodyPermissionsCustomersItem[];
+  /** @maxItems 3 */
+  Dashboard?: CreateRoleBodyPermissionsDashboardItem[];
+  /** @maxItems 3 */
+  Inventory?: CreateRoleBodyPermissionsInventoryItem[];
+  /** @maxItems 3 */
+  Masters?: CreateRoleBodyPermissionsMastersItem[];
+  /** @maxItems 3 */
+  Movies?: CreateRoleBodyPermissionsMoviesItem[];
+  /** @maxItems 3 */
+  Partners?: CreateRoleBodyPermissionsPartnersItem[];
+  /** @maxItems 3 */
+  Pricing?: CreateRoleBodyPermissionsPricingItem[];
+  /** @maxItems 3 */
+  Purchasing?: CreateRoleBodyPermissionsPurchasingItem[];
+  /** @maxItems 3 */
+  Refunds?: CreateRoleBodyPermissionsRefundsItem[];
+  /** @maxItems 3 */
+  Reports?: CreateRoleBodyPermissionsReportsItem[];
+  /** @maxItems 3 */
+  Roles?: CreateRoleBodyPermissionsRolesItem[];
+  /** @maxItems 3 */
+  Schedules?: CreateRoleBodyPermissionsSchedulesItem[];
+  /** @maxItems 3 */
+  Screens?: CreateRoleBodyPermissionsScreensItem[];
+  /** @maxItems 3 */
+  Settings?: CreateRoleBodyPermissionsSettingsItem[];
+  /** @maxItems 3 */
+  Tax?: CreateRoleBodyPermissionsTaxItem[];
+  /** @maxItems 3 */
+  Users?: CreateRoleBodyPermissionsUsersItem[];
+  /** @maxItems 3 */
+  Vouchers?: CreateRoleBodyPermissionsVouchersItem[];
+};
+
+export type CreateRoleBody = {
+  /**
+     * @minLength 2
+     * @maxLength 50
+     * @pattern ^[a-z][a-z0-9_]*$
+     */
+  name: string;
+  permissions?: CreateRoleBodyPermissions;
+};
+
+export type DeleteRoleParams = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type UpdateRoleBodyPermissionsBookingsItem = typeof UpdateRoleBodyPermissionsBookingsItem[keyof typeof UpdateRoleBodyPermissionsBookingsItem];
+
+
+export const UpdateRoleBodyPermissionsBookingsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsCinemasItem = typeof UpdateRoleBodyPermissionsCinemasItem[keyof typeof UpdateRoleBodyPermissionsCinemasItem];
+
+
+export const UpdateRoleBodyPermissionsCinemasItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsCustomersItem = typeof UpdateRoleBodyPermissionsCustomersItem[keyof typeof UpdateRoleBodyPermissionsCustomersItem];
+
+
+export const UpdateRoleBodyPermissionsCustomersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsDashboardItem = typeof UpdateRoleBodyPermissionsDashboardItem[keyof typeof UpdateRoleBodyPermissionsDashboardItem];
+
+
+export const UpdateRoleBodyPermissionsDashboardItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsInventoryItem = typeof UpdateRoleBodyPermissionsInventoryItem[keyof typeof UpdateRoleBodyPermissionsInventoryItem];
+
+
+export const UpdateRoleBodyPermissionsInventoryItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsMastersItem = typeof UpdateRoleBodyPermissionsMastersItem[keyof typeof UpdateRoleBodyPermissionsMastersItem];
+
+
+export const UpdateRoleBodyPermissionsMastersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsMoviesItem = typeof UpdateRoleBodyPermissionsMoviesItem[keyof typeof UpdateRoleBodyPermissionsMoviesItem];
+
+
+export const UpdateRoleBodyPermissionsMoviesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsPartnersItem = typeof UpdateRoleBodyPermissionsPartnersItem[keyof typeof UpdateRoleBodyPermissionsPartnersItem];
+
+
+export const UpdateRoleBodyPermissionsPartnersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsPricingItem = typeof UpdateRoleBodyPermissionsPricingItem[keyof typeof UpdateRoleBodyPermissionsPricingItem];
+
+
+export const UpdateRoleBodyPermissionsPricingItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsPurchasingItem = typeof UpdateRoleBodyPermissionsPurchasingItem[keyof typeof UpdateRoleBodyPermissionsPurchasingItem];
+
+
+export const UpdateRoleBodyPermissionsPurchasingItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsRefundsItem = typeof UpdateRoleBodyPermissionsRefundsItem[keyof typeof UpdateRoleBodyPermissionsRefundsItem];
+
+
+export const UpdateRoleBodyPermissionsRefundsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsReportsItem = typeof UpdateRoleBodyPermissionsReportsItem[keyof typeof UpdateRoleBodyPermissionsReportsItem];
+
+
+export const UpdateRoleBodyPermissionsReportsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsRolesItem = typeof UpdateRoleBodyPermissionsRolesItem[keyof typeof UpdateRoleBodyPermissionsRolesItem];
+
+
+export const UpdateRoleBodyPermissionsRolesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsSchedulesItem = typeof UpdateRoleBodyPermissionsSchedulesItem[keyof typeof UpdateRoleBodyPermissionsSchedulesItem];
+
+
+export const UpdateRoleBodyPermissionsSchedulesItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsScreensItem = typeof UpdateRoleBodyPermissionsScreensItem[keyof typeof UpdateRoleBodyPermissionsScreensItem];
+
+
+export const UpdateRoleBodyPermissionsScreensItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsSettingsItem = typeof UpdateRoleBodyPermissionsSettingsItem[keyof typeof UpdateRoleBodyPermissionsSettingsItem];
+
+
+export const UpdateRoleBodyPermissionsSettingsItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsTaxItem = typeof UpdateRoleBodyPermissionsTaxItem[keyof typeof UpdateRoleBodyPermissionsTaxItem];
+
+
+export const UpdateRoleBodyPermissionsTaxItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsUsersItem = typeof UpdateRoleBodyPermissionsUsersItem[keyof typeof UpdateRoleBodyPermissionsUsersItem];
+
+
+export const UpdateRoleBodyPermissionsUsersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissionsVouchersItem = typeof UpdateRoleBodyPermissionsVouchersItem[keyof typeof UpdateRoleBodyPermissionsVouchersItem];
+
+
+export const UpdateRoleBodyPermissionsVouchersItem = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+} as const;
+
+export type UpdateRoleBodyPermissions = {
+  /** @maxItems 3 */
+  Bookings?: UpdateRoleBodyPermissionsBookingsItem[];
+  /** @maxItems 3 */
+  Cinemas?: UpdateRoleBodyPermissionsCinemasItem[];
+  /** @maxItems 3 */
+  Customers?: UpdateRoleBodyPermissionsCustomersItem[];
+  /** @maxItems 3 */
+  Dashboard?: UpdateRoleBodyPermissionsDashboardItem[];
+  /** @maxItems 3 */
+  Inventory?: UpdateRoleBodyPermissionsInventoryItem[];
+  /** @maxItems 3 */
+  Masters?: UpdateRoleBodyPermissionsMastersItem[];
+  /** @maxItems 3 */
+  Movies?: UpdateRoleBodyPermissionsMoviesItem[];
+  /** @maxItems 3 */
+  Partners?: UpdateRoleBodyPermissionsPartnersItem[];
+  /** @maxItems 3 */
+  Pricing?: UpdateRoleBodyPermissionsPricingItem[];
+  /** @maxItems 3 */
+  Purchasing?: UpdateRoleBodyPermissionsPurchasingItem[];
+  /** @maxItems 3 */
+  Refunds?: UpdateRoleBodyPermissionsRefundsItem[];
+  /** @maxItems 3 */
+  Reports?: UpdateRoleBodyPermissionsReportsItem[];
+  /** @maxItems 3 */
+  Roles?: UpdateRoleBodyPermissionsRolesItem[];
+  /** @maxItems 3 */
+  Schedules?: UpdateRoleBodyPermissionsSchedulesItem[];
+  /** @maxItems 3 */
+  Screens?: UpdateRoleBodyPermissionsScreensItem[];
+  /** @maxItems 3 */
+  Settings?: UpdateRoleBodyPermissionsSettingsItem[];
+  /** @maxItems 3 */
+  Tax?: UpdateRoleBodyPermissionsTaxItem[];
+  /** @maxItems 3 */
+  Users?: UpdateRoleBodyPermissionsUsersItem[];
+  /** @maxItems 3 */
+  Vouchers?: UpdateRoleBodyPermissionsVouchersItem[];
+};
+
+export type UpdateRoleBody = {
+  /**
+     * @minLength 2
+     * @maxLength 50
+     * @pattern ^[a-z][a-z0-9_]*$
+     */
+  name: string;
+  permissions?: UpdateRoleBodyPermissions;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListScreensParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListScreensSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  cinemaId?: number;
+  screenType?: ListScreensScreenType;
+};
+
+export type ListScreensSort = typeof ListScreensSort[keyof typeof ListScreensSort];
+
+
+export const ListScreensSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  capacity: 'capacity',
+  '-capacity': '-capacity',
+} as const;
+
+export type ListScreensScreenType = typeof ListScreensScreenType[keyof typeof ListScreensScreenType];
+
+
+export const ListScreensScreenType = {
+  STANDARD: 'STANDARD',
+  PREMIUM: 'PREMIUM',
+  IMAX: 'IMAX',
+  '4DX': '4DX',
+  SCREENX: 'SCREENX',
+  OTHER: 'OTHER',
+} as const;
+
+export type ReplaceScreenFormatsBody = {
+  /**
+     * @maxItems 20
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  movieFormatIds: number[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListScreenLayoutsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListScreenLayoutsSort;
+};
+
+export type ListScreenLayoutsSort = typeof ListScreenLayoutsSort[keyof typeof ListScreenLayoutsSort];
+
+
+export const ListScreenLayoutsSort = {
+  version: 'version',
+  '-version': '-version',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type DiscardScreenLayoutDraftParams = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type SaveScreenLayoutDraftBodyGrid = {
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  cols: number;
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  rows: number;
+};
+
+export type SaveScreenLayoutDraftBodySeatsItemType = typeof SaveScreenLayoutDraftBodySeatsItemType[keyof typeof SaveScreenLayoutDraftBodySeatsItemType];
+
+
+export const SaveScreenLayoutDraftBodySeatsItemType = {
+  NORMAL: 'NORMAL',
+  WHEELCHAIR: 'WHEELCHAIR',
+  COMPANION: 'COMPANION',
+  COUPLE: 'COUPLE',
+} as const;
+
+export type SaveScreenLayoutDraftBodySeatsItem = {
+  /**
+     * @minimum 1
+     * @maximum 500
+     * @nullable
+     */
+  coupleGroup?: number | null;
+  /** @pattern ^[A-Z0-9-]{1,10}$ */
+  label: string;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  number: number;
+  /** @pattern ^[A-Z]{1,3}$ */
+  row: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  seatCategoryId: number;
+  type?: SaveScreenLayoutDraftBodySeatsItemType;
+  /**
+     * @minimum 0
+     * @maximum 99
+     */
+  x: number;
+  /**
+     * @minimum 0
+     * @maximum 99
+     */
+  y: number;
+};
+
+export type SaveScreenLayoutDraftBody = {
+  grid: SaveScreenLayoutDraftBodyGrid;
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9+/]{11}=$
+     */
+  rowVersion: string | null;
+  /** @maxItems 1000 */
+  seats: SaveScreenLayoutDraftBodySeatsItem[];
+};
+
+export type PublishScreenLayoutDraftBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ReplaceOnlineSeatRulesBodyItemsItem = {
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  maxOnlinePercent?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 1440
+     * @nullable
+     */
+  releaseMinutesBeforeShow?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  salesChannelId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  seatCategoryId: number;
+};
+
+export type ReplaceOnlineSeatRulesBody = {
+  /** @maxItems 200 */
+  items: ReplaceOnlineSeatRulesBodyItemsItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListSeatBlocksParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListSeatBlocksSort;
+  active?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 9007199254740991
+   */
+  seatId?: number;
+};
+
+export type ListSeatBlocksSort = typeof ListSeatBlocksSort[keyof typeof ListSeatBlocksSort];
+
+
+export const ListSeatBlocksSort = {
+  fromUtc: 'fromUtc',
+  '-fromUtc': '-fromUtc',
+  createdAt: 'createdAt',
+  '-createdAt': '-createdAt',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreateSeatBlocksBodyReason = typeof CreateSeatBlocksBodyReason[keyof typeof CreateSeatBlocksBodyReason];
+
+
+export const CreateSeatBlocksBodyReason = {
+  BROKEN: 'BROKEN',
+  HOUSE: 'HOUSE',
+  VIP: 'VIP',
+} as const;
+
+export type CreateSeatBlocksBody = {
+  fromUtc: unknown;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  note?: string | null;
+  reason: CreateSeatBlocksBodyReason;
+  /**
+     * @maxItems 1000
+     * @items.minimum 1
+     * @items.maximum 9007199254740991
+     */
+  seatIds: number[];
+  toUtc?: unknown;
+};
+
+export type ListSeatStatusHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListSeatStatusHistorySort;
+};
+
+export type ListSeatStatusHistorySort = typeof ListSeatStatusHistorySort[keyof typeof ListSeatStatusHistorySort];
+
+
+export const ListSeatStatusHistorySort = {
+  atUtc: 'atUtc',
+  '-atUtc': '-atUtc',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
 export type PostApiAdminUploadsEntityBody = {
   /** max MAX_UPLOAD_MB (default 5 MB) */
   file: Blob | File;
+};
+
+export type ListUsersParams = {
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListUsersSort;
+  /** @maxLength 100 */
+  q?: string;
+  status?: ListUsersStatus;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  roleId?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  cinemaId?: number;
+};
+
+export type ListUsersSort = typeof ListUsersSort[keyof typeof ListUsersSort];
+
+
+export const ListUsersSort = {
+  name: 'name',
+  '-name': '-name',
+  email: 'email',
+  '-email': '-email',
+  createdAt: 'createdAt',
+  '-createdAt': '-createdAt',
+  lastLogin: 'lastLogin',
+  '-lastLogin': '-lastLogin',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type ListUsersStatus = typeof ListUsersStatus[keyof typeof ListUsersStatus];
+
+
+export const ListUsersStatus = {
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+} as const;
+
+export type CreateUserBody = {
+  /**
+     * @maxItems 500
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  cinemaIds?: number[];
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @maxLength 20
+     * @nullable
+     * @pattern ^\+?[0-9][0-9 -]{5,18}$
+     */
+  mobile?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  /**
+     * @maxItems 20
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  roleIds?: number[];
+};
+
+export type UpdateUserBody = {
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @maxLength 20
+     * @nullable
+     * @pattern ^\+?[0-9][0-9 -]{5,18}$
+     */
+  mobile?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ActivateUserBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ReplaceUserCinemasBody = {
+  /**
+     * @maxItems 500
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  cinemaIds: number[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type DeactivateUserBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ReplaceUserRolesBody = {
+  /**
+     * @maxItems 20
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  roleIds: number[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
 };
 
 export type GetHealth200Status = typeof GetHealth200Status[keyof typeof GetHealth200Status];
@@ -13966,7 +15295,7 @@ export const getDownloadCompanyDocumentUrl = (id: number,
 }
 
 /**
- * @summary Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404.
+ * @summary Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404.
  */
 export const downloadCompanyDocument = async (id: number,
     documentId: number, options?: Parameters<typeof apiFetch>[1]): Promise<downloadCompanyDocumentResponse> => {
@@ -14015,7 +15344,7 @@ export type DownloadCompanyDocumentQueryResult = NonNullable<Awaited<ReturnType<
 export type DownloadCompanyDocumentQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404. */
+/** @summary Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404. */
 export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof downloadCompanyDocument>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     documentId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadCompanyDocument>>, TError, TData>> & Pick<
@@ -14027,7 +15356,7 @@ export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof dow
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404. */
+/** @summary Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404. */
 export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof downloadCompanyDocument>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     documentId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadCompanyDocument>>, TError, TData>> & Pick<
@@ -14039,13 +15368,13 @@ export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof dow
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404. */
+/** @summary Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404. */
 export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof downloadCompanyDocument>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     documentId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadCompanyDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404. */
+/** @summary Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404. */
 export function useDownloadCompanyDocument<TData = Awaited<ReturnType<typeof downloadCompanyDocument>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     documentId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadCompanyDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -27075,6 +28404,3004 @@ export function useGetApiAdminPlatformTenantsId<TData = Awaited<ReturnType<typeo
 
 
 
+export type listRolesResponse200 = {
+  data: RolePage
+  status: 200
+}
+
+export type listRolesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listRolesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listRolesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listRolesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listRolesResponseSuccess = (listRolesResponse200) & {
+  headers: Headers;
+};
+export type listRolesResponseError = (listRolesResponse400 | listRolesResponse401 | listRolesResponse403 | listRolesResponse404) & {
+  headers: Headers;
+};
+
+export type listRolesResponse = (listRolesResponseSuccess | listRolesResponseError)
+
+export const getListRolesUrl = (params?: ListRolesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/roles?${stringifiedParams}` : `/api/admin/roles`
+}
+
+/**
+ * @summary Roles with their permission grid, paginated (Roles:read)
+ */
+export const listRoles = async (params?: ListRolesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listRolesResponse> => {
+
+  return apiFetch<listRolesResponse>(getListRolesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRolesQueryKey = (params?: ListRolesParams,) => {
+    return [
+    `/api/admin/roles`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListRolesQueryOptions = <TData = Awaited<ReturnType<typeof listRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListRolesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRolesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRoles>>> = ({ signal }) => listRoles(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRolesQueryResult = NonNullable<Awaited<ReturnType<typeof listRoles>>>
+export type ListRolesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Roles with their permission grid, paginated (Roles:read) */
+export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListRolesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles with their permission grid, paginated (Roles:read) */
+export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRolesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles with their permission grid, paginated (Roles:read) */
+export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRolesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles with their permission grid, paginated (Roles:read) */
+export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRolesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRolesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createRoleResponse201 = {
+  data: Role
+  status: 201
+}
+
+export type createRoleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createRoleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createRoleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createRoleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createRoleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createRoleResponseSuccess = (createRoleResponse201) & {
+  headers: Headers;
+};
+export type createRoleResponseError = (createRoleResponse400 | createRoleResponse401 | createRoleResponse403 | createRoleResponse404 | createRoleResponse409) & {
+  headers: Headers;
+};
+
+export type createRoleResponse = (createRoleResponseSuccess | createRoleResponseError)
+
+export const getCreateRoleUrl = () => {
+
+
+
+
+  return `/api/admin/roles`
+}
+
+/**
+ * @summary Create a custom role; only permissions you hold (Roles:edit)
+ */
+export const createRole = async (createRoleBody: CreateRoleBody, options?: Parameters<typeof apiFetch>[1]): Promise<createRoleResponse> => {
+
+  return apiFetch<createRoleResponse>(getCreateRoleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createRoleBody)
+  }
+);}
+
+
+
+
+
+export const getCreateRoleMutationKey = () => ['createRole'] as const;
+
+export const getCreateRoleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRole>>, TError,CreateRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRole>>, TError,CreateRoleMutationVariables, TContext> => {
+
+const mutationKey = getCreateRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRole>>, CreateRoleMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createRole(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRoleMutationResult = NonNullable<Awaited<ReturnType<typeof createRole>>>
+    export type CreateRoleMutationBody = CreateRoleBody
+    export type CreateRoleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateRoleMutationVariables = {data: CreateRoleBody}
+
+    /** @summary Create a custom role; only permissions you hold (Roles:edit) */
+export const useCreateRole = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRole>>, TError,CreateRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createRole>>,
+        TError,
+        CreateRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRoleMutationOptions(options), queryClient);
+    }
+
+export type deleteRoleResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteRoleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deleteRoleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deleteRoleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deleteRoleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteRoleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deleteRoleResponseSuccess = (deleteRoleResponse204) & {
+  headers: Headers;
+};
+export type deleteRoleResponseError = (deleteRoleResponse400 | deleteRoleResponse401 | deleteRoleResponse403 | deleteRoleResponse404 | deleteRoleResponse409) & {
+  headers: Headers;
+};
+
+export type deleteRoleResponse = (deleteRoleResponseSuccess | deleteRoleResponseError)
+
+export const getDeleteRoleUrl = (id: number,
+    params: DeleteRoleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/roles/${id}?${stringifiedParams}` : `/api/admin/roles/${id}`
+}
+
+/**
+ * @summary Delete a custom role nobody holds (409 IN_USE otherwise); rowVersion in the query (Roles:delete)
+ */
+export const deleteRole = async (id: number,
+    params: DeleteRoleParams, options?: Parameters<typeof apiFetch>[1]): Promise<deleteRoleResponse> => {
+
+  return apiFetch<deleteRoleResponse>(getDeleteRoleUrl(id,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteRoleMutationKey = () => ['deleteRole'] as const;
+
+export const getDeleteRoleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteRole>>, TError,DeleteRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteRole>>, TError,DeleteRoleMutationVariables, TContext> => {
+
+const mutationKey = getDeleteRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteRole>>, DeleteRoleMutationVariables> = (props) => {
+          const {id,params} = props ?? {};
+
+          return  deleteRole(id,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteRoleMutationResult = NonNullable<Awaited<ReturnType<typeof deleteRole>>>
+
+    export type DeleteRoleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeleteRoleMutationVariables = {id: number;params: DeleteRoleParams}
+
+    /** @summary Delete a custom role nobody holds (409 IN_USE otherwise); rowVersion in the query (Roles:delete) */
+export const useDeleteRole = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteRole>>, TError,DeleteRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteRole>>,
+        TError,
+        DeleteRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteRoleMutationOptions(options), queryClient);
+    }
+
+export type getRoleResponse200 = {
+  data: Role
+  status: 200
+}
+
+export type getRoleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getRoleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getRoleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getRoleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getRoleResponseSuccess = (getRoleResponse200) & {
+  headers: Headers;
+};
+export type getRoleResponseError = (getRoleResponse400 | getRoleResponse401 | getRoleResponse403 | getRoleResponse404) & {
+  headers: Headers;
+};
+
+export type getRoleResponse = (getRoleResponseSuccess | getRoleResponseError)
+
+export const getGetRoleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/roles/${id}`
+}
+
+/**
+ * @summary A role with its permission grid (Roles:read)
+ */
+export const getRole = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getRoleResponse> => {
+
+  return apiFetch<getRoleResponse>(getGetRoleUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRoleQueryKey = (id: number,) => {
+    return [
+    `/api/admin/roles/${id}`
+    ] as const;
+    }
+
+
+export const getGetRoleQueryOptions = <TData = Awaited<ReturnType<typeof getRole>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRoleQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRole>>> = ({ signal }) => getRole(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRoleQueryResult = NonNullable<Awaited<ReturnType<typeof getRole>>>
+export type GetRoleQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary A role with its permission grid (Roles:read) */
+export function useGetRole<TData = Awaited<ReturnType<typeof getRole>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRole>>,
+          TError,
+          Awaited<ReturnType<typeof getRole>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A role with its permission grid (Roles:read) */
+export function useGetRole<TData = Awaited<ReturnType<typeof getRole>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRole>>,
+          TError,
+          Awaited<ReturnType<typeof getRole>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A role with its permission grid (Roles:read) */
+export function useGetRole<TData = Awaited<ReturnType<typeof getRole>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A role with its permission grid (Roles:read) */
+export function useGetRole<TData = Awaited<ReturnType<typeof getRole>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRole>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRoleQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateRoleResponse200 = {
+  data: Role
+  status: 200
+}
+
+export type updateRoleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateRoleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateRoleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateRoleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateRoleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateRoleResponseSuccess = (updateRoleResponse200) & {
+  headers: Headers;
+};
+export type updateRoleResponseError = (updateRoleResponse400 | updateRoleResponse401 | updateRoleResponse403 | updateRoleResponse404 | updateRoleResponse409) & {
+  headers: Headers;
+};
+
+export type updateRoleResponse = (updateRoleResponseSuccess | updateRoleResponseError)
+
+export const getUpdateRoleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/roles/${id}`
+}
+
+/**
+ * @summary Replace a custom role (name + grid); system roles and roles you hold are refused (403) (Roles:edit)
+ */
+export const updateRole = async (id: number,
+    updateRoleBody: UpdateRoleBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateRoleResponse> => {
+
+  return apiFetch<updateRoleResponse>(getUpdateRoleUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateRoleBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateRoleMutationKey = () => ['updateRole'] as const;
+
+export const getUpdateRoleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRole>>, TError,UpdateRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateRole>>, TError,UpdateRoleMutationVariables, TContext> => {
+
+const mutationKey = getUpdateRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateRole>>, UpdateRoleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateRole(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateRoleMutationResult = NonNullable<Awaited<ReturnType<typeof updateRole>>>
+    export type UpdateRoleMutationBody = UpdateRoleBody
+    export type UpdateRoleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateRoleMutationVariables = {id: number;data: UpdateRoleBody}
+
+    /** @summary Replace a custom role (name + grid); system roles and roles you hold are refused (403) (Roles:edit) */
+export const useUpdateRole = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRole>>, TError,UpdateRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateRole>>,
+        TError,
+        UpdateRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateRoleMutationOptions(options), queryClient);
+    }
+
+export type listScreensResponse200 = {
+  data: ScreenPage
+  status: 200
+}
+
+export type listScreensResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listScreensResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listScreensResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listScreensResponseSuccess = (listScreensResponse200) & {
+  headers: Headers;
+};
+export type listScreensResponseError = (listScreensResponse400 | listScreensResponse401 | listScreensResponse403) & {
+  headers: Headers;
+};
+
+export type listScreensResponse = (listScreensResponseSuccess | listScreensResponseError)
+
+export const getListScreensUrl = (params?: ListScreensParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/screens?${stringifiedParams}` : `/api/admin/screens`
+}
+
+/**
+ * @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas).
+ */
+export const listScreens = async (params?: ListScreensParams, options?: Parameters<typeof apiFetch>[1]): Promise<listScreensResponse> => {
+
+  return apiFetch<listScreensResponse>(getListScreensUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListScreensQueryKey = (params?: ListScreensParams,) => {
+    return [
+    `/api/admin/screens`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListScreensQueryOptions = <TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListScreensQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listScreens>>> = ({ signal }) => listScreens(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListScreensQueryResult = NonNullable<Awaited<ReturnType<typeof listScreens>>>
+export type ListScreensQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListScreensParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listScreens>>,
+          TError,
+          Awaited<ReturnType<typeof listScreens>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listScreens>>,
+          TError,
+          Awaited<ReturnType<typeof listScreens>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListScreensQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createScreenResponse201 = {
+  data: Screen
+  status: 201
+}
+
+export type createScreenResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createScreenResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createScreenResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createScreenResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createScreenResponseSuccess = (createScreenResponse201) & {
+  headers: Headers;
+};
+export type createScreenResponseError = (createScreenResponse400 | createScreenResponse401 | createScreenResponse403 | createScreenResponse409) & {
+  headers: Headers;
+};
+
+export type createScreenResponse = (createScreenResponseSuccess | createScreenResponseError)
+
+export const getCreateScreenUrl = () => {
+
+
+
+
+  return `/api/admin/screens`
+}
+
+/**
+ * @summary Create Screen (Screens:edit; capacity is set by publishing a layout).
+ */
+export const createScreen = async (screenInput: ScreenInput, options?: Parameters<typeof apiFetch>[1]): Promise<createScreenResponse> => {
+
+  return apiFetch<createScreenResponse>(getCreateScreenUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(screenInput)
+  }
+);}
+
+
+
+
+
+export const getCreateScreenMutationKey = () => ['createScreen'] as const;
+
+export const getCreateScreenMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createScreen>>, TError,CreateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createScreen>>, TError,CreateScreenMutationVariables, TContext> => {
+
+const mutationKey = getCreateScreenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createScreen>>, CreateScreenMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createScreen(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateScreenMutationResult = NonNullable<Awaited<ReturnType<typeof createScreen>>>
+    export type CreateScreenMutationBody = ScreenInput
+    export type CreateScreenMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type CreateScreenMutationVariables = {data: ScreenInput}
+
+    /** @summary Create Screen (Screens:edit; capacity is set by publishing a layout). */
+export const useCreateScreen = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createScreen>>, TError,CreateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createScreen>>,
+        TError,
+        CreateScreenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateScreenMutationOptions(options), queryClient);
+    }
+
+export type getScreenResponse200 = {
+  data: Screen
+  status: 200
+}
+
+export type getScreenResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getScreenResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getScreenResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getScreenResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getScreenResponseSuccess = (getScreenResponse200) & {
+  headers: Headers;
+};
+export type getScreenResponseError = (getScreenResponse400 | getScreenResponse401 | getScreenResponse403 | getScreenResponse404) & {
+  headers: Headers;
+};
+
+export type getScreenResponse = (getScreenResponseSuccess | getScreenResponseError)
+
+export const getGetScreenUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}`
+}
+
+/**
+ * @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas).
+ */
+export const getScreen = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getScreenResponse> => {
+
+  return apiFetch<getScreenResponse>(getGetScreenUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScreenQueryKey = (id: number,) => {
+    return [
+    `/api/admin/screens/${id}`
+    ] as const;
+    }
+
+
+export const getGetScreenQueryOptions = <TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScreenQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScreen>>> = ({ signal }) => getScreen(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetScreenQueryResult = NonNullable<Awaited<ReturnType<typeof getScreen>>>
+export type GetScreenQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreen>>,
+          TError,
+          Awaited<ReturnType<typeof getScreen>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreen>>,
+          TError,
+          Awaited<ReturnType<typeof getScreen>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetScreenQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateScreenResponse200 = {
+  data: Screen
+  status: 200
+}
+
+export type updateScreenResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateScreenResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateScreenResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateScreenResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateScreenResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateScreenResponseSuccess = (updateScreenResponse200) & {
+  headers: Headers;
+};
+export type updateScreenResponseError = (updateScreenResponse400 | updateScreenResponse401 | updateScreenResponse403 | updateScreenResponse404 | updateScreenResponse409) & {
+  headers: Headers;
+};
+
+export type updateScreenResponse = (updateScreenResponseSuccess | updateScreenResponseError)
+
+export const getUpdateScreenUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}`
+}
+
+/**
+ * @summary Replace Screen (send rowVersion; 409 STALE_WRITE if it changed) (Screens:edit; capacity is set by publishing a layout).
+ */
+export const updateScreen = async (id: number,
+    screenUpdate: ScreenUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<updateScreenResponse> => {
+
+  return apiFetch<updateScreenResponse>(getUpdateScreenUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(screenUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateScreenMutationKey = () => ['updateScreen'] as const;
+
+export const getUpdateScreenMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateScreen>>, TError,UpdateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateScreen>>, TError,UpdateScreenMutationVariables, TContext> => {
+
+const mutationKey = getUpdateScreenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateScreen>>, UpdateScreenMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateScreen(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateScreenMutationResult = NonNullable<Awaited<ReturnType<typeof updateScreen>>>
+    export type UpdateScreenMutationBody = ScreenUpdate
+    export type UpdateScreenMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateScreenMutationVariables = {id: number;data: ScreenUpdate}
+
+    /** @summary Replace Screen (send rowVersion; 409 STALE_WRITE if it changed) (Screens:edit; capacity is set by publishing a layout). */
+export const useUpdateScreen = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateScreen>>, TError,UpdateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateScreen>>,
+        TError,
+        UpdateScreenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateScreenMutationOptions(options), queryClient);
+    }
+
+export type activateScreenResponse200 = {
+  data: Screen
+  status: 200
+}
+
+export type activateScreenResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type activateScreenResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type activateScreenResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type activateScreenResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type activateScreenResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type activateScreenResponseSuccess = (activateScreenResponse200) & {
+  headers: Headers;
+};
+export type activateScreenResponseError = (activateScreenResponse400 | activateScreenResponse401 | activateScreenResponse403 | activateScreenResponse404 | activateScreenResponse409) & {
+  headers: Headers;
+};
+
+export type activateScreenResponse = (activateScreenResponseSuccess | activateScreenResponseError)
+
+export const getActivateScreenUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/activate`
+}
+
+/**
+ * @summary Activate Screen (Screens:edit; capacity is set by publishing a layout).
+ */
+export const activateScreen = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<activateScreenResponse> => {
+
+  return apiFetch<activateScreenResponse>(getActivateScreenUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getActivateScreenMutationKey = () => ['activateScreen'] as const;
+
+export const getActivateScreenMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateScreen>>, TError,ActivateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activateScreen>>, TError,ActivateScreenMutationVariables, TContext> => {
+
+const mutationKey = getActivateScreenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateScreen>>, ActivateScreenMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activateScreen(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivateScreenMutationResult = NonNullable<Awaited<ReturnType<typeof activateScreen>>>
+    export type ActivateScreenMutationBody = RowVersionInput
+    export type ActivateScreenMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ActivateScreenMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate Screen (Screens:edit; capacity is set by publishing a layout). */
+export const useActivateScreen = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateScreen>>, TError,ActivateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activateScreen>>,
+        TError,
+        ActivateScreenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivateScreenMutationOptions(options), queryClient);
+    }
+
+export type deactivateScreenResponse200 = {
+  data: Screen
+  status: 200
+}
+
+export type deactivateScreenResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deactivateScreenResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deactivateScreenResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deactivateScreenResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deactivateScreenResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deactivateScreenResponseSuccess = (deactivateScreenResponse200) & {
+  headers: Headers;
+};
+export type deactivateScreenResponseError = (deactivateScreenResponse400 | deactivateScreenResponse401 | deactivateScreenResponse403 | deactivateScreenResponse404 | deactivateScreenResponse409) & {
+  headers: Headers;
+};
+
+export type deactivateScreenResponse = (deactivateScreenResponseSuccess | deactivateScreenResponseError)
+
+export const getDeactivateScreenUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate Screen (Screens:edit; capacity is set by publishing a layout).
+ */
+export const deactivateScreen = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<deactivateScreenResponse> => {
+
+  return apiFetch<deactivateScreenResponse>(getDeactivateScreenUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getDeactivateScreenMutationKey = () => ['deactivateScreen'] as const;
+
+export const getDeactivateScreenMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateScreen>>, TError,DeactivateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deactivateScreen>>, TError,DeactivateScreenMutationVariables, TContext> => {
+
+const mutationKey = getDeactivateScreenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deactivateScreen>>, DeactivateScreenMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deactivateScreen(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeactivateScreenMutationResult = NonNullable<Awaited<ReturnType<typeof deactivateScreen>>>
+    export type DeactivateScreenMutationBody = RowVersionInput
+    export type DeactivateScreenMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeactivateScreenMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate Screen (Screens:edit; capacity is set by publishing a layout). */
+export const useDeactivateScreen = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateScreen>>, TError,DeactivateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deactivateScreen>>,
+        TError,
+        DeactivateScreenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeactivateScreenMutationOptions(options), queryClient);
+    }
+
+export type getScreenFormatsResponse200 = {
+  data: ScreenFormats
+  status: 200
+}
+
+export type getScreenFormatsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getScreenFormatsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getScreenFormatsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getScreenFormatsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getScreenFormatsResponseSuccess = (getScreenFormatsResponse200) & {
+  headers: Headers;
+};
+export type getScreenFormatsResponseError = (getScreenFormatsResponse400 | getScreenFormatsResponse401 | getScreenFormatsResponse403 | getScreenFormatsResponse404) & {
+  headers: Headers;
+};
+
+export type getScreenFormatsResponse = (getScreenFormatsResponseSuccess | getScreenFormatsResponseError)
+
+export const getGetScreenFormatsUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/formats`
+}
+
+/**
+ * @summary Supported movie formats, with the screen rowVersion (Screens:read)
+ */
+export const getScreenFormats = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getScreenFormatsResponse> => {
+
+  return apiFetch<getScreenFormatsResponse>(getGetScreenFormatsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScreenFormatsQueryKey = (id: number,) => {
+    return [
+    `/api/admin/screens/${id}/formats`
+    ] as const;
+    }
+
+
+export const getGetScreenFormatsQueryOptions = <TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScreenFormatsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScreenFormats>>> = ({ signal }) => getScreenFormats(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetScreenFormatsQueryResult = NonNullable<Awaited<ReturnType<typeof getScreenFormats>>>
+export type GetScreenFormatsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreenFormats>>,
+          TError,
+          Awaited<ReturnType<typeof getScreenFormats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreenFormats>>,
+          TError,
+          Awaited<ReturnType<typeof getScreenFormats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetScreenFormatsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceScreenFormatsResponse200 = {
+  data: ScreenFormats
+  status: 200
+}
+
+export type replaceScreenFormatsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceScreenFormatsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceScreenFormatsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceScreenFormatsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceScreenFormatsResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceScreenFormatsResponseSuccess = (replaceScreenFormatsResponse200) & {
+  headers: Headers;
+};
+export type replaceScreenFormatsResponseError = (replaceScreenFormatsResponse400 | replaceScreenFormatsResponse401 | replaceScreenFormatsResponse403 | replaceScreenFormatsResponse404 | replaceScreenFormatsResponse409) & {
+  headers: Headers;
+};
+
+export type replaceScreenFormatsResponse = (replaceScreenFormatsResponseSuccess | replaceScreenFormatsResponseError)
+
+export const getReplaceScreenFormatsUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/formats`
+}
+
+/**
+ * @summary Replace the supported movie formats; send the screen rowVersion (Screens:edit)
+ */
+export const replaceScreenFormats = async (id: number,
+    replaceScreenFormatsBody: ReplaceScreenFormatsBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceScreenFormatsResponse> => {
+
+  return apiFetch<replaceScreenFormatsResponse>(getReplaceScreenFormatsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceScreenFormatsBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceScreenFormatsMutationKey = () => ['replaceScreenFormats'] as const;
+
+export const getReplaceScreenFormatsMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceScreenFormats>>, TError,ReplaceScreenFormatsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceScreenFormats>>, TError,ReplaceScreenFormatsMutationVariables, TContext> => {
+
+const mutationKey = getReplaceScreenFormatsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceScreenFormats>>, ReplaceScreenFormatsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceScreenFormats(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceScreenFormatsMutationResult = NonNullable<Awaited<ReturnType<typeof replaceScreenFormats>>>
+    export type ReplaceScreenFormatsMutationBody = ReplaceScreenFormatsBody
+    export type ReplaceScreenFormatsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceScreenFormatsMutationVariables = {id: number;data: ReplaceScreenFormatsBody}
+
+    /** @summary Replace the supported movie formats; send the screen rowVersion (Screens:edit) */
+export const useReplaceScreenFormats = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceScreenFormats>>, TError,ReplaceScreenFormatsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceScreenFormats>>,
+        TError,
+        ReplaceScreenFormatsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceScreenFormatsMutationOptions(options), queryClient);
+    }
+
+export type listScreenLayoutsResponse200 = {
+  data: ScreenLayoutPage
+  status: 200
+}
+
+export type listScreenLayoutsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listScreenLayoutsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listScreenLayoutsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listScreenLayoutsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listScreenLayoutsResponseSuccess = (listScreenLayoutsResponse200) & {
+  headers: Headers;
+};
+export type listScreenLayoutsResponseError = (listScreenLayoutsResponse400 | listScreenLayoutsResponse401 | listScreenLayoutsResponse403 | listScreenLayoutsResponse404) & {
+  headers: Headers;
+};
+
+export type listScreenLayoutsResponse = (listScreenLayoutsResponseSuccess | listScreenLayoutsResponseError)
+
+export const getListScreenLayoutsUrl = (id: number,
+    params?: ListScreenLayoutsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/screens/${id}/layouts?${stringifiedParams}` : `/api/admin/screens/${id}/layouts`
+}
+
+/**
+ * @summary Layout versions of a screen (no seats), newest first (Screens:read)
+ */
+export const listScreenLayouts = async (id: number,
+    params?: ListScreenLayoutsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listScreenLayoutsResponse> => {
+
+  return apiFetch<listScreenLayoutsResponse>(getListScreenLayoutsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListScreenLayoutsQueryKey = (id: number,
+    params?: ListScreenLayoutsParams,) => {
+    return [
+    `/api/admin/screens/${id}/layouts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListScreenLayoutsQueryOptions = <TData = Awaited<ReturnType<typeof listScreenLayouts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    params?: ListScreenLayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListScreenLayoutsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listScreenLayouts>>> = ({ signal }) => listScreenLayouts(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListScreenLayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof listScreenLayouts>>>
+export type ListScreenLayoutsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Layout versions of a screen (no seats), newest first (Screens:read) */
+export function useListScreenLayouts<TData = Awaited<ReturnType<typeof listScreenLayouts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params: undefined |  ListScreenLayoutsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listScreenLayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listScreenLayouts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Layout versions of a screen (no seats), newest first (Screens:read) */
+export function useListScreenLayouts<TData = Awaited<ReturnType<typeof listScreenLayouts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListScreenLayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listScreenLayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listScreenLayouts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Layout versions of a screen (no seats), newest first (Screens:read) */
+export function useListScreenLayouts<TData = Awaited<ReturnType<typeof listScreenLayouts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListScreenLayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Layout versions of a screen (no seats), newest first (Screens:read) */
+export function useListScreenLayouts<TData = Awaited<ReturnType<typeof listScreenLayouts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListScreenLayoutsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreenLayouts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListScreenLayoutsQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type discardScreenLayoutDraftResponse204 = {
+  data: void
+  status: 204
+}
+
+export type discardScreenLayoutDraftResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type discardScreenLayoutDraftResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type discardScreenLayoutDraftResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type discardScreenLayoutDraftResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type discardScreenLayoutDraftResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type discardScreenLayoutDraftResponseSuccess = (discardScreenLayoutDraftResponse204) & {
+  headers: Headers;
+};
+export type discardScreenLayoutDraftResponseError = (discardScreenLayoutDraftResponse400 | discardScreenLayoutDraftResponse401 | discardScreenLayoutDraftResponse403 | discardScreenLayoutDraftResponse404 | discardScreenLayoutDraftResponse409) & {
+  headers: Headers;
+};
+
+export type discardScreenLayoutDraftResponse = (discardScreenLayoutDraftResponseSuccess | discardScreenLayoutDraftResponseError)
+
+export const getDiscardScreenLayoutDraftUrl = (id: number,
+    params: DiscardScreenLayoutDraftParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/screens/${id}/layouts/draft?${stringifiedParams}` : `/api/admin/screens/${id}/layouts/draft`
+}
+
+/**
+ * @summary Discard the draft; rowVersion in the query (Screens:edit)
+ */
+export const discardScreenLayoutDraft = async (id: number,
+    params: DiscardScreenLayoutDraftParams, options?: Parameters<typeof apiFetch>[1]): Promise<discardScreenLayoutDraftResponse> => {
+
+  return apiFetch<discardScreenLayoutDraftResponse>(getDiscardScreenLayoutDraftUrl(id,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscardScreenLayoutDraftMutationKey = () => ['discardScreenLayoutDraft'] as const;
+
+export const getDiscardScreenLayoutDraftMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardScreenLayoutDraft>>, TError,DiscardScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardScreenLayoutDraft>>, TError,DiscardScreenLayoutDraftMutationVariables, TContext> => {
+
+const mutationKey = getDiscardScreenLayoutDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardScreenLayoutDraft>>, DiscardScreenLayoutDraftMutationVariables> = (props) => {
+          const {id,params} = props ?? {};
+
+          return  discardScreenLayoutDraft(id,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardScreenLayoutDraftMutationResult = NonNullable<Awaited<ReturnType<typeof discardScreenLayoutDraft>>>
+
+    export type DiscardScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DiscardScreenLayoutDraftMutationVariables = {id: number;params: DiscardScreenLayoutDraftParams}
+
+    /** @summary Discard the draft; rowVersion in the query (Screens:edit) */
+export const useDiscardScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardScreenLayoutDraft>>, TError,DiscardScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardScreenLayoutDraft>>,
+        TError,
+        DiscardScreenLayoutDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardScreenLayoutDraftMutationOptions(options), queryClient);
+    }
+
+export type saveScreenLayoutDraftResponse200 = {
+  data: ScreenLayoutDetail
+  status: 200
+}
+
+export type saveScreenLayoutDraftResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type saveScreenLayoutDraftResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type saveScreenLayoutDraftResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type saveScreenLayoutDraftResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type saveScreenLayoutDraftResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type saveScreenLayoutDraftResponseSuccess = (saveScreenLayoutDraftResponse200) & {
+  headers: Headers;
+};
+export type saveScreenLayoutDraftResponseError = (saveScreenLayoutDraftResponse400 | saveScreenLayoutDraftResponse401 | saveScreenLayoutDraftResponse403 | saveScreenLayoutDraftResponse404 | saveScreenLayoutDraftResponse409) & {
+  headers: Headers;
+};
+
+export type saveScreenLayoutDraftResponse = (saveScreenLayoutDraftResponseSuccess | saveScreenLayoutDraftResponseError)
+
+export const getSaveScreenLayoutDraftUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/layouts/draft`
+}
+
+/**
+ * @summary Create (rowVersion null) or replace the screen's draft layout: 1–1,000 seats, unique labels and cells inside the grid, one row label per grid row, active categories, couples as adjacent pairs. 400 details point at body.seats.<i>.<field> (Screens:edit)
+ */
+export const saveScreenLayoutDraft = async (id: number,
+    saveScreenLayoutDraftBody: SaveScreenLayoutDraftBody, options?: Parameters<typeof apiFetch>[1]): Promise<saveScreenLayoutDraftResponse> => {
+
+  return apiFetch<saveScreenLayoutDraftResponse>(getSaveScreenLayoutDraftUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveScreenLayoutDraftBody)
+  }
+);}
+
+
+
+
+
+export const getSaveScreenLayoutDraftMutationKey = () => ['saveScreenLayoutDraft'] as const;
+
+export const getSaveScreenLayoutDraftMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveScreenLayoutDraft>>, TError,SaveScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveScreenLayoutDraft>>, TError,SaveScreenLayoutDraftMutationVariables, TContext> => {
+
+const mutationKey = getSaveScreenLayoutDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveScreenLayoutDraft>>, SaveScreenLayoutDraftMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveScreenLayoutDraft(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveScreenLayoutDraftMutationResult = NonNullable<Awaited<ReturnType<typeof saveScreenLayoutDraft>>>
+    export type SaveScreenLayoutDraftMutationBody = SaveScreenLayoutDraftBody
+    export type SaveScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type SaveScreenLayoutDraftMutationVariables = {id: number;data: SaveScreenLayoutDraftBody}
+
+    /** @summary Create (rowVersion null) or replace the screen's draft layout: 1–1,000 seats, unique labels and cells inside the grid, one row label per grid row, active categories, couples as adjacent pairs. 400 details point at body.seats.<i>.<field> (Screens:edit) */
+export const useSaveScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveScreenLayoutDraft>>, TError,SaveScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveScreenLayoutDraft>>,
+        TError,
+        SaveScreenLayoutDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveScreenLayoutDraftMutationOptions(options), queryClient);
+    }
+
+export type publishScreenLayoutDraftResponse200 = {
+  data: ScreenLayoutDetail
+  status: 200
+}
+
+export type publishScreenLayoutDraftResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type publishScreenLayoutDraftResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type publishScreenLayoutDraftResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type publishScreenLayoutDraftResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type publishScreenLayoutDraftResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type publishScreenLayoutDraftResponseSuccess = (publishScreenLayoutDraftResponse200) & {
+  headers: Headers;
+};
+export type publishScreenLayoutDraftResponseError = (publishScreenLayoutDraftResponse400 | publishScreenLayoutDraftResponse401 | publishScreenLayoutDraftResponse403 | publishScreenLayoutDraftResponse404 | publishScreenLayoutDraftResponse409) & {
+  headers: Headers;
+};
+
+export type publishScreenLayoutDraftResponse = (publishScreenLayoutDraftResponseSuccess | publishScreenLayoutDraftResponseError)
+
+export const getPublishScreenLayoutDraftUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/layouts/draft/publish`
+}
+
+/**
+ * @summary Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit)
+ */
+export const publishScreenLayoutDraft = async (id: number,
+    publishScreenLayoutDraftBody: PublishScreenLayoutDraftBody, options?: Parameters<typeof apiFetch>[1]): Promise<publishScreenLayoutDraftResponse> => {
+
+  return apiFetch<publishScreenLayoutDraftResponse>(getPublishScreenLayoutDraftUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(publishScreenLayoutDraftBody)
+  }
+);}
+
+
+
+
+
+export const getPublishScreenLayoutDraftMutationKey = () => ['publishScreenLayoutDraft'] as const;
+
+export const getPublishScreenLayoutDraftMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext> => {
+
+const mutationKey = getPublishScreenLayoutDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, PublishScreenLayoutDraftMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  publishScreenLayoutDraft(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishScreenLayoutDraftMutationResult = NonNullable<Awaited<ReturnType<typeof publishScreenLayoutDraft>>>
+    export type PublishScreenLayoutDraftMutationBody = PublishScreenLayoutDraftBody
+    export type PublishScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PublishScreenLayoutDraftMutationVariables = {id: number;data: PublishScreenLayoutDraftBody}
+
+    /** @summary Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit) */
+export const usePublishScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof publishScreenLayoutDraft>>,
+        TError,
+        PublishScreenLayoutDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishScreenLayoutDraftMutationOptions(options), queryClient);
+    }
+
+export type getScreenLayoutResponse200 = {
+  data: ScreenLayoutDetail
+  status: 200
+}
+
+export type getScreenLayoutResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getScreenLayoutResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getScreenLayoutResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getScreenLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getScreenLayoutResponseSuccess = (getScreenLayoutResponse200) & {
+  headers: Headers;
+};
+export type getScreenLayoutResponseError = (getScreenLayoutResponse400 | getScreenLayoutResponse401 | getScreenLayoutResponse403 | getScreenLayoutResponse404) & {
+  headers: Headers;
+};
+
+export type getScreenLayoutResponse = (getScreenLayoutResponseSuccess | getScreenLayoutResponseError)
+
+export const getGetScreenLayoutUrl = (id: number,
+    layoutId: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/layouts/${layoutId}`
+}
+
+/**
+ * @summary One layout version with its seat map (one query) (Screens:read)
+ */
+export const getScreenLayout = async (id: number,
+    layoutId: number, options?: Parameters<typeof apiFetch>[1]): Promise<getScreenLayoutResponse> => {
+
+  return apiFetch<getScreenLayoutResponse>(getGetScreenLayoutUrl(id,layoutId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScreenLayoutQueryKey = (id: number,
+    layoutId: number,) => {
+    return [
+    `/api/admin/screens/${id}/layouts/${layoutId}`
+    ] as const;
+    }
+
+
+export const getGetScreenLayoutQueryOptions = <TData = Awaited<ReturnType<typeof getScreenLayout>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    layoutId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScreenLayoutQueryKey(id,layoutId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScreenLayout>>> = ({ signal }) => getScreenLayout(id,layoutId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && layoutId !== null && layoutId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetScreenLayoutQueryResult = NonNullable<Awaited<ReturnType<typeof getScreenLayout>>>
+export type GetScreenLayoutQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One layout version with its seat map (one query) (Screens:read) */
+export function useGetScreenLayout<TData = Awaited<ReturnType<typeof getScreenLayout>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    layoutId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreenLayout>>,
+          TError,
+          Awaited<ReturnType<typeof getScreenLayout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One layout version with its seat map (one query) (Screens:read) */
+export function useGetScreenLayout<TData = Awaited<ReturnType<typeof getScreenLayout>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    layoutId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getScreenLayout>>,
+          TError,
+          Awaited<ReturnType<typeof getScreenLayout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One layout version with its seat map (one query) (Screens:read) */
+export function useGetScreenLayout<TData = Awaited<ReturnType<typeof getScreenLayout>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    layoutId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One layout version with its seat map (one query) (Screens:read) */
+export function useGetScreenLayout<TData = Awaited<ReturnType<typeof getScreenLayout>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    layoutId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenLayout>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetScreenLayoutQueryOptions(id,layoutId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getOnlineSeatRulesResponse200 = {
+  data: OnlineSeatRules
+  status: 200
+}
+
+export type getOnlineSeatRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getOnlineSeatRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getOnlineSeatRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getOnlineSeatRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getOnlineSeatRulesResponseSuccess = (getOnlineSeatRulesResponse200) & {
+  headers: Headers;
+};
+export type getOnlineSeatRulesResponseError = (getOnlineSeatRulesResponse400 | getOnlineSeatRulesResponse401 | getOnlineSeatRulesResponse403 | getOnlineSeatRulesResponse404) & {
+  headers: Headers;
+};
+
+export type getOnlineSeatRulesResponse = (getOnlineSeatRulesResponseSuccess | getOnlineSeatRulesResponseError)
+
+export const getGetOnlineSeatRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/online-seat-rules`
+}
+
+/**
+ * @summary Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read)
+ */
+export const getOnlineSeatRules = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getOnlineSeatRulesResponse> => {
+
+  return apiFetch<getOnlineSeatRulesResponse>(getGetOnlineSeatRulesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOnlineSeatRulesQueryKey = (id: number,) => {
+    return [
+    `/api/admin/screens/${id}/online-seat-rules`
+    ] as const;
+    }
+
+
+export const getGetOnlineSeatRulesQueryOptions = <TData = Awaited<ReturnType<typeof getOnlineSeatRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOnlineSeatRulesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOnlineSeatRules>>> = ({ signal }) => getOnlineSeatRules(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOnlineSeatRulesQueryResult = NonNullable<Awaited<ReturnType<typeof getOnlineSeatRules>>>
+export type GetOnlineSeatRulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read) */
+export function useGetOnlineSeatRules<TData = Awaited<ReturnType<typeof getOnlineSeatRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOnlineSeatRules>>,
+          TError,
+          Awaited<ReturnType<typeof getOnlineSeatRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read) */
+export function useGetOnlineSeatRules<TData = Awaited<ReturnType<typeof getOnlineSeatRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOnlineSeatRules>>,
+          TError,
+          Awaited<ReturnType<typeof getOnlineSeatRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read) */
+export function useGetOnlineSeatRules<TData = Awaited<ReturnType<typeof getOnlineSeatRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read) */
+export function useGetOnlineSeatRules<TData = Awaited<ReturnType<typeof getOnlineSeatRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnlineSeatRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOnlineSeatRulesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceOnlineSeatRulesResponse200 = {
+  data: OnlineSeatRules
+  status: 200
+}
+
+export type replaceOnlineSeatRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceOnlineSeatRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceOnlineSeatRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceOnlineSeatRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceOnlineSeatRulesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceOnlineSeatRulesResponseSuccess = (replaceOnlineSeatRulesResponse200) & {
+  headers: Headers;
+};
+export type replaceOnlineSeatRulesResponseError = (replaceOnlineSeatRulesResponse400 | replaceOnlineSeatRulesResponse401 | replaceOnlineSeatRulesResponse403 | replaceOnlineSeatRulesResponse404 | replaceOnlineSeatRulesResponse409) & {
+  headers: Headers;
+};
+
+export type replaceOnlineSeatRulesResponse = (replaceOnlineSeatRulesResponseSuccess | replaceOnlineSeatRulesResponseError)
+
+export const getReplaceOnlineSeatRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/online-seat-rules`
+}
+
+/**
+ * @summary Replace the online seat rules; each sets exactly one of releaseMinutesBeforeShow or maxOnlinePercent; channels must be ONLINE (Screens:edit)
+ */
+export const replaceOnlineSeatRules = async (id: number,
+    replaceOnlineSeatRulesBody: ReplaceOnlineSeatRulesBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceOnlineSeatRulesResponse> => {
+
+  return apiFetch<replaceOnlineSeatRulesResponse>(getReplaceOnlineSeatRulesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceOnlineSeatRulesBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceOnlineSeatRulesMutationKey = () => ['replaceOnlineSeatRules'] as const;
+
+export const getReplaceOnlineSeatRulesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOnlineSeatRules>>, TError,ReplaceOnlineSeatRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceOnlineSeatRules>>, TError,ReplaceOnlineSeatRulesMutationVariables, TContext> => {
+
+const mutationKey = getReplaceOnlineSeatRulesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceOnlineSeatRules>>, ReplaceOnlineSeatRulesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceOnlineSeatRules(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceOnlineSeatRulesMutationResult = NonNullable<Awaited<ReturnType<typeof replaceOnlineSeatRules>>>
+    export type ReplaceOnlineSeatRulesMutationBody = ReplaceOnlineSeatRulesBody
+    export type ReplaceOnlineSeatRulesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceOnlineSeatRulesMutationVariables = {id: number;data: ReplaceOnlineSeatRulesBody}
+
+    /** @summary Replace the online seat rules; each sets exactly one of releaseMinutesBeforeShow or maxOnlinePercent; channels must be ONLINE (Screens:edit) */
+export const useReplaceOnlineSeatRules = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOnlineSeatRules>>, TError,ReplaceOnlineSeatRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceOnlineSeatRules>>,
+        TError,
+        ReplaceOnlineSeatRulesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceOnlineSeatRulesMutationOptions(options), queryClient);
+    }
+
+export type listSeatBlocksResponse200 = {
+  data: SeatBlockPage
+  status: 200
+}
+
+export type listSeatBlocksResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listSeatBlocksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listSeatBlocksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listSeatBlocksResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listSeatBlocksResponseSuccess = (listSeatBlocksResponse200) & {
+  headers: Headers;
+};
+export type listSeatBlocksResponseError = (listSeatBlocksResponse400 | listSeatBlocksResponse401 | listSeatBlocksResponse403 | listSeatBlocksResponse404) & {
+  headers: Headers;
+};
+
+export type listSeatBlocksResponse = (listSeatBlocksResponseSuccess | listSeatBlocksResponseError)
+
+export const getListSeatBlocksUrl = (id: number,
+    params?: ListSeatBlocksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/screens/${id}/seat-blocks?${stringifiedParams}` : `/api/admin/screens/${id}/seat-blocks`
+}
+
+/**
+ * @summary Seat blocks of a screen, paginated; active = not released and not ended (Screens:read)
+ */
+export const listSeatBlocks = async (id: number,
+    params?: ListSeatBlocksParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatBlocksResponse> => {
+
+  return apiFetch<listSeatBlocksResponse>(getListSeatBlocksUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSeatBlocksQueryKey = (id: number,
+    params?: ListSeatBlocksParams,) => {
+    return [
+    `/api/admin/screens/${id}/seat-blocks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSeatBlocksQueryOptions = <TData = Awaited<ReturnType<typeof listSeatBlocks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    params?: ListSeatBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSeatBlocksQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSeatBlocks>>> = ({ signal }) => listSeatBlocks(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSeatBlocksQueryResult = NonNullable<Awaited<ReturnType<typeof listSeatBlocks>>>
+export type ListSeatBlocksQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Seat blocks of a screen, paginated; active = not released and not ended (Screens:read) */
+export function useListSeatBlocks<TData = Awaited<ReturnType<typeof listSeatBlocks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params: undefined |  ListSeatBlocksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSeatBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof listSeatBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat blocks of a screen, paginated; active = not released and not ended (Screens:read) */
+export function useListSeatBlocks<TData = Awaited<ReturnType<typeof listSeatBlocks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListSeatBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSeatBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof listSeatBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat blocks of a screen, paginated; active = not released and not ended (Screens:read) */
+export function useListSeatBlocks<TData = Awaited<ReturnType<typeof listSeatBlocks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListSeatBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat blocks of a screen, paginated; active = not released and not ended (Screens:read) */
+export function useListSeatBlocks<TData = Awaited<ReturnType<typeof listSeatBlocks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListSeatBlocksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatBlocks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSeatBlocksQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createSeatBlocksResponse201 = {
+  data: SeatBlockList
+  status: 201
+}
+
+export type createSeatBlocksResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createSeatBlocksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createSeatBlocksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createSeatBlocksResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createSeatBlocksResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createSeatBlocksResponseSuccess = (createSeatBlocksResponse201) & {
+  headers: Headers;
+};
+export type createSeatBlocksResponseError = (createSeatBlocksResponse400 | createSeatBlocksResponse401 | createSeatBlocksResponse403 | createSeatBlocksResponse404 | createSeatBlocksResponse409) & {
+  headers: Headers;
+};
+
+export type createSeatBlocksResponse = (createSeatBlocksResponseSuccess | createSeatBlocksResponseError)
+
+export const getCreateSeatBlocksUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/seat-blocks`
+}
+
+/**
+ * @summary Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)
+ */
+export const createSeatBlocks = async (id: number,
+    createSeatBlocksBody: CreateSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<createSeatBlocksResponse> => {
+
+  return apiFetch<createSeatBlocksResponse>(getCreateSeatBlocksUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createSeatBlocksBody)
+  }
+);}
+
+
+
+
+
+export const getCreateSeatBlocksMutationKey = () => ['createSeatBlocks'] as const;
+
+export const getCreateSeatBlocksMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext> => {
+
+const mutationKey = getCreateSeatBlocksMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSeatBlocks>>, CreateSeatBlocksMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createSeatBlocks(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSeatBlocksMutationResult = NonNullable<Awaited<ReturnType<typeof createSeatBlocks>>>
+    export type CreateSeatBlocksMutationBody = CreateSeatBlocksBody
+    export type CreateSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateSeatBlocksMutationVariables = {id: number;data: CreateSeatBlocksBody}
+
+    /** @summary Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit) */
+export const useCreateSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSeatBlocks>>,
+        TError,
+        CreateSeatBlocksMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSeatBlocksMutationOptions(options), queryClient);
+    }
+
+export type releaseSeatBlockResponse200 = {
+  data: SeatBlock
+  status: 200
+}
+
+export type releaseSeatBlockResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type releaseSeatBlockResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type releaseSeatBlockResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type releaseSeatBlockResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type releaseSeatBlockResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type releaseSeatBlockResponseSuccess = (releaseSeatBlockResponse200) & {
+  headers: Headers;
+};
+export type releaseSeatBlockResponseError = (releaseSeatBlockResponse400 | releaseSeatBlockResponse401 | releaseSeatBlockResponse403 | releaseSeatBlockResponse404 | releaseSeatBlockResponse409) & {
+  headers: Headers;
+};
+
+export type releaseSeatBlockResponse = (releaseSeatBlockResponseSuccess | releaseSeatBlockResponseError)
+
+export const getReleaseSeatBlockUrl = (id: number,
+    blockId: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/seat-blocks/${blockId}/release`
+}
+
+/**
+ * @summary Release (unblock) a seat block now; writes seat status history (Screens:edit)
+ */
+export const releaseSeatBlock = async (id: number,
+    blockId: number, options?: Parameters<typeof apiFetch>[1]): Promise<releaseSeatBlockResponse> => {
+
+  return apiFetch<releaseSeatBlockResponse>(getReleaseSeatBlockUrl(id,blockId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReleaseSeatBlockMutationKey = () => ['releaseSeatBlock'] as const;
+
+export const getReleaseSeatBlockMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlock>>, TError,ReleaseSeatBlockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlock>>, TError,ReleaseSeatBlockMutationVariables, TContext> => {
+
+const mutationKey = getReleaseSeatBlockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseSeatBlock>>, ReleaseSeatBlockMutationVariables> = (props) => {
+          const {id,blockId} = props ?? {};
+
+          return  releaseSeatBlock(id,blockId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseSeatBlockMutationResult = NonNullable<Awaited<ReturnType<typeof releaseSeatBlock>>>
+
+    export type ReleaseSeatBlockMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReleaseSeatBlockMutationVariables = {id: number;blockId: number}
+
+    /** @summary Release (unblock) a seat block now; writes seat status history (Screens:edit) */
+export const useReleaseSeatBlock = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlock>>, TError,ReleaseSeatBlockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof releaseSeatBlock>>,
+        TError,
+        ReleaseSeatBlockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReleaseSeatBlockMutationOptions(options), queryClient);
+    }
+
+export type listSeatStatusHistoryResponse200 = {
+  data: SeatStatusHistoryPage
+  status: 200
+}
+
+export type listSeatStatusHistoryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listSeatStatusHistoryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listSeatStatusHistoryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listSeatStatusHistoryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listSeatStatusHistoryResponseSuccess = (listSeatStatusHistoryResponse200) & {
+  headers: Headers;
+};
+export type listSeatStatusHistoryResponseError = (listSeatStatusHistoryResponse400 | listSeatStatusHistoryResponse401 | listSeatStatusHistoryResponse403 | listSeatStatusHistoryResponse404) & {
+  headers: Headers;
+};
+
+export type listSeatStatusHistoryResponse = (listSeatStatusHistoryResponseSuccess | listSeatStatusHistoryResponseError)
+
+export const getListSeatStatusHistoryUrl = (id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/screens/${id}/seats/${seatId}/history?${stringifiedParams}` : `/api/admin/screens/${id}/seats/${seatId}/history`
+}
+
+/**
+ * @summary Status history of one seat, newest first (Screens:read)
+ */
+export const listSeatStatusHistory = async (id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatStatusHistoryResponse> => {
+
+  return apiFetch<listSeatStatusHistoryResponse>(getListSeatStatusHistoryUrl(id,seatId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSeatStatusHistoryQueryKey = (id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams,) => {
+    return [
+    `/api/admin/screens/${id}/seats/${seatId}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSeatStatusHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSeatStatusHistoryQueryKey(id,seatId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSeatStatusHistory>>> = ({ signal }) => listSeatStatusHistory(id,seatId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && seatId !== null && seatId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSeatStatusHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listSeatStatusHistory>>>
+export type ListSeatStatusHistoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Status history of one seat, newest first (Screens:read) */
+export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    seatId: number,
+    params: undefined |  ListSeatStatusHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSeatStatusHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listSeatStatusHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Status history of one seat, newest first (Screens:read) */
+export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSeatStatusHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listSeatStatusHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Status history of one seat, newest first (Screens:read) */
+export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Status history of one seat, newest first (Screens:read) */
+export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    seatId: number,
+    params?: ListSeatStatusHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSeatStatusHistoryQueryOptions(id,seatId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type postApiAdminUploadsEntityResponse201 = {
   data: UploadResult
   status: 201
@@ -27192,6 +31519,1200 @@ export const usePostApiAdminUploadsEntity = <TError = BadRequestResponse | Unaut
         TContext
       > => {
       return useMutation(getPostApiAdminUploadsEntityMutationOptions(options), queryClient);
+    }
+
+export type listUsersResponse200 = {
+  data: UserPage
+  status: 200
+}
+
+export type listUsersResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listUsersResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listUsersResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listUsersResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listUsersResponseSuccess = (listUsersResponse200) & {
+  headers: Headers;
+};
+export type listUsersResponseError = (listUsersResponse400 | listUsersResponse401 | listUsersResponse403 | listUsersResponse404) & {
+  headers: Headers;
+};
+
+export type listUsersResponse = (listUsersResponseSuccess | listUsersResponseError)
+
+export const getListUsersUrl = (params?: ListUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/users?${stringifiedParams}` : `/api/admin/users`
+}
+
+/**
+ * @summary Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read)
+ */
+export const listUsers = async (params?: ListUsersParams, options?: Parameters<typeof apiFetch>[1]): Promise<listUsersResponse> => {
+
+  return apiFetch<listUsersResponse>(getListUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListUsersQueryKey = (params?: ListUsersParams,) => {
+    return [
+    `/api/admin/users`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListUsersQueryOptions = <TData = Awaited<ReturnType<typeof listUsers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listUsers>>> = ({ signal }) => listUsers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listUsers>>>
+export type ListUsersQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read) */
+export function useListUsers<TData = Awaited<ReturnType<typeof listUsers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read) */
+export function useListUsers<TData = Awaited<ReturnType<typeof listUsers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read) */
+export function useListUsers<TData = Awaited<ReturnType<typeof listUsers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read) */
+export function useListUsers<TData = Awaited<ReturnType<typeof listUsers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createUserResponse201 = {
+  data: UserDetail
+  status: 201
+}
+
+export type createUserResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createUserResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createUserResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createUserResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createUserResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createUserResponseSuccess = (createUserResponse201) & {
+  headers: Headers;
+};
+export type createUserResponseError = (createUserResponse400 | createUserResponse401 | createUserResponse403 | createUserResponse404 | createUserResponse409) & {
+  headers: Headers;
+};
+
+export type createUserResponse = (createUserResponseSuccess | createUserResponseError)
+
+export const getCreateUserUrl = () => {
+
+
+
+
+  return `/api/admin/users`
+}
+
+/**
+ * @summary Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit)
+ */
+export const createUser = async (createUserBody: CreateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<createUserResponse> => {
+
+  return apiFetch<createUserResponse>(getCreateUserUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createUserBody)
+  }
+);}
+
+
+
+
+
+export const getCreateUserMutationKey = () => ['createUser'] as const;
+
+export const getCreateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext> => {
+
+const mutationKey = getCreateUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createUser>>, CreateUserMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createUser(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateUserMutationResult = NonNullable<Awaited<ReturnType<typeof createUser>>>
+    export type CreateUserMutationBody = CreateUserBody
+    export type CreateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateUserMutationVariables = {data: CreateUserBody}
+
+    /** @summary Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit) */
+export const useCreateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createUser>>,
+        TError,
+        CreateUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateUserMutationOptions(options), queryClient);
+    }
+
+export type listAssignableRolesResponse200 = {
+  data: RoleRefList
+  status: 200
+}
+
+export type listAssignableRolesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listAssignableRolesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listAssignableRolesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listAssignableRolesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listAssignableRolesResponseSuccess = (listAssignableRolesResponse200) & {
+  headers: Headers;
+};
+export type listAssignableRolesResponseError = (listAssignableRolesResponse400 | listAssignableRolesResponse401 | listAssignableRolesResponse403 | listAssignableRolesResponse404) & {
+  headers: Headers;
+};
+
+export type listAssignableRolesResponse = (listAssignableRolesResponseSuccess | listAssignableRolesResponseError)
+
+export const getListAssignableRolesUrl = () => {
+
+
+
+
+  return `/api/admin/users/assignable-roles`
+}
+
+/**
+ * @summary Roles the caller may grant (they hold every permission of the role) (Users:edit)
+ */
+export const listAssignableRoles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listAssignableRolesResponse> => {
+
+  return apiFetch<listAssignableRolesResponse>(getListAssignableRolesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAssignableRolesQueryKey = () => {
+    return [
+    `/api/admin/users/assignable-roles`
+    ] as const;
+    }
+
+
+export const getListAssignableRolesQueryOptions = <TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAssignableRolesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssignableRoles>>> = ({ signal }) => listAssignableRoles({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAssignableRolesQueryResult = NonNullable<Awaited<ReturnType<typeof listAssignableRoles>>>
+export type ListAssignableRolesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAssignableRolesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getUserResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type getUserResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getUserResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getUserResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getUserResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getUserResponseSuccess = (getUserResponse200) & {
+  headers: Headers;
+};
+export type getUserResponseError = (getUserResponse400 | getUserResponse401 | getUserResponse403 | getUserResponse404) & {
+  headers: Headers;
+};
+
+export type getUserResponse = (getUserResponseSuccess | getUserResponseError)
+
+export const getGetUserUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}`
+}
+
+/**
+ * @summary A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read)
+ */
+export const getUser = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getUserResponse> => {
+
+  return apiFetch<getUserResponse>(getGetUserUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserQueryKey = (id: number,) => {
+    return [
+    `/api/admin/users/${id}`
+    ] as const;
+    }
+
+
+export const getGetUserQueryOptions = <TData = Awaited<ReturnType<typeof getUser>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUser>>> = ({ signal }) => getUser(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetUserQueryResult = NonNullable<Awaited<ReturnType<typeof getUser>>>
+export type GetUserQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read) */
+export function useGetUser<TData = Awaited<ReturnType<typeof getUser>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUser>>,
+          TError,
+          Awaited<ReturnType<typeof getUser>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read) */
+export function useGetUser<TData = Awaited<ReturnType<typeof getUser>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUser>>,
+          TError,
+          Awaited<ReturnType<typeof getUser>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read) */
+export function useGetUser<TData = Awaited<ReturnType<typeof getUser>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read) */
+export function useGetUser<TData = Awaited<ReturnType<typeof getUser>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetUserQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateUserResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type updateUserResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateUserResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateUserResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateUserResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateUserResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateUserResponseSuccess = (updateUserResponse200) & {
+  headers: Headers;
+};
+export type updateUserResponseError = (updateUserResponse400 | updateUserResponse401 | updateUserResponse403 | updateUserResponse404 | updateUserResponse409) & {
+  headers: Headers;
+};
+
+export type updateUserResponse = (updateUserResponseSuccess | updateUserResponseError)
+
+export const getUpdateUserUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}`
+}
+
+/**
+ * @summary Update name, email, mobile; send rowVersion (Users:edit)
+ */
+export const updateUser = async (id: number,
+    updateUserBody: UpdateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateUserResponse> => {
+
+  return apiFetch<updateUserResponse>(getUpdateUserUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateUserBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateUserMutationKey = () => ['updateUser'] as const;
+
+export const getUpdateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext> => {
+
+const mutationKey = getUpdateUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateUser>>, UpdateUserMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateUser(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateUserMutationResult = NonNullable<Awaited<ReturnType<typeof updateUser>>>
+    export type UpdateUserMutationBody = UpdateUserBody
+    export type UpdateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateUserMutationVariables = {id: number;data: UpdateUserBody}
+
+    /** @summary Update name, email, mobile; send rowVersion (Users:edit) */
+export const useUpdateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateUser>>,
+        TError,
+        UpdateUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateUserMutationOptions(options), queryClient);
+    }
+
+export type activateUserResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type activateUserResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type activateUserResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type activateUserResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type activateUserResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type activateUserResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type activateUserResponseSuccess = (activateUserResponse200) & {
+  headers: Headers;
+};
+export type activateUserResponseError = (activateUserResponse400 | activateUserResponse401 | activateUserResponse403 | activateUserResponse404 | activateUserResponse409) & {
+  headers: Headers;
+};
+
+export type activateUserResponse = (activateUserResponseSuccess | activateUserResponseError)
+
+export const getActivateUserUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}/activate`
+}
+
+/**
+ * @summary Reactivate a user; never yourself (Users:edit)
+ */
+export const activateUser = async (id: number,
+    activateUserBody: ActivateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<activateUserResponse> => {
+
+  return apiFetch<activateUserResponse>(getActivateUserUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(activateUserBody)
+  }
+);}
+
+
+
+
+
+export const getActivateUserMutationKey = () => ['activateUser'] as const;
+
+export const getActivateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateUser>>, TError,ActivateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activateUser>>, TError,ActivateUserMutationVariables, TContext> => {
+
+const mutationKey = getActivateUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateUser>>, ActivateUserMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activateUser(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivateUserMutationResult = NonNullable<Awaited<ReturnType<typeof activateUser>>>
+    export type ActivateUserMutationBody = ActivateUserBody
+    export type ActivateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ActivateUserMutationVariables = {id: number;data: ActivateUserBody}
+
+    /** @summary Reactivate a user; never yourself (Users:edit) */
+export const useActivateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateUser>>, TError,ActivateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activateUser>>,
+        TError,
+        ActivateUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivateUserMutationOptions(options), queryClient);
+    }
+
+export type replaceUserCinemasResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type replaceUserCinemasResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceUserCinemasResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceUserCinemasResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceUserCinemasResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceUserCinemasResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceUserCinemasResponseSuccess = (replaceUserCinemasResponse200) & {
+  headers: Headers;
+};
+export type replaceUserCinemasResponseError = (replaceUserCinemasResponse400 | replaceUserCinemasResponse401 | replaceUserCinemasResponse403 | replaceUserCinemasResponse404 | replaceUserCinemasResponse409) & {
+  headers: Headers;
+};
+
+export type replaceUserCinemasResponse = (replaceUserCinemasResponseSuccess | replaceUserCinemasResponseError)
+
+export const getReplaceUserCinemasUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}/cinemas`
+}
+
+/**
+ * @summary Replace the user's cinemas (UserCinema); not your own; restricted staff assign only their cinemas (Users:edit)
+ */
+export const replaceUserCinemas = async (id: number,
+    replaceUserCinemasBody: ReplaceUserCinemasBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceUserCinemasResponse> => {
+
+  return apiFetch<replaceUserCinemasResponse>(getReplaceUserCinemasUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceUserCinemasBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceUserCinemasMutationKey = () => ['replaceUserCinemas'] as const;
+
+export const getReplaceUserCinemasMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceUserCinemas>>, TError,ReplaceUserCinemasMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceUserCinemas>>, TError,ReplaceUserCinemasMutationVariables, TContext> => {
+
+const mutationKey = getReplaceUserCinemasMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceUserCinemas>>, ReplaceUserCinemasMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceUserCinemas(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceUserCinemasMutationResult = NonNullable<Awaited<ReturnType<typeof replaceUserCinemas>>>
+    export type ReplaceUserCinemasMutationBody = ReplaceUserCinemasBody
+    export type ReplaceUserCinemasMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceUserCinemasMutationVariables = {id: number;data: ReplaceUserCinemasBody}
+
+    /** @summary Replace the user's cinemas (UserCinema); not your own; restricted staff assign only their cinemas (Users:edit) */
+export const useReplaceUserCinemas = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceUserCinemas>>, TError,ReplaceUserCinemasMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceUserCinemas>>,
+        TError,
+        ReplaceUserCinemasMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceUserCinemasMutationOptions(options), queryClient);
+    }
+
+export type deactivateUserResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type deactivateUserResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deactivateUserResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deactivateUserResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deactivateUserResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deactivateUserResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deactivateUserResponseSuccess = (deactivateUserResponse200) & {
+  headers: Headers;
+};
+export type deactivateUserResponseError = (deactivateUserResponse400 | deactivateUserResponse401 | deactivateUserResponse403 | deactivateUserResponse404 | deactivateUserResponse409) & {
+  headers: Headers;
+};
+
+export type deactivateUserResponse = (deactivateUserResponseSuccess | deactivateUserResponseError)
+
+export const getDeactivateUserUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate and revoke every session in one transaction; never yourself; the last active tenant admin is refused (409 LAST_ADMIN) (Users:edit)
+ */
+export const deactivateUser = async (id: number,
+    deactivateUserBody: DeactivateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<deactivateUserResponse> => {
+
+  return apiFetch<deactivateUserResponse>(getDeactivateUserUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deactivateUserBody)
+  }
+);}
+
+
+
+
+
+export const getDeactivateUserMutationKey = () => ['deactivateUser'] as const;
+
+export const getDeactivateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateUser>>, TError,DeactivateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deactivateUser>>, TError,DeactivateUserMutationVariables, TContext> => {
+
+const mutationKey = getDeactivateUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deactivateUser>>, DeactivateUserMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deactivateUser(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeactivateUserMutationResult = NonNullable<Awaited<ReturnType<typeof deactivateUser>>>
+    export type DeactivateUserMutationBody = DeactivateUserBody
+    export type DeactivateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeactivateUserMutationVariables = {id: number;data: DeactivateUserBody}
+
+    /** @summary Deactivate and revoke every session in one transaction; never yourself; the last active tenant admin is refused (409 LAST_ADMIN) (Users:edit) */
+export const useDeactivateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateUser>>, TError,DeactivateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deactivateUser>>,
+        TError,
+        DeactivateUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeactivateUserMutationOptions(options), queryClient);
+    }
+
+export type resetUserPasswordResponse202 = {
+  data: MessageResponse
+  status: 202
+}
+
+export type resetUserPasswordResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type resetUserPasswordResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type resetUserPasswordResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type resetUserPasswordResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type resetUserPasswordResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type resetUserPasswordResponseSuccess = (resetUserPasswordResponse202) & {
+  headers: Headers;
+};
+export type resetUserPasswordResponseError = (resetUserPasswordResponse400 | resetUserPasswordResponse401 | resetUserPasswordResponse403 | resetUserPasswordResponse404 | resetUserPasswordResponse409) & {
+  headers: Headers;
+};
+
+export type resetUserPasswordResponse = (resetUserPasswordResponseSuccess | resetUserPasswordResponseError)
+
+export const getResetUserPasswordUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}/reset-password`
+}
+
+/**
+ * @summary Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit)
+ */
+export const resetUserPassword = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<resetUserPasswordResponse> => {
+
+  return apiFetch<resetUserPasswordResponse>(getResetUserPasswordUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetUserPasswordMutationKey = () => ['resetUserPassword'] as const;
+
+export const getResetUserPasswordMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext> => {
+
+const mutationKey = getResetUserPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetUserPassword>>, ResetUserPasswordMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  resetUserPassword(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetUserPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof resetUserPassword>>>
+
+    export type ResetUserPasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ResetUserPasswordMutationVariables = {id: number}
+
+    /** @summary Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit) */
+export const useResetUserPassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resetUserPassword>>,
+        TError,
+        ResetUserPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResetUserPasswordMutationOptions(options), queryClient);
+    }
+
+export type replaceUserRolesResponse200 = {
+  data: UserDetail
+  status: 200
+}
+
+export type replaceUserRolesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceUserRolesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceUserRolesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceUserRolesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceUserRolesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceUserRolesResponseSuccess = (replaceUserRolesResponse200) & {
+  headers: Headers;
+};
+export type replaceUserRolesResponseError = (replaceUserRolesResponse400 | replaceUserRolesResponse401 | replaceUserRolesResponse403 | replaceUserRolesResponse404 | replaceUserRolesResponse409) & {
+  headers: Headers;
+};
+
+export type replaceUserRolesResponse = (replaceUserRolesResponseSuccess | replaceUserRolesResponseError)
+
+export const getReplaceUserRolesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/users/${id}/roles`
+}
+
+/**
+ * @summary Replace the user's roles; not your own; only roles whose permissions you hold; never drops the last active tenant admin (Users:edit)
+ */
+export const replaceUserRoles = async (id: number,
+    replaceUserRolesBody: ReplaceUserRolesBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceUserRolesResponse> => {
+
+  return apiFetch<replaceUserRolesResponse>(getReplaceUserRolesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceUserRolesBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceUserRolesMutationKey = () => ['replaceUserRoles'] as const;
+
+export const getReplaceUserRolesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceUserRoles>>, TError,ReplaceUserRolesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceUserRoles>>, TError,ReplaceUserRolesMutationVariables, TContext> => {
+
+const mutationKey = getReplaceUserRolesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceUserRoles>>, ReplaceUserRolesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceUserRoles(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceUserRolesMutationResult = NonNullable<Awaited<ReturnType<typeof replaceUserRoles>>>
+    export type ReplaceUserRolesMutationBody = ReplaceUserRolesBody
+    export type ReplaceUserRolesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceUserRolesMutationVariables = {id: number;data: ReplaceUserRolesBody}
+
+    /** @summary Replace the user's roles; not your own; only roles whose permissions you hold; never drops the last active tenant admin (Users:edit) */
+export const useReplaceUserRoles = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceUserRoles>>, TError,ReplaceUserRolesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceUserRoles>>,
+        TError,
+        ReplaceUserRolesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceUserRolesMutationOptions(options), queryClient);
     }
 
 export type getHealthResponse200 = {

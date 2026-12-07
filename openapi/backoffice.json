@@ -4383,6 +4383,49 @@
         ],
         "type": "object"
       },
+      "OnlineSeatRule": {
+        "properties": {
+          "maxOnlinePercent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "releaseMinutesBeforeShow": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "salesChannelId": {
+            "type": "integer"
+          },
+          "seatCategoryId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seatCategoryId",
+          "salesChannelId",
+          "releaseMinutesBeforeShow",
+          "maxOnlinePercent"
+        ],
+        "type": "object"
+      },
+      "OnlineSeatRules": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OnlineSeatRule"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "PaymentMode": {
         "properties": {
           "code": {
@@ -4709,6 +4752,113 @@
         ],
         "type": "object"
       },
+      "Role": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "additionalProperties": {
+              "items": {
+                "enum": [
+                  "read",
+                  "edit",
+                  "delete"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isSystem",
+          "permissions",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "RolePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "RoleRef": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isSystem"
+        ],
+        "type": "object"
+      },
+      "RoleRefList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "RowVersionInput": {
         "properties": {
           "rowVersion": {
@@ -4884,6 +5034,597 @@
         ],
         "type": "object"
       },
+      "Screen": {
+        "properties": {
+          "capacity": {
+            "type": "integer"
+          },
+          "cinemaId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "cleaningMinutes": {
+            "maximum": 120,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "heightMeters": {
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "screenType": {
+            "enum": [
+              "STANDARD",
+              "PREMIUM",
+              "IMAX",
+              "4DX",
+              "SCREENX",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "widthMeters": {
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "code",
+          "name",
+          "screenType",
+          "description",
+          "widthMeters",
+          "heightMeters",
+          "cleaningMinutes",
+          "capacity",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "ScreenFormats": {
+        "properties": {
+          "movieFormatIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "movieFormatIds",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "ScreenInput": {
+        "properties": {
+          "cinemaId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "cleaningMinutes": {
+            "default": 15,
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "description": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "heightMeters": {
+            "default": null,
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "screenType": {
+            "enum": [
+              "STANDARD",
+              "PREMIUM",
+              "IMAX",
+              "4DX",
+              "SCREENX",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "widthMeters": {
+            "default": null,
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "cinemaId",
+          "code",
+          "name",
+          "screenType"
+        ],
+        "type": "object"
+      },
+      "ScreenLayout": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grid": {
+            "properties": {
+              "cols": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "publishedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "screenId": {
+            "type": "integer"
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "screenId",
+          "version",
+          "status",
+          "isCurrent",
+          "grid",
+          "seatCount",
+          "publishedAtUtc",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "ScreenLayoutDetail": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grid": {
+            "properties": {
+              "cols": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "publishedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "screenId": {
+            "type": "integer"
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/Seat"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "screenId",
+          "version",
+          "status",
+          "isCurrent",
+          "grid",
+          "seatCount",
+          "publishedAtUtc",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "seats"
+        ],
+        "type": "object"
+      },
+      "ScreenLayoutPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenLayout"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ScreenPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Screen"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ScreenUpdate": {
+        "properties": {
+          "cinemaId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "cleaningMinutes": {
+            "default": 15,
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "description": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "heightMeters": {
+            "default": null,
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "screenType": {
+            "enum": [
+              "STANDARD",
+              "PREMIUM",
+              "IMAX",
+              "4DX",
+              "SCREENX",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "widthMeters": {
+            "default": null,
+            "maximum": 999.99,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "cinemaId",
+          "code",
+          "name",
+          "screenType",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "Seat": {
+        "properties": {
+          "coupleGroup": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "row": {
+            "type": "string"
+          },
+          "seatCategoryId": {
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "NORMAL",
+              "WHEELCHAIR",
+              "COMPANION",
+              "COUPLE"
+            ],
+            "type": "string"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "row",
+          "number",
+          "label",
+          "x",
+          "y",
+          "seatCategoryId",
+          "type",
+          "coupleGroup"
+        ],
+        "type": "object"
+      },
+      "SeatBlock": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "BROKEN",
+              "HOUSE",
+              "VIP"
+            ],
+            "type": "string"
+          },
+          "releasedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "screenId": {
+            "type": "integer"
+          },
+          "seatId": {
+            "type": "integer"
+          },
+          "seatLabel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "toUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "screenId",
+          "seatId",
+          "seatLabel",
+          "reason",
+          "fromUtc",
+          "toUtc",
+          "note",
+          "releasedAtUtc",
+          "createdAtUtc"
+        ],
+        "type": "object"
+      },
+      "SeatBlockList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeatBlock"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SeatBlockPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeatBlock"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
       "SeatCategory": {
         "properties": {
           "code": {
@@ -5050,6 +5791,84 @@
           "code",
           "colorHex",
           "rowVersion"
+        ],
+        "type": "object"
+      },
+      "SeatStatusHistory": {
+        "properties": {
+          "atUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "byUserId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "newStatus": {
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "oldStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "seatBlockId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "seatId": {
+            "type": "integer"
+          },
+          "seatLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seatId",
+          "seatLabel",
+          "seatBlockId",
+          "oldStatus",
+          "newStatus",
+          "reason",
+          "note",
+          "byUserId",
+          "atUtc"
+        ],
+        "type": "object"
+      },
+      "SeatStatusHistoryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeatStatusHistory"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
         ],
         "type": "object"
       },
@@ -6177,6 +6996,169 @@
           "entity",
           "paths",
           "urls"
+        ],
+        "type": "object"
+      },
+      "User": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "lastLoginAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "lockedUntilUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "mobile": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "mobile",
+          "status",
+          "lastLoginAtUtc",
+          "lockedUntilUtc",
+          "roles",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "UserDetail": {
+        "properties": {
+          "cinemaIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "lastLoginAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "lockedUntilUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "mobile": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRef"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "mobile",
+          "status",
+          "lastLoginAtUtc",
+          "lockedUntilUtc",
+          "roles",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "cinemaIds"
+        ],
+        "type": "object"
+      },
+      "UserPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
         ],
         "type": "object"
       }
@@ -10561,7 +11543,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404.",
+        "summary": "Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404.",
         "tags": [
           "Masters"
         ]
@@ -17353,6 +18335,2268 @@
         ]
       }
     },
+    "/api/admin/roles": {
+      "get": {
+        "operationId": "listRoles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "-name",
+                "createdAt",
+                "-createdAt",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isSystem",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Roles with their permission grid, paginated (Roles:read)",
+        "tags": [
+          "Roles"
+        ]
+      },
+      "post": {
+        "operationId": "createRole",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "maxLength": 50,
+                    "minLength": 2,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "default": {},
+                    "properties": {
+                      "Bookings": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Cinemas": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Customers": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Dashboard": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Inventory": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Masters": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Movies": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Partners": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Pricing": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Purchasing": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Refunds": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Reports": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Roles": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Schedules": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Screens": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Settings": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Tax": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Users": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Vouchers": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (name)"
+          }
+        },
+        "summary": "Create a custom role; only permissions you hold (Roles:edit)",
+        "tags": [
+          "Roles"
+        ]
+      }
+    },
+    "/api/admin/roles/{id}": {
+      "delete": {
+        "operationId": "deleteRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rowVersion",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9+/]{11}=$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE)"
+          }
+        },
+        "summary": "Delete a custom role nobody holds (409 IN_USE otherwise); rowVersion in the query (Roles:delete)",
+        "tags": [
+          "Roles"
+        ]
+      },
+      "get": {
+        "operationId": "getRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "A role with its permission grid (Roles:read)",
+        "tags": [
+          "Roles"
+        ]
+      },
+      "put": {
+        "operationId": "updateRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "maxLength": 50,
+                    "minLength": 2,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "default": {},
+                    "properties": {
+                      "Bookings": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Cinemas": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Customers": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Dashboard": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Inventory": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Masters": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Movies": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Partners": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Pricing": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Purchasing": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Refunds": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Reports": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Roles": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Schedules": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Screens": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Settings": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Tax": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Users": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      },
+                      "Vouchers": {
+                        "items": {
+                          "enum": [
+                            "read",
+                            "edit",
+                            "delete"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or DUPLICATE (name)"
+          }
+        },
+        "summary": "Replace a custom role (name + grid); system roles and roles you hold are refused (403) (Roles:edit)",
+        "tags": [
+          "Roles"
+        ]
+      }
+    },
+    "/api/admin/screens": {
+      "get": {
+        "operationId": "listScreens",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "code",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "capacity",
+                "-capacity"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cinemaId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "screenType",
+            "schema": {
+              "enum": [
+                "STANDARD",
+                "PREMIUM",
+                "IMAX",
+                "4DX",
+                "SCREENX",
+                "OTHER"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas).",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "post": {
+        "operationId": "createScreen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Screen"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Screen (Screens:edit; capacity is set by publishing a layout).",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}": {
+      "get": {
+        "operationId": "getScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Screen"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas).",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "put": {
+        "operationId": "updateScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Screen"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Screen (send rowVersion; 409 STALE_WRITE if it changed) (Screens:edit; capacity is set by publishing a layout).",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/activate": {
+      "post": {
+        "operationId": "activateScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Screen"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Screen (Screens:edit; capacity is set by publishing a layout).",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Screen"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Screen (Screens:edit; capacity is set by publishing a layout).",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/formats": {
+      "get": {
+        "operationId": "getScreenFormats",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenFormats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Supported movie formats, with the screen rowVersion (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "put": {
+        "operationId": "replaceScreenFormats",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "movieFormatIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "movieFormatIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenFormats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the supported movie formats; send the screen rowVersion (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/layouts": {
+      "get": {
+        "operationId": "listScreenLayouts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-version",
+              "enum": [
+                "version",
+                "-version",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenLayoutPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Layout versions of a screen (no seats), newest first (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/layouts/draft": {
+      "delete": {
+        "operationId": "discardScreenLayoutDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rowVersion",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9+/]{11}=$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Discard the draft; rowVersion in the query (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "put": {
+        "operationId": "saveScreenLayoutDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "grid": {
+                    "properties": {
+                      "cols": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "rows": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "rows",
+                      "cols"
+                    ],
+                    "type": "object"
+                  },
+                  "rowVersion": {
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "seats": {
+                    "items": {
+                      "properties": {
+                        "coupleGroup": {
+                          "default": null,
+                          "maximum": 500,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "label": {
+                          "pattern": "^[A-Z0-9-]{1,10}$",
+                          "type": "string"
+                        },
+                        "number": {
+                          "maximum": 999,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "row": {
+                          "pattern": "^[A-Z]{1,3}$",
+                          "type": "string"
+                        },
+                        "seatCategoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "type": {
+                          "default": "NORMAL",
+                          "enum": [
+                            "NORMAL",
+                            "WHEELCHAIR",
+                            "COMPANION",
+                            "COUPLE"
+                          ],
+                          "type": "string"
+                        },
+                        "x": {
+                          "maximum": 99,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "y": {
+                          "maximum": 99,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "number",
+                        "label",
+                        "x",
+                        "y",
+                        "seatCategoryId"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "grid",
+                  "seats"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenLayoutDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Create (rowVersion null) or replace the screen's draft layout: 1–1,000 seats, unique labels and cells inside the grid, one row label per grid row, active categories, couples as adjacent pairs. 400 details point at body.seats.<i>.<field> (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/layouts/draft/publish": {
+      "post": {
+        "operationId": "publishScreenLayoutDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenLayoutDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/layouts/{layoutId}": {
+      "get": {
+        "operationId": "getScreenLayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "layoutId",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenLayoutDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One layout version with its seat map (one query) (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/online-seat-rules": {
+      "get": {
+        "operationId": "getOnlineSeatRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSeatRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Online seat rules (per seat category + online sales channel), with the screen rowVersion (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "put": {
+        "operationId": "replaceOnlineSeatRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "maxOnlinePercent": {
+                          "default": null,
+                          "maximum": 100,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "releaseMinutesBeforeShow": {
+                          "default": null,
+                          "maximum": 1440,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "seatCategoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "seatCategoryId",
+                        "salesChannelId"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 200,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSeatRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the online seat rules; each sets exactly one of releaseMinutesBeforeShow or maxOnlinePercent; channels must be ONLINE (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/seat-blocks": {
+      "get": {
+        "operationId": "listSeatBlocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-fromUtc",
+              "enum": [
+                "fromUtc",
+                "-fromUtc",
+                "createdAt",
+                "-createdAt",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seatId",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatBlockPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Seat blocks of a screen, paginated; active = not released and not ended (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      },
+      "post": {
+        "operationId": "createSeatBlocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "fromUtc": {},
+                  "note": {
+                    "default": null,
+                    "maxLength": 300,
+                    "nullable": true,
+                    "pattern": "^[^\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "BROKEN",
+                      "HOUSE",
+                      "VIP"
+                    ],
+                    "type": "string"
+                  },
+                  "seatIds": {
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  },
+                  "toUtc": {
+                    "default": null,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "seatIds",
+                  "reason",
+                  "fromUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatBlockList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (NO_LAYOUT or OVERLAP)"
+          }
+        },
+        "summary": "Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/seat-blocks/{blockId}/release": {
+      "post": {
+        "operationId": "releaseSeatBlock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "blockId",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatBlock"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (RELEASED)"
+          }
+        },
+        "summary": "Release (unblock) a seat block now; writes seat status history (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/seats/{seatId}/history": {
+      "get": {
+        "operationId": "listSeatStatusHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-atUtc",
+              "enum": [
+                "atUtc",
+                "-atUtc",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatStatusHistoryPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Status history of one seat, newest first (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
     "/api/admin/uploads/{entity}": {
       "post": {
         "parameters": [
@@ -17424,6 +20668,765 @@
         "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit.",
         "tags": [
           "Uploads"
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "operationId": "listUsers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "-name",
+                "email",
+                "-email",
+                "createdAt",
+                "-createdAt",
+                "lastLogin",
+                "-lastLogin",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "roleId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cinemaId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Staff users, paginated; search name/email, filter status/role/cinema. Restricted staff see users of their cinemas (Users:read)",
+        "tags": [
+          "Users"
+        ]
+      },
+      "post": {
+        "operationId": "createUser",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  },
+                  "email": {
+                    "format": "email",
+                    "maxLength": 254,
+                    "type": "string"
+                  },
+                  "mobile": {
+                    "default": null,
+                    "maxLength": 20,
+                    "nullable": true,
+                    "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "roleIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "email",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (email)"
+          }
+        },
+        "summary": "Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/assignable-roles": {
+      "get": {
+        "operationId": "listAssignableRoles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleRefList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Roles the caller may grant (they hold every permission of the role) (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}": {
+      "get": {
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "A user with roles and assigned cinemas; another tenant or out of scope → 404 (Users:read)",
+        "tags": [
+          "Users"
+        ]
+      },
+      "put": {
+        "operationId": "updateUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "maxLength": 254,
+                    "type": "string"
+                  },
+                  "mobile": {
+                    "default": null,
+                    "maxLength": 20,
+                    "nullable": true,
+                    "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "name",
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or DUPLICATE (email)"
+          }
+        },
+        "summary": "Update name, email, mobile; send rowVersion (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}/activate": {
+      "post": {
+        "operationId": "activateUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Reactivate a user; never yourself (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}/cinemas": {
+      "put": {
+        "operationId": "replaceUserCinemas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "cinemaIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the user's cinemas (UserCinema); not your own; restricted staff assign only their cinemas (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (LAST_ADMIN)"
+          }
+        },
+        "summary": "Deactivate and revoke every session in one transaction; never yourself; the last active tenant admin is refused (409 LAST_ADMIN) (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}/reset-password": {
+      "post": {
+        "operationId": "resetUserPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (INACTIVE or COOLDOWN)"
+          }
+        },
+        "summary": "Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password (Users:edit)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/admin/users/{id}/roles": {
+      "put": {
+        "operationId": "replaceUserRoles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "roleIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "roleIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (LAST_ADMIN)"
+          }
+        },
+        "summary": "Replace the user's roles; not your own; only roles whose permissions you hold; never drops the last active tenant admin (Users:edit)",
+        "tags": [
+          "Users"
         ]
       }
     },
