@@ -1,0 +1,271 @@
+'use strict';
+// /api/admin/screens — Screen on the generic master router (module Screens, cinema-scoped),
+// plus its sub-resources from one route table: supported formats, versioned seat layouts,
+// seat blocks + seat status history, online seat rules (docs/backoffice.md → Screens & seat
+// layout, D42).
+const { authorize } = require('@cbp/common/auth/middleware');
+const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { createMasterService } = require('../masters/createMasterService');
+const { createMasterRouter } = require('../masters/createMasterRouter');
+const { SCREEN } = require('../masters/screenMasters');
+const { routeTable, pageOf } = require('../http/routeTable');
+const { createScreenLayouts } = require('../services/screenLayouts.service');
+const { createSeatBlocks } = require('../services/seatBlocks.service');
+const { createScreenSettings } = require('../services/screenSettings.service');
+const v = require('../validators/screens.validators');
+
+const S = MODULES.Screens;
+const { read, edit } = ACTIONS;
+const BASE = '/api/admin/screens';
+
+function subTable({ layouts, blocks, settings }) {
+  return routeTable({
+    base: BASE,
+    tag: 'Screens',
+    routes: [
+      {
+        method: 'get',
+        path: '/:id/formats',
+        perm: [S, read],
+        schema: v.formats.get,
+        operationId: 'getScreenFormats',
+        summary: 'Supported movie formats, with the screen rowVersion',
+        response: 'ScreenFormats',
+        handler: (req) => settings.getFormats(req.ctx, req.params.id),
+      },
+      {
+        method: 'put',
+        path: '/:id/formats',
+        perm: [S, edit],
+        schema: v.formats.put,
+        operationId: 'replaceScreenFormats',
+        summary: 'Replace the supported movie formats; send the screen rowVersion',
+        response: 'ScreenFormats',
+        conflict: 'STALE_WRITE',
+        handler: (req) => settings.replaceFormats(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'get',
+        path: '/:id/layouts',
+        perm: [S, read],
+        schema: v.layouts.list,
+        operationId: 'listScreenLayouts',
+        summary: 'Layout versions of a screen (no seats), newest first',
+        response: 'ScreenLayoutPage',
+        handler: (req) => layouts.list(req.ctx, req.params.id, req.query),
+      },
+      {
+        method: 'get',
+        path: '/:id/layouts/:layoutId',
+        perm: [S, read],
+        schema: v.layouts.get,
+        operationId: 'getScreenLayout',
+        summary: 'One layout version with its seat map (one query)',
+        response: 'ScreenLayoutDetail',
+        handler: (req) => layouts.get(req.ctx, req.params.id, req.params.layoutId),
+      },
+      {
+        method: 'put',
+        path: '/:id/layouts/draft',
+        perm: [S, edit],
+        schema: v.layouts.saveDraft,
+        operationId: 'saveScreenLayoutDraft',
+        summary:
+          "Create (rowVersion null) or replace the screen's draft layout: 1–1,000 seats, unique labels and cells inside the grid, one row label per grid row, active categories, couples as adjacent pairs. 400 details point at body.seats.<i>.<field>",
+        response: 'ScreenLayoutDetail',
+        conflict: 'STALE_WRITE',
+        handler: (req) => layouts.saveDraft(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'post',
+        path: '/:id/layouts/draft/publish',
+        perm: [S, edit],
+        schema: v.layouts.publish,
+        operationId: 'publishScreenLayoutDraft',
+        summary:
+          'Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion',
+        response: 'ScreenLayoutDetail',
+        conflict: 'STALE_WRITE',
+        handler: (req) => layouts.publish(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'delete',
+        path: '/:id/layouts/draft',
+        status: 204,
+        perm: [S, edit],
+        schema: v.layouts.discard,
+        operationId: 'discardScreenLayoutDraft',
+        summary: 'Discard the draft; rowVersion in the query',
+        response: null,
+        conflict: 'STALE_WRITE',
+        handler: (req) => layouts.discard(req.ctx, req.params.id, req.query),
+      },
+      {
+        method: 'get',
+        path: '/:id/seat-blocks',
+        perm: [S, read],
+        schema: v.blocks.list,
+        operationId: 'listSeatBlocks',
+        summary: 'Seat blocks of a screen, paginated; active = not released and not ended',
+        response: 'SeatBlockPage',
+        handler: (req) => blocks.list(req.ctx, req.params.id, req.query),
+      },
+      {
+        method: 'post',
+        path: '/:id/seat-blocks',
+        created: true,
+        perm: [S, edit],
+        schema: v.blocks.create,
+        operationId: 'createSeatBlocks',
+        summary:
+          'Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked',
+        response: 'SeatBlockList',
+        conflict: 'CONFLICT (NO_LAYOUT or OVERLAP)',
+        handler: (req) => blocks.create(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'post',
+        path: '/:id/seat-blocks/:blockId/release',
+        perm: [S, edit],
+        schema: v.blocks.release,
+        operationId: 'releaseSeatBlock',
+        summary: 'Release (unblock) a seat block now; writes seat status history',
+        response: 'SeatBlock',
+        conflict: 'CONFLICT (RELEASED)',
+        handler: (req) => blocks.release(req.ctx, req.params.id, req.params.blockId),
+      },
+      {
+        method: 'get',
+        path: '/:id/seats/:seatId/history',
+        perm: [S, read],
+        schema: v.blocks.history,
+        operationId: 'listSeatStatusHistory',
+        summary: 'Status history of one seat, newest first',
+        response: 'SeatStatusHistoryPage',
+        handler: (req) => blocks.history(req.ctx, req.params.id, req.params.seatId, req.query),
+      },
+      {
+        method: 'get',
+        path: '/:id/online-seat-rules',
+        perm: [S, read],
+        schema: v.rules.get,
+        operationId: 'getOnlineSeatRules',
+        summary: 'Online seat rules (per seat category + online sales channel), with the screen rowVersion',
+        response: 'OnlineSeatRules',
+        handler: (req) => settings.getRules(req.ctx, req.params.id),
+      },
+      {
+        method: 'put',
+        path: '/:id/online-seat-rules',
+        perm: [S, edit],
+        schema: v.rules.put,
+        operationId: 'replaceOnlineSeatRules',
+        summary:
+          'Replace the online seat rules; each sets exactly one of releaseMinutesBeforeShow or maxOnlinePercent; channels must be ONLINE',
+        response: 'OnlineSeatRules',
+        conflict: 'STALE_WRITE',
+        handler: (req) => settings.replaceRules(req.ctx, req.params.id, req.body),
+      },
+    ],
+  });
+}
+
+const int = { type: 'integer' };
+const str = { type: 'string' };
+const nint = { type: 'integer', nullable: true };
+const dt = { type: 'string', format: 'date-time' };
+const ndt = { ...dt, nullable: true };
+const obj = (properties) => ({ type: 'object', required: Object.keys(properties), properties });
+const seatProps = {
+  id: int,
+  row: str,
+  number: int,
+  label: str,
+  x: int,
+  y: int,
+  seatCategoryId: int,
+  type: { type: 'string', enum: ['NORMAL', 'WHEELCHAIR', 'COMPANION', 'COUPLE'] },
+  coupleGroup: nint,
+};
+const layoutProps = {
+  id: int,
+  screenId: int,
+  version: int,
+  status: { type: 'string', enum: ['DRAFT', 'PUBLISHED'] },
+  isCurrent: { type: 'boolean' },
+  grid: obj({ rows: int, cols: int }),
+  seatCount: int,
+  publishedAtUtc: ndt,
+  rowVersion: str,
+  createdAtUtc: dt,
+  updatedAtUtc: dt,
+};
+const blockProps = {
+  id: int,
+  screenId: int,
+  seatId: int,
+  seatLabel: { type: 'string', nullable: true },
+  reason: { type: 'string', enum: ['BROKEN', 'HOUSE', 'VIP'] },
+  fromUtc: dt,
+  toUtc: ndt,
+  note: { type: 'string', nullable: true },
+  releasedAtUtc: ndt,
+  createdAtUtc: dt,
+};
+const ruleProps = {
+  seatCategoryId: int,
+  salesChannelId: int,
+  releaseMinutesBeforeShow: nint,
+  maxOnlinePercent: nint,
+};
+const SCHEMAS = {
+  ScreenFormats: obj({ movieFormatIds: { type: 'array', items: int }, rowVersion: str }),
+  ScreenLayout: obj(layoutProps),
+  ScreenLayoutPage: pageOf('ScreenLayout'),
+  Seat: obj(seatProps),
+  ScreenLayoutDetail: obj({
+    ...layoutProps,
+    seats: { type: 'array', items: { $ref: '#/components/schemas/Seat' } },
+  }),
+  SeatBlock: obj(blockProps),
+  SeatBlockList: obj({ items: { type: 'array', items: { $ref: '#/components/schemas/SeatBlock' } } }),
+  SeatBlockPage: pageOf('SeatBlock'),
+  SeatStatusHistory: obj({
+    id: int,
+    seatId: int,
+    seatLabel: str,
+    seatBlockId: nint,
+    oldStatus: str,
+    newStatus: str,
+    reason: { type: 'string', nullable: true },
+    note: { type: 'string', nullable: true },
+    byUserId: nint,
+    atUtc: dt,
+  }),
+  SeatStatusHistoryPage: pageOf('SeatStatusHistory'),
+  OnlineSeatRule: obj(ruleProps),
+  OnlineSeatRules: obj({
+    items: { type: 'array', items: { $ref: '#/components/schemas/OnlineSeatRule' } },
+    rowVersion: str,
+  }),
+};
+
+function mountScreens(app, { authenticate, tenantContext }) {
+  const service = createMasterService(SCREEN);
+  const readGuard = [authenticate, tenantContext, authorize(SCREEN.module, read)];
+  const editGuard = [authenticate, tenantContext, authorize(SCREEN.module, edit)];
+  subTable({
+    layouts: createScreenLayouts(service),
+    blocks: createSeatBlocks(service),
+    settings: createScreenSettings(service),
+  }).mount(app, { authenticate, tenantContext });
+  app.use(BASE, createMasterRouter({ service, readGuard, editGuard }));
+  return service;
+}
+
+/** OpenAPI for the sub-resources (src/openapi.js adds the master paths). */
+function screensOpenApi() {
+  return { paths: subTable({}).openapi(), schemas: SCHEMAS };
+}
+
+module.exports = { mountScreens, screensOpenApi, BASE };

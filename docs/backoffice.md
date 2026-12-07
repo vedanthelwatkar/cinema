@@ -149,19 +149,43 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   `tests/cinema.routes.test.js`.
 
 ## Screens & seat layout
-- Screen CRUD (name, type, supported formats, cleaning minutes).
-- **Layout designer API**: layout is saved as a new `ScreenLayout` version (draft),
-  then published. Body: grid size + list of seats `{row, number, label, x, y,
-  seatCategoryId, type, coupleGroup}` + aisles/gaps implied by empty cells.
-  Validation: unique labels, unique (x,y), every seat has an active category,
-  couple seats come in pairs, max 1,000 seats.
+All under `/api/admin/screens` (module Screens, cinema-scoped through the screen's cinema;
+out of scope = 404), D42.
+- Screen CRUD on the generic master pattern: `cinemaId` (list filter; never changes after
+  create), `code` (unique per cinema), `name` (unique per cinema), `screenType`
+  (STANDARD/PREMIUM/IMAX/4DX/SCREENX/OTHER), description, width/height (m),
+  `cleaningMinutes` 0–120 (default 15). `capacity` is read-only: publishing a layout sets it
+  to the seat count. Supported formats: `GET/PUT /:id/formats { rowVersion, movieFormatIds }`
+  (MovieFormat master; saved as a whole list against the screen's rowVersion).
+- **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
+  the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it; `GET /:id/layouts`
+  lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
+  query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
+  coupleGroup}` + aisles/gaps implied by empty cells.
+  Validation (400 details on `body.seats.<i>.<field>`): 1–1,000 seats; unique labels;
+  unique (x,y) inside the grid; unique (row, number); one row label per grid row and one grid
+  row per label; every seat has an active category of the tenant; COUPLE seats carry a
+  `coupleGroup` and come in exact pairs, adjacent in the same row; WHEELCHAIR / COMPANION
+  allowed.
+  Seats are inserted with one `INSERT … SELECT FROM OPENJSON(:seats)` (one parameter: no
+  2,100-parameter limit, fixed query count). At most one draft and one current version per
+  screen (filtered unique indexes); published versions never change.
 - Publishing a new version affects only shows created after it.
-- **Seat blocks**: block/unblock seats (BROKEN/HOUSE/VIP) with a date range. Blocking a
-  seat with existing bookings in that range is refused, listing the bookings.
-  On block, update `ShowSeat` AVAILABLE → BLOCKED for affected future shows (single UPDATE).
-- **Online seat rules**: per screen + category + channel, release N minutes before
-  show or cap % online.
-- `SeatStatusHistory` written for every block/unblock.
+- **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
+  toUtc|null, note }` blocks seats of the **current** layout (409 `NO_LAYOUT` without one);
+  an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
+  `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time);
+  `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
+  range is refused, listing the bookings, and on block `ShowSeat` AVAILABLE → BLOCKED is
+  updated for affected future shows (single UPDATE) — **both wait for Show/ShowSeat
+  (Week 4)**: TODOs in `seatBlocks.service.js` and `test.todo`s.
+- **Online seat rules**: `GET/PUT /:id/online-seat-rules { rowVersion, items }` per screen +
+  seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
+  cap % online (0–100), exactly one (CHECK).
+- `SeatStatusHistory` written for every block/unblock in the same transaction
+  (`GET /:id/seats/:seatId/history`).
+- A seat category used by a current or draft layout can't be deactivated (409 `IN_USE`).
 
 ## Movies
 Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Creation.png`:

@@ -109,13 +109,13 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 ### Cinema & screens
 - `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
 - `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
-- `Screen` (CinemaId, Name, Code, ScreenType, SupportedFormats, Capacity, CleaningMinutes default 15, IsActive)
+- `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
-- `ScreenLayout` (ScreenId, Version, IsCurrent, PublishedAtUtc) — layouts are versioned
-- `Seat` BIGINT (ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup, IsActive)
-- `SeatBlock` (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL) — broken-seat blocking
-- `OnlineSeatRule` (ScreenId, SeatCategoryId, Channel, ReleaseMinutesBeforeShow / MaxOnlinePercent)
-- `SeatStatusHistory` (SeatId, OldStatus, NewStatus, Reason, ByUserId, AtUtc)
+- `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent, GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
+- `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked
+- `SeatBlock` BIGINT (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL = open, Note, ReleasedAtUtc) — broken-seat blocking; FK (TenantId, ScreenId, SeatId) → Seat
+- `OnlineSeatRule` (ScreenId, SeatCategoryId, SalesChannelId, ReleaseMinutesBeforeShow 1–1440 / MaxOnlinePercent 0–100, exactly one by CHECK; unique per screen + category + channel)
+- `SeatStatusHistory` BIGINT (ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus AVAILABLE/BLOCKED, Reason, Note, ByUserId, AtUtc)
 
 ### Movies
 - `Distributor` (Name, GSTIN, contacts, address), `DistributorState`

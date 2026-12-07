@@ -165,7 +165,35 @@ const UPLOAD_ENTITIES = Object.freeze([
   'company-document',
 ]);
 
+// Screens & seat layout (docs/backoffice.md → Screens & seat layout; CHECKs in migration
+// 202612071000-screens-layouts).
+const SCREEN_TYPES = Object.freeze({
+  STANDARD: 'STANDARD',
+  PREMIUM: 'PREMIUM',
+  IMAX: 'IMAX',
+  FOUR_DX: '4DX',
+  SCREENX: 'SCREENX',
+  OTHER: 'OTHER',
+});
+const LAYOUT_STATUS = Object.freeze({ DRAFT: 'DRAFT', PUBLISHED: 'PUBLISHED' });
+const SEAT_TYPES = Object.freeze({
+  NORMAL: 'NORMAL',
+  WHEELCHAIR: 'WHEELCHAIR',
+  COMPANION: 'COMPANION',
+  COUPLE: 'COUPLE',
+});
+const SEAT_BLOCK_REASONS = Object.freeze({ BROKEN: 'BROKEN', HOUSE: 'HOUSE', VIP: 'VIP' });
+// Seat status in SeatStatusHistory (maintenance view; ShowSeat has its own lifecycle, Week 4).
+const SEAT_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', BLOCKED: 'BLOCKED' });
+const MAX_LAYOUT_SEATS = 1000;
+
 module.exports = {
+  SCREEN_TYPES,
+  LAYOUT_STATUS,
+  SEAT_TYPES,
+  SEAT_BLOCK_REASONS,
+  SEAT_STATUS,
+  MAX_LAYOUT_SEATS,
   MODULES,
   ACTIONS,
   TENANT_STATUS,

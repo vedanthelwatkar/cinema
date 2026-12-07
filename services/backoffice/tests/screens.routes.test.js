@@ -1,0 +1,573 @@
+'use strict';
+// Screens (S3), seat layouts (S4), seat blocks + history and online seat rules (S5) through the
+// real app over the fake DB. Raw SQL (OPENJSON seat insert, one-query seat map, block insert,
+// category in-use check) is emulated by a handler keyed on the services' own SQL constants. The
+// same flows against SQL Server: screens.int.test.js.
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    Screen: {
+      UQ_Screen_TenantId_CinemaId_Code: ['TenantId', 'CinemaId', 'Code'],
+      UQ_Screen_TenantId_CinemaId_Name: ['TenantId', 'CinemaId', 'Name'],
+    },
+    ScreenFormat: {},
+    ScreenLayout: { UQ_ScreenLayout_TenantId_ScreenId_Version: ['TenantId', 'ScreenId', 'Version'] },
+    Seat: {},
+    SeatBlock: {},
+    SeatStatusHistory: {},
+    OnlineSeatRule: {},
+    Cinema: {},
+    SeatCategory: {},
+    SalesChannel: {},
+    MovieFormat: {},
+  }),
+);
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { INSERT_SEATS_SQL, SEAT_MAP_SQL } = require('../src/services/screenLayouts.service');
+const { INSERT_BLOCKS_SQL } = require('../src/services/seatBlocks.service');
+const { CATEGORY_IN_USE_SQL } = require('../src/masters/screenMasters');
+const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
+
+const S = '/api/admin/screens';
+const M = db.__models;
+const as = (p, req) => req.set('Authorization', bearer(p));
+let rvN = 1;
+const rvBuf = () => {
+  const b = Buffer.alloc(8);
+  b.writeUInt32BE(5000 + rvN++, 4);
+  return b;
+};
+const seed = (r) => ({
+  IsActive: true,
+  RowVersion: rvBuf(),
+  CreatedAtUtc: new Date(),
+  UpdatedAtUtc: new Date(),
+  ...r,
+});
+
+/** Emulates the services' raw SQL against the fake tables. */
+function sqlHandler(sql, { replacements: p }, models) {
+  if (sql === INSERT_SEATS_SQL) {
+    let id = Math.max(0, ...models.Seat.rows.map((s) => s.Id)) + 1;
+    for (const s of JSON.parse(p.seats))
+      models.Seat.rows.push({
+        Id: id++,
+        TenantId: p.tenantId,
+        ScreenId: p.screenId,
+        ScreenLayoutId: p.layoutId,
+        RowLabel: s.row,
+        SeatNumber: s.number,
+        Label: s.label,
+        GridX: s.x,
+        GridY: s.y,
+        SeatCategoryId: s.seatCategoryId,
+        SeatType: s.type,
+        CoupleGroup: s.coupleGroup,
+        IsActive: true,
+      });
+    return [];
+  }
+  if (sql === SEAT_MAP_SQL) {
+    const l = models.ScreenLayout.rows.find(
+      (r) => r.TenantId === p.tenantId && r.ScreenId === p.screenId && r.Id === p.layoutId,
+    );
+    const sc = l && models.Screen.rows.find((r) => r.TenantId === p.tenantId && r.Id === l.ScreenId);
+    if (!l || !sc || (p.wide !== 1 && !p.cinemaIds.includes(sc.CinemaId))) return [];
+    const seats = models.Seat.rows
+      .filter((s) => s.TenantId === p.tenantId && s.ScreenLayoutId === l.Id)
+      .sort((a, b) => a.GridY - b.GridY || a.GridX - b.GridX);
+    const base = { ...l };
+    if (!seats.length) return [{ ...base, SeatId: null }];
+    return seats.map((s) => ({ ...base, ...s, Id: l.Id, SeatId: s.Id }));
+  }
+  if (sql === INSERT_BLOCKS_SQL) {
+    const out = [];
+    for (const seatId of JSON.parse(p.seatIds)) {
+      const id = models.SeatBlock.rows.length + 1;
+      models.SeatBlock.rows.push({
+        Id: id,
+        TenantId: p.tenantId,
+        ScreenId: p.screenId,
+        SeatId: seatId,
+        Reason: p.reason,
+        FromUtc: p.fromUtc,
+        ToUtc: p.toUtc,
+        Note: p.note,
+        ReleasedAtUtc: null,
+        CreatedAtUtc: new Date(),
+        RowVersion: rvBuf(),
+      });
+      models.SeatStatusHistory.rows.push({
+        Id: models.SeatStatusHistory.rows.length + 1,
+        TenantId: p.tenantId,
+        ScreenId: p.screenId,
+        SeatId: seatId,
+        SeatBlockId: id,
+        OldStatus: 'AVAILABLE',
+        NewStatus: 'BLOCKED',
+        Reason: p.reason,
+        AtUtc: new Date(),
+      });
+      out.push({ Id: id, SeatId: seatId });
+    }
+    return out;
+  }
+  if (sql === CATEGORY_IN_USE_SQL) {
+    const layouts = new Set(
+      models.ScreenLayout.rows
+        .filter((l) => l.TenantId === p.tenantId && (l.IsCurrent || l.Status === 'DRAFT'))
+        .map((l) => l.Id),
+    );
+    const hit = models.Seat.rows.find(
+      (s) => s.TenantId === p.tenantId && s.SeatCategoryId === p.categoryId && layouts.has(s.ScreenLayoutId),
+    );
+    return hit ? [{ layoutId: hit.ScreenLayoutId }] : [];
+  }
+  throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
+}
+
+let app;
+beforeEach(() => {
+  for (const mdl of Object.values(M)) mdl.rows.length = 0;
+  db.__setSql(sqlHandler);
+  audit.mockClear();
+  M.Cinema.rows.push(
+    seed({ Id: 100, TenantId: 10, Name: 'Andheri' }),
+    seed({ Id: 200, TenantId: 10, Name: 'Pune' }),
+    seed({ Id: 300, TenantId: 20, Name: 'Other' }),
+  );
+  M.SeatCategory.rows.push(
+    seed({ Id: 1, TenantId: 10, Name: 'Gold' }),
+    seed({ Id: 2, TenantId: 10, Name: 'Recliner' }),
+    seed({ Id: 3, TenantId: 10, Name: 'Old', IsActive: false }),
+    seed({ Id: 4, TenantId: 20, Name: 'B Gold' }),
+  );
+  M.SalesChannel.rows.push(
+    seed({ Id: 1, TenantId: 10, Code: 'WEB', ChannelType: 'ONLINE' }),
+    seed({ Id: 2, TenantId: 10, Code: 'POS', ChannelType: 'OFFLINE' }),
+  );
+  M.MovieFormat.rows.push(
+    seed({ Id: 1, Code: '2D' }),
+    seed({ Id: 2, Code: '3D' }),
+    seed({ Id: 3, Code: 'OLD', IsActive: false }),
+  );
+  app = makeApp();
+});
+
+const screenBody = (extra = {}) => ({
+  cinemaId: 100,
+  code: 'scr01',
+  name: 'Screen 1',
+  screenType: 'STANDARD',
+  ...extra,
+});
+async function screen(p = ADMIN_A, extra = {}) {
+  const res = await as(p, request(app).post(S)).send(screenBody(extra));
+  expect(res.status).toBe(201);
+  return res.body;
+}
+const ROWS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/** n seats in a 40-wide block, row labels A, B, … (one per grid row). */
+function seats(n, extra = {}) {
+  return Array.from({ length: n }, (_, i) => {
+    const y = Math.floor(i / 40);
+    const row = y < 26 ? ROWS[y] : `A${ROWS[y - 26]}`;
+    return {
+      row,
+      number: (i % 40) + 1,
+      label: `${row}${(i % 40) + 1}`,
+      x: i % 40,
+      y,
+      seatCategoryId: 1,
+      ...extra,
+    };
+  });
+}
+const draft = (p, id, body) => as(p, request(app).put(`${S}/${id}/layouts/draft`)).send(body);
+
+describe('screens (master)', () => {
+  test('create: defaults, code upper-cased; capacity is read-only; duplicate code per cinema → 409', async () => {
+    const s = await screen(ADMIN_A, { capacity: 999 });
+    expect(s).toMatchObject({ code: 'SCR01', cleaningMinutes: 15, capacity: 0, screenType: 'STANDARD' });
+    const dup = await as(ADMIN_A, request(app).post(S)).send(screenBody({ name: 'Other' }));
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'code' } });
+    await screen(ADMIN_A, { cinemaId: 200 });
+    const bad = await as(ADMIN_A, request(app).post(S)).send(
+      screenBody({ screenType: 'HOLOGRAM', cleaningMinutes: 500 }),
+    );
+    expect(bad.body.error.details.map((d) => d.path).sort()).toEqual([
+      'body.cleaningMinutes',
+      'body.screenType',
+    ]);
+    expect((await as(BOX_A, request(app).post(S)).send(screenBody({ code: 'X' }))).status).toBe(403);
+    expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}`))).status).toBe(404);
+    const other = await as(ADMIN_B, request(app).post(S)).send(screenBody());
+    expect(other.body.error.details[0]).toMatchObject({ path: 'body.cinemaId', type: 'ref.invalid' });
+  });
+
+  test('cinema scope: restricted staff list/get/create only in their cinemas; a screen never moves cinema', async () => {
+    const a = await screen();
+    const b = await screen(ADMIN_A, { cinemaId: 200 });
+    const list = await as(SITE_A, request(app).get(S));
+    expect(list.body.items.map((x) => x.id)).toEqual([a.id]);
+    expect((await as(SITE_A, request(app).get(`${S}/${b.id}`))).status).toBe(404);
+    const outside = await as(SITE_A, request(app).post(S)).send(screenBody({ cinemaId: 200, code: 'Z' }));
+    expect(outside.body.error.details[0]).toMatchObject({ path: 'body.cinemaId', type: 'ref.invalid' });
+    const move = await as(ADMIN_A, request(app).put(`${S}/${a.id}`)).send({
+      ...screenBody({ cinemaId: 200, code: 'M' }),
+      rowVersion: a.rowVersion,
+    });
+    expect(move.body.error.details[0]).toMatchObject({ path: 'body.cinemaId', type: 'any.immutable' });
+    const filtered = await as(ADMIN_A, request(app).get(S).query({ cinemaId: 200 }));
+    expect(filtered.body.items.map((x) => x.id)).toEqual([b.id]);
+  });
+
+  test('formats: replace with the screen rowVersion; inactive format → 400; stale → 409; tenant B → 404', async () => {
+    const s = await screen();
+    const put = await as(ADMIN_A, request(app).put(`${S}/${s.id}/formats`)).send({
+      rowVersion: s.rowVersion,
+      movieFormatIds: [2, 1],
+    });
+    expect(put.body.movieFormatIds).toEqual([1, 2]);
+    const stale = await as(ADMIN_A, request(app).put(`${S}/${s.id}/formats`)).send({
+      rowVersion: s.rowVersion,
+      movieFormatIds: [],
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    const old = await as(ADMIN_A, request(app).put(`${S}/${s.id}/formats`)).send({
+      rowVersion: put.body.rowVersion,
+      movieFormatIds: [1, 3],
+    });
+    expect(old.body.error.details[0].path).toBe('body.movieFormatIds.1');
+    expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}/formats`))).status).toBe(404);
+  });
+});
+
+describe('seat layouts', () => {
+  test('1,000-seat draft in a fixed number of queries; publish sets current + capacity; versions are kept', async () => {
+    const s = await screen();
+    db.__calls.n = 0;
+    const small = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 30, cols: 40 },
+      seats: seats(10),
+    });
+    expect(small.status).toBe(200);
+    const smallCount = db.__calls.n;
+    await as(
+      ADMIN_A,
+      request(app).delete(`${S}/${s.id}/layouts/draft`).query({ rowVersion: small.body.rowVersion }),
+    );
+    db.__calls.n = 0;
+    const big = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 30, cols: 40 },
+      seats: seats(1000),
+    });
+    expect(big.status).toBe(200);
+    expect(db.__calls.n).toBe(smallCount);
+    expect(big.body).toMatchObject({ version: 1, status: 'DRAFT', isCurrent: false, seatCount: 1000 });
+    expect(big.body.seats).toHaveLength(1000);
+    expect(big.body.seats[0]).toMatchObject({
+      row: 'A',
+      number: 1,
+      label: 'A1',
+      x: 0,
+      y: 0,
+      type: 'NORMAL',
+      coupleGroup: null,
+    });
+
+    db.__calls.n = 0;
+    const got = await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts/${big.body.id}`));
+    expect(got.body.seats).toHaveLength(1000);
+    expect(db.__calls.n).toBe(1); // the seat map, scope included, is one query
+
+    const pub = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+      rowVersion: big.body.rowVersion,
+    });
+    expect(pub.body).toMatchObject({ status: 'PUBLISHED', isCurrent: true });
+    expect(M.Screen.rows[0].Capacity).toBe(1000);
+
+    const v2 = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 2, cols: 40 },
+      seats: seats(50),
+    });
+    expect(v2.body.version).toBe(2);
+    await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+      rowVersion: v2.body.rowVersion,
+    });
+    const versions = await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts`));
+    expect(versions.body.items.map((l) => [l.version, l.status, l.isCurrent])).toEqual([
+      [2, 'PUBLISHED', true],
+      [1, 'PUBLISHED', false],
+    ]);
+    expect(M.Seat.rows.filter((x) => x.ScreenLayoutId === big.body.id)).toHaveLength(1000);
+    expect(M.Screen.rows[0].Capacity).toBe(50);
+  });
+
+  test('400 details point at the offending seats', async () => {
+    const s = await screen();
+    const bad = [
+      { row: 'A', number: 1, label: 'A1', x: 0, y: 0, seatCategoryId: 1 },
+      { row: 'A', number: 2, label: 'A1', x: 1, y: 0, seatCategoryId: 1 }, // duplicate label
+      { row: 'A', number: 3, label: 'A3', x: 0, y: 0, seatCategoryId: 1 }, // same cell as A1
+      { row: 'B', number: 1, label: 'B1', x: 9, y: 0, seatCategoryId: 1 }, // row B on A's grid row, out of grid
+      { row: 'C', number: 1, label: 'C1', x: 0, y: 2, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 1 },
+      { row: 'C', number: 2, label: 'C2', x: 3, y: 2, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 1 }, // not adjacent
+      { row: 'C', number: 4, label: 'C4', x: 5, y: 2, seatCategoryId: 1, type: 'COUPLE', coupleGroup: 7 }, // alone
+      { row: 'D', number: 1, label: 'D1', x: 0, y: 3, seatCategoryId: 1, coupleGroup: 2 }, // group on a normal seat
+    ];
+    const res = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 4, cols: 8 }, seats: bad });
+    expect(res.status).toBe(400);
+    const got = res.body.error.details.map((d) => `${d.path}:${d.type}`);
+    expect(got).toEqual(
+      expect.arrayContaining([
+        'body.seats.1.label:seat.duplicate',
+        'body.seats.2.x:seat.overlap',
+        'body.seats.3.x:seat.outOfGrid',
+        'body.seats.3.row:seat.rowMismatch',
+        'body.seats.4.coupleGroup:seat.couple',
+        'body.seats.5.coupleGroup:seat.couple',
+        'body.seats.6.coupleGroup:seat.couple',
+        'body.seats.7.coupleGroup:seat.coupleGroup',
+      ]),
+    );
+    const cats = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 1, cols: 3 },
+      seats: [
+        { row: 'A', number: 1, label: 'A1', x: 0, y: 0, seatCategoryId: 3 },
+        { row: 'A', number: 2, label: 'A2', x: 1, y: 0, seatCategoryId: 4 },
+        { row: 'A', number: 3, label: 'A3', x: 2, y: 0, seatCategoryId: 2, type: 'WHEELCHAIR' },
+      ],
+    });
+    expect(cats.body.error.details.map((d) => d.path)).toEqual([
+      'body.seats.0.seatCategoryId',
+      'body.seats.1.seatCategoryId',
+    ]);
+    const tooMany = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 30, cols: 40 },
+      seats: seats(1001),
+    });
+    expect(tooMany.body.error.details[0].path).toBe('body.seats');
+    const good = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 1, cols: 4 },
+      seats: [
+        { row: 'A', number: 1, label: 'A1', x: 0, y: 0, seatCategoryId: 2, type: 'COUPLE', coupleGroup: 1 },
+        { row: 'A', number: 2, label: 'A2', x: 1, y: 0, seatCategoryId: 2, type: 'COUPLE', coupleGroup: 1 },
+        { row: 'A', number: 3, label: 'A3', x: 3, y: 0, seatCategoryId: 1, type: 'COMPANION' },
+      ],
+    });
+    expect(good.status).toBe(200);
+  });
+
+  test('draft concurrency: a second "new draft" → 409; replace needs the draft rowVersion; discard → 204', async () => {
+    const s = await screen();
+    const d1 = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(5) });
+    const again = await draft(ADMIN_A, s.id, {
+      rowVersion: null,
+      grid: { rows: 1, cols: 40 },
+      seats: seats(5),
+    });
+    expect(again.body.error.code).toBe('STALE_WRITE');
+    const d2 = await draft(ADMIN_A, s.id, {
+      rowVersion: d1.body.rowVersion,
+      grid: { rows: 1, cols: 40 },
+      seats: seats(7),
+    });
+    expect(d2.body.seatCount).toBe(7);
+    expect(M.Seat.rows).toHaveLength(7);
+    const stale = await draft(ADMIN_A, s.id, {
+      rowVersion: d1.body.rowVersion,
+      grid: { rows: 1, cols: 40 },
+      seats: seats(3),
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    const pubStale = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+      rowVersion: d1.body.rowVersion,
+    });
+    expect(pubStale.body.error.code).toBe('STALE_WRITE');
+    const gone = await as(
+      ADMIN_A,
+      request(app).delete(`${S}/${s.id}/layouts/draft`).query({ rowVersion: d2.body.rowVersion }),
+    );
+    expect(gone.status).toBe(204);
+    expect(M.Seat.rows).toHaveLength(0);
+    expect(
+      (
+        await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+          rowVersion: d2.body.rowVersion,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  test('scope: tenant B and out-of-cinema staff get 404 on layouts; no Screens permission → 403', async () => {
+    const s = await screen(ADMIN_A, { cinemaId: 200 });
+    const d = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(3) });
+    expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}/layouts/${d.body.id}`))).status).toBe(404);
+    expect((await as(SITE_A, request(app).get(`${S}/${s.id}/layouts/${d.body.id}`))).status).toBe(404);
+    expect(
+      (await draft(SITE_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(3) })).status,
+    ).toBe(404);
+    // the test box-office principal holds no Screens permission at all
+    expect((await as(BOX_A, request(app).get(`${S}/${s.id}/layouts/${d.body.id}`))).status).toBe(403);
+    expect(
+      (
+        await draft(BOX_A, s.id, {
+          rowVersion: d.body.rowVersion,
+          grid: { rows: 1, cols: 40 },
+          seats: seats(3),
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  test('a seat category used by a current or draft layout can’t be deactivated (409 IN_USE, rolled back)', async () => {
+    const s = await screen();
+    await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(3) });
+    const cat = M.SeatCategory.rows[0];
+    const res = await as(ADMIN_A, request(app).post(`/api/admin/masters/seat-categories/1/deactivate`)).send({
+      rowVersion: Buffer.from(cat.RowVersion).toString('base64'),
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'seat layout' });
+    expect(M.SeatCategory.rows[0].IsActive).toBe(true);
+  });
+});
+
+describe('seat blocks and history', () => {
+  async function published(n = 5) {
+    const s = await screen();
+    const d = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(n) });
+    const p = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+      rowVersion: d.body.rowVersion,
+    });
+    return { s, layout: p.body };
+  }
+  const block = (p, id, body) => as(p, request(app).post(`${S}/${id}/seat-blocks`)).send(body);
+  const range = { fromUtc: '2026-12-10T00:00:00Z', toUtc: '2026-12-12T00:00:00Z' };
+
+  test('no current layout → 409 NO_LAYOUT', async () => {
+    const s = await screen();
+    const res = await block(ADMIN_A, s.id, { seatIds: [1], reason: 'BROKEN', ...range });
+    expect(res.body.error.details).toEqual({ reason: 'NO_LAYOUT' });
+  });
+
+  test('block seats of the current layout; history written; overlap → 409 with labels; release once', async () => {
+    const { s, layout } = await published();
+    const [a1, a2, a3] = layout.seats;
+    const res = await block(ADMIN_A, s.id, {
+      seatIds: [a1.id, a2.id],
+      reason: 'BROKEN',
+      note: 'cushion',
+      ...range,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.items.map((b) => b.seatLabel)).toEqual(['A1', 'A2']);
+    expect(M.SeatStatusHistory.rows.map((h) => [h.SeatId, h.OldStatus, h.NewStatus])).toEqual([
+      [a1.id, 'AVAILABLE', 'BLOCKED'],
+      [a2.id, 'AVAILABLE', 'BLOCKED'],
+    ]);
+    const overlap = await block(ADMIN_A, s.id, {
+      seatIds: [a2.id, a3.id],
+      reason: 'HOUSE',
+      fromUtc: '2026-12-11T00:00:00Z',
+      toUtc: null,
+    });
+    expect(overlap.body.error.details).toEqual({ reason: 'OVERLAP', seats: ['A2'] });
+    const after = await block(ADMIN_A, s.id, {
+      seatIds: [a2.id],
+      reason: 'VIP',
+      fromUtc: '2026-12-12T00:00:00Z',
+      toUtc: null,
+    });
+    expect(after.status).toBe(201);
+
+    const blockId = res.body.items[0].id;
+    const rel = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${blockId}/release`));
+    expect(rel.body.releasedAtUtc).not.toBeNull();
+    expect(M.SeatStatusHistory.rows.at(-1)).toMatchObject({
+      SeatId: a1.id,
+      OldStatus: 'BLOCKED',
+      NewStatus: 'AVAILABLE',
+    });
+    const twice = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${blockId}/release`));
+    expect(twice.body.error.details).toEqual({ reason: 'RELEASED' });
+
+    const hist = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seats/${a1.id}/history`));
+    expect(hist.body.items.map((h) => h.newStatus)).toEqual(['AVAILABLE', 'BLOCKED']);
+    const active = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seat-blocks`).query({ active: true }));
+    expect(active.body.items.map((b) => b.seatLabel).sort()).toEqual(['A2', 'A2']);
+  });
+
+  test('400: a seat of another layout / screen, toUtc before fromUtc; tenant B → 404; 403 without edit', async () => {
+    const { s } = await published();
+    const s2 = await screen(ADMIN_A, { code: 'S2', name: 'Two' });
+    const d = await draft(ADMIN_A, s2.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(2) });
+    const foreign = await block(ADMIN_A, s.id, { seatIds: [d.body.seats[0].id], reason: 'BROKEN', ...range });
+    expect(foreign.body.error.details[0]).toMatchObject({ path: 'body.seatIds.0', type: 'ref.invalid' });
+    const backwards = await block(ADMIN_A, s.id, {
+      seatIds: [1],
+      reason: 'BROKEN',
+      fromUtc: range.toUtc,
+      toUtc: range.fromUtc,
+    });
+    expect(backwards.body.error.details[0].path).toBe('body.toUtc');
+    expect((await block(ADMIN_B, s.id, { seatIds: [1], reason: 'BROKEN', ...range })).status).toBe(404);
+    expect((await block(BOX_A, s.id, { seatIds: [1], reason: 'BROKEN', ...range })).status).toBe(403);
+  });
+
+  test.todo('Week 4: a block over a range with bookings is refused, listing the bookings (needs ShowSeat)');
+  test.todo('Week 4: blocking flips affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE');
+});
+
+describe('online seat rules', () => {
+  test('replace with the screen rowVersion; exactly one rule kind; online channels only; tenant B → 404', async () => {
+    const s = await screen();
+    const items = [
+      { seatCategoryId: 1, salesChannelId: 1, releaseMinutesBeforeShow: 20 },
+      { seatCategoryId: 2, salesChannelId: 1, maxOnlinePercent: 60 },
+    ];
+    const put = await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: s.rowVersion,
+      items,
+    });
+    expect(put.status).toBe(200);
+    expect(put.body.items).toEqual([
+      { seatCategoryId: 1, salesChannelId: 1, releaseMinutesBeforeShow: 20, maxOnlinePercent: null },
+      { seatCategoryId: 2, salesChannelId: 1, releaseMinutesBeforeShow: null, maxOnlinePercent: 60 },
+    ]);
+    const both = await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: put.body.rowVersion,
+      items: [{ seatCategoryId: 1, salesChannelId: 1, releaseMinutesBeforeShow: 20, maxOnlinePercent: 5 }],
+    });
+    expect(both.body.error.details[0].path).toBe('body.items.0');
+    const pos = await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: put.body.rowVersion,
+      items: [{ seatCategoryId: 3, salesChannelId: 2, maxOnlinePercent: 5 }],
+    });
+    expect(pos.body.error.details.map((d) => `${d.path}:${d.type}`)).toEqual([
+      'body.items.0.seatCategoryId:ref.invalid',
+      'body.items.0.salesChannelId:channel.offline',
+    ]);
+    const stale = await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: s.rowVersion,
+      items: [],
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}/online-seat-rules`))).status).toBe(404);
+    const dupes = await as(ADMIN_A, request(app).put(`${S}/${s.id}/online-seat-rules`)).send({
+      rowVersion: put.body.rowVersion,
+      items: [items[0], items[0]],
+    });
+    expect(dupes.status).toBe(400);
+  });
+});

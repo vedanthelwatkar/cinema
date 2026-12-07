@@ -33,6 +33,7 @@ function createFakeDb(specs, opts = {}) {
       })}$`,
       'i',
     );
+  const isNil = (v) => v === null || v === undefined;
   function matches(row, where) {
     for (const key of Object.keys(where)) {
       const want = where[key];
@@ -42,8 +43,16 @@ function createFakeDb(specs, opts = {}) {
       } else if (want && typeof want === 'object') {
         if (want[Op.like] !== undefined && !likeToRegex(want[Op.like]).test(String(have ?? ''))) return false;
         if (want[Op.in] !== undefined && !want[Op.in].includes(have)) return false;
-        if (want[Op.ne] !== undefined && have === want[Op.ne]) return false;
-      } else if (have !== want) return false;
+        if (want[Op.ne] !== undefined && (want[Op.ne] === null ? isNil(have) : have === want[Op.ne]))
+          return false;
+        const cmp = (v) => (v instanceof Date ? v.getTime() : v);
+        if (want[Op.lt] !== undefined && !(!isNil(have) && cmp(have) < cmp(want[Op.lt]))) return false;
+        if (want[Op.lte] !== undefined && !(!isNil(have) && cmp(have) <= cmp(want[Op.lte]))) return false;
+        if (want[Op.gt] !== undefined && !(!isNil(have) && cmp(have) > cmp(want[Op.gt]))) return false;
+        if (want[Op.gte] !== undefined && !(!isNil(have) && cmp(have) >= cmp(want[Op.gte]))) return false;
+        if (want instanceof Date && !(have instanceof Date && have.getTime() === want.getTime()))
+          return false;
+      } else if (want === null ? !isNil(have) : have !== want) return false;
     }
     const ors = where[Op.or];
     if (ors && !ors.some((w) => matches(row, w))) return false;
@@ -152,6 +161,7 @@ function createFakeDb(specs, opts = {}) {
   }
   const models = Object.fromEntries(Object.entries(specs).map(([n, u]) => [n, fakeModel(n, u)]));
   const txns = [];
+  let sqlHandler = null;
   let depth = 0;
   /** Outermost transaction: snapshot every table, restore it if fn throws (rollback). */
   async function inTxn(fn) {
@@ -176,7 +186,17 @@ function createFakeDb(specs, opts = {}) {
     __txns: txns,
     __log: log,
     getModels: () => models,
-    getSequelize: () => ({ query: async () => [] }),
+    // Raw SQL: tests install a handler (sql, options, models) → rows; default returns [].
+    __setSql: (fn) => {
+      sqlHandler = fn;
+    },
+    getSequelize: () => ({
+      query: async (sql, options = {}) => {
+        calls.n += 1;
+        note('sql', 'query', { tableHint: null });
+        return sqlHandler ? sqlHandler(sql, options, models) : [];
+      },
+    }),
     withTenant: (ctx, where) => ({ ...where, TenantId: ctx.tenantId }),
     // The real cinema-scope helpers (pure functions over ctx).
     ...(() => {
