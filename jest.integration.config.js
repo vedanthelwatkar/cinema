@@ -8,4 +8,5 @@ module.exports = {
   globalSetup: '<rootDir>/scripts/integration/globalSetup.js',
   setupFiles: ['<rootDir>/scripts/integration/setupEnv.js'],
   testTimeout: 60000,
+  maxWorkers: 1, // serial from the config itself, not only via --runInBand (shared database)
 };

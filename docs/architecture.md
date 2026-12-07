@@ -115,6 +115,8 @@ Gateway credentials are **per tenant, in the database, encrypted** — never env
 ## Deployment handover (client deploys)
 
 We deliver: build scripts, `docs/deploy.md` (written in week 8) covering
-DB creation, the two DB logins, `ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`,
-running migrations/seeds, key generation, proxy config samples (IIS + nginx),
+DB creation (before `create-logins.sql`, which doesn't create it), the DB logins,
+`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON` (done by the first migration, which needs
+**no other connections to the database** while it runs; see docs/database.md → Database-level
+settings), running migrations/seeds, key generation, proxy config samples (IIS + nginx),
 and process manager setup. Hosting and operations are theirs.

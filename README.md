@@ -22,6 +22,11 @@ npm run db:seed
 npm run dev:backoffice     # and the other services / apps you need
 ```
 
+The database must exist before `packages/db/scripts/create-logins.sql` runs, because the script
+doesn't create it. Run the **first** `db:migrate` with the services stopped and no other
+connections to the database (close SSMS query windows, sqlcmd, report tools): it switches on
+READ_COMMITTED_SNAPSHOT, and otherwise it stops after 5 s and asks you to close them.
+
 See [docs/architecture.md](docs/architecture.md) for ports, env vars and jobs.
 
 ## Tests

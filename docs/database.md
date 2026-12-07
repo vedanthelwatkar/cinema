@@ -13,6 +13,19 @@ ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON;  -- readers don't block w
 ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;
 ```
 
+The first migration (`202612040900-db-settings`) applies these. Switching RCSI needs every
+other session to leave the database, and SQL Server does not bound that wait: measured on
+SQL Server 2022, `WITH NO_WAIT` and `SET LOCK_TIMEOUT` both still block until the client gives
+up, whether the other session is idle or mid-transaction. `ROLLBACK IMMEDIATE` would kill other
+people's sessions on the client's server, so we don't use it. Instead the migration runs the
+ALTER on a pooled connection it holds exclusively, with a 5 s client-side timeout. If RCSI is still off after that, it
+stops with "close every other connection … then run db:migrate again" and changes nothing.
+**Operator step:** run the first `db:migrate` with the services stopped and no other
+connections to the database (SSMS query windows, sqlcmd, report tools). Later migrations don't
+need this, because the guard skips the ALTER once RCSI is on. `ALLOW_SNAPSHOT_ISOLATION ON` waits only for open
+transactions (idle sessions don't block it) and is bounded the same way. Covered by
+`packages/db/tests/migrations.int.test.js`.
+
 Two logins:
 - `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
   `db_datawriter` + EXECUTE. **Not** `db_owner`. Subject to RLS.

@@ -7,7 +7,7 @@ let sequelize;
 beforeAll(() => {
   sequelize = migratorSequelize();
 });
-afterAll(() => sequelize.close());
+afterAll(() => sequelize && sequelize.close());
 
 const count = async (sql) => (await sequelize.query(sql, { type: QueryTypes.SELECT }))[0].n;
 
@@ -73,4 +73,42 @@ test('down() refuses to drop a table holding rows', async () => {
   await expect(tenancy.mod.down(qi)).rejects.toThrow(
     /Refusing to drop dbo\.(TenantSetting|TenantDomain|Tenant)/,
   );
+});
+
+test('db-settings fails fast, changing nothing, while another session is connected', async () => {
+  // D43: NO_WAIT / LOCK_TIMEOUT do not bound the RCSI switch, so the migration bounds it
+  // client-side. Needs this file's pool closed and no parallel test files (maxWorkers: 1).
+  const mig = list('migrations').find((m) => m.name.includes('db-settings')).mod;
+  const rcsi = async (s) =>
+    (
+      await s.query('SELECT is_read_committed_snapshot_on AS v FROM sys.databases WHERE name = DB_NAME()', {
+        type: QueryTypes.SELECT,
+      })
+    )[0].v;
+  await sequelize.close();
+  sequelize = null;
+  const s = migratorSequelize();
+  const holder = migratorSequelize();
+  let failure;
+  try {
+    await s.query('ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH NO_WAIT');
+    await holder.query('SELECT 1');
+    const started = Date.now();
+    await expect(mig.up(s.getQueryInterface())).rejects.toThrow(/close every other connection/);
+    expect(Date.now() - started).toBeLessThan(10000);
+    expect(await rcsi(s)).toBe(false);
+  } catch (err) {
+    failure = err;
+  }
+  await holder.close();
+  try {
+    await mig.up(s.getQueryInterface()); // alone again: switches RCSI back on
+  } catch (err) {
+    // Loud: later test files in this run would otherwise test locking without RCSI. (An
+    // earlier assertion failure, if any, is in `failure`; the restore error matters more.)
+    throw new Error(`TEST DB LEFT WITH RCSI OFF: ${err.message}`, { cause: err });
+  }
+  if (failure) throw failure;
+  expect(await rcsi(s)).toBe(true);
+  await s.close();
 });

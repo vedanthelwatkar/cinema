@@ -9,6 +9,11 @@
     cbp_reporting  reporting service: placeholder for now; SELECT on the rpt schema views is
                    granted by the Week 7 reporting migration.
 
+  The target database (DbName) must already exist: this script does NOT create it
+  (CREATE DATABASE first, e.g. sqlcmd -Q "CREATE DATABASE [cbp]").
+  Then run the first db:migrate with no other connections to the database (see
+  docs/database.md, Database-level settings).
+
   sqlcmd example:  sqlcmd -S <server> -E -v DbName="cbp" -i create-logins.sql
 */
 :setvar DbName "cbp"
