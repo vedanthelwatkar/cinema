@@ -4,7 +4,7 @@
 // Gates pause one transaction mid-way so the interleaving is deterministic.
 const Joi = require('joi');
 const request = require('supertest');
-const { closeDb } = require('@cbp/db');
+const { closeDb, withSystemContext } = require('@cbp/db');
 const { setup, sql } = require('./intSetup');
 const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
 const { CINEMA } = require('../src/masters/cinemaMasters');
@@ -80,14 +80,20 @@ function cinemaInput(areaId, code) {
   if (error) throw error;
   return value;
 }
-const state = async (areaId, code) => {
-  const [a] = await sql('SELECT IsActive FROM dbo.Area WHERE Id = :id', { id: areaId });
-  const c = await sql('SELECT IsActive FROM dbo.Cinema WHERE TenantId = :t AND Code = :code', {
-    t: A.id,
-    code,
+// Read the end state outside any request: RLS hides tenant rows without a session context
+// (fail closed), so the check runs under the audited system bypass.
+const state = (areaId, code) =>
+  withSystemContext('test:lock-state', async () => {
+    const [a] = await sql('SELECT IsActive FROM dbo.Area WHERE TenantId = :t AND Id = :id', {
+      t: A.id,
+      id: areaId,
+    });
+    const c = await sql('SELECT IsActive FROM dbo.Cinema WHERE TenantId = :t AND Code = :code', {
+      t: A.id,
+      code,
+    });
+    return { area: Boolean(a.IsActive), cinemas: c.map((r) => Boolean(r.IsActive)) };
   });
-  return { area: Boolean(a.IsActive), cinemas: c.map((r) => Boolean(r.IsActive)) };
-};
 
 test('create cinema first (holds the area), deactivate waits, then sees it → 409 IN_USE', async () => {
   const area = await newArea('LKA1');
