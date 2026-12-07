@@ -140,7 +140,7 @@ function companyTabPaths() {
       tags: ['Masters'],
       operationId: 'downloadCompanyDocument',
       summary:
-        'Download a company document (PDF, attachment, never cached). Masters:read; another tenant → 404.',
+        'Download a company document (PDF, attachment, never cached). Masters:edit (D37); another tenant → 404.',
       parameters: [id, { ...id, name: 'documentId' }],
       responses: {
         200: {

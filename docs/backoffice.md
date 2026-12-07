@@ -64,7 +64,7 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   - `documents` (≤ 30): `documentType`, `filePath` (an uploaded `company-document` PDF of
     this tenant, not attached to another company), `fileName`, `expiresOn`. Files dropped
     from the list are deleted after the commit.
-  - `GET /companies/:id/documents/:documentId/download` (`Masters:read`): streams the PDF
+  - `GET /companies/:id/documents/:documentId/download` (`Masters:edit`, D37): streams the PDF
     as an attachment with `no-store`, `nosniff` and a sandbox CSP. Another tenant's
     company or document → 404.
 - Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`

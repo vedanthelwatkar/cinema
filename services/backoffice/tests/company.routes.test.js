@@ -25,7 +25,7 @@ const path = require('path');
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B } = require('./helpers');
+const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A } = require('./helpers');
 
 const C = '/api/admin/masters/companies';
 const B = '/api/admin/masters/brands';
@@ -325,6 +325,19 @@ describe('company documents tab and download', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
     expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
+  });
+
+  test('download needs Masters:edit: box office and a Masters:read-only manager → 403', async () => {
+    const c = await createCompany();
+    plant(rel(10));
+    const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+      rowVersion: c.rowVersion,
+      items: [doc(rel(10))],
+    });
+    const url = `${C}/${c.id}/documents/${put.body.items[0].id}/download`;
+    expect((await as(BOX_A, request(app).get(url))).status).toBe(403);
+    expect((await as(MGR_A, request(app).get(url))).status).toBe(403);
+    expect((await as(MGR_A, request(app).get(`${C}/${c.id}/documents`))).status).toBe(200);
   });
 
   test("another tenant's or an image path → 404; a path never uploaded → 400; a file gone from disk → 404", async () => {
