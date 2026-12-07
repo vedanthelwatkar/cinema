@@ -6,8 +6,11 @@ remote="$1"
 names="$(other_names_regex)"
 Z=0000000000000000000000000000000000000000
 while read -r local_ref local_sha remote_ref remote_sha; do
-  [ "$local_sha" = "$Z" ] && continue   # branch deletion
   branch="${remote_ref#refs/heads/}"
+  if [ "$local_sha" = "$Z" ]; then      # branch deletion
+    case "$branch" in master|main) fail "Deleting $branch is blocked." ;; esac
+    continue
+  fi
   case "$branch" in master|main) fail "Direct push to $branch is blocked. Push a branch and merge via a pull request." ;; esac
   printf '%s\n' "$branch" | grep -qiE "$TOOL_WORDS" && fail "Branch name mentions the coding tooling: $branch"
   [ -n "$names" ] && printf '%s\n' "$branch" | grep -qiE "$names" && fail "Branch name names another employer/client: $branch"
