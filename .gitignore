@@ -17,3 +17,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Database backups hold real data: never in git (db/backup/ keeps only the generated schema.sql)
+*.bak
+*.bacpac
+*.dacpac
+*.trn

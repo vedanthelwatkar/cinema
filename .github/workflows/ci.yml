@@ -307,6 +307,14 @@ jobs:
         run: |
           npm run db:migrate | tee /tmp/migrate2.log
           if grep -q ': migrating' /tmp/migrate2.log; then echo "::error::Second migration run was not a no-op"; exit 1; fi
+      - name: Schema files match the migrations (db/schema.dbml, db/backup/schema.sql)
+        run: |
+          npm run db:export
+          if ! git diff --quiet -- db/; then
+            git diff --stat -- db/
+            echo "::error::db/ is out of date with the migrations. Run 'npm run db:migrate && npm run db:export' and commit."
+            exit 1
+          fi
       - name: Integration tests
         run: npm run test:integration
 
