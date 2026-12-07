@@ -187,6 +187,22 @@ const SEAT_BLOCK_REASONS = Object.freeze({ BROKEN: 'BROKEN', HOUSE: 'HOUSE', VIP
 const SEAT_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', BLOCKED: 'BLOCKED' });
 const MAX_LAYOUT_SEATS = 1000;
 
+// Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
+// FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
+// the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
+const FILM_TYPES = Object.freeze({ REGIONAL: 'REGIONAL', HOLLYWOOD: 'HOLLYWOOD', OTHERS: 'OTHERS' });
+const CREDIT_TYPES = Object.freeze({
+  ACTOR: 'ACTOR',
+  DIRECTOR: 'DIRECTOR',
+  PRODUCER: 'PRODUCER',
+  WRITER: 'WRITER',
+  MUSIC: 'MUSIC',
+  CINEMATOGRAPHER: 'CINEMATOGRAPHER',
+  EDITOR: 'EDITOR',
+  CREW: 'CREW',
+});
+const MOVIE_MEDIA_TYPES = Object.freeze({ POSTER: 'POSTER', BANNER: 'BANNER', STILL: 'STILL' });
+
 module.exports = {
   SCREEN_TYPES,
   LAYOUT_STATUS,
@@ -194,6 +210,9 @@ module.exports = {
   SEAT_BLOCK_REASONS,
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
+  FILM_TYPES,
+  CREDIT_TYPES,
+  MOVIE_MEDIA_TYPES,
   MODULES,
   ACTIONS,
   TENANT_STATUS,

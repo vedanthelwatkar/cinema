@@ -131,16 +131,19 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `SeatStatusHistory` BIGINT (ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus AVAILABLE/BLOCKED, Reason, Note, ByUserId, AtUtc); FK (TenantId, SeatId, SeatBlockId) → SeatBlock, so a history row can't point at another seat's block
 
 ### Movies
-- `Distributor` (Name, GSTIN, contacts, address), `DistributorState`
-- `Movie` (Title, ShortName, Synopsis, DurationMinutes, CensorRatingId, ReleaseDate, PrimaryLanguageId, FilmType for LBET e.g. REGIONAL/HOLLYWOOD/OTHERS, Status, TrailerUrl)
-- `MovieLanguage`, `MovieFormat` (allowed formats), `MovieSoundFormat`, `MovieGenre`
-- `MovieMedia` (Type POSTER/BANNER/STILL, FilePath, SortOrder)
-- `Person` (Name, PhotoPath), `MovieCredit` (MovieId, PersonId, Role ACTOR/DIRECTOR/…, CharacterName, SortOrder)
-- `MovieDistributor` (MovieId, DistributorId, TerritoryId, AgreementFilePath)
-- `MovieShareTerm` (MovieDistributorId, WeekNo, SharePercent)
-- `MovieSalesChannel` (MovieId, SalesChannelId, IsAllowed)
-- `MovieCinemaSetting` (MovieId, CinemaId, IntervalMinutes override)
-- `MovieTaxExemption` (MovieId, StateId, FromDate, ToDate, Type FREE/REBATE, Percent)
+Migration `202612081000-movies`. Every table carries TenantId, joins `sec.TenantPolicy`, and
+references its parents through composite `(TenantId, Id)` FKs; global refs are plain FKs.
+- `Distributor` (Code + Name unique per tenant, Gstin, ContactName/Email/Phone, AddressLine, StateId → State, Remarks; master columns). The draft's `DistributorState` isn't built: the territory a distributor covers is per movie (`MovieDistributor.FilmTerritoryId`)
+- `Person` (Code unique per tenant, Name, PhotoPath (upload entity `person`), Bio; master columns): cast & crew
+- `Movie` (Code unique per tenant, Title, OriginalTitle, TagLine, Synopsis ≤1000, DurationMinutes 1–600, IntervalMinutes 0–60 default 15, EndCreditMinutes 0–60, CensorRatingId → CensorRating, ReleaseDate, FilmType REGIONAL/HOLLYWOOD/OTHERS for LBET by film type, DisplayOrder, TrailerUrl https only (CHECK); master columns). Indexes `(TenantId, ReleaseDate) INCLUDE (Title, IsActive)` and `(TenantId, Title)` for the list
+- `MovieLanguage`, `MovieGenre`, `MovieVideoFormat` (→ global `MovieFormat` 2D/3D/IMAX…; named so it doesn't clash with that master), `MovieSoundFormat`: (MovieId, ref, SortOrder), unique per movie
+- `MovieCredit` (MovieId, PersonId, CreditType ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW, CharacterName (actors only, CHECK), SortOrder); unique (movie, person, credit type); `(TenantId, PersonId)` index for "person in use"
+- `MovieDistributor` (MovieId, DistributorId, FilmTerritoryId → FilmTerritory, FromDate, ToDate ≥ FromDate or NULL = open, AgreementPath); unique (movie, territory, from date); overlapping periods for one territory are refused by the service; `(TenantId, DistributorId)` and `(TenantId, FilmTerritoryId)` indexes for "in use"
+- `MovieShareTerm` (MovieDistributorId, WeekNo 0–52 where 0 = pre-open, ShareBp 0–10000 basis points); the highest week's share applies to every later week
+- `MovieMedia` (MovieId, MediaType POSTER/BANNER/STILL, FilePath (upload entities `movie-poster` for poster and banner, `movie-still` for stills), SortOrder); filtered unique index: one POSTER and one BANNER per movie
+- `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed
+- `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes)
+- `MovieTaxExemption` (MovieId, StateId, FromDate, ToDate, Type FREE/REBATE, Percent): with the tax engine (docs/tax-engine.md), not in this migration
 
 ### Scheduling & pricing
 - `PriceCard` (TenantId, Name) + `PriceCardLine` (SeatCategoryId, Format, PricePaise) — templates

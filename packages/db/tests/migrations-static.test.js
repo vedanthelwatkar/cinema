@@ -132,6 +132,14 @@ describe('constants mirror CHECK constraints', () => {
     const values = require('@cbp/common/constants')[key];
     expect(checkValues(source('screens-layouts'), name).sort()).toEqual(Object.values(values).sort());
   });
+  test.each([
+    ['CK_Movie_FilmType', 'FILM_TYPES'],
+    ['CK_MovieCredit_CreditType', 'CREDIT_TYPES'],
+    ['CK_MovieMedia_MediaType', 'MOVIE_MEDIA_TYPES'],
+  ])('%s mirrors %s', (name, key) => {
+    const values = require('@cbp/common/constants')[key];
+    expect(checkValues(source('movies'), name).sort()).toEqual(Object.values(values).sort());
+  });
   test('UnitOfMeasure.Dimension', () => {
     expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(
       Object.values(UOM_DIMENSIONS).sort(),
