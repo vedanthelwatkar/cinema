@@ -168,6 +168,11 @@ describe('master-specific rules', () => {
       sys = (await as(ADMIN_A, request(app).get(`${BASE}/900`))).body;
     });
 
+    test('system channel codes are reserved for new channels', async () => {
+      const res = await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'POS' });
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
+    });
+
     test('a client cannot create a system channel (isSystem is read-only)', async () => {
       const res = await as(ADMIN_A, request(app).post(BASE)).send({
         ...body('sales-channels'),

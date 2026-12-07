@@ -264,3 +264,33 @@ describe('operating hours', () => {
     expect(res.body.error.details[0].path).toBe(field);
   });
 });
+
+describe('review fixes', () => {
+  test('coordinates come in pairs; ERP code must be ASCII', async () => {
+    const lat = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ longitude: undefined }));
+    expect(lat.body.error.details[0].path).toBe('body.longitude');
+    const erp = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ erpCode: 'ABC€' }));
+    expect(erp.body.error.details[0].path).toBe('body.erpCode');
+  });
+
+  test("another tenant's area → 400 on the field", async () => {
+    db.__models.Area.rows.push(seed({ Id: 1, TenantId: 20, Name: 'B area', Code: 'BA' }));
+    const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ areaId: 1 }));
+    expect(res.body.error.details[0].path).toBe('body.areaId');
+  });
+
+  test('tenant B and out-of-scope users get 404 on hours PUT and activate', async () => {
+    const c = await create();
+    const body = { rowVersion: c.rowVersion, items: [] };
+    expect((await as(ADMIN_B, request(app).put(`${BASE}/${c.id}/operating-hours`)).send(body)).status).toBe(
+      404,
+    );
+    expect((await as(MGR_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send(body)).status).toBe(
+      404,
+    );
+    expect(
+      (await as(ADMIN_B, request(app).post(`${BASE}/${c.id}/activate`)).send({ rowVersion: c.rowVersion }))
+        .status,
+    ).toBe(404);
+  });
+});

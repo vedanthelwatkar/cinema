@@ -77,3 +77,16 @@ test('tenantContext: null passes through; a missing field fails closed to []', (
   expect(run({ tenantId: 10, userId: 1, cinemaIds: [4] })).toEqual([4]);
   expect(run({ tenantId: 10, userId: 1 })).toEqual([]);
 });
+
+test('a restricted role combined with a tenant-wide one stays restricted', async () => {
+  mockRoleRows = [role('cinema_manager'), role('report_viewer')];
+  mockCinemaRows = [{ CinemaId: 3 }];
+  expect((await loadStaffPrincipal(claims)).cinemaIds).toEqual([3]);
+});
+
+test('tenant_admin with any other role is tenant-wide; accountant + report_viewer too', async () => {
+  mockRoleRows = [role('tenant_admin'), role('cinema_manager')];
+  expect((await loadStaffPrincipal(claims)).cinemaIds).toBeNull();
+  mockRoleRows = [role('accountant'), role('report_viewer')];
+  expect((await loadStaffPrincipal(claims)).cinemaIds).toBeNull();
+});

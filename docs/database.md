@@ -52,7 +52,7 @@ listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 Every tenant-owned table:
 ```
 Id            INT IDENTITY PRIMARY KEY
-TenantId      INT NOT NULL REFERENCES Tenant(Id)
+TenantId      INT NOT NULL REFERENCES Tenant(Id)   (child tables: via the composite (TenantId, ParentId) FK to their parent instead)
 ...
 IsActive      BIT NOT NULL DEFAULT 1          (masters only)
 CreatedAtUtc  DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME()
@@ -103,7 +103,7 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`)
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
-- `CompanyContact`, `CompanyDocument` (Type, FilePath, ExpiresOn)
+- `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
 - `Brand` (CompanyId, Name, LogoPath, colours)
 
 ### Cinema & screens
@@ -186,6 +186,15 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
   `IX_IdempotencyKey_ExpiresAtUtc` (purge) and filtered `IX_EmailOutbox_NextAttemptAtUtc` (sender).
+  FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
+  `IX_CompanyGst_StateId`, `IX_Company_*Id`, …) don't lead with TenantId either; they exist only
+  for the FK check on the global row. Global masters are never hard-deleted, so they are optional:
+  new tables may skip them (Cinema does).
+- Pattern CHECKs (`LIKE '[0-9]…'`) carry `COLLATE Latin1_General_BIN2`, so ranges never match
+  look-alike characters under a non-binary database collation.
+- Collation (Q22): use a Windows collation such as `Latin1_General_100_CI_AS`. Sequelize binds
+  strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
+  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans.
 
 - File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,

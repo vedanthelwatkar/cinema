@@ -430,7 +430,7 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         kind: 'number',
         min: 0,
         max: 23,
-        help: 'Leave empty to use the tenant default',
+        help: 'Empty on a new cinema = tenant default; empty on edit keeps the current hour',
       },
       { name: 'gstinOverride', label: 'GSTIN override', kind: 'text' },
       { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },

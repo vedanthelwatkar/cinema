@@ -183,3 +183,12 @@ describe('platform edits (/api/admin/platform/masters)', () => {
     expect(stale.body.error.code).toBe('STALE_WRITE');
   });
 });
+
+test('a time zone the runtime does not know is refused (typos cannot be fixed later)', async () => {
+  const res = await as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
+    ianaName: 'Asia/Kolkatta',
+    displayName: 'IST',
+    utcOffsetMinutes: 330,
+  });
+  expect(res.body.error.details[0].path).toBe('body.ianaName');
+});

@@ -30,8 +30,28 @@ function effectiveRange(ctx, input) {
     ]);
 }
 
+/**
+ * The runtime must know the zone (catches typos such as "Asia/Kolkatta"). Node's ICU lists
+ * legacy names (Asia/Calcutta) rather than current ones (D32), so the supported-values list
+ * can't be used; legacy aliases therefore still pass and are the platform admin's call.
+ */
+function isCanonicalZone(name) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Tenants and cinemas store zone names: a zone's IANA name never changes once created. */
 function ianaImmutable(ctx, input, { op, existing }) {
+  // A new zone must be one the runtime knows (no typos such as "Asia/Kolkatta"), since the
+  // name can't be corrected afterwards.
+  if (op === 'create' && !isCanonicalZone(input.ianaName))
+    throw new ValidationError('Request validation failed.', [
+      { path: 'body.ianaName', message: 'must be a known IANA time zone name', type: 'any.invalid' },
+    ]);
   if (op === 'update' && input.ianaName !== existing.IanaName)
     throw new ValidationError('Request validation failed.', [
       { path: 'body.ianaName', message: 'cannot change once created', type: 'any.immutable' },
@@ -295,4 +315,4 @@ const GLOBAL_MASTERS = [
   }),
 ];
 
-module.exports = { GLOBAL_MASTERS, effectiveRange, ianaImmutable };
+module.exports = { GLOBAL_MASTERS, effectiveRange, ianaImmutable, isCanonicalZone };

@@ -185,6 +185,27 @@ function createMasterService(config) {
     }
   }
 
+  /**
+   * Deactivating is refused while an active row of the same tenant still references this one
+   * (config.usedBy), e.g. a company with active cinemas: 409 CONFLICT, reason IN_USE. One
+   * indexed lookup per dependent table.
+   */
+  async function assertNotInUse(ctx, id) {
+    if (!isTenant || !config.usedBy) return;
+    for (const dep of config.usedBy) {
+      const hit = await getModels()[dep.model].findOne({
+        where: withTenant(ctx, { [dep.column]: id, IsActive: true }),
+        attributes: ['Id'],
+      });
+      if (hit)
+        throw new ConflictError(
+          CODES.CONFLICT,
+          `This ${config.entity} is used by an active ${dep.label}. Deactivate or re-point that first.`,
+          { reason: 'IN_USE', usedBy: dep.label },
+        );
+    }
+  }
+
   async function setActive(ctx, id, { rowVersion: rv }, active) {
     const rowVersion = Buffer.from(rv, 'base64');
     const op = active ? 'activate' : 'deactivate';
@@ -193,6 +214,7 @@ function createMasterService(config) {
       const existing = existingRow.get({ plain: true });
       if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
       if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
+      if (!active) await assertNotInUse(ctx, id);
       await casUpdate(ctx, id, rowVersion, { IsActive: active });
       const dto = config.toDto(await findById(ctx, id));
       await audit(ctx, {

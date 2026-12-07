@@ -27,12 +27,15 @@ function createFilmTerritoryStates(master) {
     return master.write(ctx, 'states', async () => {
       const newRowVersion = await master.touch(ctx, id, rowVersion);
       const { State, FilmTerritoryState } = getModels();
+      const before = await load(ctx, id);
       if (stateIds.length) {
         const found = await State.findAll({
-          where: { Id: { [Op.in]: stateIds }, IsActive: true },
-          attributes: ['Id'],
+          where: { Id: { [Op.in]: stateIds } },
+          attributes: ['Id', 'IsActive'],
         });
-        const ok = new Set(found.map((s) => s.Id));
+        // States already mapped stay valid if retired since; newly added ones must be active.
+        const kept = new Set(before);
+        const ok = new Set(found.filter((st) => st.IsActive || kept.has(st.Id)).map((st) => st.Id));
         const bad = stateIds.map((s, i) => [s, i]).filter(([s]) => !ok.has(s));
         if (bad.length)
           throw new ValidationError(
@@ -44,7 +47,6 @@ function createFilmTerritoryStates(master) {
             })),
           );
       }
-      const before = await load(ctx, id);
       await FilmTerritoryState.destroy({ where: withTenant(ctx, { FilmTerritoryId: id }) });
       if (stateIds.length)
         await FilmTerritoryState.bulkCreate(

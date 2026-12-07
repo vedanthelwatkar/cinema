@@ -51,7 +51,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   (`@cbp/common/india`). Registered/communication addresses: a city must belong to the
   chosen state; `commSameAsRegistered` (default true) copies the registered address.
   `logoPath` must be this tenant's `company-logo` image (else 404). The PAN can't change
-  while GST registrations exist (400 `any.locked`): every GSTIN embeds it (D37).
+  while GST registrations or a cinema GSTIN override exist (400 `any.locked`): every GSTIN
+  embeds it (D37).
 - Company tabs, each `GET` + `PUT { rowVersion, items[] }` on `/companies/:id/<tab>`.
   A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
   RowVersion (same as film-territory states), so ids change on every save (D37):
@@ -66,7 +67,10 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   - `GET /companies/:id/documents/:documentId/download` (`Masters:read`): streams the PDF
     as an attachment with `no-store`, `nosniff` and a sandbox CSP. Another tenant's
     company or document → 404.
-- Brand: `companyId` (required, an active company of the same tenant), `name`, `code`
+- Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`
+  (company → brands/cinemas; brand, cinema type/tier, area, region, territory → cinemas), D39.
+- Brand: `companyId` (required, an active company of the same tenant; locked while cinemas use
+  the brand), `name`, `code`
   (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text
   colours (`#RRGGBB`), tag line, website, support email/phone. Filter `?companyId=`.
 

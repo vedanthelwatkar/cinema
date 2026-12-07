@@ -36,7 +36,7 @@ module.exports = {
         CONSTRAINT FK_Area_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id),
         CONSTRAINT CK_Area_Code CHECK (Code = UPPER(Code) COLLATE Latin1_General_BIN2 AND LEN(Code) >= 1),
         CONSTRAINT FK_Area_City FOREIGN KEY (CityId) REFERENCES dbo.City (Id),
-        CONSTRAINT CK_Area_Pincode CHECK (Pincode IS NULL OR Pincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]')
+        CONSTRAINT CK_Area_Pincode CHECK (Pincode IS NULL OR Pincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2)
       );`,
     );
     await createIndex(

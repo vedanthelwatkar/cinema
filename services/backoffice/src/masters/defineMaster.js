@@ -29,6 +29,8 @@ function presence(field) {
  * @param {Record<string, string>} [config.unique] constraint name → field name (409 DUPLICATE details)
  * @param {Function} [config.beforeWrite] async (ctx, input, { op, existing, models }) → throws to refuse
  * @param {Function} [config.scopeWhere]  (ctx) → extra where for every read/write (cinema scope)
+ * @param {Array<{model: string, column: string, label: string}>} [config.usedBy] tenant tables
+ *   whose active rows block deactivation (409 CONFLICT, reason IN_USE)
  */
 function defineMaster(config) {
   const scope = config.scope || 'tenant';

@@ -64,8 +64,10 @@ module.exports = {
         CONSTRAINT FK_Company_CommCity FOREIGN KEY (CommCityId) REFERENCES dbo.City (Id),
         CONSTRAINT CK_Company_CompanyType CHECK (CompanyType IN ('PRIVATE_LIMITED', 'PUBLIC_LIMITED', 'LLP', 'PARTNERSHIP', 'PROPRIETORSHIP', 'OTHER')),
         CONSTRAINT CK_Company_Pan CHECK (Pan LIKE '[A-Z][A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][A-Z]' COLLATE Latin1_General_BIN2),
-        CONSTRAINT CK_Company_RegPincode CHECK (RegPincode IS NULL OR RegPincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]'),
-        CONSTRAINT CK_Company_CommPincode CHECK (CommPincode IS NULL OR CommPincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]'),
+        CONSTRAINT CK_Company_RegPincode CHECK (RegPincode IS NULL OR RegPincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2),
+        CONSTRAINT CK_Company_CommPincode CHECK (CommPincode IS NULL OR CommPincode LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2),
+        CONSTRAINT CK_Company_Tan CHECK (Tan IS NULL OR Tan LIKE '[A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][0-9][A-Z]' COLLATE Latin1_General_BIN2),
+        CONSTRAINT CK_Company_FssaiNumber CHECK (FssaiNumber IS NULL OR FssaiNumber LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' COLLATE Latin1_General_BIN2),
         CONSTRAINT CK_Company_YearEstablished CHECK (YearEstablished IS NULL OR YearEstablished BETWEEN 1800 AND 2100),
         CONSTRAINT CK_Company_EmployeeCount CHECK (EmployeeCount IS NULL OR EmployeeCount >= 0)
       );`,
@@ -171,8 +173,8 @@ module.exports = {
     await createIndex(
       qi,
       'dbo.CompanyContact',
-      'UQ_CompanyContact_TenantId_CompanyId_Primary',
-      'CREATE UNIQUE INDEX UQ_CompanyContact_TenantId_CompanyId_Primary ON dbo.CompanyContact (TenantId, CompanyId) WHERE IsPrimary = 1;',
+      'UQ_CompanyContact_TenantId_CompanyId_IsPrimary',
+      'CREATE UNIQUE INDEX UQ_CompanyContact_TenantId_CompanyId_IsPrimary ON dbo.CompanyContact (TenantId, CompanyId) WHERE IsPrimary = 1;',
     );
     await addTenantRls(qi, 'dbo.CompanyContact');
 
@@ -235,6 +237,8 @@ module.exports = {
         CONSTRAINT UQ_Brand_TenantId_Id UNIQUE (TenantId, Id),
         CONSTRAINT UQ_Brand_TenantId_Code UNIQUE (TenantId, Code),
         CONSTRAINT UQ_Brand_TenantId_Name UNIQUE (TenantId, Name),
+        -- Target of FK_Cinema_Brand (TenantId, CompanyId, BrandId): a cinema's brand belongs to its company.
+        CONSTRAINT UQ_Brand_TenantId_CompanyId_Id UNIQUE (TenantId, CompanyId, Id),
         CONSTRAINT FK_Brand_Company FOREIGN KEY (TenantId, CompanyId) REFERENCES dbo.Company (TenantId, Id),
         CONSTRAINT CK_Brand_Code CHECK (Code = UPPER(Code) COLLATE Latin1_General_BIN2 AND LEN(Code) >= 1),
         CONSTRAINT CK_Brand_PrimaryColor CHECK (PrimaryColor IS NULL OR PrimaryColor LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]' COLLATE Latin1_General_BIN2),

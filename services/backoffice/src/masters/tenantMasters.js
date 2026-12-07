@@ -41,6 +41,11 @@ const SYSTEM_CODES = new Set(SYSTEM_SALES_CHANNELS.map((c) => c.code));
 
 /** System channels (seeded per tenant) keep their name, code and type, and stay active. */
 async function salesChannelRules(ctx, input, { op, existing }) {
+  // System codes are reserved for the seeded channels (also ones added in later releases).
+  if (op === 'create' && SYSTEM_CODES.has(input.code))
+    throw new ValidationError('Request validation failed.', [
+      { path: 'body.code', message: 'is reserved for a system channel', type: 'any.reserved' },
+    ]);
   if (!existing || !existing.IsSystem) return;
   if (op === 'deactivate')
     throw new ConflictError(CODES.CONFLICT, 'A system sales channel cannot be deactivated.', {
@@ -73,8 +78,14 @@ const TENANT_MASTERS = [
       cityId: { column: 'CityId', schema: f.id(), filter: true, ref: { model: 'City', scope: 'global' } },
       pincode: { column: 'Pincode', schema: f.pincode(), search: true },
     },
+    usedBy: [{ model: 'Cinema', column: 'AreaId', label: 'cinema' }],
   }),
-  simple({ key: 'regions', model: 'Region', plural: 'Regions' }),
+  simple({
+    key: 'regions',
+    model: 'Region',
+    plural: 'Regions',
+    usedBy: [{ model: 'Cinema', column: 'RegionId', label: 'cinema' }],
+  }),
   simple({
     key: 'territories',
     model: 'Territory',
@@ -82,10 +93,21 @@ const TENANT_MASTERS = [
     fields: {
       stateId: { column: 'StateId', schema: f.id(), filter: true, ref: { model: 'State', scope: 'global' } },
     },
+    usedBy: [{ model: 'Cinema', column: 'TerritoryId', label: 'cinema' }],
   }),
   simple({ key: 'film-territories', model: 'FilmTerritory', plural: 'FilmTerritories' }),
-  simple({ key: 'cinema-types', model: 'CinemaType', plural: 'CinemaTypes' }),
-  simple({ key: 'cinema-tiers', model: 'CinemaTier', plural: 'CinemaTiers' }),
+  simple({
+    key: 'cinema-types',
+    model: 'CinemaType',
+    plural: 'CinemaTypes',
+    usedBy: [{ model: 'Cinema', column: 'CinemaTypeId', label: 'cinema' }],
+  }),
+  simple({
+    key: 'cinema-tiers',
+    model: 'CinemaTier',
+    plural: 'CinemaTiers',
+    usedBy: [{ model: 'Cinema', column: 'CinemaTierId', label: 'cinema' }],
+  }),
   simple({
     key: 'payment-modes',
     model: 'PaymentMode',

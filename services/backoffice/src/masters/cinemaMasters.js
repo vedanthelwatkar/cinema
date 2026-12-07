@@ -70,6 +70,13 @@ async function cinemaRules(ctx, input, { op, existing }) {
   if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
     input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
 
+  if ((input.latitude === null) !== (input.longitude === null))
+    throw fail(
+      input.latitude === null ? 'body.latitude' : 'body.longitude',
+      'set both coordinates or neither',
+      'any.required',
+    );
+
   if (input.fssaiExpiresOn && !input.fssaiNumber)
     throw fail('body.fssaiNumber', 'is required when an FSSAI expiry date is set', 'any.required');
 }
@@ -85,7 +92,14 @@ const CINEMA = defineMaster({
     companyId: ref('CompanyId', 'Company', 'tenant', { required: true, filter: true }),
     brandId: ref('BrandId', 'Brand', 'tenant', { filter: true }),
     code: { column: 'Code', schema: f.code(20), required: true, search: true, sort: true },
-    erpCode: { column: 'ErpCode', schema: Joi.string().trim().max(50), search: true },
+    erpCode: {
+      column: 'ErpCode',
+      schema: Joi.string()
+        .trim()
+        .max(50)
+        .pattern(/^[\x21-\x7E]+$/, 'ASCII code (no spaces)'),
+      search: true,
+    },
     name: { column: 'Name', schema: f.name(150), required: true, search: true, sort: true },
     displayName: { column: 'DisplayName', schema: f.text(150) },
     cinemaTypeId: ref('CinemaTypeId', 'CinemaType', 'tenant', { filter: true }),
