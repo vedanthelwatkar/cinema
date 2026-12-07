@@ -237,6 +237,7 @@ function defineModels(sequelize) {
     LockedUntilUtc: { type: DATETIME2() },
     LastLoginAtUtc: { type: DATETIME2() },
     PasswordChangedAtUtc: { type: DATETIME2() },
+    RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,
   });
@@ -247,6 +248,7 @@ function defineModels(sequelize) {
     TenantId: { type: INTEGER, allowNull: false },
     Name: { type: STRING(50), allowNull: false },
     IsSystem: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,
   });
@@ -526,6 +528,7 @@ function defineModels(sequelize) {
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
+  User.hasMany(UserCinema, { foreignKey: 'UserId', as: 'userCinemas' });
   UserRole.belongsTo(Role, { foreignKey: 'RoleId', as: 'role' });
   Role.hasMany(RolePermission, { foreignKey: 'RoleId', as: 'permissions' });
 

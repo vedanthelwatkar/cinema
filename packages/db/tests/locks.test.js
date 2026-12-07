@@ -17,6 +17,7 @@ const sql = (opts) =>
 test.each([
   ['HOLD', 'WITH (HOLDLOCK)'],
   ['COMMITTED', 'WITH (READCOMMITTEDLOCK)'],
+  ['UPDATE', 'WITH (UPDLOCK)'],
 ])('LOCK.%s emits %s on the table', (name, hint) => {
   expect(sql(LOCK[name])).toMatch(
     new RegExp(`FROM \\[Area\\] AS \\[Area\\] ${hint.replace(/[()]/g, '\\$&')}`),

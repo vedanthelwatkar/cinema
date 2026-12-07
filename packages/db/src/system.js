@@ -243,8 +243,24 @@ function findUserForPasswordReset(email) {
   });
 }
 
-/** Store a hashed single-use reset token and queue the email (D18) in one transaction. */
-function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payload, cooldownSeconds = 60 }) {
+const RESET_TEMPLATES = Object.freeze(['PASSWORD_RESET', 'USER_INVITE']);
+
+/**
+ * Store a hashed single-use reset token and queue the email (D18) in one transaction.
+ * templateKey: PASSWORD_RESET (forgot / admin-triggered) or USER_INVITE (new staff user sets
+ * their first password through the same token flow).
+ */
+function createPasswordReset({
+  userId,
+  tenantId,
+  tokenHash,
+  ttlMinutes,
+  to,
+  payload,
+  cooldownSeconds = 60,
+  templateKey = 'PASSWORD_RESET',
+}) {
+  if (!RESET_TEMPLATES.includes(templateKey)) throw new Error(`unknown reset template ${templateKey}`);
   return writeFor(tenantId, 'auth:reset-create', async () => {
     // Per-account cooldown (no inbox flooding): skip while an unused token newer than the
     // cooldown exists. UPDLOCK + HOLDLOCK serialises concurrent requests for the same user.
@@ -262,8 +278,8 @@ function createPasswordReset({ userId, tenantId, tokenHash, ttlMinutes, to, payl
     await select(
       `INSERT INTO dbo.EmailOutbox (TenantId, [To], TemplateKey, PayloadJson)
        OUTPUT INSERTED.Id AS id
-       VALUES (:tenantId, :to, 'PASSWORD_RESET', :payload)`,
-      { tenantId: tenantIdOf(tenantId), to, payload: JSON.stringify(payload) },
+       VALUES (:tenantId, :to, :templateKey, :payload)`,
+      { tenantId: tenantIdOf(tenantId), to, templateKey, payload: JSON.stringify(payload) },
     );
     return true;
   });
