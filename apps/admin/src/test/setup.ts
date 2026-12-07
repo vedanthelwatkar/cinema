@@ -28,3 +28,15 @@ if (!('ResizeObserver' in window)) {
   Object.defineProperty(window, 'ResizeObserver', { writable: true, value: ResizeObserverStub });
   Object.defineProperty(globalThis, 'ResizeObserver', { writable: true, value: ResizeObserverStub });
 }
+
+// jsdom has no canvas: give the seat map a no-op 2D context so its draw code still runs.
+HTMLCanvasElement.prototype.getContext = function getContext(this: HTMLCanvasElement) {
+  const noop = () => {};
+  return new Proxy(
+    {},
+    {
+      get: (_t, prop) => (prop === 'canvas' ? this : noop),
+      set: () => true,
+    },
+  ) as unknown as CanvasRenderingContext2D;
+} as unknown as HTMLCanvasElement['getContext'];

@@ -85,6 +85,7 @@ export const refs = {
   area: refFrom(api.listAreas as Lister),
   region: refFrom(api.listRegions as Lister),
   territory: refFrom(api.listTerritories as Lister),
+  cinema: refFrom(api.listCinemas as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
 };
 
 const opts = (o: Record<string, string>): Option[] =>
@@ -468,6 +469,58 @@ export const CINEMAS: MasterResource = {
     { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state },
   ],
   detailPath: (id) => `/cinemas/${id}`,
+};
+
+export const SCREENS: MasterResource = {
+  key: 'screens',
+  title: 'Screens',
+  noun: 'Screen',
+  api: {
+    list: api.listScreens,
+    get: api.getScreen,
+    create: api.createScreen,
+    update: api.updateScreen,
+    activate: api.activateScreen,
+    deactivate: api.deactivateScreen,
+  },
+  columns: [
+    { key: 'code', title: 'Code' },
+    { key: 'name', title: 'Name' },
+    { key: 'cinemaId', title: 'Cinema', ref: refs.cinema },
+    { key: 'screenType', title: 'Type' },
+    { key: 'capacity', title: 'Seats' },
+  ],
+  groups: [
+    {
+      fields: [
+        { name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema, required: true },
+        {
+          name: 'screenType',
+          label: 'Screen type',
+          kind: 'select',
+          required: true,
+          options: opts(api.ScreenInputScreenType),
+        },
+        ...nameCode,
+        {
+          name: 'cleaningMinutes',
+          label: 'Cleaning time (minutes)',
+          kind: 'number',
+          min: 0,
+          max: 120,
+          help: 'Gap kept free after each show; empty = 15',
+        },
+        { name: 'widthMeters', label: 'Screen width (m)', kind: 'number', min: 0 },
+        { name: 'heightMeters', label: 'Screen height (m)', kind: 'number', min: 0 },
+        description,
+      ],
+    },
+  ],
+  filters: [
+    { name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema },
+    { name: 'screenType', label: 'Type', kind: 'select', options: opts(api.ScreenInputScreenType) },
+  ],
+  detailPath: (id) => `/screens/${id}`,
 };
 
 /** The Masters screen's list, in mockup order. */

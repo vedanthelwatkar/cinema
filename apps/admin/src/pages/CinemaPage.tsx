@@ -2,7 +2,7 @@
 // weekly operating hours saved as one PUT with the cinema's rowVersion. A cinema outside the
 // user's assigned cinemas is a 404 from the server, shown as "not found".
 import { useCallback, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { App as AntApp, Button, Form, Tabs } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { CinemaOperatingHoursInputItemsItem } from '../api/generated/backoffice';
@@ -14,6 +14,7 @@ import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
 import { RecordShell } from './RecordShell';
+import { CinemaScreensTab } from '../screens/CinemaScreensTab';
 
 type Hours = CinemaOperatingHoursInputItemsItem;
 
@@ -48,6 +49,8 @@ export function toHourItems(items: Record<string, unknown>[]): Hours[] {
 
 export function CinemaPage() {
   const { id: idParam } = useParams();
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState(sp.get('tab') ?? 'main');
   const id = idParam && idParam !== 'new' ? Number(idParam) : null;
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
@@ -100,6 +103,8 @@ export function CinemaPage() {
         />
       ),
     });
+  if (id !== null && row)
+    tabs.push({ key: 'screens', label: 'Screens', children: <CinemaScreensTab cinemaId={id} /> });
 
   return (
     <RecordShell
@@ -114,7 +119,7 @@ export function CinemaPage() {
       }}
       onBack={() => void navigate('/cinemas')}
     >
-      <Tabs items={tabs} />
+      <Tabs items={tabs} activeKey={tabs.some((t) => t.key === tab) ? tab : 'main'} onChange={setTab} />
     </RecordShell>
   );
 }
