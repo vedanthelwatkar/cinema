@@ -69,6 +69,9 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
     company or document → 404.
 - Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`
   (company → brands/cinemas; brand, cinema type/tier, area, region, territory → cinemas), D39.
+- Reactivating a master whose tenant parent is inactive (e.g. a brand of an inactive company)
+  is 409 `CONFLICT` `reason: REF_INACTIVE` with the `field`; reactivate the parent first (D40).
+  Both checks take locks, so they hold under concurrent writes (database.md → Querying rules 9).
 - Brand: `companyId` (required, an active company of the same tenant; locked while cinemas use
   the brand), `name`, `code`
   (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text

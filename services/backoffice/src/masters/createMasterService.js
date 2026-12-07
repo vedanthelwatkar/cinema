@@ -100,6 +100,28 @@ function createMasterService(config) {
     if (details.length) throw new ValidationError('Request validation failed.', details);
   }
 
+  /**
+   * Reactivation: every tenant ref the record holds now must still be active (a brand can't come
+   * back while its company is inactive). Same HOLD reads as checkRefs; global refs are not
+   * re-checked (retiring them never strands tenant rows, D39c). 409 CONFLICT, REF_INACTIVE.
+   */
+  async function checkCurrentRefs(ctx, existing) {
+    const current = {};
+    for (const [k, fld] of Object.entries(config.fields))
+      if (fld.ref && fld.ref.scope === 'tenant') current[k] = existing[fld.column];
+    try {
+      await checkRefs(ctx, current, null);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      const field = err.details[0].path.replace(/^body\./, '');
+      throw new ConflictError(
+        CODES.CONFLICT,
+        `This ${config.entity} uses an inactive ${field.replace(/Id$/, '')}. Reactivate that first.`,
+        { reason: 'REF_INACTIVE', field },
+      );
+    }
+  }
+
   async function list(ctx, query) {
     return read(ctx, async () => {
       const where = {};
@@ -229,6 +251,7 @@ function createMasterService(config) {
       const existing = existingRow.get({ plain: true });
       if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
       if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
+      if (active) await checkCurrentRefs(ctx, existing);
       // CAS first: the X lock makes concurrent child writers (LOCK.HOLD on this row) wait, and
       // the check below then sees every child that committed before us.
       await casUpdate(ctx, id, rowVersion, { IsActive: active });
