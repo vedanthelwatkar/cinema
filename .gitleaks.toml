@@ -1,0 +1,10 @@
+# Secret-scan config: default rules, plus reviewed false positives only.
+# Never allow-list a whole folder or file type; list the exact example value and why.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented example values (not real credentials)"
+regexes = [
+  '''pk_live_ab12cd34''',  # docs/partner-api.md: sample X-Api-Key header
+]
