@@ -31,27 +31,70 @@ function effectiveRange(ctx, input) {
 }
 
 /**
- * The runtime must know the zone (catches typos such as "Asia/Kolkatta"). Node's ICU lists
- * legacy names (Asia/Calcutta) rather than current ones (D32), so the supported-values list
- * can't be used; legacy aliases therefore still pass and are the platform admin's call.
+ * ICU (and so Node's Intl) keeps a few renamed zones under their old names, so Intl alone can't
+ * tell "Asia/Calcutta" (an IANA alias) from "Asia/Kolkata" (the IANA name). Fixed list: legacy
+ * name → current IANA name, from tzdata 2025 vs ICU 78, plus renames older ICU builds still
+ * report. Only renames belong here; every other alias is caught by Intl resolving it elsewhere.
  */
-function isCanonicalZone(name) {
+const ICU_LEGACY = Object.freeze({
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'America/Godthab': 'America/Nuuk',
+  'Pacific/Truk': 'Pacific/Chuuk',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Louisville': 'America/Kentucky/Louisville',
+});
+
+function resolveZone(name) {
   try {
-    new Intl.DateTimeFormat('en', { timeZone: name });
-    return true;
+    return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/**
+ * Canonical IANA zone check (D32): the runtime must know the name (no typos such as
+ * "Asia/Kolkatta") and it must not be an alias ("Asia/Calcutta", "US/Eastern").
+ * @returns {{ ok: true } | { ok: false, use?: string }} `use` = the canonical name to suggest
+ */
+function canonicalZone(name) {
+  if (ICU_LEGACY[name]) return { ok: false, use: ICU_LEGACY[name] };
+  const resolved = resolveZone(name);
+  if (!resolved) return { ok: false };
+  if (resolved === name || ICU_LEGACY[resolved] === name) return { ok: true };
+  return { ok: false, use: ICU_LEGACY[resolved] || resolved };
+}
+const isCanonicalZone = (name) => canonicalZone(name).ok;
 
 /** Tenants and cinemas store zone names: a zone's IANA name never changes once created. */
 function ianaImmutable(ctx, input, { op, existing }) {
   // A new zone must be one the runtime knows (no typos such as "Asia/Kolkatta"), since the
   // name can't be corrected afterwards.
-  if (op === 'create' && !isCanonicalZone(input.ianaName))
-    throw new ValidationError('Request validation failed.', [
-      { path: 'body.ianaName', message: 'must be a known IANA time zone name', type: 'any.invalid' },
-    ]);
+  if (op === 'create') {
+    const zone = canonicalZone(input.ianaName);
+    if (!zone.ok)
+      throw new ValidationError('Request validation failed.', [
+        {
+          path: 'body.ianaName',
+          message: zone.use
+            ? `is an alias; use the canonical IANA name ${zone.use}`
+            : 'must be a known IANA time zone name',
+          type: zone.use ? 'zone.alias' : 'any.invalid',
+        },
+      ]);
+  }
   if (op === 'update' && input.ianaName !== existing.IanaName)
     throw new ValidationError('Request validation failed.', [
       { path: 'body.ianaName', message: 'cannot change once created', type: 'any.immutable' },
@@ -315,4 +358,11 @@ const GLOBAL_MASTERS = [
   }),
 ];
 
-module.exports = { GLOBAL_MASTERS, effectiveRange, ianaImmutable, isCanonicalZone };
+module.exports = {
+  GLOBAL_MASTERS,
+  effectiveRange,
+  ianaImmutable,
+  isCanonicalZone,
+  canonicalZone,
+  ICU_LEGACY,
+};
