@@ -108,6 +108,25 @@ const principals = {
     },
     cinemaIds: [100],
   },
+  // Tenant-wide staff administrator (holds accountant, so not cinema-restricted) without
+  // Settings or Cinemas:edit: for "not beyond your own permissions" checks on tenant-wide writes.
+  11: {
+    userId: 11,
+    tenantId: 10,
+    email: 'hr@a.test',
+    name: 'HR A',
+    isPlatformAdmin: false,
+    roles: ['accountant', 'site_admin'],
+    permissions: {
+      Users: ['edit', 'read'],
+      Roles: ['delete', 'edit', 'read'],
+      Cinemas: ['read'],
+      Screens: ['delete', 'edit', 'read'],
+      Bookings: ['edit', 'read'],
+      Dashboard: ['read'],
+    },
+    cinemaIds: null,
+  },
 };
 const ADMIN_A = principals[1];
 const BOX_A = principals[2];
@@ -115,6 +134,7 @@ const PLATFORM = principals[3];
 const ADMIN_B = principals[4];
 const MGR_A = principals[5];
 const SITE_A = principals[6];
+const HR_A = principals[11];
 
 async function loadPrincipal(claims) {
   const p = principals[claims.userId];
@@ -151,6 +171,7 @@ module.exports = {
   BOX_A,
   MGR_A,
   SITE_A,
+  HR_A,
   PLATFORM,
   ADMIN_B,
   privateKey,
