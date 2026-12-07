@@ -107,6 +107,12 @@ function createRolesService() {
 
   const get = (ctx, id) => withTransaction(ctx, () => detail(ctx, id));
 
+  /** Roles are shared by every cinema of the tenant: a cinema-restricted user can't change them. */
+  function assertTenantWide(ctx) {
+    if (ctx.cinemaIds !== null)
+      throw new ForbiddenError('Roles apply to every cinema; only a tenant-wide user can change them.');
+  }
+
   function assertWithinCaller(ctx, perms) {
     const missing = beyondCaller(ctx, perms);
     if (missing.length)
@@ -156,6 +162,7 @@ function createRolesService() {
     new ConflictError(CODES.DUPLICATE, 'This name is already in use.', { field: 'name' });
 
   async function create(ctx, input) {
+    assertTenantWide(ctx);
     assertWithinCaller(ctx, input.permissions);
     try {
       return await withTransaction(ctx, async () => {
@@ -179,6 +186,7 @@ function createRolesService() {
   }
 
   async function update(ctx, id, input) {
+    assertTenantWide(ctx);
     assertWithinCaller(ctx, input.permissions);
     try {
       return await withTransaction(ctx, async () => {
@@ -199,6 +207,7 @@ function createRolesService() {
   }
 
   async function remove(ctx, id, { rowVersion }) {
+    assertTenantWide(ctx);
     return withTransaction(ctx, async () => {
       await writable(ctx, id, rowVersion);
       const before = await detail(ctx, id);

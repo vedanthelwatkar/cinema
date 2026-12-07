@@ -12,6 +12,7 @@ jest.mock('@cbp/db', () =>
       UserCinema: { UQ_UserCinema_TenantId_UserId_CinemaId: ['TenantId', 'UserId', 'CinemaId'] },
       Cinema: {},
       RefreshToken: {},
+      PasswordResetToken: {},
     },
     { assoc: { User: { userRoles: ['UserRole', 'UserId'], userCinemas: ['UserCinema', 'UserId'] } } },
   ),
@@ -24,7 +25,7 @@ const db = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { MODULES } = require('@cbp/common/constants');
-const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A, SITE_A } = require('./helpers');
+const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A, SITE_A, HR_A } = require('./helpers');
 
 const U = '/api/admin/users';
 const R = '/api/admin/roles';
@@ -88,6 +89,7 @@ beforeEach(() => {
 });
 
 const get = (p, id) => as(p, request(app).get(`${U}/${id}`));
+const put = (p, id, tab, body) => as(p, request(app).put(`${U}/${id}/${tab}`)).send(body);
 
 describe('users: reads', () => {
   test('list: tenant users only, filters, search; restricted staff see users of their cinemas', async () => {
@@ -170,7 +172,10 @@ describe('users: create', () => {
     const res = await as(ADMIN_A, request(app).post(U)).send(body({ email: 'admin@b.test' }));
     expect(res.status).toBe(409);
     expect(res.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'email' } });
-    expect(JSON.stringify(res.body)).not.toMatch(/20|tenant/i);
+    // The random request id can contain "20"; check everything else.
+    const { requestId, ...rest } = res.body.error;
+    expect(requestId).toEqual(expect.any(String));
+    expect(JSON.stringify(rest)).not.toMatch(/20|tenant/i);
     expect(M.UserRole.rows.filter((r) => r.UserId > 9)).toEqual([]);
   });
 
@@ -217,6 +222,61 @@ describe('users: update, status, reset', () => {
     expect(
       (await as(SITE_A, request(app).put(`${U}/8`)).send({ ...body, rowVersion: pune.rowVersion })).status,
     ).toBe(404);
+  });
+
+  test('a staff admin can only change users whose permissions they hold themselves (no takeover)', async () => {
+    // User 12 at SITE_A's cinema holds cinema_manager (Cinemas:edit), which SITE_A lacks.
+    user(12, 10, 'mgr@a.test', { roles: [2], cinemas: [100] });
+    const mgr = (await get(SITE_A, 12)).body;
+    const body = { email: 'attacker@evil.test', name: 'mgr', mobile: null, rowVersion: mgr.rowVersion };
+    const takeover = await as(SITE_A, request(app).put(`${U}/12`)).send(body);
+    expect(takeover.status).toBe(403);
+    expect(takeover.body.error.message).toMatch('Cinemas:edit');
+    expect(M.User.rows.find((r) => r.Id === 12).Email).toBe('mgr@a.test');
+    expect((await as(SITE_A, request(app).post(`${U}/12/reset-password`))).status).toBe(403);
+    expect(
+      (await as(SITE_A, request(app).post(`${U}/12/deactivate`)).send({ rowVersion: mgr.rowVersion })).status,
+    ).toBe(403);
+    expect((await put(SITE_A, 12, 'cinemas', { rowVersion: mgr.rowVersion, cinemaIds: [] })).status).toBe(
+      403,
+    );
+    expect(system.createPasswordReset).not.toHaveBeenCalled();
+    // A tenant-wide caller is held to the same rule; the tenant admin holds everything.
+    expect((await as(HR_A, request(app).put(`${U}/12`)).send(body)).status).toBe(403);
+    expect((await as(ADMIN_A, request(app).put(`${U}/12`)).send(body)).status).toBe(200);
+  });
+
+  test('changing the email voids open invite/reset links and sessions; same email keeps them', async () => {
+    M.PasswordResetToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, UsedAtUtc: null });
+    M.RefreshToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, RevokedAtUtc: null, RevokedReason: null });
+    const u = (await get(ADMIN_A, 7)).body;
+    const same = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
+      email: 'RAVI@a.test',
+      name: 'Ravi K',
+      mobile: null,
+      rowVersion: u.rowVersion,
+    });
+    expect(same.status).toBe(200);
+    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeNull();
+    const moved = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
+      email: 'ravi.k@a.test',
+      name: 'Ravi K',
+      mobile: null,
+      rowVersion: same.body.rowVersion,
+    });
+    expect(moved.status).toBe(200);
+    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date);
+    expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
+  });
+
+  test('tenant B → 404 on every user write', async () => {
+    const u = (await get(ADMIN_A, 7)).body;
+    const rv = { rowVersion: u.rowVersion };
+    expect((await as(ADMIN_B, request(app).post(`${U}/7/deactivate`)).send(rv)).status).toBe(404);
+    expect((await as(ADMIN_B, request(app).post(`${U}/7/activate`)).send(rv)).status).toBe(404);
+    expect((await as(ADMIN_B, request(app).post(`${U}/7/reset-password`))).status).toBe(404);
+    expect((await put(ADMIN_B, 7, 'roles', { ...rv, roleIds: [] })).status).toBe(404);
+    expect((await put(ADMIN_B, 7, 'cinemas', { ...rv, cinemaIds: [] })).status).toBe(404);
   });
 
   test('deactivate revokes every refresh token in the same transaction; activate restores', async () => {
@@ -271,8 +331,6 @@ describe('users: update, status, reset', () => {
 });
 
 describe('users: roles and cinemas tabs', () => {
-  const put = (p, id, tab, body) => as(p, request(app).put(`${U}/${id}/${tab}`)).send(body);
-
   test('roles: replace; not your own; beyond your permissions → 403; last admin → 409', async () => {
     const u = (await get(ADMIN_A, 7)).body;
     const ok = await put(ADMIN_A, 7, 'roles', { rowVersion: u.rowVersion, roleIds: [4, 7] });
@@ -353,10 +411,14 @@ describe('roles', () => {
   });
 
   test('create: only permissions you hold; edit needs read; unknown module → 400; duplicate name → 409', async () => {
-    const ok = await as(SITE_A, request(app).post(R)).send({ name: 'door_staff', permissions: grid });
+    // Roles apply to every cinema: a cinema-restricted user can't create or change them.
+    const restricted = await as(SITE_A, request(app).post(R)).send({ name: 'door_staff', permissions: grid });
+    expect(restricted.status).toBe(403);
+    expect(restricted.body.error.message).toMatch('tenant-wide');
+    const ok = await as(HR_A, request(app).post(R)).send({ name: 'door_staff', permissions: grid });
     expect(ok.status).toBe(201);
     expect(ok.body.permissions).toEqual({ Bookings: ['edit', 'read'], Users: ['read'] });
-    const beyond = await as(SITE_A, request(app).post(R)).send({
+    const beyond = await as(HR_A, request(app).post(R)).send({
       name: 'boss',
       permissions: { Settings: ['read'] },
     });
@@ -381,6 +443,19 @@ describe('roles', () => {
     expect(reserved.status).toBe(400);
   });
 
+  test('tenant B → 404 on role update and delete (tenant-wide callers); nothing changes', async () => {
+    const usher = (await as(ADMIN_A, request(app).get(`${R}/7`))).body;
+    const put = await as(ADMIN_B, request(app).put(`${R}/7`)).send({
+      name: 'usher',
+      permissions: {},
+      rowVersion: usher.rowVersion,
+    });
+    expect(put.status).toBe(404);
+    const del = await as(ADMIN_B, request(app).delete(`${R}/7`).query({ rowVersion: usher.rowVersion }));
+    expect(del.status).toBe(404);
+    expect(M.RolePermission.rows.filter((p) => p.RoleId === 7)).toHaveLength(1);
+  });
+
   test('update: system roles and roles you hold → 403; stale → 409; replaces the grid', async () => {
     const sys = (await as(ADMIN_A, request(app).get(`${R}/2`))).body;
     expect(
@@ -392,10 +467,11 @@ describe('roles', () => {
         })
       ).status,
     ).toBe(403);
-    const mine = (await as(SITE_A, request(app).get(`${R}/5`))).body;
+    user(11, 10, 'hr@a.test', { roles: [5] });
+    const mine = (await as(HR_A, request(app).get(`${R}/5`))).body;
     expect(
       (
-        await as(SITE_A, request(app).put(`${R}/5`)).send({
+        await as(HR_A, request(app).put(`${R}/5`)).send({
           name: 'site_admin',
           permissions: {},
           rowVersion: mine.rowVersion,

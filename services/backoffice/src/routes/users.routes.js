@@ -102,7 +102,7 @@ function userTable(service) {
         schema: v.users.reset,
         operationId: 'resetUserPassword',
         summary:
-          'Queue a password-reset email to the user (valid 24 h); the admin never sees or sets the password',
+          'Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds',
         response: 'MessageResponse',
         conflict: 'CONFLICT (INACTIVE or COOLDOWN)',
         handler: (req) => service.resetPassword(req.ctx, req.params.id),

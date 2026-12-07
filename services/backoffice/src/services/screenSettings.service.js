@@ -35,8 +35,9 @@ function createScreenSettings(screens) {
 
   async function replaceFormats(ctx, screenId, { rowVersion, movieFormatIds }) {
     return screens.write(ctx, 'formats', async () => {
-      const before = await loadFormats(ctx, screenId);
+      // Scope and rowVersion first (out of scope → 404 before anything is read).
       const newRowVersion = await screens.touch(ctx, screenId, rowVersion);
+      const before = await loadFormats(ctx, screenId);
       // Global master: only active formats can be added; ones already on the screen stay.
       const added = movieFormatIds.filter((id) => !before.includes(id));
       if (added.length) {
@@ -146,8 +147,8 @@ function createScreenSettings(screens) {
 
   async function replaceRules(ctx, screenId, { rowVersion, items }) {
     return screens.write(ctx, 'online-rules', async () => {
-      const before = await loadRules(ctx, screenId);
       const newRowVersion = await screens.touch(ctx, screenId, rowVersion);
+      const before = await loadRules(ctx, screenId);
       if (items.length) await assertRuleRefs(ctx, items);
       await m().OnlineSeatRule.destroy({ where: withTenant(ctx, { ScreenId: screenId }) });
       if (items.length)

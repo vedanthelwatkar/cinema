@@ -238,8 +238,20 @@ function createSeatBlocks(screens) {
         },
       );
       // TODO(Week 4, ShowSeat): BLOCKED → AVAILABLE for future shows this block covered.
-      await audit(ctx, { action: 'SEAT_UNBLOCKED', entity: 'SeatBlock', entityId: blockId });
       const labels = await labelsOf(ctx, [Number(block.SeatId)]);
+      await audit(ctx, {
+        action: 'SEAT_UNBLOCKED',
+        entity: 'SeatBlock',
+        entityId: blockId,
+        before: {
+          screenId,
+          seat: labels.get(Number(block.SeatId)) || null,
+          reason: block.Reason,
+          fromUtc: iso(block.FromUtc),
+          toUtc: iso(block.ToUtc),
+        },
+        after: { releasedAtUtc: now.toISOString() },
+      });
       return blockDto(
         { ...block.get({ plain: true }), ReleasedAtUtc: now },
         labels.get(Number(block.SeatId)),

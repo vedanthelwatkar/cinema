@@ -19,8 +19,12 @@ and drop anything the scope excludes.
   deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,
   `GET /assignable-roles`. Every write is audited.
   - An admin never sets a password: create queues a `USER_INVITE` email and reset a
-    `PASSWORD_RESET` email through the PasswordResetToken + EmailOutbox flow (link valid
-    24 h; same 60 s cooldown as forgot-password, 409 `COOLDOWN`).
+    `PASSWORD_RESET` email through the PasswordResetToken + EmailOutbox flow (invite valid
+    24 h, reset 30 min; same 60 s cooldown as forgot-password, 409 `COOLDOWN`).
+  - Changing another user at all (details, email, status, reset, roles, cinemas) needs
+    every permission that user holds (403), so a weaker admin can't redirect a stronger
+    user's email and reset their password. An email change voids open invite/reset links
+    and revokes the user's sessions.
   - Deactivation revokes every refresh token in the same transaction (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).
   - Nobody grants **or removes** a role holding a permission they don't hold (403).
@@ -34,6 +38,8 @@ and drop anything the scope excludes.
   `{ Module: [actions] }`; system roles read-only (403); custom roles create / update
   (whole grid) / delete (`?rowVersion=`). Edit or delete needs read. The caller must hold
   every permission of the role before and after the change and must not hold the role.
+  Role writes need a tenant-wide caller (403 for cinema-restricted users: roles are shared
+  by every cinema).
   Delete only while nobody holds it (409 `IN_USE`, lock-based). Audited.
 
 ## Masters

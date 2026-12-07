@@ -28,6 +28,8 @@ const {
   CODES,
 } = require('@cbp/common/errors');
 const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
+// Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
+const { RESET_TTL_MINUTES } = require('./auth.service');
 
 const TENANT_ADMIN = 'tenant_admin';
 const INVITE_TTL_MINUTES = 24 * 60;
@@ -196,7 +198,9 @@ function createUsersService({ env }) {
 
   /**
    * The target user, visible and, for a restricted caller, entirely inside their scope: every
-   * cinema of the user is one of the caller's, and the user holds no tenant-wide role.
+   * cinema of the user is one of the caller's, and the user holds no tenant-wide role. Any
+   * caller must also hold every permission the target holds: otherwise changing the target's
+   * email and sending a reset (or deactivating them) would reach rights the caller lacks.
    */
   async function writableTarget(ctx, id) {
     const row = await findVisible(ctx, id);
@@ -210,6 +214,11 @@ function createUsersService({ env }) {
           'This user works outside your cinemas; a tenant-wide user must change them.',
         );
     }
+    const gap = await missingPermission(ctx, roles);
+    if (gap)
+      throw new ForbiddenError(
+        `You can't change this user: their ${gap.role} role holds ${gap.module}:${gap.action}, which you don't.`,
+      );
     return { row, existing: row.get({ plain: true }), roles, cinemaIds };
   }
 
@@ -248,6 +257,16 @@ function createUsersService({ env }) {
       if (wide)
         throw new ForbiddenError(`Only a tenant-wide user can grant or remove the ${wide.name} role.`);
     }
+    const gap = await missingPermission(ctx, roles);
+    if (gap)
+      throw new ForbiddenError(
+        `You can't grant or remove the ${gap.role} role: it holds ${gap.module}:${gap.action}, which you don't.`,
+      );
+  }
+
+  /** First (role, module, action) of `roles` the caller doesn't hold; null if none. One query. */
+  async function missingPermission(ctx, roles) {
+    if (!roles.length) return null;
     const perms = await m().RolePermission.findAll({
       where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.id) } }),
       attributes: ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'],
@@ -258,14 +277,10 @@ function createUsersService({ env }) {
         p.CanEdit && ACTIONS.edit,
         p.CanDelete && ACTIONS.delete,
       ].filter(Boolean);
-      const missing = need.find((a) => !holds(ctx, p.Module, a));
-      if (missing) {
-        const role = roles.find((r) => r.id === p.RoleId);
-        throw new ForbiddenError(
-          `You can't grant or remove the ${role.name} role: it holds ${p.Module}:${missing}, which you don't.`,
-        );
-      }
+      const action = need.find((a) => !holds(ctx, p.Module, a));
+      if (action) return { role: roles.find((r) => r.id === p.RoleId).name, module: p.Module, action };
     }
+    return null;
   }
 
   /**
@@ -342,6 +357,7 @@ function createUsersService({ env }) {
     new ConflictError(CODES.DUPLICATE, 'This email is already in use.', { field: 'email' });
 
   async function queueReset(ctx, user, templateKey) {
+    const ttl = templateKey === 'USER_INVITE' ? INVITE_TTL_MINUTES : RESET_TTL_MINUTES;
     const token = newOpaqueToken();
     const path = templateKey === 'USER_INVITE' ? 'set-password' : 'reset-password';
     const url = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/${path}?token=${token.raw}`;
@@ -349,10 +365,10 @@ function createUsersService({ env }) {
       userId: user.Id,
       tenantId: ctx.tenantId,
       tokenHash: token.hash,
-      ttlMinutes: INVITE_TTL_MINUTES,
+      ttlMinutes: ttl,
       to: user.Email,
       templateKey,
-      payload: { name: user.Name, resetUrl: url, expiresInMinutes: INVITE_TTL_MINUTES },
+      payload: { name: user.Name, resetUrl: url, expiresInMinutes: ttl },
     });
   }
 
@@ -422,6 +438,22 @@ function createUsersService({ env }) {
           Name: input.name,
           Mobile: input.mobile,
         });
+        if (input.email.toLowerCase() !== String(row.Email).toLowerCase()) {
+          // Links and sessions issued for the old address die with it (a mistyped invite must
+          // not set the password of the corrected account). Send a new reset if needed.
+          const now = new Date();
+          await m().PasswordResetToken.update(
+            { UsedAtUtc: now },
+            { where: withTenant(ctx, { UserId: id, UsedAtUtc: null }), fields: ['UsedAtUtc'] },
+          );
+          await m().RefreshToken.update(
+            { RevokedAtUtc: now, RevokedReason: 'ADMIN' },
+            {
+              where: withTenant(ctx, { UserId: id, RevokedAtUtc: null }),
+              fields: ['RevokedAtUtc', 'RevokedReason'],
+            },
+          );
+        }
         const after = await detail(ctx, id);
         await audit(ctx, { action: 'USER_UPDATED', entity: 'User', entityId: id, before, after });
         return after;
