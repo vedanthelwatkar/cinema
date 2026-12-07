@@ -14,11 +14,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$branch" in master|main) fail "Direct push to $branch is blocked. Push a branch and merge via a pull request." ;; esac
   printf '%s\n' "$branch" | grep -qiE "$TOOL_WORDS" && fail "Branch name mentions the coding tooling: $branch"
   [ -n "$names" ] && printf '%s\n' "$branch" | grep -qiE "$names" && fail "Branch name names another employer/client: $branch"
-  if [ "$remote_sha" = "$Z" ]; then range=("$local_sha" --not "--remotes=$remote"); else range=("$remote_sha..$local_sha"); fi
+  # Only commits that aren't on the remote yet (also right for rebased / force-pushed branches).
+  range=("$local_sha" --not "--remotes=$remote")
   while read -r sha; do
     [ -z "$sha" ] && continue
     check_email "Author of ${sha:0:7}"    "$(git log -1 --format=%ae "$sha")"
-    check_email "Committer of ${sha:0:7}" "$(git log -1 --format=%ce "$sha")"
+    ce="$(git log -1 --format=%ce "$sha")"
+    [ "$ce" = "noreply@github.com" ] || check_email "Committer of ${sha:0:7}" "$ce"   # GitHub web merges
     check_message "$(git log -1 --format=%B "$sha")" "Commit ${sha:0:7}"
   done < <(git rev-list "${range[@]}")
 done
