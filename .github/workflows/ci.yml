@@ -288,7 +288,23 @@ jobs:
   ci-passed:
     name: ci-passed
     if: always()
-    needs: [detect, access, hygiene, files, rebase, lint, secrets, dependencies, sast, tenancy, unit, frontend, api-drift, integration]
+    needs:
+      [
+        detect,
+        access,
+        hygiene,
+        files,
+        rebase,
+        lint,
+        secrets,
+        dependencies,
+        sast,
+        tenancy,
+        unit,
+        frontend,
+        api-drift,
+        integration,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded (or was skipped because it does not apply)
