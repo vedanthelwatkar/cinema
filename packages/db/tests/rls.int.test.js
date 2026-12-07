@@ -108,7 +108,11 @@ describe('RLS isolation', () => {
       ),
     ).rejects.toThrow(/block predicate/i);
     await withSystemContext('test:verify-block', async () => {
-      const rows = await select("SELECT TenantId FROM dbo.TenantSetting WHERE [Key] = 'X_MOVE'");
+      // This run's tenants only: earlier runs' tenants keep their own X_MOVE rows.
+      const rows = await select(
+        "SELECT TenantId FROM dbo.TenantSetting WHERE [Key] = 'X_MOVE' AND TenantId IN (:a, :b)",
+        { a: A.id, b: B.id },
+      );
       expect(rows.map((x) => x.TenantId)).toEqual([A.id]);
     });
 
