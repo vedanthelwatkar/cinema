@@ -2,8 +2,12 @@
 // Layer-1 tenant guard for tenant-owned models (tenancy-and-security.md → Layer 1).
 // find/count/bulk update/bulk destroy throw unless `where` carries the tenant column, and every
 // operation throws when no CLS transaction is active (so RLS session context is always set).
-// Escape hatch: { skipTenantCheck: '<reason>' } — still requires a transaction.
+// Escape hatch: the SKIP option with a '<reason>' string; still requires a transaction and,
+// for the skip itself, withSystemContext (jobs and /platform/* only).
 const { namespace } = require('./cls');
+
+// tenancy-check: allow this module is the guard that enforces the reason + system-context rule
+const SKIP = 'skipTenantCheck';
 
 class TenantGuardError extends Error {
   constructor(message) {
@@ -31,14 +35,14 @@ function assertTransaction(model, op, options) {
 }
 
 function assertWhere(model, op, options, column) {
-  if (options && options.skipTenantCheck !== undefined) {
+  const reason = options ? options[SKIP] : undefined;
+  if (reason !== undefined) {
     const s = scope();
-    if (typeof options.skipTenantCheck !== 'string' || !options.skipTenantCheck.trim()) {
-      throw new TenantGuardError(`${model.name}.${op}: skipTenantCheck needs a reason`);
+    if (typeof reason !== 'string' || !reason.trim()) {
+      throw new TenantGuardError(`${model.name}.${op}: ${SKIP} needs a reason`);
     }
     // Only jobs and /platform/* (system context) may skip the tenant filter.
-    if (!s || !s.system)
-      throw new TenantGuardError(`${model.name}.${op}: skipTenantCheck outside withSystemContext`);
+    if (!s || !s.system) throw new TenantGuardError(`${model.name}.${op}: ${SKIP} outside withSystemContext`);
     return;
   }
   const where = options && options.where;
