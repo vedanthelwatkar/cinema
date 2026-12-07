@@ -71,7 +71,7 @@ VALUES (:tenantId, :principalKey, :scope, :key, :hash, 'IN_PROGRESS', DATEADD(HO
 const SELECT_SQL = `
 SELECT Id, RequestHash, Status, ResponseCode, ResponseBody,
        CASE WHEN ExpiresAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS Expired,
-       CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, -:staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
+       CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
 FROM dbo.IdempotencyKey
 WHERE TenantId = :tenantId AND PrincipalKey = :principalKey AND Scope = :scope AND [Key] = :key;`;
 
@@ -81,7 +81,7 @@ const RECLAIM_SQL = `
 DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
 WHERE TenantId = :tenantId AND Id = :id
   AND (ExpiresAtUtc <= SYSUTCDATETIME()
-       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, -:staleSeconds, SYSUTCDATETIME())));`;
+       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME())));`;
 
 // 5xx cleanup: never removes a row that another path already finalised.
 const RELEASE_SQL = `

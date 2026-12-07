@@ -41,12 +41,19 @@ function createLogger({ level = 'info', service, silent = false, transports } = 
   });
 }
 
+// Silent under tests unless TEST_LOG=1 (e.g. `TEST_LOG=1 LOG_LEVEL=debug npm run test:integration`
+// to see the error behind a 500). Read from process.env directly: tests build env objects by hand.
+const quietInTests = (nodeEnv) => nodeEnv === 'test' && process.env.TEST_LOG !== '1';
+
 // Shared instance. Services call configureLogger(env, service) at boot.
-const logger = createLogger({ silent: process.env.NODE_ENV === 'test' });
+const logger = createLogger({
+  level: process.env.TEST_LOG === '1' ? process.env.LOG_LEVEL || 'debug' : 'info',
+  silent: quietInTests(process.env.NODE_ENV),
+});
 
 function configureLogger({ LOG_LEVEL, NODE_ENV }, service) {
-  logger.level = LOG_LEVEL || 'info';
-  logger.silent = NODE_ENV === 'test';
+  logger.level = LOG_LEVEL || (process.env.TEST_LOG === '1' ? 'debug' : 'info');
+  logger.silent = quietInTests(NODE_ENV);
   if (service) logger.defaultMeta = { service };
   return logger;
 }

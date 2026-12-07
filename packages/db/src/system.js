@@ -59,13 +59,13 @@ function recordLoginFailure({ userId, tenantId }) {
     const [row] = await select(
       `UPDATE dbo.[User]
           SET FailedLoginCount = CASE WHEN FailedWindowStartUtc IS NULL
-                                        OR FailedWindowStartUtc <= DATEADD(MINUTE, -:window, SYSUTCDATETIME())
+                                        OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
                                       THEN 1 ELSE FailedLoginCount + 1 END,
               FailedWindowStartUtc = CASE WHEN FailedWindowStartUtc IS NULL
-                                            OR FailedWindowStartUtc <= DATEADD(MINUTE, -:window, SYSUTCDATETIME())
+                                            OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
                                           THEN SYSUTCDATETIME() ELSE FailedWindowStartUtc END,
               LockedUntilUtc = CASE WHEN (CASE WHEN FailedWindowStartUtc IS NULL
-                                                 OR FailedWindowStartUtc <= DATEADD(MINUTE, -:window, SYSUTCDATETIME())
+                                                 OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
                                                THEN 1 ELSE FailedLoginCount + 1 END) >= :threshold
                                     THEN DATEADD(MINUTE, :lockMinutes, SYSUTCDATETIME())
                                     ELSE LockedUntilUtc END
@@ -271,7 +271,7 @@ function createPasswordReset({
        WHERE NOT EXISTS (
          SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
           WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
-            AND CreatedAtUtc > DATEADD(SECOND, -:cooldown, SYSUTCDATETIME()))`,
+            AND CreatedAtUtc > DATEADD(SECOND, 0 - :cooldown, SYSUTCDATETIME()))`,
       { tenantId: tenantIdOf(tenantId), userId, tokenHash, ttl: ttlMinutes, cooldown: cooldownSeconds },
     );
     if (!created) return false;
