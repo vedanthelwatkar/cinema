@@ -26,7 +26,11 @@ export const NAV: NavGroup[] = [
   {
     key: 'movies',
     label: 'Movies',
-    items: [{ key: 'movies', label: 'Movies', path: '/movies', modules: ['Movies'] }],
+    items: [
+      { key: 'movies', label: 'Movies', path: '/movies', modules: ['Movies'] },
+      { key: 'distributors', label: 'Distributors', path: '/movies/distributors', modules: ['Movies'] },
+      { key: 'people', label: 'Cast & crew', path: '/movies/people', modules: ['Movies'] },
+    ],
   },
   {
     key: 'shows',

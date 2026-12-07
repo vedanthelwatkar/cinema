@@ -3647,6 +3647,264 @@
         ],
         "type": "object"
       },
+      "Distributor": {
+        "properties": {
+          "addressLine": {
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "stateId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "gstin",
+          "contactName",
+          "contactEmail",
+          "contactPhone",
+          "addressLine",
+          "stateId",
+          "remarks",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "DistributorInput": {
+        "properties": {
+          "addressLine": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "default": null,
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "default": null,
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "default": null,
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "gstin": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "stateId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DistributorPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Distributor"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "DistributorUpdate": {
+        "properties": {
+          "addressLine": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "default": null,
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "default": null,
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "default": null,
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "gstin": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "stateId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "error": {
@@ -4237,6 +4495,325 @@
         ],
         "type": "object"
       },
+      "Movie": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "intervalMinutes": {
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "originalTitle": {
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "synopsis": {
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "trailerUrl": {
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "originalTitle",
+          "tagLine",
+          "synopsis",
+          "durationMinutes",
+          "intervalMinutes",
+          "endCreditMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType",
+          "displayOrder",
+          "trailerUrl",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "MovieCinemaIntervals": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "cinemaId": {
+                  "type": "integer"
+                },
+                "cinemaName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "intervalMinutes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "cinemaId",
+                "cinemaName",
+                "intervalMinutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieClassification": {
+        "properties": {
+          "genreIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "languageIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "movieFormatIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "soundFormatIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "languageIds",
+          "genreIds",
+          "movieFormatIds",
+          "soundFormatIds",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieCredits": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "characterName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "creditType": {
+                  "enum": [
+                    "ACTOR",
+                    "DIRECTOR",
+                    "PRODUCER",
+                    "WRITER",
+                    "MUSIC",
+                    "CINEMATOGRAPHER",
+                    "EDITOR",
+                    "CREW"
+                  ],
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "integer"
+                },
+                "personName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "photoPath": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "personId",
+                "personName",
+                "photoPath",
+                "creditType",
+                "characterName",
+                "sortOrder"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieDistributors": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "distributorId": {
+                  "type": "integer"
+                },
+                "distributorName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filmTerritoryId": {
+                  "type": "integer"
+                },
+                "filmTerritoryName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "fromDate": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "shares": {
+                  "items": {
+                    "properties": {
+                      "shareBp": {
+                        "type": "integer"
+                      },
+                      "weekNo": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "weekNo",
+                      "shareBp"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "toDate": {
+                  "format": "date",
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "distributorId",
+                "distributorName",
+                "filmTerritoryId",
+                "filmTerritoryName",
+                "fromDate",
+                "toDate",
+                "shares"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "MovieFormat": {
         "properties": {
           "code": {
@@ -4379,6 +4956,297 @@
         "required": [
           "code",
           "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieInput": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "displayOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "default": null,
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "intervalMinutes": {
+            "default": 15,
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "originalTitle": {
+            "default": null,
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "synopsis": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "durationMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType"
+        ],
+        "type": "object"
+      },
+      "MovieMedia": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "filePath": {
+                  "type": "string"
+                },
+                "mediaType": {
+                  "enum": [
+                    "POSTER",
+                    "BANNER",
+                    "STILL"
+                  ],
+                  "type": "string"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "mediaType",
+                "filePath",
+                "sortOrder"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "trailerUrl": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "trailerUrl",
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MoviePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Movie"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MovieSalesChannels": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "channelType": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "isAllowed": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "salesChannelId": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "salesChannelId",
+                "name",
+                "code",
+                "channelType",
+                "isAllowed"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieUpdate": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "displayOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "default": null,
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "intervalMinutes": {
+            "default": 15,
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "originalTitle": {
+            "default": null,
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "synopsis": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "durationMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType",
           "rowVersion"
         ],
         "type": "object"
@@ -4594,6 +5462,159 @@
           "name",
           "code",
           "modeType",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "Person": {
+        "properties": {
+          "bio": {
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "photoPath",
+          "bio",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "PersonInput": {
+        "properties": {
+          "bio": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PersonPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PersonUpdate": {
+        "properties": {
+          "bio": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
           "rowVersion"
         ],
         "type": "object"
@@ -11657,6 +12678,386 @@
         ]
       }
     },
+    "/api/admin/masters/distributors": {
+      "get": {
+        "operationId": "listDistributors",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "name",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stateId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DistributorPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Distributors (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createDistributor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DistributorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}": {
+      "get": {
+        "operationId": "getDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Distributor (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DistributorUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Distributor (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}/activate": {
+      "post": {
+        "operationId": "activateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
     "/api/admin/masters/film-territories": {
       "get": {
         "operationId": "listFilmTerritories",
@@ -12517,6 +13918,377 @@
         "summary": "Deactivate PaymentMode (Masters:edit).",
         "tags": [
           "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/people": {
+      "get": {
+        "operationId": "listPeople",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "name",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List People (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createPerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Person (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}": {
+      "get": {
+        "operationId": "getPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Person (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Person (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}/activate": {
+      "post": {
+        "operationId": "activatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Person (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Person (Movies:edit).",
+        "tags": [
+          "Movies"
         ]
       }
     },
@@ -14025,6 +15797,1329 @@
         "summary": "Deactivate Territory (Masters:edit).",
         "tags": [
           "Masters"
+        ]
+      }
+    },
+    "/api/admin/movies": {
+      "get": {
+        "operationId": "listMovies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "-releaseDate",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "title",
+                "-title",
+                "durationMinutes",
+                "-durationMinutes",
+                "releaseDate",
+                "-releaseDate",
+                "displayOrder",
+                "-displayOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "censorRatingId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filmType",
+            "schema": {
+              "enum": [
+                "REGIONAL",
+                "HOLLYWOOD",
+                "OTHERS"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoviePage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Movies (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createMovie",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}": {
+      "get": {
+        "operationId": "getMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Movie (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Movie (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/activate": {
+      "post": {
+        "operationId": "activateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/cinema-intervals": {
+      "get": {
+        "operationId": "getMovieCinemaIntervals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCinemaIntervals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie per-cinema interval overrides; cinema-restricted staff see and replace only their cinemas, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieCinemaIntervals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "cinemaId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "intervalMinutes": {
+                          "maximum": 60,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "cinemaId",
+                        "intervalMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCinemaIntervals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie per-cinema interval overrides; cinema-restricted staff see and replace only their cinemas; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/classification": {
+      "get": {
+        "operationId": "getMovieClassification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieClassification"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieClassification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "genreIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "languageIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "movieFormatIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "soundFormatIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "languageIds",
+                  "genreIds",
+                  "movieFormatIds",
+                  "soundFormatIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieClassification"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie languages, genres, video formats and sound formats (first = primary); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/credits": {
+      "get": {
+        "operationId": "getMovieCredits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCredits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie cast & crew; characterName only for ACTOR, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieCredits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "characterName": {},
+                        "creditType": {
+                          "enum": [
+                            "ACTOR",
+                            "DIRECTOR",
+                            "PRODUCER",
+                            "WRITER",
+                            "MUSIC",
+                            "CINEMATOGRAPHER",
+                            "EDITOR",
+                            "CREW"
+                          ],
+                          "type": "string"
+                        },
+                        "personId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sortOrder": {
+                          "default": 0,
+                          "maximum": 32767,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "personId",
+                        "creditType"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 200,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCredits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie cast & crew; characterName only for ACTOR; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/distributors": {
+      "get": {
+        "operationId": "getMovieDistributors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDistributors"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieDistributors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "distributorId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "filmTerritoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "fromDate": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "shares": {
+                          "items": {
+                            "properties": {
+                              "shareBp": {
+                                "maximum": 10000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "weekNo": {
+                                "maximum": 52,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "weekNo",
+                              "shareBp"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 53,
+                          "type": "array"
+                        },
+                        "toDate": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "distributorId",
+                        "filmTerritoryId",
+                        "fromDate",
+                        "shares"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDistributors"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/media": {
+      "get": {
+        "operationId": "getMovieMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieMedia"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie poster, banner and stills (uploaded images of this tenant) and the https trailer URL, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "filePath": {
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "mediaType": {
+                          "enum": [
+                            "POSTER",
+                            "BANNER",
+                            "STILL"
+                          ],
+                          "type": "string"
+                        },
+                        "sortOrder": {
+                          "default": 0,
+                          "maximum": 32767,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "mediaType",
+                        "filePath"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 22,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "trailerUrl": {
+                    "default": null,
+                    "format": "uri",
+                    "maxLength": 500,
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieMedia"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie poster, banner and stills (uploaded images of this tenant) and the https trailer URL; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/sales-channels": {
+      "get": {
+        "operationId": "getMovieSalesChannels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSalesChannels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieSalesChannels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "isAllowed": {
+                          "type": "boolean"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "salesChannelId",
+                        "isAllowed"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSalesChannels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie sales channels the movie may be sold on (a channel without a row is allowed); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
         ]
       }
     },
@@ -20616,7 +23711,10 @@
                 "tenant-logo",
                 "company-logo",
                 "brand",
-                "company-document"
+                "company-document",
+                "movie-poster",
+                "movie-still",
+                "person"
               ],
               "type": "string"
             }
@@ -20672,7 +23770,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.",
         "tags": [
           "Uploads"
         ]

@@ -86,6 +86,10 @@ export const refs = {
   region: refFrom(api.listRegions as Lister),
   territory: refFrom(api.listTerritories as Lister),
   cinema: refFrom(api.listCinemas as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
+  censorRating: refFrom(api.listCensorRatings as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
+  person: refFrom(api.listPeople as Lister),
+  distributor: refFrom(api.listDistributors as Lister),
+  filmTerritory: refFrom(api.listFilmTerritories as Lister),
 };
 
 const opts = (o: Record<string, string>): Option[] =>
@@ -521,6 +525,148 @@ export const SCREENS: MasterResource = {
     { name: 'screenType', label: 'Type', kind: 'select', options: opts(api.ScreenInputScreenType) },
   ],
   detailPath: (id) => `/screens/${id}`,
+};
+
+// ---- movies (module Movies) -------------------------------------------------------------------
+
+export const DISTRIBUTORS: MasterResource = {
+  key: 'distributors',
+  title: 'Distributors',
+  noun: 'Distributor',
+  api: {
+    list: api.listDistributors,
+    get: api.getDistributor,
+    create: api.createDistributor,
+    update: api.updateDistributor,
+    activate: api.activateDistributor,
+    deactivate: api.deactivateDistributor,
+  },
+  columns: [
+    ...baseColumns,
+    { key: 'gstin', title: 'GSTIN' },
+    { key: 'stateId', title: 'State', ref: refs.state },
+  ],
+  groups: [
+    {
+      fields: [
+        ...nameCode,
+        { name: 'gstin', label: 'GSTIN', kind: 'text' },
+        { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state },
+        { name: 'contactName', label: 'Contact name', kind: 'text' },
+        { name: 'contactEmail', label: 'Contact email', kind: 'text' },
+        { name: 'contactPhone', label: 'Contact phone', kind: 'text' },
+        { name: 'addressLine', label: 'Address', kind: 'text' },
+        { name: 'remarks', label: 'Remarks', kind: 'textarea', span: 24 },
+      ],
+    },
+  ],
+  filters: [{ name: 'stateId', label: 'State', kind: 'ref', ref: refs.state }],
+};
+
+export const PEOPLE: MasterResource = {
+  key: 'people',
+  title: 'Cast & crew',
+  noun: 'Person',
+  api: {
+    list: api.listPeople,
+    get: api.getPerson,
+    create: api.createPerson,
+    update: api.updatePerson,
+    activate: api.activatePerson,
+    deactivate: api.deactivatePerson,
+  },
+  columns: baseColumns,
+  groups: [
+    {
+      fields: [
+        ...nameCode,
+        { name: 'photoPath', label: 'Photo', kind: 'image', entity: 'person', span: 24 },
+        { name: 'bio', label: 'Bio', kind: 'textarea', span: 24 },
+      ],
+    },
+  ],
+  filters: [],
+};
+
+export const MOVIES: MasterResource = {
+  key: 'movies',
+  title: 'Movies',
+  noun: 'Movie',
+  api: {
+    list: api.listMovies,
+    get: api.getMovie,
+    create: api.createMovie,
+    update: api.updateMovie,
+    activate: api.activateMovie,
+    deactivate: api.deactivateMovie,
+  },
+  columns: [
+    { key: 'code', title: 'Code' },
+    { key: 'title', title: 'Title' },
+    { key: 'releaseDate', title: 'Release' },
+    { key: 'durationMinutes', title: 'Minutes' },
+    { key: 'censorRatingId', title: 'Censor', ref: refs.censorRating },
+    { key: 'filmType', title: 'Film type' },
+  ],
+  groups: [
+    {
+      fields: [
+        { name: 'title', label: 'Title', kind: 'text', required: true },
+        { name: 'code', label: 'Code', kind: 'text', required: true, placeholder: 'UPPER_CASE' },
+        { name: 'originalTitle', label: 'Original title', kind: 'text' },
+        { name: 'tagLine', label: 'Tag line', kind: 'text' },
+        {
+          name: 'censorRatingId',
+          label: 'Censor rating',
+          kind: 'ref',
+          ref: refs.censorRating,
+          required: true,
+        },
+        {
+          name: 'filmType',
+          label: 'Film type',
+          kind: 'select',
+          required: true,
+          options: opts(api.MovieInputFilmType),
+          help: 'Used by the entertainment tax (LBET) slabs',
+        },
+        { name: 'releaseDate', label: 'Release date', kind: 'date', required: true, span: 8 },
+        {
+          name: 'durationMinutes',
+          label: 'Running time (minutes)',
+          kind: 'number',
+          min: 1,
+          max: 600,
+          required: true,
+          span: 8,
+        },
+        {
+          name: 'intervalMinutes',
+          label: 'Interval (minutes)',
+          kind: 'number',
+          min: 0,
+          max: 60,
+          span: 8,
+          help: 'Empty = 15',
+        },
+        {
+          name: 'endCreditMinutes',
+          label: 'End credits (minutes)',
+          kind: 'number',
+          min: 0,
+          max: 60,
+          span: 8,
+        },
+        { name: 'displayOrder', label: 'Display order', kind: 'number', min: 0, span: 8 },
+        { name: 'synopsis', label: 'Synopsis', kind: 'textarea', span: 24 },
+      ],
+    },
+  ],
+  filters: [
+    { name: 'censorRatingId', label: 'Censor', kind: 'ref', ref: refs.censorRating },
+    { name: 'filmType', label: 'Film type', kind: 'select', options: opts(api.MovieInputFilmType) },
+  ],
+  detailPath: (id) => `/movies/${id}`,
 };
 
 /** The Masters screen's list, in mockup order. */
