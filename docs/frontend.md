@@ -109,3 +109,13 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 Forms: Ant Design Form with rules mirroring the API's Joi schema (for UX only);
 server 400 `details` mapped back onto fields. Optimistic concurrency: send
 `rowVersion`; on 409 `STALE_WRITE` show "someone else changed this — reload".
+
+## Tests and coverage
+
+Both apps use Vitest + Testing Library (jsdom), with `fetch` stubbed per test; no test talks to
+a running service. `node .github/scripts/coverage.js` runs the admin suite with v8 coverage
+(`@vitest/coverage-v8`, an admin devDependency) and enforces the `apps/admin` floor in
+`.github/coverage-thresholds.json`. Generated clients (`src/api/generated`), test files and
+`main.tsx` are excluded. The floor is 45% lines today (measured 49%, D44) and only goes up; the
+biggest gaps are the seat-blocks, company, screen and formats screens. `apps/web` gets an entry
+when its first screens and tests land (week 5).
