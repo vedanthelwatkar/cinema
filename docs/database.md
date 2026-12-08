@@ -247,6 +247,9 @@ files with it. CI fails if they drift from the migrations.
   `addConstraint`, `addTenantRls`, `dropTablesIfEmpty`). DDL is static SQL in the
   migration file; existence checks take names as replacements.
 - Use `sp_rename` for renames (keeps data, indexes, FKs).
+  A guarded rename must also handle both names existing: an earlier migration re-run after the
+  rename recreates the old name (its guard checks the old name), so drop the old copy instead of
+  keeping a duplicate (see `renameIndex` in `202612091010-movies-tax-hardening.js`).
 - Name every constraint and index explicitly — no auto-generated names.
 - Large data changes run in batches, not one giant UPDATE.
 - A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it
