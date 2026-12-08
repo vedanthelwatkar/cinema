@@ -281,3 +281,20 @@ test('OpenAPI is generated from the same schemas (required fields, patterns, ope
   );
   expect(Joi.isSchema(config.schemas.update.body.rowVersion)).toBe(true);
 });
+
+describe('foreignKeyError (R6 backstop)', () => {
+  const { foreignKeyError } = require('../src/masters/createMasterService');
+  const mapped = new Error('mapped');
+  const config = { foreignKeys: { FK_Cinema_Brand: () => mapped } };
+  const dbErr = (number, message) => Object.assign(new Error(message), { parent: { number, message } });
+
+  test('maps a 547 naming a configured constraint; ignores everything else', () => {
+    const msg = 'The UPDATE statement conflicted with the REFERENCE constraint "FK_Cinema_Brand".';
+    expect(foreignKeyError(config, dbErr(547, msg))).toBe(mapped);
+    expect(foreignKeyError(config, dbErr(547, 'conflicted with the REFERENCE constraint "FK_Other".'))).toBeNull();
+    expect(foreignKeyError(config, dbErr(2627, msg))).toBeNull();
+    expect(foreignKeyError({}, dbErr(547, msg))).toBeNull();
+    const sequelizeFk = Object.assign(new Error(msg), { name: 'SequelizeForeignKeyConstraintError' });
+    expect(foreignKeyError(config, sequelizeFk)).toBe(mapped);
+  });
+});

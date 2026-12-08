@@ -151,24 +151,36 @@ const COMPANY = defineMaster({
   lockedChecks: companyLocks,
 });
 
+const brandInUse = () => fail('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
+
+/** Cinemas reference (TenantId, CompanyId, BrandId): is any cinema on this brand? */
+async function brandHasCinema(ctx, brandId) {
+  const cinema = await getModels().Cinema.findOne({
+    where: withTenant(ctx, { BrandId: brandId }),
+    attributes: ['Id'],
+    ...LOCK.COMMITTED,
+  });
+  return Boolean(cinema);
+}
+
 async function brandRules(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
   if (input.logoPath && (!existing || existing.LogoPath !== input.logoPath))
     assertOwnImage(ctx, input.logoPath, 'brand');
+  // Before the update (R6): FK_Cinema_Brand would refuse the UPDATE itself, so the check after
+  // the CAS (brandLocks) is never reached while a committed cinema uses the brand.
+  if (op === 'update' && existing.CompanyId !== input.companyId && (await brandHasCinema(ctx, existing.Id)))
+    throw brandInUse();
 }
 
 /**
- * Cinemas reference (TenantId, CompanyId, BrandId): a brand in use can't move company. After
- * the CAS with a locking read; cinema writes read the brand with LOCK.HOLD.
+ * After the CAS with a locking read: a cinema written concurrently (cinema writes read the brand
+ * with LOCK.HOLD) is seen here or blocked; one that still slips past is refused by
+ * FK_Cinema_Brand, mapped to the same 400 (foreignKeys).
  */
 async function brandLocks(ctx, input, { op, existing }) {
   if (op !== 'update' || existing.CompanyId === input.companyId) return;
-  const cinema = await getModels().Cinema.findOne({
-    where: withTenant(ctx, { BrandId: existing.Id }),
-    attributes: ['Id'],
-    ...LOCK.COMMITTED,
-  });
-  if (cinema) throw fail('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
+  if (await brandHasCinema(ctx, existing.Id)) throw brandInUse();
 }
 
 const BRAND = defineMaster({
@@ -196,6 +208,7 @@ const BRAND = defineMaster({
   usedBy: [{ model: 'Cinema', column: 'BrandId', label: 'cinema' }],
   beforeWrite: brandRules,
   lockedChecks: brandLocks,
+  foreignKeys: { FK_Cinema_Brand: brandInUse },
 });
 
 module.exports = {

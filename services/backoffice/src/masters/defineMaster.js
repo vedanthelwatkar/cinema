@@ -34,6 +34,9 @@ function presence(field) {
  * @param {Function} [config.lockedChecks] async (ctx, input, { op, existing }) → throws to refuse.
  *   Runs AFTER the RowVersion compare-and-set (update, activate, deactivate), for "no child may
  *   depend on the old value" rules; read children with LOCK.COMMITTED (docs/database.md).
+ * @param {Record<string, Function>} [config.foreignKeys] constraint name → () => AppError: a
+ *   write that a foreign key refuses (SQL Server 547, e.g. a referenced composite key changing)
+ *   answers with that error instead of a 500. Backstop for a check that raced.
  */
 function defineMaster(config) {
   const scope = config.scope || 'tenant';

@@ -97,7 +97,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   is 409 `CONFLICT` `reason: REF_INACTIVE` with the `field`; reactivate the parent first (D40).
   Both checks take locks, so they hold under concurrent writes (database.md → Querying rules 9).
 - Brand: `companyId` (required, an active company of the same tenant; locked while cinemas use
-  the brand), `name`, `code`
+  the brand: 400 `any.locked`, checked before the update; a race that reaches
+  `FK_Cinema_Brand` gets the same 400 through the master's `foreignKeys` map), `name`, `code`
   (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text
   colours (`#RRGGBB`), tag line, website, support email/phone. Filter `?companyId=`.
 
