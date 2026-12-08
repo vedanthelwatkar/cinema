@@ -68,7 +68,8 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regio
   code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
   SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
   System codes are reserved: no other channel may be created with one or re-coded to one
-  (400 `any.reserved`).
+  (400 `any.reserved`). An ordinary channel that already holds a code a later release reserves
+  stays editable as long as it keeps that code.
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
 
 Company and Brand (`masters/companyMasters.js`) use the same pattern at

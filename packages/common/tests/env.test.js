@@ -42,6 +42,9 @@ describe('env', () => {
     expect(() => loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: ' , ' })).toThrow(
       /CORS_ALLOWED_ORIGINS/,
     );
+    expect(() =>
+      loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: 'https://admin.example.test,null' }),
+    ).toThrow(/CORS_ALLOWED_ORIGINS/);
     const ok = loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: 'https://admin.example.test' });
     expect(ok.CORS_ALLOWED_ORIGINS_LIST).toEqual(['https://admin.example.test']);
     expect(loadEnv([parts.base], base).CORS_ALLOWED_ORIGINS_LIST).toEqual([]);
