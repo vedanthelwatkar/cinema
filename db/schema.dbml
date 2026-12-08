@@ -831,7 +831,6 @@ Table dbo.MovieMedia {
   indexes {
     (TenantId, MovieId, FilePath) [unique, name: 'UQ_MovieMedia_TenantId_MovieId_FilePath']
     (TenantId, MovieId, MediaType) [unique, name: 'UQ_MovieMedia_TenantId_MovieId_MediaType', note: 'where ([MediaType] IN (\'POSTER\', \'BANNER\'))']
-    (TenantId, MovieId, MediaType) [unique, name: 'UX_MovieMedia_TenantId_MovieId_MediaType_Single', note: 'where ([MediaType] IN (\'POSTER\', \'BANNER\'))']
   }
 
   Note: '''
@@ -1465,7 +1464,6 @@ Table dbo.TaxPolicy {
     (TenantId, Id) [unique, name: 'UQ_TaxPolicy_TenantId_Id']
     (TenantId, Scope, StateId) [unique, name: 'UQ_TaxPolicy_TenantId_Scope_StateId_Draft', note: 'where ([Status]=\'DRAFT\')']
     (TenantId, Scope, StateId, Version) [unique, name: 'UQ_TaxPolicy_TenantId_Scope_StateId_Version']
-    (TenantId, Scope, StateId) [unique, name: 'UX_TaxPolicy_TenantId_Scope_StateId_Draft', note: 'where ([Status]=\'DRAFT\')']
   }
 
   Note: '''
