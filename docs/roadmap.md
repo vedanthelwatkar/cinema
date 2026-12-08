@@ -6,12 +6,13 @@ OpenAPI + (where relevant) admin screen.
 ## Where we are (2026-12-08)
 
 - **Calendar:** Week 1 of 8 (start assumed 2026-12-04, handover about 2027-01-28; start date to confirm, Q19).
-- **On master:** all of Week 1 and most of Weeks 2–3 (masters, Company/Brand, Cinema, users & roles,
-  screens, layouts and designer, seat blocks). Integration tests (SQL Server, RLS, migrations) run and pass in CI.
-- **On branch `week2-movies-tax` (not merged yet):** movies (distributor and cast & crew masters, movie with
-  every tab, media uploads, admin screens, D45) and tax (pure calculator, versioned policies with publish
-  checks, show tax rules, simulator, admin screens, D46). That completes Weeks 2–3 apart from the items
-  that need Show (Week 4).
+- **On master:** all of Weeks 1–3: masters, Company/Brand, Cinema, users & roles, screens, layouts and
+  designer, seat blocks, movies (D45) and tax (D46). Integration tests (SQL Server, RLS, migrations) run and pass in CI.
+- **On branch `week3-closeout` (not merged yet):** fixes from the pre-Week-4 code review (idempotency
+  fallback and oversized replays, RLS context cleared on failure, log redaction, graceful shutdown, brand
+  and cinema deactivation checks, password reset for inactive users, tenant guard on bulk updates, admin
+  session handling), the movie reactivation rule, LBET film-type width, and a Weeks 1–3 completeness
+  audit (D47). Left open: the screens & fields freeze (client) and the rules that need Show (Week 4).
 - **Also on master, not in the original plan:** CI pipeline on every pull request (`.github/CI.md`), the
   generated schema files in `db/`, and the `Makefile` for local runs.
 - **Next:** Week 4 — scheduling and the booking engine; the Show-dependent rules left as TODOs

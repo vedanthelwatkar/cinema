@@ -171,7 +171,7 @@ out of scope = 404), D42.
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
-  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it; `GET /:id/layouts`
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, the same order as save and publish, so the two can't deadlock); `GET /:id/layouts`
   lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.
@@ -238,7 +238,7 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | --- | --- | --- |
 | `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
 | `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
-| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000} | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
+| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week (only week 0 = flat rate) | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
 | `media` | `trailerUrl` (https only), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
 | `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
 | `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 | cinema-restricted staff see and replace only their cinemas' rows (D38) |

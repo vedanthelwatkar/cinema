@@ -17,7 +17,7 @@ copies differ. So they always match the migrations on `master`.
 
 ## How the data is organised
 
-**48 tables** in two schemas: `dbo` (data) and `sec` (the Row-Level Security function and policy).
+**66 tables** in two schemas: `dbo` (data) and `sec` (the Row-Level Security function and policy).
 
 | Group | Tables | Notes |
 | --- | --- | --- |
@@ -29,15 +29,17 @@ copies differ. So they always match the migrations on `master`.
 | Organisation | `Company`, `CompanyGst`, `CompanyContact`, `CompanyDocument`, `Brand` | The legal entity (PAN, GST per state, documents) and its brands. |
 | Cinemas & screens | `Cinema`, `CinemaOperatingHours`, `Screen`, `ScreenFormat` | A cinema belongs to one company (and optionally a brand). Screens list the formats they support. |
 | Seat layouts | `ScreenLayout`, `Seat`, `SeatBlock`, `SeatStatusHistory`, `OnlineSeatRule` | Layouts are versioned: one draft and one current version per screen. Seats belong to one layout version. Blocks take seats out of sale for a time range, and every block and release is recorded in history. |
+| Movies | `Distributor`, `Person`, `Movie`, `MovieGenre`, `MovieLanguage`, `MovieVideoFormat`, `MovieSoundFormat`, `MovieSalesChannel`, `MovieCinemaSetting`, `MovieDistributor`, `MovieShareTerm`, `MovieCredit`, `MovieMedia` | Distributors and people (cast & crew) are tenant masters. A movie's tabs are child tables saved as whole lists. Share terms are basis points per week. |
+| Tax | `TaxPolicy`, `TaxPolicyComponent`, `TaxPolicyGstSlab`, `TaxPolicyLbetRate`, `ShowTaxRule` | Tax policies are versioned per state with effective dates; a published version is never edited. Show tax rules are per cinema. |
 
-Later weeks add movies, tax, shows and bookings (`ShowSeat` is the only source of seat availability),
+Later weeks add shows and bookings (`ShowSeat` is the only source of seat availability),
 vouchers, partners and inventory. Each arrives as a migration, and these files update with it.
 
 ## Rules you can see in the schema
 
 - **Tenant isolation, twice.**
   - Every tenant table has `TenantId INT NOT NULL`, and its lookup indexes start with `TenantId`.
-  - On top of that, **38 tables** carry SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
+  - On top of that, **56 tables** carry SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
     `schema.dbml`). A filter predicate hides other tenants' rows, and block predicates stop inserting or
     moving a row into another tenant.
   - If the request hasn't set `SESSION_CONTEXT('TenantId')`, RLS returns **nothing** (fail closed).
