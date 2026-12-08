@@ -5,7 +5,13 @@
 const { loadConfig } = require('./config');
 const { configureLogger } = require('@cbp/common/logger');
 
-const env = loadConfig();
+let env;
+try {
+  env = loadConfig();
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 const logger = configureLogger(env, 'booking-worker');
 const jobs = [];
 if (!jobs.length) {

@@ -1,0 +1,53 @@
+'use strict';
+// One way to start a service (docs/architecture.md → Running the services):
+// - requestTimeout from env (bounded under the idempotency abandon threshold, env.js);
+// - headersTimeout never above it (Node's default 60 s would outlast a shorter request timeout);
+// - keepAliveTimeout 65 s, above the 60 s idle timeout of common reverse proxies (nginx, IIS
+//   ARR), so the proxy closes idle connections first and never reuses one we just closed (502s);
+// - SIGTERM / SIGINT: stop accepting connections, let in-flight requests finish, close idle
+//   keep-alive sockets, then run onShutdown (closeDb) and exit 0. After graceMs it exits 1.
+
+const KEEP_ALIVE_MS = 65000;
+const HEADERS_MS = 60000;
+
+/**
+ * @param {{ app: import('express').Express, env: { PORT: number, HTTP_REQUEST_TIMEOUT_MS: number },
+ *   logger: { info: Function, error: Function }, onShutdown?: () => Promise<void>,
+ *   proc?: NodeJS.Process, graceMs?: number }} opts  proc and graceMs: tests only
+ */
+function startServer({ app, env, logger, onShutdown = async () => {}, proc = process, graceMs = 15000 }) {
+  const server = app.listen(env.PORT, () => logger.info('listening', { port: server.address().port }));
+  server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;
+  server.headersTimeout = Math.min(HEADERS_MS, env.HTTP_REQUEST_TIMEOUT_MS);
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
+
+  let stopping = false;
+  function shutdown(signal) {
+    if (stopping) return;
+    stopping = true;
+    logger.info('shutting down', { signal });
+    const force = setTimeout(() => {
+      logger.error('shutdown grace period over; exiting with requests still open', { graceMs });
+      proc.exit(1);
+    }, graceMs);
+    force.unref();
+    server.close(async (err) => {
+      try {
+        if (err) logger.error('server close failed', { err });
+        await onShutdown();
+        clearTimeout(force);
+        proc.exit(err ? 1 : 0);
+      } catch (e) {
+        logger.error('shutdown failed', { err: e });
+        proc.exit(1);
+      }
+    });
+    // Idle keep-alive sockets would otherwise hold close() open for up to keepAliveTimeout.
+    server.closeIdleConnections();
+  }
+  proc.on('SIGTERM', () => shutdown('SIGTERM'));
+  proc.on('SIGINT', () => shutdown('SIGINT'));
+  return server;
+}
+
+module.exports = { startServer, KEEP_ALIVE_MS };

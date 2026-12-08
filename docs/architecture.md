@@ -124,3 +124,14 @@ DB creation (before `create-logins.sql`, which doesn't create it), the DB logins
 **no other connections to the database** while it runs; see docs/database.md → Database-level
 settings), running migrations/seeds, key generation, proxy config samples (IIS + nginx),
 and process manager setup. Hosting and operations are theirs.
+
+### Process lifecycle
+Every service starts through `@cbp/common/http/startServer`:
+- `requestTimeout` = `HTTP_REQUEST_TIMEOUT_MS`; `headersTimeout` = the smaller of that and 60 s;
+  `keepAliveTimeout` = 65 s, above the 60 s idle timeout of nginx / IIS ARR, so the proxy
+  closes idle connections first (no intermittent 502s). Proxy samples (week 8) keep their idle
+  timeout under 65 s.
+- `SIGTERM` / `SIGINT`: stop accepting connections, let in-flight requests finish, close idle
+  keep-alive sockets, close the DB pool, exit 0; after a 15 s grace period, exit 1. The
+  process manager's stop timeout should be longer than 15 s.
+- A config that fails validation exits 1 at boot (services and the booking worker).

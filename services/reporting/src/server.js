@@ -1,7 +1,8 @@
 'use strict';
 const { loadConfig } = require('./config');
 const { configureLogger } = require('@cbp/common/logger');
-const { initDb } = require('@cbp/db');
+const { initDb, closeDb } = require('@cbp/db');
+const { startServer } = require('@cbp/common/http/startServer');
 const { createApp } = require('./app');
 
 let env;
@@ -14,5 +15,4 @@ try {
 const logger = configureLogger(env, 'reporting');
 initDb(env, { logger });
 const app = createApp(env);
-const server = app.listen(env.PORT, () => logger.info('listening', { port: env.PORT }));
-server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;
+startServer({ app, env, logger, onShutdown: closeDb });
