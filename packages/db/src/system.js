@@ -213,6 +213,11 @@ async function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
   return revokeRefreshFamily({ familyId: token.FamilyId, tenantId: token.TenantId, reason });
 }
 
+// A reset or invite link works only for an ACTIVE user of an ACTIVE tenant (platform admins
+// have no tenant), checked again when it is consumed (R10).
+const HOLDER_ACTIVE = `u.Status = 'ACTIVE' AND (u.TenantId IS NULL
+  OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`;
+
 /**
  * Reset token → its user's email (for the "not equal to email" policy) and the token's tenant
  * (for the consuming transaction), if still usable.
@@ -221,7 +226,8 @@ function findPasswordResetUser(tokenHash) {
   return withSystemContext('auth:reset-lookup', async () => {
     const [row] = await select(
       `SELECT u.Email, p.TenantId FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
-        WHERE p.TokenHash = :tokenHash AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()`,
+        WHERE p.TokenHash = :tokenHash AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()
+          AND ${HOLDER_ACTIVE}`,
       { tokenHash },
     );
     return row ? { email: row.Email, tenantId: row.TenantId } : null;
@@ -294,9 +300,11 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
   const t = tenantIdOf(tenantId);
   return writeFor(t, 'auth:reset-consume', async () => {
     const [tok] = await select(
-      `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
+      `UPDATE p SET UsedAtUtc = SYSUTCDATETIME()
        OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
-        WHERE TokenHash = :tokenHash AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+         FROM dbo.PasswordResetToken p JOIN dbo.[User] u WITH (UPDLOCK) ON u.Id = p.UserId
+        WHERE p.TokenHash = :tokenHash AND (p.TenantId = :tenantId OR (p.TenantId IS NULL AND :tenantId IS NULL))
+          AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME() AND ${HOLDER_ACTIVE}`,
       { tokenHash, tenantId: t },
     );
     if (!tok) return null;

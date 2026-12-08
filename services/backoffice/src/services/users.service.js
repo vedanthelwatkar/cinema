@@ -473,6 +473,12 @@ function createUsersService({ env }) {
       const status = active ? 'ACTIVE' : 'INACTIVE';
       await casUser(ctx, id, rowVersion, { Status: status });
       if (!active) {
+        // Open reset and invite links die with the account (R10); the reset itself also
+        // refuses an inactive user, so a later reactivation needs a fresh link.
+        await m().PasswordResetToken.update(
+          { UsedAtUtc: new Date() },
+          { where: withTenant(ctx, { UserId: id, UsedAtUtc: null }), fields: ['UsedAtUtc'] },
+        );
         // Every session dies with the account (the principal is also reloaded per request).
         await m().RefreshToken.update(
           { RevokedAtUtc: new Date(), RevokedReason: 'ADMIN' },

@@ -124,7 +124,8 @@ WITH (STATE = ON);
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
-  revoked after reset. Access tokens issued before `User.PasswordChangedAtUtc`
+  revoked after reset. A reset or invite link works only for an ACTIVE user of an ACTIVE
+  tenant (checked on lookup and again, under an update lock, when it is consumed). Access tokens issued before `User.PasswordChangedAtUtc`
   are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
 
 Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,

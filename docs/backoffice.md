@@ -25,7 +25,8 @@ and drop anything the scope excludes.
     every permission that user holds (403), so a weaker admin can't redirect a stronger
     user's email and reset their password. An email change voids open invite/reset links
     and revokes the user's sessions.
-  - Deactivation revokes every refresh token in the same transaction (`RevokedReason ADMIN`).
+  - Deactivation revokes every refresh token and voids every open reset/invite link in the same
+    transaction (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).
   - Nobody grants **or removes** a role holding a permission they don't hold (403).
   - Cinema-restricted callers see users that share one of their cinemas, manage only users
