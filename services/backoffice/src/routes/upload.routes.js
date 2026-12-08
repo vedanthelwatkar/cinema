@@ -12,11 +12,10 @@ const schemas = require('../validators/upload.validators');
 
 /** Per-entity permission. Each authorize() call validates its module/action at mount time. */
 function authorizeEntity() {
-  const checks = Object.fromEntries(
-    ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]),
-  );
+  // A Map, not an object: "constructor" or "__proto__" must not resolve to an inherited value.
+  const checks = new Map(ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]));
   return function authorizeEntityMiddleware(req, res, next) {
-    const check = checks[req.params.entity];
+    const check = checks.get(req.params.entity);
     if (!check)
       return next(
         new ValidationError('Unknown or disabled upload entity.', [
@@ -64,9 +63,9 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
    * /api/admin/uploads/{entity}:
    *   post:
    *     tags: [Uploads]
-   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit.
+   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
    *     parameters:
-   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo, company-logo, brand, company-document] } }
+   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo, company-logo, brand, company-document, movie-poster, movie-still, person] } }
    *     requestBody:
    *       required: true
    *       content:

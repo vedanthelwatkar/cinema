@@ -101,11 +101,20 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
   expect(
     (
       await request(app)
-        .post('/api/admin/uploads/movie-poster')
+        .post('/api/admin/uploads/product')
         .set('Authorization', bearer(ADMIN_A))
         .attach('file', png, 'a.png')
     ).status,
   ).toBe(400);
+  for (const entity of ['constructor', '__proto__', 'toString', 'hasOwnProperty'])
+    expect(
+      (
+        await request(app)
+          .post(`/api/admin/uploads/${entity}`)
+          .set('Authorization', bearer(ADMIN_A))
+          .attach('file', png, 'a.png')
+      ).status,
+    ).toBe(400);
 });
 
 test('401 without a token; 403 without Settings:edit; 403 for a platform admin (no tenant)', async () => {

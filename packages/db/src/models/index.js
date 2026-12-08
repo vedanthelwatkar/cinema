@@ -635,6 +635,218 @@ function defineModels(sequelize) {
     ...audited,
   });
 
+  // ---- movies (migration 202612081000-movies) --------------------------------------------------
+  const Distributor = tenantTable('Distributor', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(20), allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    Gstin: { type: STRING(15) },
+    ContactName: { type: STRING(100) },
+    ContactEmail: { type: STRING(254) },
+    ContactPhone: { type: STRING(15) },
+    AddressLine: { type: STRING(300) },
+    StateId: { type: INTEGER },
+    Remarks: { type: STRING(500) },
+    ...master,
+  });
+  const Person = tenantTable('Person', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(20), allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    PhotoPath: { type: STRING(200) },
+    Bio: { type: STRING(1000) },
+    ...master,
+  });
+  const Movie = tenantTable('Movie', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Code: { type: STRING(20), allowNull: false },
+    Title: { type: STRING(200), allowNull: false },
+    OriginalTitle: { type: STRING(200) },
+    TagLine: { type: STRING(200) },
+    Synopsis: { type: STRING(1000) },
+    DurationMinutes: { type: SMALLINT, allowNull: false },
+    IntervalMinutes: { type: SMALLINT, allowNull: false, defaultValue: 15 },
+    EndCreditMinutes: { type: SMALLINT },
+    CensorRatingId: { type: INTEGER, allowNull: false },
+    ReleaseDate: { type: DATEONLY, allowNull: false },
+    FilmType: { type: STRING(20), allowNull: false },
+    DisplayOrder: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    TrailerUrl: { type: STRING(500) },
+    ...master,
+  });
+  const movieLink = (name, column) =>
+    tenantTable(
+      name,
+      {
+        Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+        TenantId: { type: INTEGER, allowNull: false },
+        MovieId: { type: INTEGER, allowNull: false },
+        [column]: { type: INTEGER, allowNull: false },
+        SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+        CreatedAtUtc: { type: DATETIME2(), allowNull: false },
+        CreatedBy: { type: INTEGER },
+      },
+      { updatedAt: false },
+    );
+  const MovieLanguage = movieLink('MovieLanguage', 'LanguageId');
+  const MovieGenre = movieLink('MovieGenre', 'GenreId');
+  const MovieVideoFormat = movieLink('MovieVideoFormat', 'MovieFormatId');
+  const MovieSoundFormat = movieLink('MovieSoundFormat', 'SoundFormatId');
+  const linkOnly = { CreatedAtUtc: { type: DATETIME2(), allowNull: false }, CreatedBy: { type: INTEGER } };
+  const MovieCredit = tenantTable(
+    'MovieCredit',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      PersonId: { type: INTEGER, allowNull: false },
+      CreditType: { type: STRING(20), allowNull: false },
+      CharacterName: { type: STRING(100) },
+      SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+  const MovieDistributor = tenantTable(
+    'MovieDistributor',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      DistributorId: { type: INTEGER, allowNull: false },
+      FilmTerritoryId: { type: INTEGER, allowNull: false },
+      FromDate: { type: DATEONLY, allowNull: false },
+      ToDate: { type: DATEONLY },
+      AgreementPath: { type: STRING(200) },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+  const MovieShareTerm = tenantTable(
+    'MovieShareTerm',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieDistributorId: { type: INTEGER, allowNull: false },
+      WeekNo: { type: TINYINT, allowNull: false },
+      ShareBp: { type: SMALLINT, allowNull: false },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+  const MovieMedia = tenantTable(
+    'MovieMedia',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      MediaType: { type: STRING(10), allowNull: false },
+      FilePath: { type: STRING(200), allowNull: false },
+      SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+  const MovieSalesChannel = tenantTable(
+    'MovieSalesChannel',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      SalesChannelId: { type: INTEGER, allowNull: false },
+      IsAllowed: { type: BOOLEAN, allowNull: false },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+  const MovieCinemaSetting = tenantTable(
+    'MovieCinemaSetting',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      CinemaId: { type: INTEGER, allowNull: false },
+      IntervalMinutes: { type: SMALLINT, allowNull: false },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
+
+  // Tax (migration 202612091000-tax-policies). BIGINT paise arrive from tedious as strings: the
+  // tax service converts them with Number() (amounts stay far below 2^53).
+  const TaxPolicy = tenantTable('TaxPolicy', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Scope: { type: STRING(10), allowNull: false },
+    StateId: { type: INTEGER },
+    Name: { type: STRING(150), allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    Status: { type: STRING(10), allowNull: false, defaultValue: 'DRAFT' },
+    EffectiveFromUtc: { type: DATETIME2(), allowNull: false },
+    EffectiveToUtc: { type: DATETIME2() },
+    DateBasis: { type: STRING(4), allowNull: false, defaultValue: 'SHOW' },
+    RoundingMode: { type: STRING(10), allowNull: false, defaultValue: 'HALF_UP' },
+    LbetEnabled: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetRateMode: { type: STRING(12) },
+    LbetFixedRateBp: { type: INTEGER },
+    LbetMethod: { type: STRING(10) },
+    LbetDeductCgst: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductSgst: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductServiceCharge: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductTmc: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductCess: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    Description: { type: STRING(500) },
+    PublishedBy: { type: INTEGER },
+    PublishedAtUtc: { type: DATETIME2() },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const policyChild = (name, cols) =>
+    tenantTable(
+      name,
+      {
+        Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+        TenantId: { type: INTEGER, allowNull: false },
+        TaxPolicyId: { type: INTEGER, allowNull: false },
+        ...cols,
+        ...linkOnly,
+      },
+      { updatedAt: false },
+    );
+  const TaxPolicyGstSlab = policyChild('TaxPolicyGstSlab', {
+    FromPaise: { type: BIGINT, allowNull: false },
+    ToPaise: { type: BIGINT },
+    CgstBp: { type: INTEGER, allowNull: false },
+    SgstBp: { type: INTEGER, allowNull: false },
+  });
+  const TaxPolicyComponent = policyChild('TaxPolicyComponent', {
+    ComponentType: { type: STRING(20), allowNull: false },
+    AmountPaise: { type: BIGINT, allowNull: false },
+    AmountBasis: { type: STRING(5), allowNull: false },
+    LanguageId: { type: INTEGER },
+  });
+  const TaxPolicyLbetRate = policyChild('TaxPolicyLbetRate', {
+    FilmType: { type: STRING(10), allowNull: false },
+    RateBp: { type: INTEGER, allowNull: false },
+  });
+  const ShowTaxRule = tenantTable('ShowTaxRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    AmountPaise: { type: BIGINT, allowNull: false },
+    EffectiveFromUtc: { type: DATETIME2(), allowNull: false },
+    EffectiveToUtc: { type: DATETIME2() },
+    Remarks: { type: STRING(300) },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
@@ -679,6 +891,24 @@ function defineModels(sequelize) {
     SeatBlock,
     SeatStatusHistory,
     OnlineSeatRule,
+    Distributor,
+    Person,
+    Movie,
+    MovieLanguage,
+    MovieGenre,
+    MovieVideoFormat,
+    MovieSoundFormat,
+    MovieCredit,
+    MovieDistributor,
+    MovieShareTerm,
+    MovieMedia,
+    MovieSalesChannel,
+    MovieCinemaSetting,
+    TaxPolicy,
+    TaxPolicyGstSlab,
+    TaxPolicyComponent,
+    TaxPolicyLbetRate,
+    ShowTaxRule,
     Tenant,
     TenantDomain,
     TenantSetting,

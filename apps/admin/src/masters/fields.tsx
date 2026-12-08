@@ -31,7 +31,7 @@ export interface RefSource {
   dependsOn?: { field: string; param: string };
 }
 
-export type UploadEntity = 'company-logo' | 'brand';
+export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' | 'movie-still';
 
 export interface FieldDef {
   name: string;
@@ -115,7 +115,7 @@ function RefSelect({
   );
 }
 
-function ImageField({
+export function ImageField({
   entity,
   value,
   onChange,

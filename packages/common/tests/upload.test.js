@@ -1,0 +1,196 @@
+'use strict';
+// Upload pipeline (docs/tenancy-and-security.md → Uploads): magic numbers, path safety,
+// re-encoding with sharp, exclusive writes. Uses a temporary folder, never UPLOAD_ROOT.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+const request = require('supertest');
+const sharp = require('sharp');
+const u = require('../src/upload');
+
+const HEX = 'a'.repeat(32);
+let root;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-upload-'));
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const png = (w = 40, h = 30) =>
+  sharp({ create: { width: w, height: h, channels: 3, background: { r: 200, g: 10, b: 10 } } })
+    .png()
+    .toBuffer();
+
+describe('detectType', () => {
+  test('by magic number only', async () => {
+    expect(u.detectType(await png())).toBe('png');
+    expect(
+      u.detectType(
+        await sharp(await png())
+          .jpeg()
+          .toBuffer(),
+      ),
+    ).toBe('jpeg');
+    expect(
+      u.detectType(
+        await sharp(await png())
+          .webp()
+          .toBuffer(),
+      ),
+    ).toBe('webp');
+    expect(u.detectType(Buffer.from('%PDF-1.7\n%âãÏÓ\n1 0 obj'))).toBe('pdf');
+    expect(u.detectType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
+    expect(u.detectType(Buffer.from('GIF89a......'))).toBeNull();
+    expect(u.detectType(Buffer.from([0xff, 0xd8]))).toBeNull(); // too short
+    expect(u.detectType('not a buffer')).toBeNull();
+  });
+});
+
+describe('stored paths', () => {
+  test.each([
+    [`7/brand/${HEX}-md.webp`, { tenantId: 7, entity: 'brand', name: HEX, variant: 'md', ext: 'webp' }],
+    [
+      `7/company-document/${HEX}.pdf`,
+      { tenantId: 7, entity: 'company-document', name: HEX, variant: null, ext: 'pdf' },
+    ],
+  ])('parses %s', (rel, parsed) => {
+    expect(u.parseStoredPath(rel)).toEqual(parsed);
+    expect(u.resolveStoredPath(root, rel)).toBe(path.join(root, ...rel.split('/')));
+  });
+
+  test.each([
+    `../7/brand/${HEX}-md.webp`,
+    `/7/brand/${HEX}-md.webp`,
+    `7/brand/../${HEX}-md.webp`,
+    `7\\brand\\${HEX}-md.webp`,
+    `0/brand/${HEX}-md.webp`,
+    `7/unknown/${HEX}-md.webp`,
+    `7/brand/${HEX}-xl.webp`,
+    `7/brand/${HEX}.pdf.webp`,
+    `7/brand/${HEX.toUpperCase()}-md.webp`,
+    `7/brand/${HEX}-md.webp/x`,
+    'x'.repeat(201),
+    42,
+  ])('refuses %p', (rel) => {
+    expect(u.parseStoredPath(rel)).toBeNull();
+    expect(u.resolveStoredPath(root, rel)).toBeNull();
+  });
+
+  test("another tenant's path, a wrong entity or a malformed path is 404", () => {
+    const ctx = { tenantId: 7 };
+    expect(u.assertOwnUploadPath(ctx, `7/brand/${HEX}-md.webp`, 'brand').tenantId).toBe(7);
+    expect(u.assertOwnUploadPath(ctx, `7/brand/${HEX}-md.webp`).entity).toBe('brand');
+    for (const [rel, entity] of [
+      [`8/brand/${HEX}-md.webp`, 'brand'],
+      [`7/brand/${HEX}-md.webp`, 'company-logo'],
+      ['../etc/passwd', undefined],
+    ])
+      expect(() => u.assertOwnUploadPath(ctx, rel, entity)).toThrow(expect.objectContaining({ status: 404 }));
+  });
+
+  test('every enabled entity has a permission; disabled ones have none', () => {
+    for (const e of u.ENABLED_ENTITIES) expect(u.ENTITY_CONFIG[e].permission).toHaveLength(2);
+    expect(u.ENABLED_ENTITIES).not.toContain('cinema');
+    for (const e of ['movie-poster', 'movie-still', 'person'])
+      expect(u.ENTITY_CONFIG[e].permission).toEqual(['Movies', 'edit']);
+  });
+});
+
+describe('storeUpload', () => {
+  test('an image becomes three WebP variants under tenant/entity, metadata stripped', async () => {
+    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png(1600, 900) });
+    expect(Object.keys(out)).toEqual(Object.keys(u.VARIANTS));
+    for (const [variant, rel] of Object.entries(out)) {
+      expect(u.parseStoredPath(rel)).toMatchObject({ tenantId: 7, entity: 'brand', variant });
+      const meta = await sharp(path.join(root, rel)).metadata();
+      expect(meta.format).toBe('webp');
+      expect(meta.width).toBe(u.VARIANTS[variant]);
+      expect(meta.exif).toBeUndefined();
+    }
+  });
+
+  test('small images are not enlarged', async () => {
+    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png(50, 50) });
+    expect((await sharp(path.join(root, out.lg)).metadata()).width).toBe(50);
+  });
+
+  test('a PDF is stored as is, only for document entities', async () => {
+    const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
+    const out = await u.storeUpload({ root, tenantId: 7, entity: 'company-document', buffer: pdf });
+    expect(fs.readFileSync(path.join(root, out.document))).toEqual(pdf);
+    await expect(u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: pdf })).rejects.toMatchObject({
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+    await expect(
+      u.storeUpload({ root, tenantId: 7, entity: 'company-document', buffer: await png() }),
+    ).rejects.toMatchObject({ status: 415 });
+  });
+
+  test('refuses SVG, unknown entities, empty files, bad tenants and corrupt images', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
+    await expect(u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: svg })).rejects.toMatchObject({
+      status: 415,
+    });
+    await expect(
+      u.storeUpload({ root, tenantId: 7, entity: 'nope', buffer: await png() }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: Buffer.alloc(0) }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(u.storeUpload({ root, tenantId: 0, entity: 'brand', buffer: await png() })).rejects.toThrow(
+      /tenantId/,
+    );
+    const truncated = (
+      await sharp(await png(400, 400))
+        .jpeg()
+        .toBuffer()
+    ).subarray(0, 200);
+    await expect(
+      u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: truncated }),
+    ).rejects.toMatchObject({ status: 415, message: 'The file is not a readable image.' });
+    expect(fs.readdirSync(root)).toEqual([]); // nothing written for refused files
+  });
+
+  test('deleteStored removes only well-formed stored paths', async () => {
+    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png() });
+    expect(await u.deleteStored(root, out.md)).toBe(true);
+    expect(fs.existsSync(path.join(root, out.md))).toBe(false);
+    expect(await u.deleteStored(root, '../../etc/passwd')).toBe(false);
+  });
+});
+
+describe('uploadMiddleware', () => {
+  const app = (maxMb) => {
+    const a = express();
+    a.post('/u', u.uploadMiddleware(maxMb), (req, res) => res.json({ size: req.file ? req.file.size : 0 }));
+    a.use((err, req, res, next) => res.status(413).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    return a;
+  };
+
+  test('one file in memory, within the size limit', async () => {
+    const res = await request(app(1)).post('/u').attach('file', Buffer.alloc(1000, 1), 'a.png');
+    expect(res.body).toEqual({ size: 1000 });
+  });
+
+  test('over the limit, extra files or extra fields are refused', async () => {
+    expect(
+      (
+        await request(app(1))
+          .post('/u')
+          .attach('file', Buffer.alloc(1024 * 1024 + 1, 1), 'a.png')
+      ).body.code,
+    ).toBe('LIMIT_FILE_SIZE');
+    expect(
+      (
+        await request(app(1))
+          .post('/u')
+          .attach('file', Buffer.alloc(10, 1), 'a.png')
+          .attach('file', Buffer.alloc(10, 1), 'b.png')
+      ).status,
+    ).toBe(413);
+    expect(
+      (await request(app(1)).post('/u').field('x', '1').attach('file', Buffer.alloc(10, 1), 'a.png')).status,
+    ).toBe(413);
+  });
+});

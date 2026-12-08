@@ -244,7 +244,8 @@ Node ports must not be exposed directly.
   `product`, `company-document`). The entity decides the folder and permission.
   An entity is enabled only once its owning module ships (D29): `tenant-logo`
   (`Settings:edit`); `company-logo`, `brand` and `company-document` (`Masters:edit`,
-  Week 2). Others → 400. Platform admins → 403 (no tenant).
+  Week 2); `movie-poster`, `movie-still` and `person` (`Movies:edit`, Weeks 2–3).
+  Others (`cinema`, `product`) → 400. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
   before validation.
 - Type decided by **magic number** (JPEG, PNG, WebP; PDF only for documents).

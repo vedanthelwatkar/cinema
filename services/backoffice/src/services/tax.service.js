@@ -1,0 +1,787 @@
+'use strict';
+// Tax policies, show tax rules and the simulator (docs/tax-engine.md). Policies are versions of
+// a scope (INDIA, or STATE + StateId): one DRAFT at a time per scope (filtered unique index),
+// edited as a whole with its RowVersion; PUBLISHED is immutable. Publishing compare-and-sets the
+// draft (so two publishes of the same scope serialize on it), refuses while the GST slabs leave
+// a gap (Q3: the rate is never guessed) or LBET is incomplete, and closes the previous version
+// at the new one's EffectiveFrom. Show tax rules are append-only per cinema. The calculator is
+// @cbp/tax; this module only loads data and maps errors.
+const {
+  withTransaction,
+  withTenant,
+  getModels,
+  Op,
+  LOCK,
+  cinemaScope,
+  inCinemaScope,
+  UniqueConstraintError,
+} = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const {
+  NotFoundError,
+  ConflictError,
+  ValidationError,
+  UnprocessableError,
+  CODES,
+} = require('@cbp/common/errors');
+const { TAX_SCOPES, TAX_POLICY_STATUS } = require('@cbp/common/constants');
+const tax = require('@cbp/tax');
+
+const m = () => getModels();
+const num = (v) => (v === null || v === undefined ? null : Number(v));
+const iso = (d) => (d ? new Date(d).toISOString() : null);
+const rv = (row) => (row.RowVersion ? Buffer.from(row.RowVersion).toString('base64') : null);
+const invalid = (details) => new ValidationError('Request validation failed.', details);
+const stale = () =>
+  new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload and try again.');
+// A published version may not take effect before this (no retroactive tax changes).
+const BACKDATE_GRACE_MS = 5 * 60 * 1000;
+
+const POLICY_SORT = { effectiveFrom: 'EffectiveFromUtc', version: 'Version', name: 'Name', id: 'Id' };
+const RULE_SORT = { effectiveFrom: 'EffectiveFromUtc', id: 'Id' };
+const POLICY_ATTRS = [
+  'Id',
+  'Scope',
+  'StateId',
+  'Name',
+  'Version',
+  'Status',
+  'EffectiveFromUtc',
+  'EffectiveToUtc',
+  'DateBasis',
+  'RoundingMode',
+  'LbetEnabled',
+  'LbetRateMode',
+  'LbetFixedRateBp',
+  'LbetMethod',
+  'LbetDeductCgst',
+  'LbetDeductSgst',
+  'LbetDeductServiceCharge',
+  'LbetDeductTmc',
+  'LbetDeductCess',
+  'Description',
+  'PublishedBy',
+  'PublishedAtUtc',
+  'RowVersion',
+  'CreatedAtUtc',
+  'UpdatedAtUtc',
+];
+const RULE_ATTRS = [
+  'Id',
+  'CinemaId',
+  'Version',
+  'AmountPaise',
+  'EffectiveFromUtc',
+  'EffectiveToUtc',
+  'Remarks',
+  'CreatedAtUtc',
+  'CreatedBy',
+];
+
+/** Draft / Scheduled / Active / Expired, derived from the dates (no job flips it). */
+function displayStatus(row, now = Date.now()) {
+  if (row.Status === TAX_POLICY_STATUS.DRAFT) return 'DRAFT';
+  if (new Date(row.EffectiveFromUtc).getTime() > now) return 'SCHEDULED';
+  if (row.EffectiveToUtc && new Date(row.EffectiveToUtc).getTime() <= now) return 'EXPIRED';
+  return 'ACTIVE';
+}
+
+function statusWhere(status, now) {
+  const P = TAX_POLICY_STATUS.PUBLISHED;
+  switch (status) {
+    case 'DRAFT':
+      return { Status: TAX_POLICY_STATUS.DRAFT };
+    case 'SCHEDULED':
+      return { Status: P, EffectiveFromUtc: { [Op.gt]: now } };
+    case 'ACTIVE':
+      return {
+        Status: P,
+        EffectiveFromUtc: { [Op.lte]: now },
+        [Op.or]: [{ EffectiveToUtc: null }, { EffectiveToUtc: { [Op.gt]: now } }],
+      };
+    case 'EXPIRED':
+      return { Status: P, EffectiveToUtc: { [Op.lte]: now } };
+    default:
+      return {};
+  }
+}
+
+const lbetDto = (r) => ({
+  enabled: Boolean(r.LbetEnabled),
+  rateMode: r.LbetRateMode ?? null,
+  fixedRateBp: r.LbetFixedRateBp ?? null,
+  method: r.LbetMethod ?? null,
+  deductCgst: Boolean(r.LbetDeductCgst),
+  deductSgst: Boolean(r.LbetDeductSgst),
+  deductServiceCharge: Boolean(r.LbetDeductServiceCharge),
+  deductTmc: Boolean(r.LbetDeductTmc),
+  deductCess: Boolean(r.LbetDeductCess),
+});
+
+function policyDto(r, now) {
+  return {
+    id: r.Id,
+    scope: r.Scope,
+    stateId: r.StateId ?? null,
+    name: r.Name,
+    version: r.Version,
+    status: r.Status,
+    displayStatus: displayStatus(r, now),
+    effectiveFromUtc: iso(r.EffectiveFromUtc),
+    effectiveToUtc: iso(r.EffectiveToUtc),
+    dateBasis: r.DateBasis,
+    roundingMode: r.RoundingMode,
+    description: r.Description ?? null,
+    publishedAtUtc: iso(r.PublishedAtUtc),
+    publishedBy: r.PublishedBy ?? null,
+    rowVersion: rv(r),
+    createdAtUtc: iso(r.CreatedAtUtc),
+    updatedAtUtc: iso(r.UpdatedAtUtc),
+  };
+}
+
+const ruleDto = (r) => ({
+  id: r.Id,
+  cinemaId: r.CinemaId,
+  version: r.Version,
+  amountPaise: num(r.AmountPaise),
+  effectiveFromUtc: iso(r.EffectiveFromUtc),
+  effectiveToUtc: iso(r.EffectiveToUtc),
+  remarks: r.Remarks ?? null,
+  createdAtUtc: iso(r.CreatedAtUtc),
+  createdBy: r.CreatedBy ?? null,
+});
+
+/** Children of some policies: three queries whatever the number of policies. */
+async function loadChildren(ctx, ids) {
+  const byPolicy = new Map(ids.map((id) => [id, { slabs: [], components: [], lbetRates: [] }]));
+  if (!ids.length) return byPolicy;
+  const where = withTenant(ctx, { TaxPolicyId: { [Op.in]: ids } });
+  const [slabs, comps, rates] = await Promise.all([
+    m().TaxPolicyGstSlab.findAll({
+      where,
+      attributes: ['TaxPolicyId', 'FromPaise', 'ToPaise', 'CgstBp', 'SgstBp'],
+      order: [['FromPaise', 'ASC']],
+    }),
+    m().TaxPolicyComponent.findAll({
+      where,
+      attributes: ['TaxPolicyId', 'ComponentType', 'AmountPaise', 'AmountBasis', 'LanguageId'],
+      order: [['ComponentType', 'ASC']],
+    }),
+    m().TaxPolicyLbetRate.findAll({
+      where,
+      attributes: ['TaxPolicyId', 'FilmType', 'RateBp'],
+      order: [['FilmType', 'ASC']],
+    }),
+  ]);
+  for (const s of slabs)
+    byPolicy.get(s.TaxPolicyId).slabs.push({
+      fromPaise: num(s.FromPaise),
+      toPaise: num(s.ToPaise),
+      cgstBp: s.CgstBp,
+      sgstBp: s.SgstBp,
+    });
+  for (const c of comps)
+    byPolicy.get(c.TaxPolicyId).components.push({
+      componentType: c.ComponentType,
+      amountPaise: num(c.AmountPaise),
+      amountBasis: c.AmountBasis,
+      languageId: c.LanguageId ?? null,
+    });
+  for (const r of rates)
+    byPolicy.get(r.TaxPolicyId).lbetRates.push({ filmType: r.FilmType, rateBp: r.RateBp });
+  return byPolicy;
+}
+
+/** DB policy + children → the calculator's input shape. */
+function calcPolicy(row, kids) {
+  return {
+    id: row.Id,
+    version: row.Version,
+    rounding: row.RoundingMode,
+    dateBasis: row.DateBasis,
+    effectiveFromUtc: row.EffectiveFromUtc,
+    effectiveToUtc: row.EffectiveToUtc,
+    slabs: kids.slabs,
+    components: kids.components.map((c) => ({
+      type: c.componentType,
+      amountPaise: c.amountPaise,
+      basis: c.amountBasis,
+      languageId: c.languageId,
+    })),
+    lbet: {
+      enabled: Boolean(row.LbetEnabled),
+      rateMode: row.LbetRateMode,
+      fixedRateBp: row.LbetFixedRateBp,
+      method: row.LbetMethod,
+      deduct: {
+        cgst: Boolean(row.LbetDeductCgst),
+        sgst: Boolean(row.LbetDeductSgst),
+        serviceCharge: Boolean(row.LbetDeductServiceCharge),
+        tmc: Boolean(row.LbetDeductTmc),
+        cess: Boolean(row.LbetDeductCess),
+      },
+      rates: Object.fromEntries(kids.lbetRates.map((r) => [r.filmType, r.rateBp])),
+    },
+  };
+}
+
+/** What stops this policy from being published (shown on the draft before anyone tries). */
+function publishProblems(row, kids) {
+  const p = calcPolicy(row, kids);
+  return {
+    slabs: row.Scope === TAX_SCOPES.INDIA ? tax.slabProblems(p.slabs) : [],
+    lbet: tax.lbetProblems(p.lbet),
+  };
+}
+
+function createTaxService() {
+  async function findPolicy(ctx, id, attributes = POLICY_ATTRS) {
+    const row = await m().TaxPolicy.findOne({ where: withTenant(ctx, { Id: id }), attributes });
+    if (!row) throw new NotFoundError();
+    return row;
+  }
+
+  async function detail(ctx, row) {
+    const kids = (await loadChildren(ctx, [row.Id])).get(row.Id);
+    return {
+      ...policyDto(row),
+      lbet: lbetDto(row),
+      slabs: kids.slabs,
+      components: kids.components,
+      lbetRates: kids.lbetRates,
+      problems: publishProblems(row, kids),
+    };
+  }
+
+  function listPolicies(ctx, query) {
+    return withTransaction(ctx, async () => {
+      const now = new Date();
+      const where = { ...statusWhere(query.status, now) };
+      if (query.scope) where.Scope = query.scope;
+      if (query.stateId) where.StateId = query.stateId;
+      const { rows, count } = await m().TaxPolicy.findAndCountAll({
+        where: withTenant(ctx, where),
+        attributes: POLICY_ATTRS,
+        ...toFindOptions(query, POLICY_SORT),
+      });
+      return pageResult(
+        rows.map((r) => policyDto(r, now.getTime())),
+        count,
+        query,
+      );
+    });
+  }
+
+  function getPolicy(ctx, id) {
+    return withTransaction(ctx, async () => detail(ctx, await findPolicy(ctx, id)));
+  }
+
+  /** Scope-dependent content rules and active refs (languages); 400 details on body paths. */
+  async function checkContent(ctx, scope, body) {
+    const details = [];
+    const d = (path, message, type = 'any.invalid') => details.push({ path, message, type });
+    if (scope === TAX_SCOPES.INDIA) {
+      if (body.components.length)
+        d('body.components', 'only state policies carry fixed components', 'array.max');
+      if (body.lbet.enabled) d('body.lbet.enabled', 'only state policies carry LBET');
+    } else if (body.slabs.length) d('body.slabs', 'only the India policy carries GST slabs', 'array.max');
+    (await inactiveLanguages(body.components)).forEach((i) =>
+      d(`body.components.${i}.languageId`, 'does not exist or is inactive', 'ref.invalid'),
+    );
+    if (details.length) throw invalid(details);
+  }
+
+  /** Indexes of components whose language is missing or inactive (a global ref, D40: no lock). */
+  async function inactiveLanguages(components) {
+    const langs = [...new Set(components.map((c) => c.languageId).filter((x) => x !== null))];
+    if (!langs.length) return [];
+    const ok = new Set(
+      (
+        await m().Language.findAll({
+          where: { Id: { [Op.in]: langs }, IsActive: true },
+          attributes: ['Id'],
+        })
+      ).map((l) => l.Id),
+    );
+    return components.flatMap((c, i) => (c.languageId !== null && !ok.has(c.languageId) ? [i] : []));
+  }
+
+  const columns = (body) => ({
+    Name: body.name,
+    EffectiveFromUtc: new Date(body.effectiveFromUtc),
+    // Open-ended: only a successor's publish closes a version, so no gap can be published.
+    EffectiveToUtc: null,
+    DateBasis: body.dateBasis,
+    RoundingMode: body.roundingMode,
+    Description: body.description,
+    LbetEnabled: body.lbet.enabled,
+    LbetRateMode: body.lbet.rateMode,
+    LbetFixedRateBp: body.lbet.fixedRateBp,
+    LbetMethod: body.lbet.method,
+    LbetDeductCgst: body.lbet.deductCgst,
+    LbetDeductSgst: body.lbet.deductSgst,
+    LbetDeductServiceCharge: body.lbet.deductServiceCharge,
+    LbetDeductTmc: body.lbet.deductTmc,
+    LbetDeductCess: body.lbet.deductCess,
+  });
+
+  async function replaceChildren(ctx, policyId, body) {
+    const base = { TenantId: ctx.tenantId, TaxPolicyId: policyId, CreatedBy: ctx.userId };
+    const where = withTenant(ctx, { TaxPolicyId: policyId });
+    await m().TaxPolicyGstSlab.destroy({ where });
+    await m().TaxPolicyComponent.destroy({ where });
+    await m().TaxPolicyLbetRate.destroy({ where });
+    if (body.slabs.length)
+      await m().TaxPolicyGstSlab.bulkCreate(
+        body.slabs.map((s) => ({
+          ...base,
+          FromPaise: s.fromPaise,
+          ToPaise: s.toPaise,
+          CgstBp: s.cgstBp,
+          SgstBp: s.sgstBp,
+        })),
+      );
+    if (body.components.length)
+      await m().TaxPolicyComponent.bulkCreate(
+        body.components.map((c) => ({
+          ...base,
+          ComponentType: c.componentType,
+          AmountPaise: c.amountPaise,
+          AmountBasis: c.amountBasis,
+          LanguageId: c.languageId,
+        })),
+      );
+    if (body.lbet.rates.length)
+      await m().TaxPolicyLbetRate.bulkCreate(
+        body.lbet.rates.map((r) => ({ ...base, FilmType: r.filmType, RateBp: r.rateBp })),
+      );
+  }
+
+  const draftExists = () =>
+    new ConflictError(CODES.CONFLICT, 'This scope already has a draft. Edit or discard it first.', {
+      reason: 'DRAFT_EXISTS',
+    });
+
+  async function insertDraft(ctx, scope, stateId, body) {
+    const last = await m().TaxPolicy.findOne({
+      where: withTenant(ctx, { Scope: scope, StateId: stateId }),
+      attributes: ['Version'],
+      order: [['Version', 'DESC']],
+    });
+    try {
+      const row = await m().TaxPolicy.create({
+        TenantId: ctx.tenantId,
+        Scope: scope,
+        StateId: stateId,
+        Version: last ? last.Version + 1 : 1,
+        Status: TAX_POLICY_STATUS.DRAFT,
+        ...columns(body),
+        CreatedBy: ctx.userId,
+        UpdatedBy: ctx.userId,
+      });
+      await replaceChildren(ctx, row.Id, body);
+      return row.Id;
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) throw draftExists();
+      throw err;
+    }
+  }
+
+  function createPolicy(ctx, body) {
+    return withTransaction(ctx, async () => {
+      if (body.scope === TAX_SCOPES.STATE) {
+        const st = await m().State.findOne({
+          where: { Id: body.stateId, IsActive: true },
+          attributes: ['Id'],
+        });
+        if (!st)
+          throw invalid([
+            { path: 'body.stateId', message: 'does not exist or is inactive', type: 'ref.invalid' },
+          ]);
+      }
+      await checkContent(ctx, body.scope, body);
+      const id = await insertDraft(ctx, body.scope, body.stateId, body);
+      const out = await detail(ctx, await findPolicy(ctx, id));
+      await audit(ctx, { action: 'TAX_POLICY_CREATED', entity: 'TaxPolicy', entityId: id, after: out });
+      return out;
+    });
+  }
+
+  /** Compare-and-set a draft's RowVersion (plus column changes); 404 / immutable / stale. */
+  async function casDraft(ctx, id, rowVersion, values) {
+    const row = await findPolicy(ctx, id, ['Id', 'Status', 'RowVersion']);
+    if (row.Status !== TAX_POLICY_STATUS.DRAFT)
+      throw new ConflictError(CODES.CONFLICT, 'A published policy cannot change. Copy it as a new version.', {
+        reason: 'PUBLISHED',
+      });
+    const [n] = await m().TaxPolicy.update(
+      { ...values, UpdatedBy: ctx.userId, UpdatedAtUtc: new Date() },
+      {
+        where: withTenant(ctx, {
+          Id: id,
+          Status: TAX_POLICY_STATUS.DRAFT,
+          RowVersion: Buffer.from(rowVersion, 'base64'),
+        }),
+      },
+    );
+    if (n !== 1) throw stale();
+  }
+
+  function updatePolicy(ctx, id, body) {
+    return withTransaction(ctx, async () => {
+      const before = await detail(ctx, await findPolicy(ctx, id));
+      if (before.status === TAX_POLICY_STATUS.DRAFT) await checkContent(ctx, before.scope, body);
+      await casDraft(ctx, id, body.rowVersion, columns(body));
+      await replaceChildren(ctx, id, body);
+      const after = await detail(ctx, await findPolicy(ctx, id));
+      await audit(ctx, { action: 'TAX_POLICY_UPDATED', entity: 'TaxPolicy', entityId: id, before, after });
+      return after;
+    });
+  }
+
+  function copyPolicy(ctx, id, body) {
+    return withTransaction(ctx, async () => {
+      const src = await detail(ctx, await findPolicy(ctx, id));
+      const content = {
+        name: body.name || src.name,
+        effectiveFromUtc: src.effectiveFromUtc,
+        dateBasis: src.dateBasis,
+        roundingMode: src.roundingMode,
+        description: src.description,
+        slabs: src.slabs,
+        components: src.components,
+        lbet: { ...src.lbet, rates: src.lbetRates },
+      };
+      const newId = await insertDraft(ctx, src.scope, src.stateId, content);
+      const out = await detail(ctx, await findPolicy(ctx, newId));
+      await audit(ctx, {
+        action: 'TAX_POLICY_COPIED',
+        entity: 'TaxPolicy',
+        entityId: newId,
+        after: { ...out, copiedFrom: { id: src.id, version: src.version } },
+      });
+      return out;
+    });
+  }
+
+  function discardPolicy(ctx, id, { rowVersion }) {
+    return withTransaction(ctx, async () => {
+      const before = await detail(ctx, await findPolicy(ctx, id));
+      await casDraft(ctx, id, rowVersion, {});
+      const where = withTenant(ctx, { TaxPolicyId: id });
+      await m().TaxPolicyGstSlab.destroy({ where });
+      await m().TaxPolicyComponent.destroy({ where });
+      await m().TaxPolicyLbetRate.destroy({ where });
+      await m().TaxPolicy.destroy({ where: withTenant(ctx, { Id: id, Status: TAX_POLICY_STATUS.DRAFT }) });
+      await audit(ctx, { action: 'TAX_POLICY_DISCARDED', entity: 'TaxPolicy', entityId: id, before });
+    });
+  }
+
+  function publishPolicy(ctx, id, { rowVersion }) {
+    return withTransaction(ctx, async () => {
+      const row = await findPolicy(ctx, id);
+      const kids = (await loadChildren(ctx, [id])).get(id);
+      if (row.Status !== TAX_POLICY_STATUS.DRAFT)
+        throw new ConflictError(CODES.CONFLICT, 'This policy is already published.', { reason: 'PUBLISHED' });
+      const problems = publishProblems(row, kids);
+      if (problems.slabs.length || problems.lbet.length)
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Fix the listed problems before publishing (e.g. a GST range with no rate).',
+          { reason: 'PUBLISH_BLOCKED', problems },
+        );
+      if (row.Scope === TAX_SCOPES.STATE) {
+        // The state must still be active (a global ref: tenants can't retire it, so no lock, D40).
+        const st = await m().State.findOne({
+          where: { Id: row.StateId, IsActive: true },
+          attributes: ['Id'],
+        });
+        if (!st)
+          throw new ConflictError(CODES.CONFLICT, 'The state is inactive.', {
+            reason: 'REF_INACTIVE',
+            field: 'stateId',
+          });
+      }
+      // A copy (or a draft saved before a language was retired) may still name one.
+      if ((await inactiveLanguages(kids.components)).length)
+        throw new ConflictError(CODES.CONFLICT, 'A component uses a language that is inactive.', {
+          reason: 'REF_INACTIVE',
+          field: 'components',
+        });
+      // Claim the draft first: a concurrent publish or edit of it now fails (stale).
+      const now = new Date();
+      await casDraft(ctx, id, rowVersion, {
+        Status: TAX_POLICY_STATUS.PUBLISHED,
+        PublishedAtUtc: now,
+        PublishedBy: ctx.userId,
+      });
+      const from = new Date(row.EffectiveFromUtc);
+      const prev = await m().TaxPolicy.findOne({
+        where: withTenant(ctx, {
+          Scope: row.Scope,
+          StateId: row.StateId,
+          Status: TAX_POLICY_STATUS.PUBLISHED,
+          Id: { [Op.ne]: id },
+        }),
+        attributes: ['Id', 'Version', 'DateBasis', 'EffectiveFromUtc', 'EffectiveToUtc'],
+        order: [['EffectiveFromUtc', 'DESC']],
+        ...LOCK.HOLD,
+      });
+      if (prev) {
+        // Show-date → sale-date at the switch leaves advance sales matching neither version
+        // (nothing applies), so the tax date stays fixed per scope until Q5 is settled (D46).
+        if (prev.DateBasis !== row.DateBasis)
+          throw new ConflictError(
+            CODES.CONFLICT,
+            `Version ${prev.Version} uses a different tax date. Changing it between versions is not supported yet.`,
+            { reason: 'BASIS_CHANGE', policyId: prev.Id },
+          );
+        if (from <= new Date(prev.EffectiveFromUtc))
+          throw new ConflictError(
+            CODES.CONFLICT,
+            `Version ${prev.Version} already starts on or after this date. A new version must start later.`,
+            { reason: 'OVERLAP', policyId: prev.Id },
+          );
+        if (from.getTime() < now.getTime() - BACKDATE_GRACE_MS)
+          throw new ConflictError(CODES.CONFLICT, 'A new version cannot take effect in the past.', {
+            reason: 'BACKDATED',
+          });
+        if (prev.EffectiveToUtc === null || new Date(prev.EffectiveToUtc) > from)
+          await m().TaxPolicy.update(
+            { EffectiveToUtc: from, UpdatedBy: ctx.userId, UpdatedAtUtc: now },
+            { where: withTenant(ctx, { Id: prev.Id }) },
+          );
+      }
+      const out = await detail(ctx, await findPolicy(ctx, id));
+      await audit(ctx, {
+        action: 'TAX_POLICY_PUBLISHED',
+        entity: 'TaxPolicy',
+        entityId: id,
+        after: { ...out, closedPolicyId: prev ? prev.Id : null },
+      });
+      return out;
+    });
+  }
+
+  // ---- show tax rules ---------------------------------------------------------------------------
+
+  function listShowTaxRules(ctx, query) {
+    return withTransaction(ctx, async () => {
+      const where = { ...cinemaScope(ctx, 'CinemaId') };
+      if (query.cinemaId) {
+        if (!inCinemaScope(ctx, query.cinemaId)) return pageResult([], 0, query);
+        where.CinemaId = query.cinemaId;
+      }
+      const { rows, count } = await m().ShowTaxRule.findAndCountAll({
+        where: withTenant(ctx, where),
+        attributes: RULE_ATTRS,
+        ...toFindOptions(query, RULE_SORT),
+      });
+      return pageResult(rows.map(ruleDto), count, query);
+    });
+  }
+
+  function createShowTaxRule(ctx, body) {
+    return withTransaction(ctx, async () => {
+      const bad = () =>
+        invalid([{ path: 'body.cinemaId', message: 'does not exist or is inactive', type: 'ref.invalid' }]);
+      if (!inCinemaScope(ctx, body.cinemaId)) throw bad();
+      const cinema = await m().Cinema.findOne({
+        where: withTenant(ctx, { Id: body.cinemaId, IsActive: true }),
+        attributes: ['Id'],
+        // Update lock, not HOLD: two appenders for one cinema queue here instead of deadlocking
+        // on ShowTaxRule range locks (it still blocks a concurrent deactivation, D40).
+        ...LOCK.UPDATE,
+      });
+      if (!cinema) throw bad();
+      const from = new Date(body.effectiveFromUtc);
+      const now = new Date();
+      const prev = await m().ShowTaxRule.findOne({
+        where: withTenant(ctx, { CinemaId: body.cinemaId }),
+        attributes: ['Id', 'Version', 'EffectiveFromUtc', 'EffectiveToUtc'],
+        order: [['EffectiveFromUtc', 'DESC']],
+        ...LOCK.HOLD,
+      });
+      if (prev) {
+        if (from <= new Date(prev.EffectiveFromUtc))
+          throw new ConflictError(
+            CODES.CONFLICT,
+            `Version ${prev.Version} already starts on or after this date. A new rule must start later.`,
+            { reason: 'OVERLAP', ruleId: prev.Id },
+          );
+        if (from.getTime() < now.getTime() - BACKDATE_GRACE_MS)
+          throw new ConflictError(CODES.CONFLICT, 'A new rule cannot take effect in the past.', {
+            reason: 'BACKDATED',
+          });
+        if (prev.EffectiveToUtc === null || new Date(prev.EffectiveToUtc) > from)
+          await m().ShowTaxRule.update(
+            { EffectiveToUtc: from, UpdatedBy: ctx.userId, UpdatedAtUtc: now },
+            { where: withTenant(ctx, { Id: prev.Id }) },
+          );
+      }
+      let row;
+      try {
+        row = await m().ShowTaxRule.create({
+          TenantId: ctx.tenantId,
+          CinemaId: body.cinemaId,
+          Version: prev ? prev.Version + 1 : 1,
+          AmountPaise: body.amountPaise,
+          EffectiveFromUtc: from,
+          EffectiveToUtc: null,
+          Remarks: body.remarks,
+          CreatedBy: ctx.userId,
+          UpdatedBy: ctx.userId,
+        });
+      } catch (err) {
+        if (err instanceof UniqueConstraintError) throw stale();
+        throw err;
+      }
+      const out = ruleDto(
+        await m().ShowTaxRule.findOne({ where: withTenant(ctx, { Id: row.Id }), attributes: RULE_ATTRS }),
+      );
+      await audit(ctx, {
+        action: 'SHOW_TAX_RULE_CREATED',
+        entity: 'ShowTaxRule',
+        entityId: row.Id,
+        after: { ...out, closedRuleId: prev ? prev.Id : null },
+      });
+      return out;
+    });
+  }
+
+  // ---- simulator --------------------------------------------------------------------------------
+
+  /** Published candidates of one scope around the two instants (selectPolicy picks). */
+  async function candidates(ctx, scope, stateId, lo, hi) {
+    return m().TaxPolicy.findAll({
+      where: withTenant(ctx, {
+        Scope: scope,
+        StateId: stateId,
+        Status: TAX_POLICY_STATUS.PUBLISHED,
+        EffectiveFromUtc: { [Op.lte]: hi },
+        [Op.or]: [{ EffectiveToUtc: null }, { EffectiveToUtc: { [Op.gt]: lo } }],
+      }),
+      attributes: POLICY_ATTRS,
+    });
+  }
+
+  function simulate(ctx, input) {
+    return withTransaction(ctx, async () => {
+      const notFound = (path) =>
+        invalid([{ path: `body.${path}`, message: 'does not exist', type: 'ref.invalid' }]);
+      if (!inCinemaScope(ctx, input.cinemaId)) throw notFound('cinemaId');
+      const cinema = await m().Cinema.findOne({
+        where: withTenant(ctx, { Id: input.cinemaId }),
+        attributes: ['Id', 'StateId'],
+      });
+      if (!cinema) throw notFound('cinemaId');
+      let filmType = input.filmType ?? null;
+      if (input.movieId) {
+        const movie = await m().Movie.findOne({
+          where: withTenant(ctx, { Id: input.movieId }),
+          attributes: ['Id', 'Title', 'FilmType'],
+        });
+        if (!movie) throw notFound('movieId');
+        filmType = movie.FilmType;
+      }
+      const showAt = new Date(input.showAtUtc);
+      const saleAt = input.saleAtUtc ? new Date(input.saleAtUtc) : showAt;
+      const lo = showAt < saleAt ? showAt : saleAt;
+      const hi = showAt < saleAt ? saleAt : showAt;
+      const [indiaRows, stateRows] = await Promise.all([
+        candidates(ctx, TAX_SCOPES.INDIA, null, lo, hi),
+        candidates(ctx, TAX_SCOPES.STATE, cinema.StateId, lo, hi),
+      ]);
+      const pick = (rows) => {
+        const chosen = tax.selectPolicy(
+          rows.map((r) => ({
+            id: r.Id,
+            dateBasis: r.DateBasis,
+            effectiveFromUtc: r.EffectiveFromUtc,
+            effectiveToUtc: r.EffectiveToUtc,
+          })),
+          { showAtUtc: showAt, saleAtUtc: saleAt },
+        );
+        return chosen ? rows.find((r) => r.Id === chosen.id) : null;
+      };
+      let india = pick(indiaRows);
+      let state = pick(stateRows);
+      if (input.draftPolicyId) {
+        const draft = await m().TaxPolicy.findOne({
+          where: withTenant(ctx, { Id: input.draftPolicyId, Status: TAX_POLICY_STATUS.DRAFT }),
+          attributes: POLICY_ATTRS,
+        });
+        if (!draft)
+          throw invalid([
+            { path: 'body.draftPolicyId', message: 'is not a draft policy', type: 'ref.invalid' },
+          ]);
+        if (draft.Scope === TAX_SCOPES.INDIA) india = draft;
+        else if (draft.StateId === cinema.StateId) state = draft;
+        else
+          throw invalid([
+            {
+              path: 'body.draftPolicyId',
+              message: "is for another state than the cinema's",
+              type: 'any.invalid',
+            },
+          ]);
+      }
+      const kids = await loadChildren(
+        ctx,
+        [india, state].filter(Boolean).map((p) => p.Id),
+      );
+      const rule = await m().ShowTaxRule.findOne({
+        where: withTenant(ctx, {
+          CinemaId: cinema.Id,
+          EffectiveFromUtc: { [Op.lte]: showAt },
+          [Op.or]: [{ EffectiveToUtc: null }, { EffectiveToUtc: { [Op.gt]: showAt } }],
+        }),
+        attributes: ['Id', 'Version', 'AmountPaise'],
+      });
+      const ref = (p) => (p ? { id: p.Id, name: p.Name, version: p.Version, status: p.Status } : null);
+      let breakup;
+      try {
+        breakup = tax.calculate({
+          sellingPricePaise: input.sellingPricePaise,
+          filmType,
+          languageId: input.languageId,
+          india: india ? calcPolicy(india, kids.get(india.Id)) : null,
+          state: state ? calcPolicy(state, kids.get(state.Id)) : null,
+        });
+      } catch (err) {
+        if (err instanceof tax.TaxError)
+          throw new UnprocessableError(CODES.UNPROCESSABLE, err.message, {
+            reason: err.code,
+            ...(err.details || {}),
+            policies: { india: ref(india), state: ref(state) },
+          });
+        throw err;
+      }
+      return {
+        ...breakup,
+        filmType,
+        policies: { india: ref(india), state: ref(state) },
+        showTax: rule
+          ? { ruleId: rule.Id, version: rule.Version, amountPaise: num(rule.AmountPaise), perShow: true }
+          : null,
+      };
+    });
+  }
+
+  return {
+    listPolicies,
+    getPolicy,
+    createPolicy,
+    updatePolicy,
+    copyPolicy,
+    discardPolicy,
+    publishPolicy,
+    listShowTaxRules,
+    createShowTaxRule,
+    simulate,
+  };
+}
+
+module.exports = { createTaxService, displayStatus };

@@ -15,5 +15,18 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     exclude: ['node_modules/**', 'dist/**'],
+    // Run by .github/scripts/coverage.js (floor in .github/coverage-thresholds.json, D44).
+    // Generated clients, tests and the entry file are not app code to cover.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/api/generated/**',
+        'src/test/**',
+        'src/**/*.test.{ts,tsx}',
+        'src/main.tsx',
+        'src/**/*.d.ts',
+      ],
+    },
   },
 });

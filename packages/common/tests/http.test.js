@@ -1,0 +1,150 @@
+'use strict';
+// Shared Express skeleton (docs/api-conventions.md → middleware order): health, 404 body,
+// CORS allow-list, body limits, rate limiting, route-pattern request logs.
+const request = require('supertest');
+const { buildApp } = require('../src/http/buildApp');
+const { createRouter } = require('../src/http/createRouter');
+const { requestLogger } = require('../src/http/requestLogger');
+const { globalLimiter, loginLimiter, uploadLimiter } = require('../src/rateLimiters');
+const express = require('express');
+
+const env = {
+  NODE_ENV: 'test',
+  TRUST_PROXY: false,
+  IDEMPOTENCY_STALE_SECONDS: 120,
+  CORS_ALLOWED_ORIGINS_LIST: ['https://admin.example.test'],
+};
+
+function app(opts = {}) {
+  return buildApp({
+    env,
+    mount: (a) => {
+      const r = createRouter();
+      r.post('/echo', (req, res) => res.json({ n: JSON.stringify(req.body).length }));
+      r.get('/q', (req, res) => res.json(req.query));
+      a.use('/api/x', r);
+    },
+    ...opts,
+  });
+}
+
+describe('buildApp', () => {
+  test('health is public; unknown routes get the standard 404 body', async () => {
+    const a = app();
+    const h = await request(a).get('/health');
+    expect(h.status).toBe(200);
+    expect(h.body).toEqual({ status: 'ok' });
+    expect(h.headers['x-powered-by']).toBeUndefined();
+    expect(h.headers['x-request-id']).toMatch(/^req_/);
+    const nf = await request(a).get('/nope');
+    expect(nf.status).toBe(404);
+    expect(nf.body.error).toMatchObject({ code: 'NOT_FOUND', requestId: nf.headers['x-request-id'] });
+  });
+
+  test('CORS answers only allow-listed origins', async () => {
+    const a = app();
+    const ok = await request(a).get('/health').set('Origin', 'https://admin.example.test');
+    expect(ok.headers['access-control-allow-origin']).toBe('https://admin.example.test');
+    expect(ok.headers['access-control-allow-credentials']).toBe('true');
+    const bad = await request(a).get('/health').set('Origin', 'https://evil.example.test');
+    expect(bad.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  test('JSON bodies: 100 KB by default, larger only on the named path', async () => {
+    const big = { s: 'x'.repeat(150 * 1024) };
+    expect((await request(app()).post('/api/x/echo').send(big)).status).toBe(413);
+    const wide = app({ jsonLimits: { '/api/x/echo': '300kb' } });
+    expect((await request(wide).post('/api/x/echo').send(big)).status).toBe(200);
+  });
+
+  test('a repeated query key is pinned to one value (hpp)', async () => {
+    const res = await request(app()).get('/api/x/q?a=1&a=2');
+    expect(typeof res.body.a).toBe('string');
+  });
+
+  test('webhooks mount before the JSON parser (raw body)', async () => {
+    const a = app({
+      webhooks: (x) =>
+        x.post('/hook', express.raw({ type: '*/*' }), (req, res) =>
+          res.json({ raw: Buffer.isBuffer(req.body) }),
+        ),
+    });
+    const res = await request(a).post('/hook').set('content-type', 'application/json').send('{"a":1}');
+    expect(res.body).toEqual({ raw: true });
+  });
+
+  test('the global limiter answers 429 with the standard body', async () => {
+    const a = app({ limits: { global: { limit: 1 } } });
+    expect((await request(a).get('/api/x/q')).status).toBe(200);
+    const res = await request(a).get('/api/x/q');
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+  });
+});
+
+describe('rate limiters', () => {
+  const tiny = (mw) => {
+    const a = express();
+    a.use((req, res, next) => {
+      req.ctx = { userId: Number(req.get('x-user')) };
+      next();
+    });
+    a.post('/', mw, (req, res) => res.sendStatus(204));
+    a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    return a;
+  };
+
+  test('login limiter is per IP; upload limiter is per user', async () => {
+    const login = tiny(loginLimiter({ limit: 1 }));
+    expect((await request(login).post('/')).status).toBe(204);
+    expect((await request(login).post('/')).body.code).toBe('RATE_LIMITED');
+
+    const upload = tiny(uploadLimiter({ limit: 1 }));
+    expect((await request(upload).post('/').set('x-user', '1')).status).toBe(204);
+    expect((await request(upload).post('/').set('x-user', '1')).status).toBe(429);
+    expect((await request(upload).post('/').set('x-user', '2')).status).toBe(204);
+    expect(typeof globalLimiter()).toBe('function');
+  });
+});
+
+describe('requestLogger', () => {
+  test('logs the route pattern, tenant and principal, never the raw URL', async () => {
+    const lines = [];
+    const log = { info: (msg, meta) => lines.push(meta) };
+    const a = express();
+    a.use(requestLogger({ log }));
+    a.use((req, res, next) => {
+      req.ctx = { tenantId: 7, principalType: 'staff', userId: 3 };
+      next();
+    });
+    const r = createRouter();
+    r.get('/items/:id', (req, res) => res.sendStatus(204));
+    a.use('/api/admin', r);
+    await request(a).get('/api/admin/items/secret-123');
+    await request(a).get('/elsewhere');
+    expect(lines[0]).toMatchObject({
+      tenantId: 7,
+      principal: 'staff:3',
+      method: 'GET',
+      route: '/api/admin/items/:id',
+      status: 204,
+    });
+    expect(JSON.stringify(lines[0])).not.toContain('secret-123');
+    expect(lines[1]).toMatchObject({ route: 'unmatched', status: 404 });
+    expect(typeof lines[0].latencyMs).toBe('number');
+  });
+
+  test('no principal without a context or an id', async () => {
+    const lines = [];
+    const a = express();
+    a.use(requestLogger({ log: { info: (m, meta) => lines.push(meta) } }));
+    a.use((req, res, next) => {
+      if (req.path === '/typed') req.ctx = { tenantId: 1, principalType: 'customer' };
+      next();
+    });
+    a.get(['/plain', '/typed'], (req, res) => res.sendStatus(204));
+    await request(a).get('/plain');
+    await request(a).get('/typed');
+    expect(lines.map((l) => l.principal)).toEqual([undefined, undefined]);
+  });
+});

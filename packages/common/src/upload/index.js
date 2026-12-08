@@ -22,9 +22,9 @@ const ENTITY_CONFIG = Object.freeze({
   'company-logo': { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
   brand: { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
   cinema: { kind: 'image', permission: null },
-  'movie-poster': { kind: 'image', permission: null },
-  'movie-still': { kind: 'image', permission: null },
-  person: { kind: 'image', permission: null },
+  'movie-poster': { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
+  'movie-still': { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
+  person: { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
   product: { kind: 'image', permission: null },
   // Never public: served only by the authenticated, tenant-checked download endpoint.
   'company-document': { kind: 'pdf', permission: [MODULES.Masters, ACTIONS.edit] },

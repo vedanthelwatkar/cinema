@@ -3647,6 +3647,264 @@
         ],
         "type": "object"
       },
+      "Distributor": {
+        "properties": {
+          "addressLine": {
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "stateId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "gstin",
+          "contactName",
+          "contactEmail",
+          "contactPhone",
+          "addressLine",
+          "stateId",
+          "remarks",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "DistributorInput": {
+        "properties": {
+          "addressLine": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "default": null,
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "default": null,
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "default": null,
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "gstin": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "stateId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DistributorPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Distributor"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "DistributorUpdate": {
+        "properties": {
+          "addressLine": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "contactEmail": {
+            "default": null,
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "contactName": {
+            "default": null,
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "contactPhone": {
+            "default": null,
+            "maxLength": 15,
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}$",
+            "type": "string"
+          },
+          "gstin": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "remarks": {
+            "default": null,
+            "maxLength": 500,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "stateId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "error": {
@@ -4237,6 +4495,325 @@
         ],
         "type": "object"
       },
+      "Movie": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "intervalMinutes": {
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "originalTitle": {
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "synopsis": {
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "trailerUrl": {
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "originalTitle",
+          "tagLine",
+          "synopsis",
+          "durationMinutes",
+          "intervalMinutes",
+          "endCreditMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType",
+          "displayOrder",
+          "trailerUrl",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "MovieCinemaIntervals": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "cinemaId": {
+                  "type": "integer"
+                },
+                "cinemaName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "intervalMinutes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "cinemaId",
+                "cinemaName",
+                "intervalMinutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieClassification": {
+        "properties": {
+          "genreIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "languageIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "movieFormatIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "soundFormatIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "languageIds",
+          "genreIds",
+          "movieFormatIds",
+          "soundFormatIds",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieCredits": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "characterName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "creditType": {
+                  "enum": [
+                    "ACTOR",
+                    "DIRECTOR",
+                    "PRODUCER",
+                    "WRITER",
+                    "MUSIC",
+                    "CINEMATOGRAPHER",
+                    "EDITOR",
+                    "CREW"
+                  ],
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "integer"
+                },
+                "personName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "photoPath": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "personId",
+                "personName",
+                "photoPath",
+                "creditType",
+                "characterName",
+                "sortOrder"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieDistributors": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "distributorId": {
+                  "type": "integer"
+                },
+                "distributorName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filmTerritoryId": {
+                  "type": "integer"
+                },
+                "filmTerritoryName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "fromDate": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "shares": {
+                  "items": {
+                    "properties": {
+                      "shareBp": {
+                        "type": "integer"
+                      },
+                      "weekNo": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "weekNo",
+                      "shareBp"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "toDate": {
+                  "format": "date",
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "distributorId",
+                "distributorName",
+                "filmTerritoryId",
+                "filmTerritoryName",
+                "fromDate",
+                "toDate",
+                "shares"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "MovieFormat": {
         "properties": {
           "code": {
@@ -4379,6 +4956,297 @@
         "required": [
           "code",
           "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieInput": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "displayOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "default": null,
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "intervalMinutes": {
+            "default": 15,
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "originalTitle": {
+            "default": null,
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "synopsis": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "durationMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType"
+        ],
+        "type": "object"
+      },
+      "MovieMedia": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "filePath": {
+                  "type": "string"
+                },
+                "mediaType": {
+                  "enum": [
+                    "POSTER",
+                    "BANNER",
+                    "STILL"
+                  ],
+                  "type": "string"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "mediaType",
+                "filePath",
+                "sortOrder"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "trailerUrl": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "trailerUrl",
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MoviePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Movie"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MovieSalesChannels": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "channelType": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "isAllowed": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "salesChannelId": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "salesChannelId",
+                "name",
+                "code",
+                "channelType",
+                "isAllowed"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "MovieUpdate": {
+        "properties": {
+          "censorRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "displayOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "default": null,
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "filmType": {
+            "enum": [
+              "REGIONAL",
+              "HOLLYWOOD",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "intervalMinutes": {
+            "default": 15,
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "originalTitle": {
+            "default": null,
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "releaseDate": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "synopsis": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "tagLine": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "durationMinutes",
+          "censorRatingId",
+          "releaseDate",
+          "filmType",
           "rowVersion"
         ],
         "type": "object"
@@ -4594,6 +5462,159 @@
           "name",
           "code",
           "modeType",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "Person": {
+        "properties": {
+          "bio": {
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "photoPath",
+          "bio",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "PersonInput": {
+        "properties": {
+          "bio": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PersonPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PersonUpdate": {
+        "properties": {
+          "bio": {
+            "default": null,
+            "maxLength": 1000,
+            "nullable": true,
+            "pattern": "^[^\\p{Cf}]*$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "photoPath": {
+            "default": null,
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
           "rowVersion"
         ],
         "type": "object"
@@ -5872,6 +6893,81 @@
         ],
         "type": "object"
       },
+      "ShowTaxRule": {
+        "properties": {
+          "amountPaise": {
+            "type": "integer"
+          },
+          "cinemaId": {
+            "type": "integer"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "effectiveFromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveToUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "remarks": {
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "version",
+          "amountPaise",
+          "effectiveFromUtc",
+          "effectiveToUtc",
+          "remarks",
+          "createdAtUtc",
+          "createdBy"
+        ],
+        "type": "object"
+      },
+      "ShowTaxRulePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShowTaxRule"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
       "SoundFormat": {
         "properties": {
           "code": {
@@ -6314,6 +7410,632 @@
           "name",
           "code",
           "rowVersion"
+        ],
+        "type": "object"
+      },
+      "TaxPolicy": {
+        "properties": {
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dateBasis": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "displayStatus": {
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "ACTIVE",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "effectiveFromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveToUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publishedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "roundingMode": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "INDIA",
+              "STATE"
+            ],
+            "type": "string"
+          },
+          "stateId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "stateId",
+          "name",
+          "version",
+          "status",
+          "displayStatus",
+          "effectiveFromUtc",
+          "effectiveToUtc",
+          "dateBasis",
+          "roundingMode",
+          "description",
+          "publishedAtUtc",
+          "publishedBy",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "TaxPolicyDetail": {
+        "properties": {
+          "components": {
+            "default": [],
+            "items": {
+              "properties": {
+                "amountBasis": {
+                  "enum": [
+                    "NET",
+                    "GROSS"
+                  ],
+                  "type": "string"
+                },
+                "amountPaise": {
+                  "maximum": 10000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "componentType": {
+                  "enum": [
+                    "SERVICE_CHARGE",
+                    "TMC",
+                    "CESS"
+                  ],
+                  "type": "string"
+                },
+                "languageId": {
+                  "default": null,
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "nullable": true,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "componentType",
+                "amountPaise",
+                "amountBasis"
+              ],
+              "type": "object"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dateBasis": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "displayStatus": {
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "ACTIVE",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "effectiveFromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveToUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "lbet": {
+            "properties": {
+              "deductCess": {
+                "type": "boolean"
+              },
+              "deductCgst": {
+                "type": "boolean"
+              },
+              "deductServiceCharge": {
+                "type": "boolean"
+              },
+              "deductSgst": {
+                "type": "boolean"
+              },
+              "deductTmc": {
+                "type": "boolean"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "fixedRateBp": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "method": {
+                "nullable": true,
+                "type": "string"
+              },
+              "rateMode": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "enabled",
+              "rateMode",
+              "fixedRateBp",
+              "method",
+              "deductCgst",
+              "deductSgst",
+              "deductServiceCharge",
+              "deductTmc",
+              "deductCess"
+            ],
+            "type": "object"
+          },
+          "lbetRates": {
+            "items": {
+              "properties": {
+                "filmType": {
+                  "type": "string"
+                },
+                "rateBp": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "filmType",
+                "rateBp"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problems": {
+            "properties": {
+              "lbet": {
+                "items": {
+                  "properties": {
+                    "filmType": {
+                      "type": "string"
+                    },
+                    "fromPaise": {
+                      "type": "integer"
+                    },
+                    "index": {
+                      "type": "integer"
+                    },
+                    "toPaise": {
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "slabs": {
+                "items": {
+                  "properties": {
+                    "filmType": {
+                      "type": "string"
+                    },
+                    "fromPaise": {
+                      "type": "integer"
+                    },
+                    "index": {
+                      "type": "integer"
+                    },
+                    "toPaise": {
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "slabs",
+              "lbet"
+            ],
+            "type": "object"
+          },
+          "publishedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "roundingMode": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "INDIA",
+              "STATE"
+            ],
+            "type": "string"
+          },
+          "slabs": {
+            "default": [],
+            "items": {
+              "properties": {
+                "cgstBp": {
+                  "maximum": 2000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fromPaise": {
+                  "maximum": 10000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "sgstBp": {
+                  "maximum": 2000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "toPaise": {
+                  "default": null,
+                  "maximum": 10000000,
+                  "minimum": 0,
+                  "nullable": true,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "fromPaise",
+                "cgstBp",
+                "sgstBp"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "stateId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "stateId",
+          "name",
+          "version",
+          "status",
+          "displayStatus",
+          "effectiveFromUtc",
+          "effectiveToUtc",
+          "dateBasis",
+          "roundingMode",
+          "description",
+          "publishedAtUtc",
+          "publishedBy",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "lbet",
+          "slabs",
+          "components",
+          "lbetRates",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "TaxPolicyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaxPolicy"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TaxSimulation": {
+        "properties": {
+          "components": {
+            "items": {
+              "properties": {
+                "basis": {
+                  "type": "string"
+                },
+                "grossPaise": {
+                  "type": "integer"
+                },
+                "gstPaise": {
+                  "type": "integer"
+                },
+                "netPaise": {
+                  "type": "integer"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "basis",
+                "netPaise",
+                "grossPaise",
+                "gstPaise"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "filmType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gst": {
+            "properties": {
+              "cgstBp": {
+                "type": "integer"
+              },
+              "cgstPaise": {
+                "type": "integer"
+              },
+              "sgstBp": {
+                "type": "integer"
+              },
+              "sgstPaise": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cgstBp",
+              "sgstBp",
+              "cgstPaise",
+              "sgstPaise"
+            ],
+            "type": "object"
+          },
+          "lbet": {
+            "properties": {
+              "amountPaise": {
+                "type": "integer"
+              },
+              "applied": {
+                "type": "boolean"
+              },
+              "basePaise": {
+                "type": "integer"
+              },
+              "method": {
+                "nullable": true,
+                "type": "string"
+              },
+              "rateBp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "applied",
+              "basePaise",
+              "rateBp",
+              "amountPaise",
+              "method"
+            ],
+            "type": "object"
+          },
+          "netTicketPaise": {
+            "type": "integer"
+          },
+          "policies": {
+            "properties": {
+              "india": {
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "version",
+                  "status"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "version",
+                  "status"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "india",
+              "state"
+            ],
+            "type": "object"
+          },
+          "rounding": {
+            "type": "string"
+          },
+          "sellingPricePaise": {
+            "type": "integer"
+          },
+          "showTax": {
+            "nullable": true,
+            "properties": {
+              "amountPaise": {
+                "type": "integer"
+              },
+              "perShow": {
+                "type": "boolean"
+              },
+              "ruleId": {
+                "type": "integer"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ruleId",
+              "version",
+              "amountPaise",
+              "perShow"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "sellingPricePaise",
+          "rounding",
+          "filmType",
+          "gst",
+          "components",
+          "lbet",
+          "netTicketPaise",
+          "policies",
+          "showTax"
         ],
         "type": "object"
       },
@@ -11657,6 +13379,386 @@
         ]
       }
     },
+    "/api/admin/masters/distributors": {
+      "get": {
+        "operationId": "listDistributors",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "name",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stateId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DistributorPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Distributors (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createDistributor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DistributorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}": {
+      "get": {
+        "operationId": "getDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Distributor (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DistributorUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Distributor (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}/activate": {
+      "post": {
+        "operationId": "activateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/distributors/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateDistributor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Distributor"
+                }
+              }
+            },
+            "description": "Distributor"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Distributor (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
     "/api/admin/masters/film-territories": {
       "get": {
         "operationId": "listFilmTerritories",
@@ -12517,6 +14619,377 @@
         "summary": "Deactivate PaymentMode (Masters:edit).",
         "tags": [
           "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/people": {
+      "get": {
+        "operationId": "listPeople",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "name",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List People (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createPerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Person (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}": {
+      "get": {
+        "operationId": "getPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Person (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Person (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}/activate": {
+      "post": {
+        "operationId": "activatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Person (Movies:edit).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/masters/people/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivatePerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "Person"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Person (Movies:edit).",
+        "tags": [
+          "Movies"
         ]
       }
     },
@@ -14025,6 +16498,1329 @@
         "summary": "Deactivate Territory (Masters:edit).",
         "tags": [
           "Masters"
+        ]
+      }
+    },
+    "/api/admin/movies": {
+      "get": {
+        "operationId": "listMovies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "-releaseDate",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "title",
+                "-title",
+                "durationMinutes",
+                "-durationMinutes",
+                "releaseDate",
+                "-releaseDate",
+                "displayOrder",
+                "-displayOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "censorRatingId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filmType",
+            "schema": {
+              "enum": [
+                "REGIONAL",
+                "HOLLYWOOD",
+                "OTHERS"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoviePage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Movies (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "post": {
+        "operationId": "createMovie",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Create Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}": {
+      "get": {
+        "operationId": "getMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Movie (Movies:read).",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "updateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Replace Movie (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/activate": {
+      "post": {
+        "operationId": "activateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Activate Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/cinema-intervals": {
+      "get": {
+        "operationId": "getMovieCinemaIntervals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCinemaIntervals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie per-cinema interval overrides; cinema-restricted staff see and replace only their cinemas, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieCinemaIntervals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "cinemaId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "intervalMinutes": {
+                          "maximum": 60,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "cinemaId",
+                        "intervalMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCinemaIntervals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie per-cinema interval overrides; cinema-restricted staff see and replace only their cinemas; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/classification": {
+      "get": {
+        "operationId": "getMovieClassification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieClassification"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieClassification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "genreIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "languageIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "movieFormatIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "soundFormatIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "languageIds",
+                  "genreIds",
+                  "movieFormatIds",
+                  "soundFormatIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieClassification"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie languages, genres, video formats and sound formats (first = primary); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/credits": {
+      "get": {
+        "operationId": "getMovieCredits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCredits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie cast & crew; characterName only for ACTOR, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieCredits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "characterName": {},
+                        "creditType": {
+                          "enum": [
+                            "ACTOR",
+                            "DIRECTOR",
+                            "PRODUCER",
+                            "WRITER",
+                            "MUSIC",
+                            "CINEMATOGRAPHER",
+                            "EDITOR",
+                            "CREW"
+                          ],
+                          "type": "string"
+                        },
+                        "personId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sortOrder": {
+                          "default": 0,
+                          "maximum": 32767,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "personId",
+                        "creditType"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 200,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCredits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie cast & crew; characterName only for ACTOR; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateMovie",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            },
+            "description": "Movie"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or STALE_WRITE"
+          }
+        },
+        "summary": "Deactivate Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/distributors": {
+      "get": {
+        "operationId": "getMovieDistributors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDistributors"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieDistributors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "distributorId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "filmTerritoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "fromDate": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "shares": {
+                          "items": {
+                            "properties": {
+                              "shareBp": {
+                                "maximum": 10000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "weekNo": {
+                                "maximum": 52,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "weekNo",
+                              "shareBp"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 53,
+                          "type": "array"
+                        },
+                        "toDate": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "distributorId",
+                        "filmTerritoryId",
+                        "fromDate",
+                        "shares"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDistributors"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/media": {
+      "get": {
+        "operationId": "getMovieMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieMedia"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie poster, banner and stills (uploaded images of this tenant) and the https trailer URL, with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "filePath": {
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "mediaType": {
+                          "enum": [
+                            "POSTER",
+                            "BANNER",
+                            "STILL"
+                          ],
+                          "type": "string"
+                        },
+                        "sortOrder": {
+                          "default": 0,
+                          "maximum": 32767,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "mediaType",
+                        "filePath"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 22,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "trailerUrl": {
+                    "default": null,
+                    "format": "uri",
+                    "maxLength": 500,
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieMedia"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie poster, banner and stills (uploaded images of this tenant) and the https trailer URL; send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/sales-channels": {
+      "get": {
+        "operationId": "getMovieSalesChannels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSalesChannels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieSalesChannels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "isAllowed": {
+                          "type": "boolean"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "salesChannelId",
+                        "isAllowed"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSalesChannels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie sales channels the movie may be sold on (a channel without a row is allowed); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
         ]
       }
     },
@@ -20604,6 +24400,1163 @@
         ]
       }
     },
+    "/api/admin/tax/policies": {
+      "get": {
+        "operationId": "listTaxPolicies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "INDIA",
+                "STATE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stateId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "SCHEDULED",
+                "ACTIVE",
+                "EXPIRED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-effectiveFrom",
+              "enum": [
+                "effectiveFrom",
+                "-effectiveFrom",
+                "version",
+                "-version",
+                "name",
+                "-name",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read)",
+        "tags": [
+          "Tax"
+        ]
+      },
+      "post": {
+        "operationId": "createTaxPolicy",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "components": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "amountBasis": {
+                          "enum": [
+                            "NET",
+                            "GROSS"
+                          ],
+                          "type": "string"
+                        },
+                        "amountPaise": {
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "componentType": {
+                          "enum": [
+                            "SERVICE_CHARGE",
+                            "TMC",
+                            "CESS"
+                          ],
+                          "type": "string"
+                        },
+                        "languageId": {
+                          "default": null,
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "componentType",
+                        "amountPaise",
+                        "amountBasis"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 30,
+                    "type": "array"
+                  },
+                  "dateBasis": {
+                    "default": "SHOW",
+                    "enum": [
+                      "SHOW",
+                      "SALE"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "default": null,
+                    "maxLength": 500,
+                    "nullable": true,
+                    "pattern": "^[^\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "effectiveFromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "lbet": {
+                    "default": {
+                      "special": "deep"
+                    },
+                    "properties": {
+                      "deductCess": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductCgst": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductServiceCharge": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductSgst": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductTmc": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "enabled": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "fixedRateBp": {
+                        "default": null,
+                        "maximum": 10000,
+                        "minimum": 0,
+                        "nullable": true,
+                        "type": "integer"
+                      },
+                      "method": {
+                        "default": null,
+                        "enum": [
+                          "INCLUSIVE",
+                          "EXCLUSIVE"
+                        ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rateMode": {
+                        "default": null,
+                        "enum": [
+                          "FIXED",
+                          "BY_FILM_TYPE"
+                        ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rates": {
+                        "default": [],
+                        "items": {
+                          "properties": {
+                            "filmType": {
+                              "enum": [
+                                "REGIONAL",
+                                "HOLLYWOOD",
+                                "OTHERS"
+                              ],
+                              "type": "string"
+                            },
+                            "rateBp": {
+                              "maximum": 10000,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "filmType",
+                            "rateBp"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "roundingMode": {
+                    "default": "HALF_UP",
+                    "enum": [
+                      "HALF_UP",
+                      "HALF_EVEN",
+                      "DOWN",
+                      "UP"
+                    ],
+                    "type": "string"
+                  },
+                  "scope": {
+                    "enum": [
+                      "INDIA",
+                      "STATE"
+                    ],
+                    "type": "string"
+                  },
+                  "slabs": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "cgstBp": {
+                          "maximum": 2000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "fromPaise": {
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sgstBp": {
+                          "maximum": 2000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "toPaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "fromPaise",
+                        "cgstBp",
+                        "sgstBp"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "stateId": {}
+                },
+                "required": [
+                  "scope",
+                  "name",
+                  "effectiveFromUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (DRAFT_EXISTS)"
+          }
+        },
+        "summary": "Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/api/admin/tax/policies/{id}": {
+      "delete": {
+        "operationId": "discardTaxPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rowVersion",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9+/]{11}=$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (PUBLISHED)"
+          }
+        },
+        "summary": "Discard a draft; rowVersion in the query (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      },
+      "get": {
+        "operationId": "getTaxPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One policy with slabs, components, LBET rates and what would block publishing (Tax:read)",
+        "tags": [
+          "Tax"
+        ]
+      },
+      "put": {
+        "operationId": "updateTaxPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "components": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "amountBasis": {
+                          "enum": [
+                            "NET",
+                            "GROSS"
+                          ],
+                          "type": "string"
+                        },
+                        "amountPaise": {
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "componentType": {
+                          "enum": [
+                            "SERVICE_CHARGE",
+                            "TMC",
+                            "CESS"
+                          ],
+                          "type": "string"
+                        },
+                        "languageId": {
+                          "default": null,
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "componentType",
+                        "amountPaise",
+                        "amountBasis"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 30,
+                    "type": "array"
+                  },
+                  "dateBasis": {
+                    "default": "SHOW",
+                    "enum": [
+                      "SHOW",
+                      "SALE"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "default": null,
+                    "maxLength": 500,
+                    "nullable": true,
+                    "pattern": "^[^\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "effectiveFromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "lbet": {
+                    "default": {
+                      "special": "deep"
+                    },
+                    "properties": {
+                      "deductCess": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductCgst": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductServiceCharge": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductSgst": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "deductTmc": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "enabled": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "fixedRateBp": {
+                        "default": null,
+                        "maximum": 10000,
+                        "minimum": 0,
+                        "nullable": true,
+                        "type": "integer"
+                      },
+                      "method": {
+                        "default": null,
+                        "enum": [
+                          "INCLUSIVE",
+                          "EXCLUSIVE"
+                        ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rateMode": {
+                        "default": null,
+                        "enum": [
+                          "FIXED",
+                          "BY_FILM_TYPE"
+                        ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rates": {
+                        "default": [],
+                        "items": {
+                          "properties": {
+                            "filmType": {
+                              "enum": [
+                                "REGIONAL",
+                                "HOLLYWOOD",
+                                "OTHERS"
+                              ],
+                              "type": "string"
+                            },
+                            "rateBp": {
+                              "maximum": 10000,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "filmType",
+                            "rateBp"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "type": "string"
+                  },
+                  "roundingMode": {
+                    "default": "HALF_UP",
+                    "enum": [
+                      "HALF_UP",
+                      "HALF_EVEN",
+                      "DOWN",
+                      "UP"
+                    ],
+                    "type": "string"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "slabs": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "cgstBp": {
+                          "maximum": 2000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "fromPaise": {
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sgstBp": {
+                          "maximum": 2000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "toPaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "fromPaise",
+                        "cgstBp",
+                        "sgstBp"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "name",
+                  "effectiveFromUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (PUBLISHED)"
+          }
+        },
+        "summary": "Replace a draft as a whole; send its rowVersion. Published policies never change (409 PUBLISHED) (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/api/admin/tax/policies/{id}/copy": {
+      "post": {
+        "operationId": "copyTaxPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (DRAFT_EXISTS)"
+          }
+        },
+        "summary": "Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/api/admin/tax/policies/{id}/publish": {
+      "post": {
+        "operationId": "publishTaxPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPolicyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (PUBLISH_BLOCKED, OVERLAP, BACKDATED, PUBLISHED)"
+          }
+        },
+        "summary": "Publish a draft: refused while GST slabs leave a gap/overlap or LBET is incomplete (409 PUBLISH_BLOCKED with problems), if it starts no later than the current version (OVERLAP) or in the past (BACKDATED). Closes the previous version at its start (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/api/admin/tax/show-tax-rules": {
+      "get": {
+        "operationId": "listShowTaxRules",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cinemaId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-effectiveFrom",
+              "enum": [
+                "effectiveFrom",
+                "-effectiveFrom",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowTaxRulePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read)",
+        "tags": [
+          "Tax"
+        ]
+      },
+      "post": {
+        "operationId": "createShowTaxRule",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "amountPaise": {
+                    "maximum": 100000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "cinemaId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "effectiveFromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "remarks": {
+                    "default": null,
+                    "maxLength": 300,
+                    "nullable": true,
+                    "pattern": "^[^\\p{Cf}]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "cinemaId",
+                  "amountPaise",
+                  "effectiveFromUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowTaxRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (OVERLAP, BACKDATED)"
+          }
+        },
+        "summary": "Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/api/admin/tax/simulate": {
+      "post": {
+        "operationId": "simulateTax",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "draftPolicyId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "filmType": {
+                    "enum": [
+                      "REGIONAL",
+                      "HOLLYWOOD",
+                      "OTHERS"
+                    ],
+                    "type": "string"
+                  },
+                  "languageId": {
+                    "default": null,
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "movieId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "saleAtUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "sellingPricePaise": {
+                    "maximum": 10000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "showAtUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "cinemaId",
+                  "sellingPricePaise",
+                  "showAtUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSimulation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read)",
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
     "/api/admin/uploads/{entity}": {
       "post": {
         "parameters": [
@@ -20616,7 +25569,10 @@
                 "tenant-logo",
                 "company-logo",
                 "brand",
-                "company-document"
+                "company-document",
+                "movie-poster",
+                "movie-still",
+                "person"
               ],
               "type": "string"
             }
@@ -20672,7 +25628,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.",
         "tags": [
           "Uploads"
         ]

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-// Runs each backend workspace's Jest suite with coverage and enforces .github/coverage-thresholds.json.
+// Runs each workspace's unit suite with coverage (Jest; Vitest for workspaces that use it, e.g.
+// apps/admin) and enforces .github/coverage-thresholds.json.
 // A workspace with no source files yet (coverage "Unknown") passes with a notice.
 // Writes a markdown summary to $GITHUB_STEP_SUMMARY when present.
 const fs = require('node:fs');
@@ -22,20 +23,28 @@ for (const [ws, min] of Object.entries(thresholds)) {
   if (ws.startsWith('_')) continue;
   if (!fs.existsSync(path.join(root, ws, 'package.json'))) continue;
   const out = path.join(process.env.COVERAGE_DIR || path.join(root, 'coverage'), ws);
-  const run = spawnSync(
-    'npx',
-    [
-      'jest',
-      '--ci',
-      '--silent',
-      '--passWithNoTests',
-      '--coverage',
-      '--coverageReporters=json-summary',
-      '--coverageReporters=lcov',
-      `--coverageDirectory=${out}`,
-    ],
-    { cwd: path.join(root, ws), stdio: 'inherit' },
-  );
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, ws, 'package.json'), 'utf8'));
+  const usesVitest = Boolean({ ...pkg.dependencies, ...pkg.devDependencies }.vitest);
+  const args = usesVitest
+    ? [
+        'vitest',
+        'run',
+        '--coverage.enabled',
+        '--coverage.reporter=json-summary',
+        '--coverage.reporter=lcov',
+        `--coverage.reportsDirectory=${out}`,
+      ]
+    : [
+        'jest',
+        '--ci',
+        '--silent',
+        '--passWithNoTests',
+        '--coverage',
+        '--coverageReporters=json-summary',
+        '--coverageReporters=lcov',
+        `--coverageDirectory=${out}`,
+      ];
+  const run = spawnSync('npx', args, { cwd: path.join(root, ws), stdio: 'inherit' });
   if (run.status !== 0) {
     failed = true;
     rows.push([ws, 'tests failed', '', '', '']);

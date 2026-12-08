@@ -1,0 +1,82 @@
+// Inputs that show rupees / percent / India time but hold the API's own units (paise, basis
+// points, UTC instants), so form values are request bodies as-is and server 400 paths such as
+// body.slabs.1.fromPaise land on the right field. Conversion only; the server decides validity.
+import { Input, InputNumber } from 'antd';
+import { formatDateTime, utcToZoned, zonedToUtc } from '../lib/time';
+
+/** Tax dates are statutory Indian dates/times (spec §38): entered and shown in IST. */
+export const TAX_TZ = 'Asia/Kolkata';
+
+export const toPaise = (rupees: number | null | undefined): number | null =>
+  rupees === null || rupees === undefined || Number.isNaN(rupees) ? null : Math.round(rupees * 100);
+export const toBp = (pct: number | null | undefined): number | null =>
+  pct === null || pct === undefined || Number.isNaN(pct) ? null : Math.round(pct * 100);
+
+/** 12345 → "₹123.45" (display only). */
+export function rupees(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined) return '';
+  const sign = paise < 0 ? '-' : '';
+  const a = Math.abs(paise);
+  return `${sign}₹${Math.trunc(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+}
+export const percent = (bp: number | null | undefined): string =>
+  bp === null || bp === undefined ? '' : `${bp / 100}%`;
+export const istDateTime = (utc: string | null | undefined): string => formatDateTime(utc, TAX_TZ);
+
+interface NumProps {
+  value?: number | null;
+  onChange?: (v: number | null) => void;
+  placeholder?: string;
+  'aria-label'?: string;
+}
+
+export function MoneyInput({ value, onChange, ...rest }: NumProps) {
+  return (
+    <InputNumber
+      {...rest}
+      prefix="₹"
+      min={0}
+      step={0.01}
+      precision={2}
+      style={{ width: '100%' }}
+      value={value === null || value === undefined ? null : value / 100}
+      onChange={(v) => onChange?.(toPaise(v))}
+    />
+  );
+}
+
+export function PercentInput({ value, onChange, ...rest }: NumProps) {
+  return (
+    <InputNumber
+      {...rest}
+      suffix="%"
+      min={0}
+      max={100}
+      step={0.01}
+      precision={2}
+      style={{ width: '100%' }}
+      value={value === null || value === undefined ? null : value / 100}
+      onChange={(v) => onChange?.(toBp(v))}
+    />
+  );
+}
+
+/** UTC ISO value, edited as IST wall time. */
+export function IstInput({
+  value,
+  onChange,
+  ...rest
+}: {
+  value?: string | null;
+  onChange?: (v: string | null) => void;
+  'aria-label'?: string;
+}) {
+  return (
+    <Input
+      {...rest}
+      type="datetime-local"
+      value={value ? utcToZoned(value, TAX_TZ) : ''}
+      onChange={(e) => onChange?.(e.target.value ? zonedToUtc(e.target.value, TAX_TZ) : null)}
+    />
+  );
+}

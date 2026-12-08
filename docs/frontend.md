@@ -90,8 +90,24 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   UI (the server refuses self changes). Roles (`/roles`): permission grid
   (module × read/edit/delete); system roles read-only; cells the caller lacks are greyed.
   The module list is type-checked against the generated request type.
-- Movie master: tabbed form (details, languages/formats, cast & crew, media,
-  distributors & share terms, sales channels, cinema intervals, tax exemptions)
+- Movies (built, `src/movies/`): `/movies` list (search, censor / film type filters),
+  `/movies/:id` tabs — Details, Languages & formats, Cast & crew, Distributors & share,
+  Media, Sales channels, Cinema intervals — each saved on its own with the movie's
+  rowVersion (`TabListEditor` for row lists, `MovieTabForm` for the others; both send the
+  whole tab and show the stale-write banner). Weekly shares are typed as `week=percent`
+  pairs and sent as basis points (`distributorShares.ts`, format only). Poster/banner use
+  upload entity `movie-poster`, stills `movie-still`, people photos `person`.
+  `/movies/distributors` and `/movies/people` use the master list + drawer. State tax
+  exemptions live on the tax policy screens.
+- Tax (built, `src/tax/`): `/tax` policy list (scope / derived status filters in the URL);
+  `/tax/policies/:id` editor — a draft is edited as a whole (GST slabs for India; service
+  charge / TMC / CESS rows and LBET for a state) and published; a published version is read-only
+  with "Copy as new version". The server's `problems` (e.g. "No GST rate for ₹105.01 – ₹117.99",
+  Q3) show on the draft, and a refused publish lists them. `/tax/show-tax` adds append-only show
+  tax amounts per cinema; `/tax/simulator` shows the server's breakup and the policy versions
+  used. Inputs show rupees / percent / IST but hold paise, basis points and UTC
+  (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
+  Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
   overlap highlighted from server validation), week view, add/edit show drawer
   with price card + tax preview, copy-paste day, bulk copy wizard with result list
@@ -109,3 +125,13 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 Forms: Ant Design Form with rules mirroring the API's Joi schema (for UX only);
 server 400 `details` mapped back onto fields. Optimistic concurrency: send
 `rowVersion`; on 409 `STALE_WRITE` show "someone else changed this — reload".
+
+## Tests and coverage
+
+Both apps use Vitest + Testing Library (jsdom), with `fetch` stubbed per test; no test talks to
+a running service. `node .github/scripts/coverage.js` runs the admin suite with v8 coverage
+(`@vitest/coverage-v8`, an admin devDependency) and enforces the `apps/admin` floor in
+`.github/coverage-thresholds.json`. Generated clients (`src/api/generated`), test files and
+`main.tsx` are excluded. The floor is 55% lines today (measured 57% after the movie and tax screens; 45% at D44) and only goes up; the
+biggest gaps are the seat-blocks, company, screen and formats screens. `apps/web` gets an entry
+when its first screens and tests land (week 5).

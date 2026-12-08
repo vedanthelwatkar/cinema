@@ -187,6 +187,32 @@ const SEAT_BLOCK_REASONS = Object.freeze({ BROKEN: 'BROKEN', HOUSE: 'HOUSE', VIP
 const SEAT_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', BLOCKED: 'BLOCKED' });
 const MAX_LAYOUT_SEATS = 1000;
 
+// Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
+// FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
+// the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
+const FILM_TYPES = Object.freeze({ REGIONAL: 'REGIONAL', HOLLYWOOD: 'HOLLYWOOD', OTHERS: 'OTHERS' });
+const CREDIT_TYPES = Object.freeze({
+  ACTOR: 'ACTOR',
+  DIRECTOR: 'DIRECTOR',
+  PRODUCER: 'PRODUCER',
+  WRITER: 'WRITER',
+  MUSIC: 'MUSIC',
+  CINEMATOGRAPHER: 'CINEMATOGRAPHER',
+  EDITOR: 'EDITOR',
+  CREW: 'CREW',
+});
+const MOVIE_MEDIA_TYPES = Object.freeze({ POSTER: 'POSTER', BANNER: 'BANNER', STILL: 'STILL' });
+
+// Tax policies (docs/tax-engine.md; CHECKs in migration 202612091000-tax-policies).
+const TAX_SCOPES = Object.freeze({ INDIA: 'INDIA', STATE: 'STATE' });
+const TAX_POLICY_STATUS = Object.freeze({ DRAFT: 'DRAFT', PUBLISHED: 'PUBLISHED' });
+const TAX_DATE_BASIS = Object.freeze({ SHOW: 'SHOW', SALE: 'SALE' });
+const TAX_ROUNDING = Object.freeze({ HALF_UP: 'HALF_UP', HALF_EVEN: 'HALF_EVEN', DOWN: 'DOWN', UP: 'UP' });
+const TAX_COMPONENT_TYPES = Object.freeze({ SERVICE_CHARGE: 'SERVICE_CHARGE', TMC: 'TMC', CESS: 'CESS' });
+const TAX_AMOUNT_BASIS = Object.freeze({ NET: 'NET', GROSS: 'GROSS' });
+const LBET_RATE_MODES = Object.freeze({ FIXED: 'FIXED', BY_FILM_TYPE: 'BY_FILM_TYPE' });
+const LBET_METHODS = Object.freeze({ INCLUSIVE: 'INCLUSIVE', EXCLUSIVE: 'EXCLUSIVE' });
+
 module.exports = {
   SCREEN_TYPES,
   LAYOUT_STATUS,
@@ -194,6 +220,17 @@ module.exports = {
   SEAT_BLOCK_REASONS,
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
+  FILM_TYPES,
+  TAX_SCOPES,
+  TAX_POLICY_STATUS,
+  TAX_DATE_BASIS,
+  TAX_ROUNDING,
+  TAX_COMPONENT_TYPES,
+  TAX_AMOUNT_BASIS,
+  LBET_RATE_MODES,
+  LBET_METHODS,
+  CREDIT_TYPES,
+  MOVIE_MEDIA_TYPES,
   MODULES,
   ACTIONS,
   TENANT_STATUS,

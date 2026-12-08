@@ -274,11 +274,15 @@ function createMasterService(config) {
    * bump it, so two admins editing the same tab can't overwrite each other. Call inside write().
    * Returns the parent's new rowVersion (base64).
    */
-  async function touch(ctx, id, rv) {
+  /**
+   * Compare-and-set the parent's RowVersion for a tab save (optionally writing a few of its own
+   * columns in the same UPDATE, e.g. a movie's TrailerUrl from the media tab). Returns the new one.
+   */
+  async function touch(ctx, id, rv, values = {}) {
     const rowVersion = Buffer.from(rv, 'base64');
     const row = await findById(ctx, id, ['Id', 'RowVersion']);
     if (!rowVersion.equals(rowVersionOf(row))) throw stale();
-    await casUpdate(ctx, id, rowVersion, {});
+    await casUpdate(ctx, id, rowVersion, values);
     return rowVersionOf(await findById(ctx, id, ['Id', 'RowVersion'])).toString('base64');
   }
 
