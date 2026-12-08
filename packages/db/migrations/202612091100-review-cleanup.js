@@ -4,11 +4,16 @@
 //   UQ_Brand_TenantId_CompanyId_Id, which serves every lookup it did. Dropped.
 // - R26: the Tenant colour rules compared under the database collation, where a range such as
 //   [A-F] also admits accented letters. Re-created with a binary collation, like Brand's. Both
-//   cases stay allowed, so existing rows always pass.
+//   cases stay allowed. A row the stricter rule would refuse (an accented "hex" colour) stops the
+//   migration before anything is dropped, so Tenant is never left without its rules.
 const { run, scalar, createIndex, indexExists } = require('../src/migrationHelpers');
 
 const definitionOf = (qi, name) =>
   scalar(qi, 'SELECT definition FROM sys.check_constraints WHERE name = :name', { name });
+
+const BAD_COLOURS = `SELECT COUNT(*) FROM dbo.Tenant
+  WHERE (PrimaryColor IS NOT NULL AND PrimaryColor NOT LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2)
+     OR (SecondaryColor IS NOT NULL AND SecondaryColor NOT LIKE '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' COLLATE Latin1_General_BIN2)`;
 
 async function rebinary(qi, name, dropSql, addSql) {
   const def = await definitionOf(qi, name);
@@ -22,6 +27,11 @@ module.exports = {
     const qi = queryInterface;
     if (await indexExists(qi, 'dbo.Brand', 'IX_Brand_TenantId_CompanyId'))
       await run(qi, 'DROP INDEX IX_Brand_TenantId_CompanyId ON dbo.Brand;');
+    const bad = Number(await scalar(qi, BAD_COLOURS));
+    if (bad > 0)
+      throw new Error(
+        `${bad} Tenant row(s) hold a colour that is not #RRGGBB in plain hex; fix them, then re-run.`,
+      );
     await rebinary(
       qi,
       'CK_Tenant_PrimaryColor',
