@@ -2,16 +2,16 @@
 const Joi = require('joi');
 const { listQuery } = require('@cbp/common/pagination');
 const { TENANT_STATUS } = require('@cbp/common/constants');
-const { timeZones } = require('@cbp/db/global-masters');
 
 const TENANT_SORT = Object.freeze({ code: 'Code', name: 'Name', createdAt: 'CreatedAtUtc' });
 
-// Exactly a name from the TimeZone master (seeded global masters). Intl alone is too loose: it
-// accepts lower-case, legacy aliases ("Asia/Calcutta"), offsets and abbreviations.
-const TIME_ZONES = timeZones.map((z) => z.IanaName);
+// The shape of an IANA name here; the service then requires an active row of the TimeZone master
+// with exactly this spelling (D32, R29), so zones added by platform admins are usable at once.
+// Intl alone is too loose: it accepts lower-case, legacy aliases ("Asia/Calcutta"), offsets and
+// abbreviations, none of which are master rows.
 const ianaZone = Joi.string()
   .max(64)
-  .valid(...TIME_ZONES);
+  .pattern(/^(UTC|[A-Z][A-Za-z_]+(\/[A-Z][A-Za-z0-9_+-]*){1,2})$/, 'IANA time zone name');
 
 const host = Joi.string()
   .trim()

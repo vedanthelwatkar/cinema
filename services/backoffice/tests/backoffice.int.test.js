@@ -90,6 +90,31 @@ describe('platform tenants', () => {
     expect(dup.body.error.details).toMatchObject({ field: 'code' });
   });
 
+  test('R29: default time zone comes from the TimeZone table: a zone added there is accepted, an inactive or unknown one is 400', async () => {
+    await withSystemContext('test:zones', () =>
+      getSequelize().query(
+        `IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Asia/Kathmandu')
+           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes) VALUES ('Asia/Kathmandu', N'Nepal', 345);
+         IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Pacific/Fiji')
+           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes, IsActive) VALUES ('Pacific/Fiji', N'Fiji', 720, 0);
+         UPDATE dbo.TimeZone SET IsActive = 0 WHERE IanaName = 'Pacific/Fiji';`,
+      ),
+    );
+    const create = (defaultTimeZone) =>
+      request(app)
+        .post('/api/admin/platform/tenants')
+        .set('Authorization', `Bearer ${platformToken}`)
+        .send({ ...tenantBody(`z-${suffix()}`, `z-${suffix()}@example.test`), defaultTimeZone });
+    const ok = await create('Asia/Kathmandu');
+    expect(ok.status).toBe(201);
+    expect(ok.body.defaultTimeZone).toBe('Asia/Kathmandu');
+    for (const zone of ['Pacific/Fiji', 'Mars/Olympus', 'Asia/Calcutta']) {
+      const res = await create(zone);
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.defaultTimeZone' });
+    }
+  });
+
   test('the new tenant admin can log in; /me carries the tenant_admin permissions; platform routes → 403', async () => {
     const res = await login(adminEmail, 'tenant admin passphrase');
     expect(res.status).toBe(200);
