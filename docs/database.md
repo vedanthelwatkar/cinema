@@ -133,16 +133,17 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 ### Movies
 Migration `202612081000-movies`. Every table carries TenantId, joins `sec.TenantPolicy`, and
 references its parents through composite `(TenantId, Id)` FKs; global refs are plain FKs.
-- `Distributor` (Code + Name unique per tenant, Gstin, ContactName/Email/Phone, AddressLine, StateId → State, Remarks; master columns). The draft's `DistributorState` isn't built: the territory a distributor covers is per movie (`MovieDistributor.FilmTerritoryId`)
+- `Distributor` (Code + Name unique per tenant, Gstin (CHECK: 15 characters of the GSTIN pattern; the service also checks the check digit and, with a state, the state code), ContactName/Email/Phone, AddressLine, StateId → State, Remarks; master columns). The draft's `DistributorState` isn't built: the territory a distributor covers is per movie (`MovieDistributor.FilmTerritoryId`)
 - `Person` (Code unique per tenant, Name, PhotoPath (upload entity `person`), Bio; master columns): cast & crew
 - `Movie` (Code unique per tenant, Title, OriginalTitle, TagLine, Synopsis ≤1000, DurationMinutes 1–600, IntervalMinutes 0–60 default 15, EndCreditMinutes 0–60, CensorRatingId → CensorRating, ReleaseDate, FilmType REGIONAL/HOLLYWOOD/OTHERS for LBET by film type, DisplayOrder, TrailerUrl https only (CHECK); master columns). Indexes `(TenantId, ReleaseDate) INCLUDE (Title, IsActive)` and `(TenantId, Title)` for the list
 - `MovieLanguage`, `MovieGenre`, `MovieVideoFormat` (→ global `MovieFormat` 2D/3D/IMAX…; named so it doesn't clash with that master), `MovieSoundFormat`: (MovieId, ref, SortOrder), unique per movie
 - `MovieCredit` (MovieId, PersonId, CreditType ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW, CharacterName (actors only, CHECK), SortOrder); unique (movie, person, credit type); `(TenantId, PersonId)` index for "person in use"
 - `MovieDistributor` (MovieId, DistributorId, FilmTerritoryId → FilmTerritory, FromDate, ToDate ≥ FromDate or NULL = open, AgreementPath); unique (movie, territory, from date); overlapping periods for one territory are refused by the service; `(TenantId, DistributorId)` and `(TenantId, FilmTerritoryId)` indexes for "in use"
 - `MovieShareTerm` (MovieDistributorId, WeekNo 0–52 where 0 = pre-open, ShareBp 0–10000 basis points); the highest week's share applies to every later week
-- `MovieMedia` (MovieId, MediaType POSTER/BANNER/STILL, FilePath (upload entities `movie-poster` for poster and banner, `movie-still` for stills), SortOrder); filtered unique index: one POSTER and one BANNER per movie
-- `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed
-- `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes)
+- `MovieMedia` (MovieId, MediaType POSTER/BANNER/STILL, FilePath (upload entities `movie-poster` for poster and banner, `movie-still` for stills), SortOrder); filtered unique index `UQ_MovieMedia_TenantId_MovieId_MediaType`: one POSTER and one BANNER per movie
+- `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed; `(TenantId, SalesChannelId)` index for the FK
+- `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes); `(TenantId, CinemaId)` index for the FK
+- Migration `202612091010-movies-tax-hardening` adds the two FK indexes, the Distributor GSTIN CHECK, the TaxPolicy CHECKs below and renames the two filtered unique indexes to the `UQ_` prefix
 - `MovieTaxExemption` (MovieId, StateId, FromDate, ToDate, Type FREE/REBATE, Percent): with the tax engine (docs/tax-engine.md), not in this migration
 
 ### Scheduling & pricing
@@ -160,11 +161,14 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
   (default SHOW, Q5), RoundingMode HALF_UP/HALF_EVEN/DOWN/UP (default HALF_UP, Q4), LBET columns
   LbetEnabled (STATE only, CHECK), LbetRateMode FIXED/BY_FILM_TYPE, LbetFixedRateBp, LbetMethod
   INCLUSIVE/EXCLUSIVE, LbetDeductCgst/Sgst/ServiceCharge/Tmc/Cess, Description, PublishedBy,
-  PublishedAtUtc, RowVersion); filtered unique index: one DRAFT per (TenantId, Scope, StateId);
+  PublishedAtUtc, RowVersion); CHECK `CK_TaxPolicy_LbetComplete` (a PUBLISHED policy with LBET
+  enabled has rate mode and method, and FIXED has a fixed rate), CHECK
+  `CK_TaxPolicy_DraftUnstamped` (a DRAFT has no PublishedAtUtc); filtered unique index `UQ_TaxPolicy_TenantId_Scope_StateId_Draft`: one DRAFT per (TenantId, Scope, StateId);
   lookup index (TenantId, Scope, StateId, Status, EffectiveFromUtc). LBET settings are columns,
   not the 1:1 `TaxPolicyLbet` table first sketched.
 - `TaxPolicyGstSlab` (TaxPolicyId, FromPaise, ToPaise NULL = no upper limit, CgstBp, SgstBp);
-  inclusive ranges; unique (policy, FromPaise)
+  inclusive ranges; unique (policy, FromPaise); CHECK `CK_TaxPolicyGstSlab_EvenSplit`
+  (SgstBp = CgstBp, each ≤ 2000; migration `202612091020-tax-slab-even-split`)
 - `TaxPolicyComponent` (TaxPolicyId, ComponentType SERVICE_CHARGE/TMC/CESS, AmountPaise,
   AmountBasis NET/GROSS, LanguageId NULL = all languages); unique (policy, type, language)
 - `TaxPolicyLbetRate` (TaxPolicyId, FilmType, RateBp); unique (policy, film type)
