@@ -103,7 +103,7 @@ the client sets real environment variables; no `.env` file is read.
 | `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
 | `ADMIN_APP_URL` | base URL of the admin app, used in password-reset links |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
-| `CORS_ALLOWED_ORIGINS` | comma list; no wildcard in production |
+| `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard |
 | `TRUST_PROXY` | default `1` |
 | `UPLOAD_ROOT` | absolute path of the shared folder; **outside** the code directory |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
