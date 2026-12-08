@@ -93,7 +93,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 `docs/reference/mockups/` for the full field lists of masters.
 
 ### Platform & tenancy
-- `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor, DefaultTimeZone, SupportEmail)
+- `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
 - `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
@@ -117,7 +117,7 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
 - `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
-- `Brand` (CompanyId, Name, LogoPath, colours)
+- `Brand` (CompanyId, Name, LogoPath, colours); `UQ_Brand_TenantId_CompanyId_Id` also serves lookups by (TenantId, CompanyId) (the separate index was dropped in `202612091100-review-cleanup`)
 
 ### Cinema & screens
 - `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
