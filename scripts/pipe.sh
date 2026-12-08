@@ -7,8 +7,9 @@
 # - The base is origin/master (fetched first) and the head is your current HEAD.
 # - secrets and sast need Docker. They scan the committed files only (a clean export of HEAD),
 #   never local files such as .env.integration.
-# - integration uses the database in .env.integration. That database must be migrated to the
-#   same migrations as your branch, or the schema-drift check reports a difference.
+# - integration creates a fresh throwaway database (<DB_NAME>_pipe) when .env.integration has
+#   DB_ADMIN_USER / DB_ADMIN_PASSWORD, then migrates it twice, checks db/ and runs the integration
+#   tests on it, as CI does. Without them it uses DB_NAME as it is, which can hide drift.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
@@ -72,8 +73,20 @@ integration() {
   [ -f .env.integration ] || { echo "No .env.integration (see .env.integration.example), or SKIP=integration."; return 1; }
   (
     set -a; . ./.env.integration; set +a
+    if [ -n "${DB_ADMIN_USER:-}" ] && [ -n "${DB_ADMIN_PASSWORD:-}" ]; then
+      # Fresh throwaway database, as in CI: leftovers in a long-lived test database (e.g. from
+      # migration re-runs in the tests) would otherwise end up in the schema export unnoticed.
+      export DB_NAME="${DB_NAME}_pipe"
+      node scripts/db/scratch-db.js drop "$DB_NAME" && node scripts/db/scratch-db.js create "$DB_NAME" || exit 1
+      trap 'node scripts/db/scratch-db.js drop "$DB_NAME"' EXIT
+      echo "Using a fresh database, $DB_NAME (dropped afterwards)."
+    else
+      echo "DB_ADMIN_USER / DB_ADMIN_PASSWORD not set in .env.integration: using $DB_NAME as it is."
+      echo "Leftovers in that database can hide schema drift that CI will catch."
+    fi
     npm run db:migrate || exit 1
-    npm run db:migrate | tee /dev/stderr | grep -q ': migrating' && { echo "Second migration run was not a no-op"; exit 1; }
+    second="$(npm run db:migrate 2>&1)"; printf '%s\n' "$second"
+    grep -q ': migrating' <<<"$second" && { echo "Second migration run was not a no-op"; exit 1; }
     npm run db:export || exit 1
     git diff --quiet -- db/ || { git diff --stat -- db/; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
     npm run test:integration
