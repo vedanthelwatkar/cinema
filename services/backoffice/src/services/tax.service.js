@@ -282,35 +282,37 @@ function createTaxService() {
   async function checkContent(ctx, scope, body) {
     const details = [];
     const d = (path, message, type = 'any.invalid') => details.push({ path, message, type });
-    if (body.effectiveToUtc && new Date(body.effectiveToUtc) <= new Date(body.effectiveFromUtc))
-      d('body.effectiveToUtc', 'must be after effectiveFromUtc', 'date.greater');
     if (scope === TAX_SCOPES.INDIA) {
       if (body.components.length)
         d('body.components', 'only state policies carry fixed components', 'array.max');
       if (body.lbet.enabled) d('body.lbet.enabled', 'only state policies carry LBET');
     } else if (body.slabs.length) d('body.slabs', 'only the India policy carries GST slabs', 'array.max');
-    const langs = [...new Set(body.components.map((c) => c.languageId).filter((x) => x !== null))];
-    if (langs.length) {
-      const ok = new Set(
-        (
-          await m().Language.findAll({
-            where: { Id: { [Op.in]: langs }, IsActive: true },
-            attributes: ['Id'],
-          })
-        ).map((l) => l.Id),
-      );
-      body.components.forEach((c, i) => {
-        if (c.languageId !== null && !ok.has(c.languageId))
-          d(`body.components.${i}.languageId`, 'does not exist or is inactive', 'ref.invalid');
-      });
-    }
+    (await inactiveLanguages(body.components)).forEach((i) =>
+      d(`body.components.${i}.languageId`, 'does not exist or is inactive', 'ref.invalid'),
+    );
     if (details.length) throw invalid(details);
+  }
+
+  /** Indexes of components whose language is missing or inactive (a global ref, D40: no lock). */
+  async function inactiveLanguages(components) {
+    const langs = [...new Set(components.map((c) => c.languageId).filter((x) => x !== null))];
+    if (!langs.length) return [];
+    const ok = new Set(
+      (
+        await m().Language.findAll({
+          where: { Id: { [Op.in]: langs }, IsActive: true },
+          attributes: ['Id'],
+        })
+      ).map((l) => l.Id),
+    );
+    return components.flatMap((c, i) => (c.languageId !== null && !ok.has(c.languageId) ? [i] : []));
   }
 
   const columns = (body) => ({
     Name: body.name,
     EffectiveFromUtc: new Date(body.effectiveFromUtc),
-    EffectiveToUtc: body.effectiveToUtc ? new Date(body.effectiveToUtc) : null,
+    // Open-ended: only a successor's publish closes a version, so no gap can be published.
+    EffectiveToUtc: null,
     DateBasis: body.dateBasis,
     RoundingMode: body.roundingMode,
     Description: body.description,
@@ -445,7 +447,6 @@ function createTaxService() {
       const content = {
         name: body.name || src.name,
         effectiveFromUtc: src.effectiveFromUtc,
-        effectiveToUtc: null,
         dateBasis: src.dateBasis,
         roundingMode: src.roundingMode,
         description: src.description,
@@ -503,6 +504,12 @@ function createTaxService() {
             field: 'stateId',
           });
       }
+      // A copy (or a draft saved before a language was retired) may still name one.
+      if ((await inactiveLanguages(kids.components)).length)
+        throw new ConflictError(CODES.CONFLICT, 'A component uses a language that is inactive.', {
+          reason: 'REF_INACTIVE',
+          field: 'components',
+        });
       // Claim the draft first: a concurrent publish or edit of it now fails (stale).
       const now = new Date();
       await casDraft(ctx, id, rowVersion, {
@@ -518,11 +525,19 @@ function createTaxService() {
           Status: TAX_POLICY_STATUS.PUBLISHED,
           Id: { [Op.ne]: id },
         }),
-        attributes: ['Id', 'Version', 'EffectiveFromUtc', 'EffectiveToUtc'],
+        attributes: ['Id', 'Version', 'DateBasis', 'EffectiveFromUtc', 'EffectiveToUtc'],
         order: [['EffectiveFromUtc', 'DESC']],
         ...LOCK.HOLD,
       });
       if (prev) {
+        // Show-date → sale-date at the switch leaves advance sales matching neither version
+        // (nothing applies), so the tax date stays fixed per scope until Q5 is settled (D46).
+        if (prev.DateBasis !== row.DateBasis)
+          throw new ConflictError(
+            CODES.CONFLICT,
+            `Version ${prev.Version} uses a different tax date. Changing it between versions is not supported yet.`,
+            { reason: 'BASIS_CHANGE', policyId: prev.Id },
+          );
         if (from <= new Date(prev.EffectiveFromUtc))
           throw new ConflictError(
             CODES.CONFLICT,
@@ -576,7 +591,9 @@ function createTaxService() {
       const cinema = await m().Cinema.findOne({
         where: withTenant(ctx, { Id: body.cinemaId, IsActive: true }),
         attributes: ['Id'],
-        ...LOCK.HOLD,
+        // Update lock, not HOLD: two appenders for one cinema queue here instead of deadlocking
+        // on ShowTaxRule range locks (it still blocks a concurrent deactivation, D40).
+        ...LOCK.UPDATE,
       });
       if (!cinema) throw bad();
       const from = new Date(body.effectiveFromUtc);
@@ -692,7 +709,14 @@ function createTaxService() {
       let india = pick(indiaRows);
       let state = pick(stateRows);
       if (input.draftPolicyId) {
-        const draft = await findPolicy(ctx, input.draftPolicyId);
+        const draft = await m().TaxPolicy.findOne({
+          where: withTenant(ctx, { Id: input.draftPolicyId, Status: TAX_POLICY_STATUS.DRAFT }),
+          attributes: POLICY_ATTRS,
+        });
+        if (!draft)
+          throw invalid([
+            { path: 'body.draftPolicyId', message: 'is not a draft policy', type: 'ref.invalid' },
+          ]);
         if (draft.Scope === TAX_SCOPES.INDIA) india = draft;
         else if (draft.StateId === cinema.StateId) state = draft;
         else

@@ -55,8 +55,21 @@ function usedByActiveMovie(table, column, label) {
 
 async function distributorRules(ctx, input, { op }) {
   if (op !== 'create' && op !== 'update') return;
-  if (input.gstin && !india.isGstin(input.gstin))
-    throw fail('body.gstin', 'must be a valid 15-character GSTIN');
+  if (!input.gstin) return;
+  if (!india.isGstin(input.gstin)) throw fail('body.gstin', 'must be a valid 15-character GSTIN');
+  if (input.stateId === null || input.stateId === undefined) return;
+  // Same rule as company and cinema GSTINs: the first two digits are the state's GST code.
+  const { getModels } = require('@cbp/db');
+  const state = await getModels().State.findOne({
+    where: { Id: input.stateId },
+    attributes: ['Id', 'GstStateCode'],
+  });
+  if (state && india.gstinStateCode(input.gstin) !== state.GstStateCode)
+    throw fail(
+      'body.gstin',
+      `must start with the state's GST code (${state.GstStateCode || 'none set'})`,
+      'gstin.state',
+    );
 }
 
 const DISTRIBUTOR = defineMaster({

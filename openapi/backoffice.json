@@ -7745,7 +7745,7 @@
             "items": {
               "properties": {
                 "cgstBp": {
-                  "maximum": 10000,
+                  "maximum": 2000,
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -7755,7 +7755,7 @@
                   "type": "integer"
                 },
                 "sgstBp": {
-                  "maximum": 10000,
+                  "maximum": 2000,
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -24581,13 +24581,6 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
                     "type": "string"
                   },
-                  "effectiveToUtc": {
-                    "default": null,
-                    "maxLength": 40,
-                    "nullable": true,
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
-                    "type": "string"
-                  },
                   "lbet": {
                     "default": {
                       "special": "deep"
@@ -24700,7 +24693,7 @@
                     "items": {
                       "properties": {
                         "cgstBp": {
-                          "maximum": 10000,
+                          "maximum": 2000,
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -24710,7 +24703,7 @@
                           "type": "integer"
                         },
                         "sgstBp": {
-                          "maximum": 10000,
+                          "maximum": 2000,
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -24965,13 +24958,6 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
                     "type": "string"
                   },
-                  "effectiveToUtc": {
-                    "default": null,
-                    "maxLength": 40,
-                    "nullable": true,
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
-                    "type": "string"
-                  },
                   "lbet": {
                     "default": {
                       "special": "deep"
@@ -25081,7 +25067,7 @@
                     "items": {
                       "properties": {
                         "cgstBp": {
-                          "maximum": 10000,
+                          "maximum": 2000,
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -25091,7 +25077,7 @@
                           "type": "integer"
                         },
                         "sgstBp": {
-                          "maximum": 10000,
+                          "maximum": 2000,
                           "minimum": 0,
                           "type": "integer"
                         },

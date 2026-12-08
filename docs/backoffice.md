@@ -207,7 +207,8 @@ Multi-tab form as in `Film-Master.png` / `Detail-creations-required-for-Movie-Cr
 Permission module `Movies` for movies, distributors and people (D45).
 
 **Masters (generic pattern, D39/D40)**
-- `/api/admin/masters/distributors`: code, name, GSTIN (checked), contact, address, state,
+- `/api/admin/masters/distributors`: code, name, GSTIN (check digit; with a state, its first two
+  digits must be the state's GST code, 400 `gstin.state`), contact, address, state,
   remarks. Can't be deactivated while an active movie's distributor terms use it (409 `IN_USE`).
 - `/api/admin/masters/people`: cast & crew; code, name, photo (upload entity `person`), bio.
   Can't be deactivated while credited on an active movie.

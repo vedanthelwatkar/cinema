@@ -208,21 +208,58 @@ describe('tax policies', () => {
         kerala({ components: [{ componentType: 'TMC', amountPaise: 1, amountBasis: 'NET', languageId: 2 }] }),
         'body.components.0.languageId',
       ],
-      [kerala({ effectiveToUtc: '2026-01-01T00:00:00Z' }), 'body.effectiveToUtc'],
     ]) {
       const r = await create(ADMIN_A, body);
       expect(r.status).toBe(400);
       expect(r.body.error.details.map((x) => x.path)).toContain(path);
     }
+    // A draft has no end of its own: only a successor's publish closes a version (no gaps).
+    const open = await create(ADMIN_A, kerala({ stateId: 33, effectiveToUtc: '2027-01-01T00:00:00Z' }));
+    expect(open.status).toBe(201);
+    expect(open.body.effectiveToUtc).toBeNull();
     for (const body of [
       india({ stateId: 18 }),
       kerala({ stateId: undefined }),
       india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 10001, sgstBp: 0 }] }),
-      india({ slabs: [{ fromPaise: 1.5, toPaise: null, cgstBp: 1, sgstBp: 0 }] }),
+      india({ slabs: [{ fromPaise: 1.5, toPaise: null, cgstBp: 1, sgstBp: 1 }] }),
+      // CGST and SGST split evenly; each half at most 20%.
+      india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 900, sgstBp: 0 }] }),
+      india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 2001, sgstBp: 2001 }] }),
       india({ effectiveFromUtc: '2026-04-01T00:00:00' }),
       kerala({ components: [{ componentType: 'GST', amountPaise: 1, amountBasis: 'NET' }] }),
     ])
       expect((await create(ADMIN_A, body)).status).toBe(400);
+  });
+
+  test('publish refuses a tax-date change between versions and a component whose language was retired', async () => {
+    const v1 = (
+      await create(
+        ADMIN_A,
+        kerala({
+          components: [{ componentType: 'TMC', amountPaise: 300, amountBasis: 'NET', languageId: 1 }],
+        }),
+      )
+    ).body;
+    expect((await publish(ADMIN_A, v1)).status).toBe(200);
+    const v2 = (await as(ADMIN_A, request(app).post(`${BASE}/policies/${v1.id}/copy`)).send({})).body;
+    const sale = await update(
+      ADMIN_A,
+      v2,
+      content(kerala({ effectiveFromUtc: future(30), dateBasis: 'SALE', components: v2.components })),
+    );
+    expect(sale.status).toBe(200);
+    expect((await publish(ADMIN_A, sale.body)).body.error.details).toMatchObject({ reason: 'BASIS_CHANGE' });
+    const show = await update(
+      ADMIN_A,
+      sale.body,
+      content(kerala({ effectiveFromUtc: future(30), components: v2.components })),
+    );
+    M.Language.rows.find((l) => l.Id === 1).IsActive = false;
+    const blocked = await publish(ADMIN_A, show.body);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.details).toMatchObject({ reason: 'REF_INACTIVE', field: 'components' });
+    M.Language.rows.find((l) => l.Id === 1).IsActive = true;
+    expect((await publish(ADMIN_A, show.body)).status).toBe(200);
   });
 
   test('tenant B → 404, no Tax permission → 403 on every endpoint; stale rowVersion → 409', async () => {
@@ -455,5 +492,39 @@ describe('simulator', () => {
         })
       ).status,
     ).toBe(400);
+    // Tenant B with its own cinema: A's draft and A's movie are refs that don't exist (400, the
+    // same answer as an id that was never used).
+    for (const extra of [{ draftPolicyId: changed.body.id }, { movieId: 7 }]) {
+      const r = await sim(ADMIN_B, {
+        cinemaId: 300,
+        sellingPricePaise: 100,
+        showAtUtc: '2026-12-20T13:30:00Z',
+        ...extra,
+      });
+      expect(r.status).toBe(400);
+      expect(r.body.error.details[0].type).toBe('ref.invalid');
+    }
+    // A published version is not a draft: it can't be simulated "in place of" the current one.
+    const pubId = M.TaxPolicy.rows.find((x) => x.Status === 'PUBLISHED').Id;
+    const notDraft = await sim(ADMIN_A, {
+      cinemaId: 100,
+      sellingPricePaise: 20000,
+      showAtUtc: '2026-12-20T13:30:00Z',
+      draftPolicyId: pubId,
+    });
+    expect(notDraft.status).toBe(400);
+    expect(notDraft.body.error.details[0].path).toBe('body.draftPolicyId');
+  });
+
+  test('cinema-restricted staff simulate only their cinemas', async () => {
+    await published();
+    ADMIN_A.cinemaIds = [100];
+    try {
+      const body = { sellingPricePaise: 20000, filmType: 'OTHERS', showAtUtc: '2026-12-20T13:30:00Z' };
+      expect((await sim(ADMIN_A, { cinemaId: 200, ...body })).status).toBe(400);
+      expect((await sim(ADMIN_A, { cinemaId: 100, ...body })).status).toBe(200);
+    } finally {
+      ADMIN_A.cinemaIds = null;
+    }
   });
 });

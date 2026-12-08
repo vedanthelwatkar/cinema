@@ -73,7 +73,6 @@ export function toValues(d: TaxPolicyDetail): Values {
     name: d.name,
     stateId: d.stateId,
     effectiveFromUtc: d.effectiveFromUtc,
-    effectiveToUtc: d.effectiveToUtc,
     dateBasis: d.dateBasis,
     roundingMode: d.roundingMode,
     description: d.description,
@@ -89,7 +88,6 @@ export function toBody(v: Values, scope: string): Values {
   return {
     name: v.name,
     effectiveFromUtc: v.effectiveFromUtc,
-    effectiveToUtc: v.effectiveToUtc || null,
     dateBasis: v.dateBasis,
     roundingMode: v.roundingMode,
     description: v.description || null,
@@ -293,11 +291,6 @@ export function TaxPolicyPage() {
               rules={[{ required: true, message: 'Required' }]}
             >
               <IstInput aria-label="Effective from" />
-            </Form.Item>
-          </Col>
-          <Col span={6}>
-            <Form.Item name="effectiveToUtc" label="Effective to (IST, empty = open)">
-              <IstInput aria-label="Effective to" />
             </Form.Item>
           </Col>
           <Col span={6}>

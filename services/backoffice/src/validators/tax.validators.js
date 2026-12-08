@@ -22,12 +22,14 @@ const valid = (o) => Joi.string().valid(...Object.values(o));
 const paise = (max = 10000000) => Joi.number().integer().min(0).max(max);
 const bp = () => Joi.number().integer().min(0).max(10000);
 
+// Intra-state GST splits evenly; each half is capped at 20% (the highest GST rate is 40%).
+const gstHalf = () => Joi.number().integer().min(0).max(2000);
 const slab = Joi.object({
   fromPaise: paise().required(),
   toPaise: paise().allow(null).default(null),
-  cgstBp: bp().required(),
-  sgstBp: bp().required(),
-});
+  cgstBp: gstHalf().required(),
+  sgstBp: gstHalf().required(),
+}).assert('.sgstBp', Joi.ref('cgstBp'), 'equal to cgstBp (intra-state GST splits evenly)');
 const component = Joi.object({
   componentType: valid(TAX_COMPONENT_TYPES).required(),
   amountPaise: paise().required(),
@@ -55,7 +57,6 @@ const lbet = Joi.object({
 const content = {
   name: f.name(150).required(),
   effectiveFromUtc: f.utc().required(),
-  effectiveToUtc: f.utc().allow(null).default(null),
   dateBasis: valid(TAX_DATE_BASIS).default(TAX_DATE_BASIS.SHOW),
   roundingMode: valid(TAX_ROUNDING).default(TAX_ROUNDING.HALF_UP),
   description: f.text(500).allow(null).empty('').default(null),

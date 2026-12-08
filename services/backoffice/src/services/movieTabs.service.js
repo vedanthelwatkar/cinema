@@ -52,7 +52,7 @@ function createMovieTabs(movies) {
     await m()[modelName].destroy({ where: withTenant(ctx, movieWhere) });
     if (rows.length)
       await m()[modelName].bulkCreate(
-        rows.map((r) => ({ TenantId: ctx.tenantId, CreatedBy: ctx.userId, ...r })),
+        rows.map((r) => ({ ...r, TenantId: ctx.tenantId, CreatedBy: ctx.userId })),
       );
   }
 

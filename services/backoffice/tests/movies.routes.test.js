@@ -87,6 +87,7 @@ beforeEach(() => {
       .map((r) => ({ Id: r.MovieId }));
   });
   audit.mockClear();
+  M.State.rows.push(seed({ Id: 27, GstStateCode: '27' }), seed({ Id: 32, GstStateCode: '32' }));
   M.CensorRating.rows.push(seed({ Id: 1, Code: 'U' }), seed({ Id: 2, Code: 'A', IsActive: false }));
   M.Language.rows.push(
     seed({ Id: 1, Code: 'HI' }),
@@ -202,6 +203,17 @@ describe('distributors and people', () => {
       gstin: '27AAAAA0000A1Z0',
     });
     expect(bad.status).toBe(400);
+    const post = (body) =>
+      as(ADMIN_A, request(app).post('/api/admin/masters/distributors')).send({
+        code: 'd2',
+        name: 'D2',
+        gstin: '27AAPFU0939F1ZV',
+        ...body,
+      });
+    const wrongState = await post({ stateId: 32 });
+    expect(wrongState.status).toBe(400);
+    expect(wrongState.body.error.details[0]).toMatchObject({ path: 'body.gstin', type: 'gstin.state' });
+    expect((await post({ stateId: 27 })).status).toBe(201);
     const d = await distributor('Yash Raj');
     const m = await movie();
     const saved = await put(ADMIN_A, m.id, 'distributors', {

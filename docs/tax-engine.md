@@ -52,10 +52,19 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
     known gap (₹105.01–₹117.99, Q3) is reported as `{ type: GAP, fromPaise: 10501, toPaise: 11799 }`
     and stays blocking until the client gives the rate — no default is assumed. `GET` on a draft
     returns the same `problems`, so the UI shows the missing range before anyone presses Publish.
+  - `REF_INACTIVE` (`field: components`) if a component names a language retired since the
+    draft was saved or copied.
+  - `BASIS_CHANGE` if the tax date (`DateBasis`) differs from the previous version's: a
+    show-date version followed by a sale-date one leaves advance sales that match neither, so
+    the basis stays fixed per scope until Q5 is settled.
   - `OVERLAP` if the new version doesn't start after the latest published one of its scope;
     `BACKDATED` if it starts in the past (5-minute grace) while an earlier version exists.
-  - Otherwise the previous version's `EffectiveToUtc` becomes the new one's `EffectiveFromUtc`,
-    so published versions of a scope never overlap.
+  - Otherwise the previous version's `EffectiveToUtc` becomes the new one's `EffectiveFromUtc`.
+- A draft has **no end date of its own** (it is always open-ended; an `effectiveToUtc` sent
+  in the body is ignored): only the next version's publish closes a version, so published
+  versions of a scope neither overlap nor leave a gap.
+- GST slabs split evenly: `sgstBp` must equal `cgstBp` (intra-state GST), each at most 2000
+  (20%, the highest GST rate being 40%). 400 otherwise.
 - Approval workflows are out of scope; publish permission = `Tax:edit`.
 - The service-charge-by-language variant seen in one Maharashtra mockup is
   supported via `TaxPolicyComponent.LanguageId` (open question — see decisions.md).
@@ -124,8 +133,9 @@ LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
 - `ShowTaxRule` per cinema, **append-only** (the spec: "the old record should never be
   overwritten"): a new rule must start after the cinema's latest rule (409 `OVERLAP`) and not in
   the past once a rule exists (409 `BACKDATED`); the latest rule's `EffectiveToUtc` becomes the
-  new rule's start. Version = previous + 1 (unique per cinema, so concurrent adds → one 409
-  `STALE_WRITE`). Cinema-restricted staff list and add only their cinemas' rules.
+  new rule's start. Version = previous + 1. The cinema row is read with an update lock, so two
+  adds for one cinema run one after the other (the second then sees the first: `OVERLAP` or
+  `BACKDATED`); the unique (cinema, version) is the backstop (409 `STALE_WRITE`). Cinema-restricted staff list and add only their cinemas' rules.
 - Week 4 (with Show): `closeShows` job — for each show past start + grace with no ShowTaxCharge,
   count CONFIRMED seats; insert `ShowTaxCharge` with the rule effective at show start
   (`showTaxAmount(rule, ticketsSold)`: the amount if ≥ 1 ticket, else 0). Unique on ShowId → idempotent.
@@ -146,7 +156,7 @@ LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
 | GET/POST | `/show-tax-rules` | list (`cinemaId`), append a rule |
 | POST | `/simulate` | read-only (`Tax:read`) |
 
-Content: `name, effectiveFromUtc, effectiveToUtc, dateBasis, roundingMode, description, slabs[]`
+Content: `name, effectiveFromUtc, dateBasis, roundingMode, description, slabs[]`
 (India only), `components[]` (state only), `lbet { enabled, rateMode, fixedRateBp, method,
 deduct*, rates[] }` (state only). Instants need `Z` or an offset.
 
@@ -154,7 +164,10 @@ deduct*, rates[] }` (state only). Instants need `Z` or an offset.
 showAtUtc, saleAtUtc?, draftPolicyId? }`: picks the published India policy and the cinema's
 state policy with `selectPolicy` (or a draft in place of its scope, to test before publishing),
 returns the breakup, the policies used (`{ id, name, version, status }`) and the show tax rule
-effective at show start (listed per show, not added to the ticket). No slab for the price,
+effective at show start (listed per show, not added to the ticket). `draftPolicyId` must be
+one of the tenant's DRAFT policies, and `cinemaId` / `movieId` must be the tenant's (and in the
+caller's cinema scope); anything else is 400 `ref.invalid` on that field, so another tenant's
+id gets the same answer as an id never used. No slab for the price,
 missing policy or a price that can't carry its charges → 422 `UNPROCESSABLE` with `reason`.
 
 ## Tests (`packages/tax`)

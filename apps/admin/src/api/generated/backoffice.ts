@@ -4762,7 +4762,7 @@ export const TaxPolicyDetailScope = {
 export type TaxPolicyDetailSlabsItem = {
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   cgstBp: number;
   /**
@@ -4772,7 +4772,7 @@ export type TaxPolicyDetailSlabsItem = {
   fromPaise: number;
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   sgstBp: number;
   /**
@@ -7838,7 +7838,7 @@ export const CreateTaxPolicyBodyScope = {
 export type CreateTaxPolicyBodySlabsItem = {
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   cgstBp: number;
   /**
@@ -7848,7 +7848,7 @@ export type CreateTaxPolicyBodySlabsItem = {
   fromPaise: number;
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   sgstBp: number;
   /**
@@ -7874,12 +7874,6 @@ export type CreateTaxPolicyBody = {
      * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
      */
   effectiveFromUtc: string;
-  /**
-     * @maxLength 40
-     * @nullable
-     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
-     */
-  effectiveToUtc?: string | null;
   lbet?: CreateTaxPolicyBodyLbet;
   /**
      * @minLength 1
@@ -8014,7 +8008,7 @@ export const UpdateTaxPolicyBodyRoundingMode = {
 export type UpdateTaxPolicyBodySlabsItem = {
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   cgstBp: number;
   /**
@@ -8024,7 +8018,7 @@ export type UpdateTaxPolicyBodySlabsItem = {
   fromPaise: number;
   /**
      * @minimum 0
-     * @maximum 10000
+     * @maximum 2000
      */
   sgstBp: number;
   /**
@@ -8050,12 +8044,6 @@ export type UpdateTaxPolicyBody = {
      * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
      */
   effectiveFromUtc: string;
-  /**
-     * @maxLength 40
-     * @nullable
-     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
-     */
-  effectiveToUtc?: string | null;
   lbet?: UpdateTaxPolicyBodyLbet;
   /**
      * @minLength 1

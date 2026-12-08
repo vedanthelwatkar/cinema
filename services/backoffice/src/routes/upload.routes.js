@@ -12,11 +12,10 @@ const schemas = require('../validators/upload.validators');
 
 /** Per-entity permission. Each authorize() call validates its module/action at mount time. */
 function authorizeEntity() {
-  const checks = Object.fromEntries(
-    ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]),
-  );
+  // A Map, not an object: "constructor" or "__proto__" must not resolve to an inherited value.
+  const checks = new Map(ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]));
   return function authorizeEntityMiddleware(req, res, next) {
-    const check = checks[req.params.entity];
+    const check = checks.get(req.params.entity);
     if (!check)
       return next(
         new ValidationError('Unknown or disabled upload entity.', [
