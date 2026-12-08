@@ -718,7 +718,6 @@ CREATE TABLE [dbo].[MovieMedia] (
   CONSTRAINT [UQ_MovieMedia_TenantId_MovieId_FilePath] UNIQUE NONCLUSTERED ([TenantId], [MovieId], [FilePath])
 );
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_MovieMedia_TenantId_MovieId_MediaType] ON [dbo].[MovieMedia] ([TenantId], [MovieId], [MediaType]) WHERE ([MediaType] IN ('POSTER', 'BANNER'));
-CREATE UNIQUE NONCLUSTERED INDEX [UX_MovieMedia_TenantId_MovieId_MediaType_Single] ON [dbo].[MovieMedia] ([TenantId], [MovieId], [MediaType]) WHERE ([MediaType] IN ('POSTER', 'BANNER'));
 ALTER TABLE [dbo].[MovieMedia] ADD CONSTRAINT [CK_MovieMedia_MediaType] CHECK ([MediaType]='STILL' OR [MediaType]='BANNER' OR [MediaType]='POSTER');
 GO
 
@@ -1244,7 +1243,6 @@ CREATE TABLE [dbo].[TaxPolicy] (
 );
 CREATE NONCLUSTERED INDEX [IX_TaxPolicy_TenantId_Scope_StateId_Status_EffectiveFromUtc] ON [dbo].[TaxPolicy] ([TenantId], [Scope], [StateId], [Status], [EffectiveFromUtc]) INCLUDE ([EffectiveToUtc], [DateBasis], [Version]);
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_TaxPolicy_TenantId_Scope_StateId_Draft] ON [dbo].[TaxPolicy] ([TenantId], [Scope], [StateId]) WHERE ([Status]='DRAFT');
-CREATE UNIQUE NONCLUSTERED INDEX [UX_TaxPolicy_TenantId_Scope_StateId_Draft] ON [dbo].[TaxPolicy] ([TenantId], [Scope], [StateId]) WHERE ([Status]='DRAFT');
 ALTER TABLE [dbo].[TaxPolicy] ADD CONSTRAINT [CK_TaxPolicy_DateBasis] CHECK ([DateBasis]='SALE' OR [DateBasis]='SHOW');
 ALTER TABLE [dbo].[TaxPolicy] ADD CONSTRAINT [CK_TaxPolicy_Dates] CHECK ([EffectiveToUtc] IS NULL OR [EffectiveToUtc]>[EffectiveFromUtc]);
 ALTER TABLE [dbo].[TaxPolicy] ADD CONSTRAINT [CK_TaxPolicy_DraftUnstamped] CHECK ([Status]='PUBLISHED' OR [PublishedAtUtc] IS NULL);
