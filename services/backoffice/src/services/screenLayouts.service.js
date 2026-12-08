@@ -315,7 +315,9 @@ function createScreenLayouts(screens) {
   async function discard(ctx, screenId, { rowVersion }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
-      const draft = await draftOf(ctx, screenId);
+      // Update lock on the layout first, as saveDraft and publish take it, then the seats: the
+      // same order everywhere, so a discard racing a save can't deadlock (R8).
+      const draft = await draftOf(ctx, screenId, LOCK.UPDATE);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw stale();
       await m().Seat.destroy({ where: withTenant(ctx, { ScreenLayoutId: draft.Id }) });

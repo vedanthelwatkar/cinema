@@ -401,12 +401,20 @@ describe('seat layouts', () => {
       rowVersion: d1.body.rowVersion,
     });
     expect(pubStale.body.error.code).toBe('STALE_WRITE');
+    db.__log.length = 0;
     const gone = await as(
       ADMIN_A,
       request(app).delete(`${S}/${s.id}/layouts/draft`).query({ rowVersion: d2.body.rowVersion }),
     );
     expect(gone.status).toBe(204);
     expect(M.Seat.rows).toHaveLength(0);
+    // R8: same lock order as saveDraft/publish (layout update lock first, then seats), so a
+    // concurrent discard and save can't deadlock.
+    const order = db.__log
+      .filter((l) => ['ScreenLayout', 'Seat'].includes(l.model))
+      .map((l) => `${l.model}.${l.op}${l.hint ? `:${l.hint}` : ''}`);
+    expect(order[0]).toBe('ScreenLayout.findOne:UPDLOCK');
+    expect(order.indexOf('Seat.destroy')).toBeGreaterThan(0);
     expect(
       (
         await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
