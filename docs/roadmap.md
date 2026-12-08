@@ -94,3 +94,4 @@ OpenAPI + (where relevant) admin screen.
 - [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, proxy configs (IIS + nginx), process manager, backups note
 - [ ] Seed/demo data script for client testing
 - [ ] Handover; client testing begins; bug-fix loop
+- [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12); typed parameters on hot raw lookups so CHAR/VARCHAR columns seek, after a plan check (R18); a concurrency cap for image processing (R19); fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21); NOT NULL tenant keys for token FKs (R16); deadlock (1205) retry for admin writes that lock two masters, e.g. movie reactivation vs distributor deactivation
