@@ -174,8 +174,9 @@ describe('master-specific rules', () => {
     });
 
     test('R28: an ordinary channel cannot be re-coded to a system code either', async () => {
-      const own = (await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'KIOSK1' }))
-        .body;
+      const own = (
+        await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'KIOSK1' })
+      ).body;
       const res = await as(ADMIN_A, request(app).put(`${BASE}/${own.id}`)).send({
         ...body('sales-channels'),
         code: 'POS',

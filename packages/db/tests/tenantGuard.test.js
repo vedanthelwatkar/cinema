@@ -126,10 +126,17 @@ describe('tenant guard hooks', () => {
     const M = defineModel(
       sequelize,
       'R14Model',
-      { Id: { type: DataTypes.INTEGER, primaryKey: true }, ApiKeyHash: DataTypes.STRING, IsActive: DataTypes.BOOLEAN },
+      {
+        Id: { type: DataTypes.INTEGER, primaryKey: true },
+        ApiKeyHash: DataTypes.STRING,
+        IsActive: DataTypes.BOOLEAN,
+      },
       { defaultScope: { where: { IsActive: true } } },
     );
-    expect(M.options.defaultScope).toEqual({ where: { IsActive: true }, attributes: { exclude: ['ApiKeyHash'] } });
+    expect(M.options.defaultScope).toEqual({
+      where: { IsActive: true },
+      attributes: { exclude: ['ApiKeyHash'] },
+    });
   });
 
   test('R15: a bulk update may not move rows to another tenant, not even under the system context', async () => {

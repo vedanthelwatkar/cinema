@@ -198,7 +198,14 @@ describe('movie master', () => {
     const m = await movie();
     const t1 = await put(ADMIN_A, m.id, 'distributors', {
       rowVersion: m.rowVersion,
-      items: [{ distributorId: d.id, filmTerritoryId: 1, fromDate: '2026-12-25', shares: [{ weekNo: 1, shareBp: 5000 }] }],
+      items: [
+        {
+          distributorId: d.id,
+          filmTerritoryId: 1,
+          fromDate: '2026-12-25',
+          shares: [{ weekNo: 1, shareBp: 5000 }],
+        },
+      ],
     });
     expect(t1.status).toBe(200);
     const t2 = await put(ADMIN_A, m.id, 'credits', {
@@ -212,9 +219,14 @@ describe('movie master', () => {
     });
     expect(off.status).toBe(200);
     const setActive = (path, row, on) =>
-      as(ADMIN_A, request(app).post(`/api/admin/masters/${path}/${row.id}/${on ? 'activate' : 'deactivate'}`));
+      as(
+        ADMIN_A,
+        request(app).post(`/api/admin/masters/${path}/${row.id}/${on ? 'activate' : 'deactivate'}`),
+      );
     const dNow = (await as(ADMIN_A, request(app).get(`/api/admin/masters/distributors/${d.id}`))).body;
-    expect((await setActive('distributors', d, false).send({ rowVersion: dNow.rowVersion })).status).toBe(200);
+    expect((await setActive('distributors', d, false).send({ rowVersion: dNow.rowVersion })).status).toBe(
+      200,
+    );
     const blocked = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/activate`)).send({
       rowVersion: (await cur()).rowVersion,
     });
