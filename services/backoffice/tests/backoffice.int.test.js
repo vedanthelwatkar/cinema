@@ -90,6 +90,31 @@ describe('platform tenants', () => {
     expect(dup.body.error.details).toMatchObject({ field: 'code' });
   });
 
+  test('R29: default time zone comes from the TimeZone table: a zone added there is accepted, an inactive or unknown one is 400', async () => {
+    await withSystemContext('test:zones', () =>
+      getSequelize().query(
+        `IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Asia/Kathmandu')
+           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes) VALUES ('Asia/Kathmandu', N'Nepal', 345);
+         IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Pacific/Fiji')
+           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes, IsActive) VALUES ('Pacific/Fiji', N'Fiji', 720, 0);
+         UPDATE dbo.TimeZone SET IsActive = 0 WHERE IanaName = 'Pacific/Fiji';`,
+      ),
+    );
+    const create = (defaultTimeZone) =>
+      request(app)
+        .post('/api/admin/platform/tenants')
+        .set('Authorization', `Bearer ${platformToken}`)
+        .send({ ...tenantBody(`z-${suffix()}`, `z-${suffix()}@example.test`), defaultTimeZone });
+    const ok = await create('Asia/Kathmandu');
+    expect(ok.status).toBe(201);
+    expect(ok.body.defaultTimeZone).toBe('Asia/Kathmandu');
+    for (const zone of ['Pacific/Fiji', 'Mars/Olympus', 'Asia/Calcutta']) {
+      const res = await create(zone);
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.defaultTimeZone' });
+    }
+  });
+
   test('the new tenant admin can log in; /me carries the tenant_admin permissions; platform routes → 403', async () => {
     const res = await login(adminEmail, 'tenant admin passphrase');
     expect(res.status).toBe(200);
@@ -222,5 +247,68 @@ describe('staff auth', () => {
       .send(tenantBody(`k-${suffix()}`, lockEmail));
     for (let i = 0; i < 10; i += 1) expect((await login(lockEmail, 'wrong password!!')).status).toBe(401);
     expect((await login(lockEmail, password)).status).toBe(401);
+  });
+});
+
+describe('R10: reset and invite links die with the account or the tenant', () => {
+  const { sha256 } = require('@cbp/common/auth/tokens');
+  let tenantId;
+  let userId;
+  const email = `r10-${suffix()}@example.test`;
+  const issue = async (t = tenantId) => {
+    const raw = require('node:crypto').randomBytes(32).toString('hex');
+    await withSystemContext('test:r10-token', () =>
+      sql(
+        `INSERT INTO dbo.PasswordResetToken (TenantId, UserId, TokenHash, ExpiresAtUtc) OUTPUT INSERTED.Id AS id
+         VALUES (:t, :u, :h, DATEADD(HOUR, 1, SYSUTCDATETIME()))`,
+        { t, u: userId, h: sha256(raw) },
+      ),
+    );
+    return raw;
+  };
+  const reset = (token) =>
+    request(app).post('/api/admin/auth/reset-password').send({ token, newPassword: 'r10 fresh passphrase' });
+  const setStatus = (table, id, status) =>
+    withSystemContext('test:r10-status', () =>
+      sql(`UPDATE dbo.${table} SET Status = :s OUTPUT INSERTED.Id AS id WHERE Id = :id`, { s: status, id }),
+    );
+
+  beforeAll(async () => {
+    const res = await request(app)
+      .post('/api/admin/platform/tenants')
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send(tenantBody(`r-${suffix()}`, email));
+    expect(res.status).toBe(201);
+    [{ TenantId: tenantId, Id: userId }] = await withSystemContext('test:r10-user', () =>
+      sql('SELECT Id, TenantId FROM dbo.[User] WHERE Email = :email', { email }),
+    );
+  });
+
+  test('control: an active user in an active tenant can', async () => {
+    expect((await reset(await issue())).status).toBe(200);
+  });
+
+  test('an inactive user cannot use a reset link', async () => {
+    const token = await issue();
+    await setStatus('[User]', userId, 'INACTIVE');
+    try {
+      expect((await reset(token)).status).toBe(400);
+    } finally {
+      await setStatus('[User]', userId, 'ACTIVE');
+    }
+  });
+
+  test('a token whose tenant differs from its user’s (NULL here, which the FK cannot check) is refused', async () => {
+    expect((await reset(await issue(null))).status).toBe(400);
+  });
+
+  test('a suspended tenant’s user cannot use a reset link', async () => {
+    const token = await issue();
+    await setStatus('Tenant', tenantId, 'SUSPENDED');
+    try {
+      expect((await reset(token)).status).toBe(400);
+    } finally {
+      await setStatus('Tenant', tenantId, 'ACTIVE');
+    }
   });
 });

@@ -74,3 +74,14 @@ describe('errorHandler', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });
+
+describe('R31: routePattern keeps the router prefix', () => {
+  const { routePattern } = require('../src/errorHandler');
+  test('uses the router base saved by createRouter (Express clears baseUrl at app level)', () => {
+    expect(routePattern({ routerBase: '/api/admin/cinemas', baseUrl: '', route: { path: '/:id' } })).toBe(
+      '/api/admin/cinemas/:id',
+    );
+    expect(routePattern({ baseUrl: '/x', route: { path: '/y' } })).toBe('/x/y');
+    expect(routePattern({})).toBe('unmatched');
+  });
+});

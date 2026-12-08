@@ -45,6 +45,9 @@ data takes `ctx` as its first argument.
   every tenant model **throws** if the query's `where` lacks `TenantId`. Catches
   forgotten scopes in tests instead of in production. (Bypass only with an
   explicit `{ skipTenantCheck: 'reason' }` option, used by platform/jobs, grep-able.)
+  A bulk `update` that sets `TenantId` to anything but the transaction's own tenant throws
+  too, also under the system context and with `skipTenantCheck` (rows never move between
+  tenants); so does saving a loaded row whose `TenantId` was changed. Models keep their secret-column exclusion even with their own `defaultScope`.
 
 ### Layer 2 — SQL Server Row-Level Security
 Defence in depth in case layer 1 has a bug.
@@ -69,8 +72,11 @@ WITH (STATE = ON);
   Fail closed.
 - `@cbp/db.withTransaction(ctx, fn)` opens a transaction and first runs
   `EXEC sp_set_session_context @key=N'TenantId', @value=@t;` on that connection,
-  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both in
-  `finally`; if clearing fails the connection is closed so the pool discards it.
+  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both
+  afterwards, whether `fn` succeeded or failed; if clearing fails the connection is closed so
+  the pool discards it. When `fn` failed, its error is the one the caller sees (a deadlock 1205
+  must reach the retry), and a clear failure is only logged; when `fn` succeeded, a clear
+  failure aborts the commit.
   Uses Sequelize CLS — an AsyncLocalStorage adapter in `@cbp/db/cls`, because
   Sequelize 6 expects a cls-hooked style namespace (D21) — so every query in `fn`
   uses that connection. Only `packages/db/src/context.js` sets session context (D16).
@@ -121,7 +127,8 @@ WITH (STATE = ON);
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
-  revoked after reset. Access tokens issued before `User.PasswordChangedAtUtc`
+  revoked after reset. A reset or invite link works only for an ACTIVE user of an ACTIVE
+  tenant (checked on lookup and again, under an update lock, when it is consumed). Access tokens issued before `User.PasswordChangedAtUtc`
   are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
 
 Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
@@ -129,7 +136,8 @@ Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
 in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
 never in a body. Rotation is a compare-and-set on the old row; losing that race is
-treated as reuse. Reset links use `ADMIN_APP_URL`; the email goes through
+treated as reuse. A refresh or reset token is honoured only when its `TenantId` equals its
+user's (both NULL for platform admins): the composite FK can't check a NULL tenant. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
 
 Race rules (D30):
@@ -168,7 +176,7 @@ Race rules (D30):
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
 - Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
   `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
-  as their authorize step. `GET /auth/me` uses `authorize.self()` (any signed-in
+  as their authorize step (401 when not signed in, 403 for any other principal). `GET /auth/me` uses `authorize.self()` (any signed-in
   staff user, own record only).
 
 System role permissions (R = read, E = edit, D = delete), from `SYSTEM_ROLES`
@@ -232,7 +240,7 @@ because it's stored in the `User` row, not memory.
 | Login per account | 10 failures → lock 15 min (DB) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
-| Uploads per user | 60 / hour |
+| Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
 Node ports must not be exposed directly.
@@ -276,7 +284,11 @@ Node ports must not be exposed directly.
 inside the same transaction for: every create/update/delete on masters,
 price and tax changes, refunds, manual seat blocks, role/permission changes,
 partner key changes, logins (success/failure), and every platform bypass.
-Sensitive fields are redacted from `before/after`.
+Sensitive fields are redacted from `before/after` and from every log line (`@cbp/common/logger`
+`redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
+a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
+(word-start match: `pincode` stays readable). Dates are kept as ISO strings and buffers (e.g.
+RowVersion) as base64.
 
 ## Security checklist before each release
 - [ ] Every new route has authenticate + authorize + validate

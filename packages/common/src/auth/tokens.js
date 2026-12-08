@@ -55,7 +55,8 @@ function createTokenService({
       const claims = jwt.verify(token, pub, { algorithms: [ALG], audience: aud, issuer });
       const userId = Number(claims.sub);
       if (!Number.isSafeInteger(userId) || userId <= 0 || claims.typ !== aud) throw new Error('bad claims');
-      if (claims.tid !== null && !Number.isSafeInteger(claims.tid)) throw new Error('bad tid');
+      if (claims.tid !== null && (!Number.isSafeInteger(claims.tid) || claims.tid <= 0))
+        throw new Error('bad tid');
       return {
         userId,
         tenantId: claims.tid,

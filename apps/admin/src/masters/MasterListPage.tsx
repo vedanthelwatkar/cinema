@@ -129,10 +129,14 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
 
   const reload = async () => {
     if (!editing || editing === 'new') return;
-    const fresh = (await resource.api.get(editing.id as never)).data as Row;
-    form.setFieldsValue(toFormValues(fresh, fields));
-    setEditing(fresh);
-    setStale(false);
+    try {
+      const fresh = (await resource.api.get(editing.id as never)).data as Row;
+      form.setFieldsValue(toFormValues(fresh, fields));
+      setEditing(fresh);
+      setStale(false);
+    } catch (err) {
+      void message.error(describeError(err));
+    }
   };
 
   const save = async () => {

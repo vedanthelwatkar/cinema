@@ -1,7 +1,7 @@
 // Editable list for a sub-resource tab (company GST / contacts / documents). The tab loads its
 // rows, edits them locally, and saves the whole list in one PUT with the record's rowVersion.
 // Server 400 details such as body.items.2.gstin land on that row's field.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, App as AntApp, Button, Col, Form, Row as GridRow, Space } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
@@ -52,12 +52,17 @@ export function TabListEditor<T>(p: TabListEditorProps<T>) {
   const [saving, setSaving] = useState(false);
   const [stale, setStale] = useState(false);
   const { load } = p;
+  // Parents pass inline callbacks: a ref keeps reload stable (no reload loop on every render).
+  const onSaved = useRef(p.onSaved);
+  onSaved.current = p.onSaved;
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       const data = await load();
       form.setFieldsValue({ items: data.items });
+      // The parent's rowVersion must follow what was loaded (after a STALE_WRITE it is behind).
+      onSaved.current(data.rowVersion);
       setStale(false);
     } catch (err) {
       void message.error(describeError(err));

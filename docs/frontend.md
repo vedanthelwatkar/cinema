@@ -47,6 +47,12 @@ on retry so a reload never creates a second payment.
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces).
+Sign-out and an ended session (refresh refused) clear the React Query cache
+(`src/api/queryClient.ts`), so the next person at a shared counter PC never sees the
+previous user's data.
+Only a refused refresh (401/403) ends the session; a dropped connection or a proxy 5xx during
+refresh keeps the user signed in, and a non-JSON error page becomes an `ApiError` with its
+status (`src/api/http.ts`).
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one
@@ -55,7 +61,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Search, `isActive`, extra filters, page, page size and sort live in the URL. The
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
-  banner; 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
+  banner (a tab's Reload also hands the reloaded rowVersion to the page, so the next save of
+  any tab uses it); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
   field (`src/api/errors.ts`). System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages

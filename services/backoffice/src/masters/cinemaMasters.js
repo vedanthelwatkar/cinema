@@ -147,9 +147,11 @@ const CINEMA = defineMaster({
     if (ctx.cinemaIds !== null) throw new ForbiddenError('Only tenant-wide users can create cinemas.');
   },
   beforeWrite: cinemaRules,
-  // TODO(Week 3, roadmap "Cinema deactivation rule"): refuse deactivate while the cinema has
-  // future published shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the pending
-  // test in tests/cinema.routes.test.js tracks it.
+  // Screens read their cinema with LOCK.HOLD, so this check (after the CAS) sees every one (R7).
+  usedBy: [{ model: 'Screen', column: 'CinemaId', label: 'screen' }],
+  // TODO(Week 4, roadmap "Cinema deactivation rule"): also refuse while the cinema has future
+  // published shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the pending test in
+  // tests/cinema.routes.test.js tracks it.
 });
 
 module.exports = { CINEMA, cinemaRules, tenantBusinessDayStart };

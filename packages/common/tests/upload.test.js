@@ -157,6 +157,8 @@ describe('storeUpload', () => {
     expect(await u.deleteStored(root, out.md)).toBe(true);
     expect(fs.existsSync(path.join(root, out.md))).toBe(false);
     expect(await u.deleteStored(root, '../../etc/passwd')).toBe(false);
+    // R14: already gone is not an error (a retried replace may delete twice).
+    expect(await u.deleteStored(root, out.md)).toBe(false);
   });
 });
 

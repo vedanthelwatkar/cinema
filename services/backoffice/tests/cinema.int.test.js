@@ -121,3 +121,32 @@ test("operating hours round-trip through TIME(0); another tenant's cinema → 40
   expect(res.body.items[0]).toEqual({ dayOfWeek: 5, isClosed: false, opensAt: '09:30', closesAt: '01:00' });
   expect((await as(B.auth, request(app).get(`${BASE}/${c.id}/operating-hours`))).status).toBe(404);
 });
+
+test('R6: a brand used by a cinema cannot move company → 400 any.locked (not a 500 from FK_Cinema_Brand)', async () => {
+  const co1 = await companyFor(A, 'AAAAA3333A');
+  const co2 = await companyFor(A, 'AAAAA4444A');
+  const brand = await as(A.auth, request(app).post('/api/admin/masters/brands')).send({
+    companyId: co1.id,
+    name: 'Brand R6',
+    code: 'BR6',
+  });
+  expect(brand.status).toBe(201);
+  const c = await cinemaFor(A, co1.id, 'INT10');
+  const pointed = await as(A.auth, request(app).put(`${BASE}/${c.id}`)).send({
+    ...Object.fromEntries(
+      Object.entries(c).filter(
+        ([k]) => !['id', 'isActive', 'createdAtUtc', 'updatedAtUtc', 'createdBy', 'updatedBy'].includes(k),
+      ),
+    ),
+    brandId: brand.body.id,
+  });
+  expect(pointed.status).toBe(200);
+  const moved = await as(A.auth, request(app).put(`/api/admin/masters/brands/${brand.body.id}`)).send({
+    rowVersion: brand.body.rowVersion,
+    companyId: co2.id,
+    name: 'Brand R6',
+    code: 'BR6',
+  });
+  expect(moved.status).toBe(400);
+  expect(moved.body.error.details[0]).toMatchObject({ path: 'body.companyId', type: 'any.locked' });
+});

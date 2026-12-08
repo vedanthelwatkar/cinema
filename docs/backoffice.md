@@ -25,7 +25,8 @@ and drop anything the scope excludes.
     every permission that user holds (403), so a weaker admin can't redirect a stronger
     user's email and reset their password. An email change voids open invite/reset links
     and revokes the user's sessions.
-  - Deactivation revokes every refresh token in the same transaction (`RevokedReason ADMIN`).
+  - Deactivation revokes every refresh token and voids every open reset/invite link in the same
+    transaction (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).
   - Nobody grants **or removes** a role holding a permission they don't hold (403).
   - Cinema-restricted callers see users that share one of their cinemas, manage only users
@@ -66,6 +67,9 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regio
 - `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
   code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
   SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
+  System codes are reserved: no other channel may be created with one or re-coded to one
+  (400 `any.reserved`). An ordinary channel that already holds a code a later release reserves
+  stays editable as long as it keeps that code.
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
 
 Company and Brand (`masters/companyMasters.js`) use the same pattern at
@@ -81,7 +85,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
   RowVersion (same as film-territory states), so ids change on every save (D37):
   - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`. The
-    GSTIN check digit must match; its first two digits must equal the state's
+    GSTIN check digit must match and its state code be 01–38, 97 or 99 (never 00); its first
+    two digits must equal the state's
     `GstStateCode`; its PAN part must equal the company PAN. One per state per company; a
     GSTIN is unique per tenant.
   - `contacts` (≤ 20): name, designation, email, phone, mobile, `isPrimary` (at most one).
@@ -97,7 +102,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   is 409 `CONFLICT` `reason: REF_INACTIVE` with the `field`; reactivate the parent first (D40).
   Both checks take locks, so they hold under concurrent writes (database.md → Querying rules 9).
 - Brand: `companyId` (required, an active company of the same tenant; locked while cinemas use
-  the brand), `name`, `code`
+  the brand: 400 `any.locked`, checked before the update; a race that reaches
+  `FK_Cinema_Brand` gets the same 400 through the master's `foreignKeys` map), `name`, `code`
   (unique per tenant), `logoPath` (this tenant's `brand` image), primary/secondary/text
   colours (`#RRGGBB`), tag line, website, support email/phone. Filter `?companyId=`.
 
@@ -150,8 +156,9 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
   opensAt` = closes after midnight, no times on a closed day. Replaced in one transaction
   that compare-and-sets the cinema's RowVersion.
-- Deactivate only if no future published shows. **Not enforced yet**: needs `Show`
-  (Week 3); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
+- Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
+  no future published show exists. The show part is **not enforced yet**: it needs `Show`
+  (Week 4); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
   `tests/cinema.routes.test.js`.
 
 ## Screens & seat layout
@@ -165,7 +172,7 @@ out of scope = 404), D42.
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
-  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it; `GET /:id/layouts`
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, the same order as save and publish, so the two can't deadlock); `GET /:id/layouts`
   lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.
@@ -213,6 +220,9 @@ Permission module `Movies` for movies, distributors and people (D45).
 - `/api/admin/masters/people`: cast & crew; code, name, photo (upload entity `person`), bio.
   Can't be deactivated while credited on an active movie.
 - A film territory can't be deactivated while an active movie's distributor terms use it.
+- The other way round: a movie can't be reactivated while one of its distributors, film
+  territories or credited people is inactive (409 `REF_INACTIVE`, `field` = `distributors` or
+  `credits`); reactivate the master or remove it from the movie first.
 - `/api/admin/movies`: code, title, original title, tag line, synopsis, duration, interval
   (default 15), end-credit minutes, censor rating, release date, `FilmType`
   (REGIONAL/HOLLYWOOD/OTHERS, used by LBET), display order. List: search on code/title/original
@@ -229,7 +239,7 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | --- | --- | --- |
 | `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
 | `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
-| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000} | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
+| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week (only week 0 = flat rate) | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
 | `media` | `trailerUrl` (https only), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
 | `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
 | `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 | cinema-restricted staff see and replace only their cinemas' rows (D38) |

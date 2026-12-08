@@ -93,7 +93,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 `docs/reference/mockups/` for the full field lists of masters.
 
 ### Platform & tenancy
-- `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor, DefaultTimeZone, SupportEmail)
+- `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
 - `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
@@ -117,7 +117,7 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
 - `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
-- `Brand` (CompanyId, Name, LogoPath, colours)
+- `Brand` (CompanyId, Name, LogoPath, colours); `UQ_Brand_TenantId_CompanyId_Id` also serves lookups by (TenantId, CompanyId) (the separate index was dropped in `202612091100-review-cleanup`)
 
 ### Cinema & screens
 - `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
@@ -139,7 +139,7 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `MovieLanguage`, `MovieGenre`, `MovieVideoFormat` (→ global `MovieFormat` 2D/3D/IMAX…; named so it doesn't clash with that master), `MovieSoundFormat`: (MovieId, ref, SortOrder), unique per movie
 - `MovieCredit` (MovieId, PersonId, CreditType ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW, CharacterName (actors only, CHECK), SortOrder); unique (movie, person, credit type); `(TenantId, PersonId)` index for "person in use"
 - `MovieDistributor` (MovieId, DistributorId, FilmTerritoryId → FilmTerritory, FromDate, ToDate ≥ FromDate or NULL = open, AgreementPath); unique (movie, territory, from date); overlapping periods for one territory are refused by the service; `(TenantId, DistributorId)` and `(TenantId, FilmTerritoryId)` indexes for "in use"
-- `MovieShareTerm` (MovieDistributorId, WeekNo 0–52 where 0 = pre-open, ShareBp 0–10000 basis points); the highest week's share applies to every later week
+- `MovieShareTerm` (MovieDistributorId, WeekNo 0–52 where 0 = before release week 1, ShareBp 0–10000 basis points); the highest week's share applies to every later week, so a single week-0 term is a flat rate for the whole run
 - `MovieMedia` (MovieId, MediaType POSTER/BANNER/STILL, FilePath (upload entities `movie-poster` for poster and banner, `movie-still` for stills), SortOrder); filtered unique index `UQ_MovieMedia_TenantId_MovieId_MediaType`: one POSTER and one BANNER per movie
 - `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed; `(TenantId, SalesChannelId)` index for the FK
 - `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes); `(TenantId, CinemaId)` index for the FK
@@ -171,7 +171,8 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
   (SgstBp = CgstBp, each ≤ 2000; migration `202612091020-tax-slab-even-split`)
 - `TaxPolicyComponent` (TaxPolicyId, ComponentType SERVICE_CHARGE/TMC/CESS, AmountPaise,
   AmountBasis NET/GROSS, LanguageId NULL = all languages); unique (policy, type, language)
-- `TaxPolicyLbetRate` (TaxPolicyId, FilmType, RateBp); unique (policy, film type)
+- `TaxPolicyLbetRate` (TaxPolicyId, FilmType VARCHAR(20) like every enum column (widened from 10 in
+  `202612091110-lbet-filmtype-width`), RateBp); unique (policy, film type)
 - `ShowTaxRule` (CinemaId (composite FK), Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc,
   Remarks, RowVersion); unique (cinema, version) and (cinema, EffectiveFromUtc)
 - `ShowTaxCharge` (ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId): Week 4, with Show
@@ -246,6 +247,9 @@ files with it. CI fails if they drift from the migrations.
   `addConstraint`, `addTenantRls`, `dropTablesIfEmpty`). DDL is static SQL in the
   migration file; existence checks take names as replacements.
 - Use `sp_rename` for renames (keeps data, indexes, FKs).
+  A guarded rename must also handle both names existing: an earlier migration re-run after the
+  rename recreates the old name (its guard checks the old name), so drop the old copy instead of
+  keeping a duplicate (see `renameIndex` in `202612091010-movies-tax-hardening.js`).
 - Name every constraint and index explicitly — no auto-generated names.
 - Large data changes run in batches, not one giant UPDATE.
 - A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it

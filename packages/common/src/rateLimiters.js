@@ -1,7 +1,7 @@
 'use strict';
 // In-memory, per-process limits (no Redis; see tenancy-and-security.md → Rate limiting).
 // req.ip is correct only because app.set('trust proxy', env.TRUST_PROXY).
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { RateLimitedError } = require('./errors');
 
 function limiter({ windowMs, limit, keyGenerator, skipSuccessfulRequests = false }) {
@@ -22,12 +22,23 @@ const MIN = 60 * 1000;
 const globalLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
 /** 30 login attempts / 15 minutes per IP (account lockout lives in the User row). */
 const loginLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
-/** 60 uploads / hour per authenticated user. Mount after authenticate. */
+/** The principal a request runs as (`staff:5`, `customer:9`, `partner:2`), else its IP. */
+function principalKey(req) {
+  const c = req.ctx;
+  const id = c && (c.userId || c.customerId || c.partnerId);
+  // ipKeyGenerator groups an IPv6 client's /56, so rotating addresses doesn't reset the count.
+  return c && c.principalType && id ? `${c.principalType}:${id}` : `ip:${ipKeyGenerator(req.ip)}`;
+}
+
+/**
+ * 60 uploads / hour per principal. Mount after authenticate + tenantContext; a request without
+ * a principal is counted per IP, never in one shared bucket (R13).
+ */
 const uploadLimiter = (opts = {}) =>
   limiter({
     windowMs: 60 * MIN,
     limit: 60,
-    keyGenerator: (req) => `user:${req.ctx && req.ctx.userId}`,
+    keyGenerator: principalKey,
     ...opts,
   });
 

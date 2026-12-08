@@ -23,6 +23,7 @@ jest.mock('@cbp/db', () =>
     TimeZone: {},
     Currency: {},
     TenantSetting: {},
+    Screen: {},
   }),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
@@ -166,7 +167,22 @@ describe('cinema master', () => {
     expect(res.body).toMatchObject({ name: 'Renamed', businessDayStartHour: 3 });
   });
 
-  test.todo('deactivate is refused while the cinema has future published shows (Week 3, with Show)');
+  test('R7: deactivate is refused while the cinema has an active screen (409 IN_USE)', async () => {
+    const c = await create();
+    db.__models.Screen.rows.push(seed({ Id: 900, TenantId: 10, CinemaId: c.id }));
+    const res = await as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toMatchObject({ reason: 'IN_USE', usedBy: 'screen' });
+    db.__models.Screen.rows[0].IsActive = false;
+    const ok = await as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  test.todo('deactivate is refused while the cinema has future published shows (Week 4, needs Show)');
 });
 
 describe('cinema scope (UserCinema)', () => {
@@ -232,6 +248,13 @@ describe('operating hours', () => {
     ]);
     const got = await as(ADMIN_A, request(app).get(`${BASE}/${c.id}/operating-hours`));
     expect(got.body.rowVersion).toBe(res.body.rowVersion);
+    // R25: what GET returns can be PUT back unchanged (closed day with null times).
+    const back = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: got.body.rowVersion,
+      items: got.body.items,
+    });
+    expect(back.status).toBe(200);
+    expect(back.body.items).toEqual(res.body.items);
     const stale = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
       rowVersion: c.rowVersion,
       items: [],

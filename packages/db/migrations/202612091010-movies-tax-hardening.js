@@ -8,9 +8,12 @@
 // - filtered unique indexes renamed to the UQ_ convention.
 const { run, createIndex, addConstraint, indexExists } = require('../src/migrationHelpers');
 
+// Re-runnable: an earlier migration re-run after this one recreates the old name (its guard checks the
+// old name), so when both exist the old copy is dropped instead of keeping a duplicate index.
 async function renameIndex(qi, table, from, to) {
-  if ((await indexExists(qi, table, from)) && !(await indexExists(qi, table, to)))
-    await run(qi, `EXEC sp_rename N'${table}.${from}', N'${to}', N'INDEX';`);
+  if (!(await indexExists(qi, table, from))) return;
+  if (await indexExists(qi, table, to)) await run(qi, `DROP INDEX [${from}] ON ${table};`);
+  else await run(qi, `EXEC sp_rename N'${table}.${from}', N'${to}', N'INDEX';`);
 }
 
 module.exports = {

@@ -35,6 +35,17 @@ function rowVersionOf(row) {
   return r.RowVersion ? Buffer.from(r.RowVersion) : null;
 }
 
+/** A write refused by a foreign key the config names (547; Sequelize's mssql parser doesn't
+ * recognise every variant, e.g. an UPDATE that breaks a REFERENCE constraint). */
+function foreignKeyError(config, err) {
+  if (!config.foreignKeys) return null;
+  const parent = err.parent || err.original || {};
+  if (parent.number !== 547 && err.name !== 'SequelizeForeignKeyConstraintError') return null;
+  const text = String(parent.message || err.message || '');
+  const hit = Object.keys(config.foreignKeys).find((name) => text.includes(`"${name}"`));
+  return hit ? config.foreignKeys[hit]() : null;
+}
+
 function duplicateError(config, err) {
   const text = String((err.parent && err.parent.message) || err.message || '');
   const hit = Object.keys(config.unique).find((name) => text.includes(name));
@@ -176,7 +187,7 @@ function createMasterService(config) {
       });
     } catch (err) {
       if (err instanceof UniqueConstraintError) throw duplicateError(config, err);
-      throw err;
+      throw foreignKeyError(config, err) || err;
     }
   }
 
@@ -216,7 +227,7 @@ function createMasterService(config) {
       });
     } catch (err) {
       if (err instanceof UniqueConstraintError) throw duplicateError(config, err);
-      throw err;
+      throw foreignKeyError(config, err) || err;
     }
   }
 
@@ -289,4 +300,4 @@ function createMasterService(config) {
   return { config, list, get, create, update, setActive, touch, findById, baseWhere, read, write };
 }
 
-module.exports = { createMasterService, escapeLike, stale, duplicateError, rowVersionOf };
+module.exports = { createMasterService, escapeLike, stale, duplicateError, foreignKeyError, rowVersionOf };

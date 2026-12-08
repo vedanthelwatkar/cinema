@@ -154,7 +154,8 @@ const LIST = [
 const SET = new Set(LIST.map((p) => p.toLowerCase()));
 
 function isCommonPassword(password) {
-  return SET.has(String(password).toLowerCase());
+  // Padding must not get a listed password past the check (R14).
+  return SET.has(String(password).trim().toLowerCase());
 }
 
 module.exports = { isCommonPassword, COMMON_PASSWORD_COUNT: SET.size };

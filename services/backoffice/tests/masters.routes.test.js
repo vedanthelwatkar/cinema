@@ -173,6 +173,43 @@ describe('master-specific rules', () => {
       expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
     });
 
+    test('R28: an ordinary channel cannot be re-coded to a system code either', async () => {
+      const own = (
+        await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'KIOSK1' })
+      ).body;
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/${own.id}`)).send({
+        ...body('sales-channels'),
+        code: 'POS',
+        rowVersion: own.rowVersion,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
+    });
+
+    test('an ordinary channel holding a code reserved by a later release can still be edited if the code stays', async () => {
+      db.__models.SalesChannel.rows.push({
+        Id: 901,
+        TenantId: 10,
+        Code: 'POS',
+        Name: 'Old POS',
+        ChannelType: 'COUNTER',
+        IsSystem: false,
+        IsActive: true,
+        Description: null,
+        RowVersion: Buffer.from([0, 0, 0, 0, 0, 0, 9, 1]),
+        CreatedAtUtc: new Date(),
+        UpdatedAtUtc: new Date(),
+      });
+      const row = (await as(ADMIN_A, request(app).get(`${BASE}/901`))).body;
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/901`)).send({
+        ...body('sales-channels'),
+        code: 'POS',
+        name: 'Counter POS',
+        rowVersion: row.rowVersion,
+      });
+      expect(res.status).toBe(200);
+    });
+
     test('a client cannot create a system channel (isSystem is read-only)', async () => {
       const res = await as(ADMIN_A, request(app).post(BASE)).send({
         ...body('sales-channels'),

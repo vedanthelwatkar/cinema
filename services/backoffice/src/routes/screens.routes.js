@@ -131,7 +131,7 @@ function subTable({ layouts, blocks, settings }) {
         operationId: 'releaseSeatBlock',
         summary: 'Release (unblock) a seat block now; writes seat status history',
         response: 'SeatBlock',
-        conflict: 'CONFLICT (RELEASED)',
+        conflict: 'CONFLICT (RELEASED, ENDED)',
         handler: (req) => blocks.release(req.ctx, req.params.id, req.params.blockId),
       },
       {

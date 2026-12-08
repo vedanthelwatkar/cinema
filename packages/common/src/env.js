@@ -31,10 +31,18 @@ const parts = {
     LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'http', 'debug').default('info'),
     // Number of trusted reverse-proxy hops (req.ip). Node ports must not be exposed directly.
     TRUST_PROXY: Joi.number().integer().min(0).max(5).default(1),
-    CORS_ALLOWED_ORIGINS: Joi.string()
-      .allow('')
-      .default('')
-      .concat(isProd(Joi.string().required().pattern(/\*/, { invert: true, name: 'no wildcard' }))),
+    // Comma-separated. Production needs at least one real origin, no wildcard and no "null" (R11): the
+    // .allow('') of other environments must not reach production.
+    CORS_ALLOWED_ORIGINS: Joi.when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string()
+        .required()
+        .pattern(/[^\s,]/, 'at least one origin')
+        .pattern(/\*/, { invert: true, name: 'no wildcard' })
+        // "null" is the origin of sandboxed iframes and file:// pages, never a real client.
+        .pattern(/(^|,)\s*null\s*(,|$)/i, { invert: true, name: 'no null origin' }),
+      otherwise: Joi.string().allow('').default(''),
+    }),
     // An IN_PROGRESS idempotency key older than this is treated as abandoned and reclaimed.
     IDEMPOTENCY_STALE_SECONDS: Joi.number().integer().min(30).max(3600).default(300),
     // Whole-request (Node http server), per-statement (DB) and outbound-call (gateway, SMTP)

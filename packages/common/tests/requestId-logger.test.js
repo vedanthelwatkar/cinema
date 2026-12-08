@@ -72,4 +72,48 @@ describe('logger redaction', () => {
     expect(redact(o).self).toBe('[CIRCULAR]');
     expect(redact({ e: new Error('boom') }).e.message).toBe('boom');
   });
+
+  test('R4: dates stay ISO strings, buffers become base64, a repeated (non-circular) object is kept', () => {
+    const at = new Date('2027-01-01T10:00:00Z');
+    const shared = { x: 1 };
+    const out = redact({ at, rowVersion: Buffer.from([0, 1, 2]), a: shared, b: shared });
+    expect(out.at).toBe('2027-01-01T10:00:00.000Z');
+    expect(out.rowVersion).toBe('AAEC');
+    expect(out.b).toEqual({ x: 1 });
+  });
+
+  test('R4: payment and one-time-code keys are redacted; pincode and lookalikes are not', () => {
+    const out = redact({
+      otp: '1',
+      otpCode: '2',
+      customerOtp: '3',
+      cvv: '4',
+      pin: '5',
+      cardPin: '6',
+      card_number: '7',
+      cardNumber: '8',
+      credential: '9',
+      gatewayCredentials: '10',
+      passcode: '11',
+      pincode: '400001',
+      PinCode: '400001',
+      footprint: 'ok',
+      spin: 'ok',
+    });
+    for (const k of [
+      'otp',
+      'otpCode',
+      'customerOtp',
+      'cvv',
+      'pin',
+      'cardPin',
+      'card_number',
+      'cardNumber',
+      'credential',
+      'gatewayCredentials',
+      'passcode',
+    ])
+      expect([k, out[k]]).toEqual([k, '[REDACTED]']);
+    expect(out).toMatchObject({ pincode: '400001', PinCode: '400001', footprint: 'ok', spin: 'ok' });
+  });
 });

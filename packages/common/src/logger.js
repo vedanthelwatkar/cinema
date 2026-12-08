@@ -3,30 +3,43 @@
 const winston = require('winston');
 
 const SENSITIVE =
-  /(password|token|authorization|cookie|secret|encrypted$|private_?key|encryption_?key|api_?key|signature|hmac|^jwt)/i;
+  /(password|passcode|passphrase|token|authorization|cookie|secret|encrypted$|private_?key|encryption_?key|api_?key|signature|hmac|^jwt|credential|cvv|card_?number)/i;
+// Case-sensitive word starts, so "pincode"/"PinCode", "footprint" and "spin" stay readable while
+// pin, cardPin, CARD_PIN, otp, otpCode and customerOtp are redacted.
+const SENSITIVE_WORDS = /(^|_)(pin|PIN|otp|OTP)$|[a-z]Pin$|(^|_)(otp|OTP)|[a-z]Otp/;
+const isSensitive = (k) => SENSITIVE.test(k) || SENSITIVE_WORDS.test(k);
 const REDACTED = '[REDACTED]';
 const MAX_DEPTH = 8;
 
 function redact(value, depth = 0, seen = new WeakSet()) {
   if (value === null || typeof value !== 'object') return value;
+  // Audit before/after JSON keeps dates and RowVersions (not '{}' or byte-index objects).
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (Buffer.isBuffer(value))
+    return value.length <= 64 ? value.toString('base64') : `[BUFFER ${value.length} bytes]`;
   if (depth > MAX_DEPTH) return '[TRUNCATED]';
   if (seen.has(value)) return '[CIRCULAR]';
   seen.add(value);
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message, code: value.code, stack: value.stack };
+  try {
+    if (value instanceof Error) {
+      return { name: value.name, message: value.message, code: value.code, stack: value.stack };
+    }
+    if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1, seen));
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = isSensitive(k) ? REDACTED : redact(v, depth + 1, seen);
+    }
+    return out;
+  } finally {
+    // Only ancestors count as cycles: the same object reached twice side by side is kept.
+    seen.delete(value);
   }
-  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1, seen));
-  const out = {};
-  for (const [k, v] of Object.entries(value)) {
-    out[k] = SENSITIVE.test(k) ? REDACTED : redact(v, depth + 1, seen);
-  }
-  return out;
 }
 
 const redactFormat = winston.format((info) => {
   for (const key of Object.keys(info)) {
     if (key === 'level' || key === 'message') continue;
-    info[key] = SENSITIVE.test(key) ? REDACTED : redact(info[key]);
+    info[key] = isSensitive(key) ? REDACTED : redact(info[key]);
   }
   return info;
 });

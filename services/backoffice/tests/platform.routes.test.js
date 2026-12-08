@@ -44,9 +44,8 @@ describe('POST /platform/tenants', () => {
 
   test.each([
     ['bad code', { code: '-x' }],
-    ['bad zone', { defaultTimeZone: 'Mars/Olympus' }],
     ['lower-case zone', { defaultTimeZone: 'asia/kolkata' }],
-    ['legacy zone alias', { defaultTimeZone: 'Asia/Calcutta' }],
+    ['abbreviation as zone', { defaultTimeZone: 'IST' }],
     ['offset as zone', { defaultTimeZone: '+05:30' }],
     [
       'homoglyph admin email',

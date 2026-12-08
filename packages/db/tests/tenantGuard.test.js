@@ -119,9 +119,58 @@ describe('tenant guard hooks', () => {
     expect(models.User.options.defaultScope).toEqual({ attributes: { exclude: ['PasswordHash'] } });
     expect(models.RefreshToken.options.defaultScope).toEqual({ attributes: { exclude: ['TokenHash'] } });
   });
+
+  test('R14: a model that brings its own defaultScope still excludes its secret columns', () => {
+    const { defineModel } = require('../src/defineModel');
+    const { DataTypes } = require('sequelize');
+    const M = defineModel(
+      sequelize,
+      'R14Model',
+      {
+        Id: { type: DataTypes.INTEGER, primaryKey: true },
+        ApiKeyHash: DataTypes.STRING,
+        IsActive: DataTypes.BOOLEAN,
+      },
+      { defaultScope: { where: { IsActive: true } } },
+    );
+    expect(M.options.defaultScope).toEqual({
+      where: { IsActive: true },
+      attributes: { exclude: ['ApiKeyHash'] },
+    });
+  });
+
+  test('R15: a bulk update may not move rows to another tenant, not even under the system context', async () => {
+    const opts = (TenantId) => ({ where: { TenantId: 7, Id: 1 }, attributes: { TenantId, Name: 'x' } });
+    await inScope({ tenantId: 7, system: false }, async () => {
+      await expect(run(models.Role, 'beforeBulkUpdate', opts(8))).rejects.toThrow(/TenantId/);
+      await expect(run(models.Role, 'beforeBulkUpdate', opts(7))).resolves.toBeUndefined();
+      await expect(
+        run(models.Role, 'beforeBulkUpdate', { where: { TenantId: 7 }, attributes: { Name: 'x' } }),
+      ).resolves.toBeUndefined();
+    });
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(
+        run(models.Role, 'beforeBulkUpdate', { ...opts(8), skipTenantCheck: 'test' }),
+      ).rejects.toThrow(/TenantId/);
+    });
+  });
 });
 
 describe('tenant guard hardening (tenancy audit)', () => {
+  test('a saved row may not move to another tenant, not even under the system context', async () => {
+    const row = () => {
+      const r = models.Role.build({ Id: 1, TenantId: 7, Name: 'x' }, { isNewRecord: false, raw: true });
+      r.set('TenantId', 8);
+      return r;
+    };
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(run(models.Role, 'beforeUpdate', row(), {})).rejects.toThrow(/cannot be changed/);
+      const rename = models.Role.build({ Id: 1, TenantId: 7, Name: 'x' }, { isNewRecord: false, raw: true });
+      rename.set('Name', 'y');
+      await expect(run(models.Role, 'beforeUpdate', rename, {})).resolves.toBeUndefined();
+    });
+  });
+
   test('a transaction other than the scope’s own is rejected', async () => {
     await inScope({ tenantId: 7, system: false }, async () => {
       await expect(

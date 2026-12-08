@@ -66,11 +66,25 @@ async function createTenant(ctx, input) {
     );
   }
   const passwordHash = await hashPassword(input.admin.password, ctx.bcryptCost);
+  const zoneProblem = () =>
+    new ValidationError('Unknown or inactive time zone.', [
+      {
+        path: 'body.defaultTimeZone',
+        message: 'must be an active time zone from the TimeZone master',
+        type: 'any.only',
+      },
+    ]);
 
   try {
     return await withSystemContext('platform:tenants:create', async () => {
       const { Tenant, TenantDomain, Role, RolePermission, TenantSetting, User, UserRole, SalesChannel } =
         getModels();
+      // Exact spelling: the database collation is case-insensitive, the zone name is not.
+      const zone = await getModels().TimeZone.findOne({
+        attributes: ['IanaName'],
+        where: { IanaName: input.defaultTimeZone, IsActive: true },
+      });
+      if (!zone || zone.IanaName !== input.defaultTimeZone) throw zoneProblem();
       const by = ctx.userId;
       const tenant = await Tenant.create({
         Code: input.code,

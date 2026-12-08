@@ -23,6 +23,8 @@ describe('password policy', () => {
   test('equal to the email → rejected; a long passphrase → ok', () => {
     expect(passwordProblems('boss@acme.test', { email: 'Boss@Acme.test' }).length).toBeGreaterThan(0);
     expect(passwordProblems('correct horse battery staple')).toEqual([]);
+    // R14: padding doesn't get a common password past the list.
+    expect(passwordProblems('  password123  ')).toContain('Password is too common.');
   });
 
   test('hash + verify round trip; dummy hash never verifies a real password', async () => {
@@ -49,6 +51,18 @@ describe('tokens', () => {
     expect(jwt.decode(token, { complete: true }).header.alg).toBe('RS256');
     expect(svc.verifyAccess(token, 'staff')).toMatchObject({ userId: 5, tenantId: 10, typ: 'staff' });
     expect(() => svc.verifyAccess(token, 'customer')).toThrow();
+  });
+
+  test('R14: a tenant id claim of 0 or less is rejected', () => {
+    for (const tid of [0, -3]) {
+      const bad = jwt.sign({ typ: 'staff', tid }, privateKey, {
+        algorithm: 'RS256',
+        subject: '5',
+        audience: 'staff',
+        issuer: 'cbp',
+      });
+      expect(() => svc.verifyAccess(bad, 'staff')).toThrow();
+    }
   });
 
   test('token signed by another key, HS256 with the public key as secret, or expired → rejected', () => {

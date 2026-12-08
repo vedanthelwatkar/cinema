@@ -162,7 +162,12 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
 async function deleteStored(root, rel) {
   const abs = resolveStoredPath(root, rel);
   if (!abs) return false;
-  await fs.unlink(abs);
+  try {
+    await fs.unlink(abs);
+  } catch (err) {
+    if (err.code === 'ENOENT') return false; // already gone (a retried replace): not an error
+    throw err;
+  }
   return true;
 }
 

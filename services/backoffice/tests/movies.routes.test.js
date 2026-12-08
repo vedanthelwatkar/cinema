@@ -192,6 +192,63 @@ describe('movie master', () => {
     expect(await count(1)).toBe(await count(100));
   });
 
+  test('L5: reactivating a movie whose distributor, territory or person was deactivated meanwhile → 409 REF_INACTIVE', async () => {
+    const d = await distributor('Reel Co');
+    const pp = await person('Lead Actor');
+    const m = await movie();
+    const t1 = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: m.rowVersion,
+      items: [
+        {
+          distributorId: d.id,
+          filmTerritoryId: 1,
+          fromDate: '2026-12-25',
+          shares: [{ weekNo: 1, shareBp: 5000 }],
+        },
+      ],
+    });
+    expect(t1.status).toBe(200);
+    const t2 = await put(ADMIN_A, m.id, 'credits', {
+      rowVersion: t1.body.rowVersion,
+      items: [{ personId: pp.id, creditType: 'ACTOR' }],
+    });
+    expect(t2.status).toBe(200);
+    const cur = async () => (await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).body;
+    const off = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/deactivate`)).send({
+      rowVersion: (await cur()).rowVersion,
+    });
+    expect(off.status).toBe(200);
+    const setActive = (path, row, on) =>
+      as(
+        ADMIN_A,
+        request(app).post(`/api/admin/masters/${path}/${row.id}/${on ? 'activate' : 'deactivate'}`),
+      );
+    const dNow = (await as(ADMIN_A, request(app).get(`/api/admin/masters/distributors/${d.id}`))).body;
+    expect((await setActive('distributors', d, false).send({ rowVersion: dNow.rowVersion })).status).toBe(
+      200,
+    );
+    const blocked = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/activate`)).send({
+      rowVersion: (await cur()).rowVersion,
+    });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.details).toMatchObject({ reason: 'REF_INACTIVE', field: 'distributors' });
+    expect((await cur()).isActive).toBe(false); // rolled back
+    const dOff = (await as(ADMIN_A, request(app).get(`/api/admin/masters/distributors/${d.id}`))).body;
+    expect((await setActive('distributors', d, true).send({ rowVersion: dOff.rowVersion })).status).toBe(200);
+    const pNow = (await as(ADMIN_A, request(app).get(`/api/admin/masters/people/${pp.id}`))).body;
+    expect((await setActive('people', pp, false).send({ rowVersion: pNow.rowVersion })).status).toBe(200);
+    const blocked2 = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/activate`)).send({
+      rowVersion: (await cur()).rowVersion,
+    });
+    expect(blocked2.body.error.details).toMatchObject({ reason: 'REF_INACTIVE', field: 'credits' });
+    const pOff = (await as(ADMIN_A, request(app).get(`/api/admin/masters/people/${pp.id}`))).body;
+    await setActive('people', pp, true).send({ rowVersion: pOff.rowVersion });
+    const ok = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/activate`)).send({
+      rowVersion: (await cur()).rowVersion,
+    });
+    expect(ok.status).toBe(200);
+  });
+
   test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
 });
 

@@ -279,13 +279,15 @@ describe('users: update, status, reset', () => {
     expect((await put(ADMIN_B, 7, 'cinemas', { ...rv, cinemaIds: [] })).status).toBe(404);
   });
 
-  test('deactivate revokes every refresh token in the same transaction; activate restores', async () => {
+  test('deactivate revokes every refresh token and open reset/invite link in the same transaction; activate restores', async () => {
     M.RefreshToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, RevokedAtUtc: null, RevokedReason: null });
+    M.PasswordResetToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, UsedAtUtc: null });
     const u = (await get(ADMIN_A, 7)).body;
     const off = await as(ADMIN_A, request(app).post(`${U}/7/deactivate`)).send({ rowVersion: u.rowVersion });
     expect(off.status).toBe(200);
     expect(off.body.status).toBe('INACTIVE');
     expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
+    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date); // R10
     const on = await as(ADMIN_A, request(app).post(`${U}/7/activate`)).send({
       rowVersion: off.body.rowVersion,
     });
