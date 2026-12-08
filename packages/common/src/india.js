@@ -38,7 +38,6 @@ const isTan = (v) => typeof v === 'string' && TAN.test(v);
 const isFssai = (v) => typeof v === 'string' && FSSAI.test(v);
 
 module.exports = {
-  gstinCheckChar,
   PAN,
   GSTIN,
   CIN,
