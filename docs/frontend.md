@@ -50,6 +50,9 @@ Menu items hidden by permission (cosmetic — server enforces).
 Sign-out and an ended session (refresh refused) clear the React Query cache
 (`src/api/queryClient.ts`), so the next person at a shared counter PC never sees the
 previous user's data.
+Only a refused refresh (401/403) ends the session; a dropped connection or a proxy 5xx during
+refresh keeps the user signed in, and a non-JSON error page becomes an `ApiError` with its
+status (`src/api/http.ts`).
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one

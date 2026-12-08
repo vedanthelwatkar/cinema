@@ -44,7 +44,8 @@ export function SeatCanvas(p: SeatCanvasProps) {
     if (!canvas || !ctx) return;
     const t0 = performance.now();
     const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== width * dpr) {
+    // Either dimension: adding grid rows or an aisle row changes only the height.
+    if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
       canvas.width = width * dpr;
       canvas.height = height * dpr;
     }

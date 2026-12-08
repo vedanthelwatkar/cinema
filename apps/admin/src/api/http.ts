@@ -23,7 +23,9 @@ export class ApiError extends Error {
 }
 
 let accessToken: string | null = null;
-let refreshing: Promise<boolean> | null = null;
+/** ok: new access token; ended: the server refused the session; unreachable: try again later. */
+type RefreshResult = 'ok' | 'ended' | 'unreachable';
+let refreshing: Promise<RefreshResult> | null = null;
 let onSessionEnded: () => void = () => {};
 
 export const tokenStore = {
@@ -38,28 +40,24 @@ export const tokenStore = {
 
 const NO_REFRESH = ['/api/admin/auth/login', '/api/admin/auth/refresh', '/api/admin/auth/logout'];
 
-async function doRefresh(): Promise<boolean> {
+async function doRefresh(): Promise<RefreshResult> {
   try {
     const res = await fetch('/api/admin/auth/refresh', { method: 'POST', credentials: 'same-origin' });
-    if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
       accessToken = null;
-      return false;
+      return 'ended';
     }
+    // A proxy 5xx or an unreadable body is not the session ending (R30): keep the user signed in.
+    if (!res.ok) return 'unreachable';
     const body = (await res.json()) as { accessToken: string };
     accessToken = body.accessToken;
-    return true;
+    return 'ok';
   } catch {
-    return false;
+    return 'unreachable'; // offline / connection dropped
   }
 }
 
-/**
- * Exchange the refresh cookie for a new access token. Concurrent callers in this tab share one
- * request; tabs take turns through a Web Lock, so two tabs never present the same refresh
- * cookie at once (the server treats that as token reuse and revokes the session). The cookie is
- * shared, so the tab that waits sends the already-rotated cookie.
- */
-export function refreshAccessToken(): Promise<boolean> {
+function refresh(): Promise<RefreshResult> {
   refreshing ??= (async () => {
     try {
       const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
@@ -71,6 +69,26 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
+/**
+ * Exchange the refresh cookie for a new access token. Concurrent callers in this tab share one
+ * request; tabs take turns through a Web Lock, so two tabs never present the same refresh
+ * cookie at once (the server treats that as token reuse and revokes the session). The cookie is
+ * shared, so the tab that waits sends the already-rotated cookie.
+ */
+export async function refreshAccessToken(): Promise<boolean> {
+  return (await refresh()) === 'ok';
+}
+
+/** 401 → one refresh, then the request again. Only a refused refresh ends the session. */
+async function withRefresh(url: string, init: RequestInit): Promise<Response> {
+  const res = await send(url, init);
+  if (res.status !== 401 || NO_REFRESH.some((p) => url.startsWith(p))) return res;
+  const r = await refresh();
+  if (r === 'ok') return send(url, init);
+  if (r === 'ended') onSessionEnded();
+  return res;
+}
+
 async function send(url: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
@@ -80,15 +98,21 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 async function parse(res: Response): Promise<unknown> {
   if (res.status === 204) return undefined;
   const text = await res.text();
-  return text ? (JSON.parse(text) as unknown) : undefined;
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // An HTML error page from a proxy (502/503/504/413): the status says enough (R30).
+    if (res.ok)
+      throw new ApiError(res.status, {
+        error: { code: 'BAD_RESPONSE', message: 'Unreadable server response.' },
+      });
+    return undefined;
+  }
 }
 
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
-  let res = await send(url, init);
-  if (res.status === 401 && !NO_REFRESH.some((p) => url.startsWith(p))) {
-    if (await refreshAccessToken()) res = await send(url, init);
-    else onSessionEnded();
-  }
+  const res = await withRefresh(url, init);
   const body = await parse(res);
   if (!res.ok) throw new ApiError(res.status, (body as ApiErrorBody | undefined) ?? null);
   return { data: body, status: res.status, headers: res.headers } as T;
@@ -101,11 +125,7 @@ export default apiFetch;
  * carry the token). Same refresh-once rule as apiFetch. URL comes from the generated client.
  */
 export async function apiDownload(url: string): Promise<Blob> {
-  let res = await send(url, { method: 'GET' });
-  if (res.status === 401) {
-    if (await refreshAccessToken()) res = await send(url, { method: 'GET' });
-    else onSessionEnded();
-  }
+  const res = await withRefresh(url, { method: 'GET' });
   if (!res.ok) throw new ApiError(res.status, (await parse(res).catch(() => null)) as ApiErrorBody | null);
   return res.blob();
 }

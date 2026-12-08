@@ -61,12 +61,15 @@ export function toFormValues(row: Record<string, unknown>, fields: FieldDef[]): 
   return out;
 }
 
-/** Form values → request body: empty strings and undefined become null (whole-record PUT). */
+/**
+ * Form values → request body: empty strings and undefined become null (whole-record PUT); an
+ * untouched switch is false, not null.
+ */
 export function toBody(values: Record<string, unknown>, fields: FieldDef[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
     const v = values[f.name];
-    out[f.name] = v === undefined || v === '' ? null : v;
+    out[f.name] = v === undefined || v === '' ? (f.kind === 'switch' ? false : null) : v;
   }
   return out;
 }
