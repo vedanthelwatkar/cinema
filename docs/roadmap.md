@@ -42,7 +42,7 @@ OpenAPI + (where relevant) admin screen.
 - [ ] Cinema deactivation refused while future published shows exist (needs Show, Week 4; TODO + `test.todo`). The active-screens part is done (R7).
 - [x] Screen, ScreenLayout versions, Seat; layout designer UI (canvas, 1,000 seats measured); publish (D42)
 - [x] Seat blocks, online seat rules, seat status history. **Week 4 follow-up (needs ShowSeat):** refuse a block while bookings exist in its range (409 listing them) and flip affected future ShowSeat rows AVAILABLE ↔ BLOCKED on block/release (TODOs in seatBlocks.service.js, `test.todo` in screens.routes.test.js)
-- [x] Distributor, Person, Movie + all tabs; media uploads (D45). **Week 4 follow-up (needs Show):** refuse movie deactivation while future shows use it (TODO + `test.todo`); refuse reactivating a movie whose distributor, territory or person has since been deactivated; refuse or define a week-0 (flat) share mixed with weekly shares; distributor agreement PDF waits for Q27; share-terms permission waits for Q28
+- [x] Distributor, Person, Movie + all tabs; media uploads (D45). **Week 4 follow-up (needs Show):** refuse movie deactivation while future shows use it (TODO + `test.todo`); refuse or define a week-0 (flat) share mixed with weekly shares; distributor agreement PDF waits for Q27; share-terms permission waits for Q28
 - [x] Users & roles APIs and screens, cinema assignment (D41)
 - [x] `packages/tax` calculator + unit tests; tax policy CRUD/versioning/publish; simulator; show tax rules; admin tax screens (D46). Golden tests wait for Q4 (`test.todo`); publishing the India policy waits for Q3. **Week 4/close-show follow-up:** ShowTaxCharge at show closure; per-ticket breakup snapshot on BookingSeat
 

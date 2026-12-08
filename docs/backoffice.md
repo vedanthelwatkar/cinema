@@ -219,6 +219,9 @@ Permission module `Movies` for movies, distributors and people (D45).
 - `/api/admin/masters/people`: cast & crew; code, name, photo (upload entity `person`), bio.
   Can't be deactivated while credited on an active movie.
 - A film territory can't be deactivated while an active movie's distributor terms use it.
+- The other way round: a movie can't be reactivated while one of its distributors, film
+  territories or credited people is inactive (409 `REF_INACTIVE`, `field` = `distributors` or
+  `credits`); reactivate the master or remove it from the movie first.
 - `/api/admin/movies`: code, title, original title, tag line, synopsis, duration, interval
   (default 15), end-credit minutes, censor rating, release date, `FilmType`
   (REGIONAL/HOLLYWOOD/OTHERS, used by LBET), display order. List: search on code/title/original

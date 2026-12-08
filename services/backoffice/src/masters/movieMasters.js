@@ -119,6 +119,58 @@ const PERSON = defineMaster({
   lockedChecks: usedByActiveMovie('MovieCredit', 'PersonId', 'person'),
 });
 
+/**
+ * Reactivating a movie (L5): its distributors, film territories and credited people must still
+ * be active, the same "an active movie uses only active masters" rule that blocks deactivating
+ * them. After the movie's CAS (X lock): a master deactivated concurrently either committed
+ * first (READCOMMITTEDLOCK waits and sees it) or runs its own in-use check after us and sees
+ * this movie active. Three batched reads, no loop.
+ */
+async function movieRefsActive(ctx, input, { op, existing }) {
+  if (op !== 'activate') return;
+  const { getModels, withTenant, LOCK, Op } = require('@cbp/db');
+  const m = getModels();
+  const where = withTenant(ctx, { MovieId: existing.Id });
+  // Sequential: one connection per transaction (tedious runs one request at a time).
+  const links = await m.MovieDistributor.findAll({ where, attributes: ['DistributorId', 'FilmTerritoryId'] });
+  const credits = await m.MovieCredit.findAll({ where, attributes: ['PersonId'] });
+  const inactive = async (model, ids) =>
+    ids.length
+      ? m[model].findOne({
+          where: withTenant(ctx, { Id: { [Op.in]: [...new Set(ids)] }, IsActive: false }),
+          attributes: ['Id'],
+          ...LOCK.COMMITTED,
+        })
+      : null;
+  const refuse = (field, label) =>
+    new ConflictError(
+      CODES.CONFLICT,
+      `This movie uses an inactive ${label}. Reactivate it or remove it from the movie first.`,
+      { reason: 'REF_INACTIVE', field },
+    );
+  if (
+    await inactive(
+      'Distributor',
+      links.map((l) => l.DistributorId),
+    )
+  )
+    throw refuse('distributors', 'distributor');
+  if (
+    await inactive(
+      'FilmTerritory',
+      links.map((l) => l.FilmTerritoryId),
+    )
+  )
+    throw refuse('distributors', 'film territory');
+  if (
+    await inactive(
+      'Person',
+      credits.map((c) => c.PersonId),
+    )
+  )
+    throw refuse('credits', 'person');
+}
+
 const MOVIE = defineMaster({
   key: 'movies',
   model: 'Movie',
@@ -162,6 +214,7 @@ const MOVIE = defineMaster({
     trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string' },
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
+  lockedChecks: movieRefsActive,
   // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
   // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
 });
