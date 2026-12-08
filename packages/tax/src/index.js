@@ -10,12 +10,12 @@
 const { ROUNDING, assertPaise, mulDiv } = require('@cbp/common/money');
 const constants = require('@cbp/common/constants');
 
-const SCOPES = Object.freeze({ INDIA: 'INDIA', STATE: 'STATE' });
-const COMPONENT_TYPES = Object.freeze({ SERVICE_CHARGE: 'SERVICE_CHARGE', TMC: 'TMC', CESS: 'CESS' });
-const AMOUNT_BASIS = Object.freeze({ NET: 'NET', GROSS: 'GROSS' });
-const LBET_RATE_MODES = Object.freeze({ FIXED: 'FIXED', BY_FILM_TYPE: 'BY_FILM_TYPE' });
-const LBET_METHODS = Object.freeze({ INCLUSIVE: 'INCLUSIVE', EXCLUSIVE: 'EXCLUSIVE' });
-const DATE_BASIS = Object.freeze({ SHOW: 'SHOW', SALE: 'SALE' });
+const SCOPES = constants.TAX_SCOPES;
+const COMPONENT_TYPES = constants.TAX_COMPONENT_TYPES;
+const AMOUNT_BASIS = constants.TAX_AMOUNT_BASIS;
+const { LBET_RATE_MODES } = constants;
+const { LBET_METHODS } = constants;
+const DATE_BASIS = constants.TAX_DATE_BASIS;
 const FILM_TYPES = Object.freeze(Object.values(constants.FILM_TYPES));
 
 class TaxError extends Error {

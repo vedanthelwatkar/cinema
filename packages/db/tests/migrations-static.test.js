@@ -140,6 +140,26 @@ describe('constants mirror CHECK constraints', () => {
     const values = require('@cbp/common/constants')[key];
     expect(checkValues(source('movies'), name).sort()).toEqual(Object.values(values).sort());
   });
+  test.each([
+    ['CK_TaxPolicy_Scope', 'TAX_SCOPES'],
+    ['CK_TaxPolicy_Status', 'TAX_POLICY_STATUS'],
+    ['CK_TaxPolicy_DateBasis', 'TAX_DATE_BASIS'],
+    ['CK_TaxPolicy_RoundingMode', 'TAX_ROUNDING'],
+    ['CK_TaxPolicy_LbetRateMode', 'LBET_RATE_MODES'],
+    ['CK_TaxPolicy_LbetMethod', 'LBET_METHODS'],
+    ['CK_TaxPolicyComponent_ComponentType', 'TAX_COMPONENT_TYPES'],
+    ['CK_TaxPolicyComponent_AmountBasis', 'TAX_AMOUNT_BASIS'],
+    ['CK_TaxPolicyLbetRate_FilmType', 'FILM_TYPES'],
+  ])('%s mirrors %s', (name, key) => {
+    const values = require('@cbp/common/constants')[key];
+    expect(checkValues(source('tax-policies'), name).sort()).toEqual(Object.values(values).sort());
+  });
+  test('money ROUNDING modes are the tax rounding modes', () => {
+    const { TAX_ROUNDING } = require('@cbp/common/constants');
+    expect(Object.keys(require('@cbp/common/money').ROUNDING).sort()).toEqual(
+      Object.values(TAX_ROUNDING).sort(),
+    );
+  });
   test('UnitOfMeasure.Dimension', () => {
     expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(
       Object.values(UOM_DIMENSIONS).sort(),

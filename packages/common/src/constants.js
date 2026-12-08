@@ -203,6 +203,16 @@ const CREDIT_TYPES = Object.freeze({
 });
 const MOVIE_MEDIA_TYPES = Object.freeze({ POSTER: 'POSTER', BANNER: 'BANNER', STILL: 'STILL' });
 
+// Tax policies (docs/tax-engine.md; CHECKs in migration 202612091000-tax-policies).
+const TAX_SCOPES = Object.freeze({ INDIA: 'INDIA', STATE: 'STATE' });
+const TAX_POLICY_STATUS = Object.freeze({ DRAFT: 'DRAFT', PUBLISHED: 'PUBLISHED' });
+const TAX_DATE_BASIS = Object.freeze({ SHOW: 'SHOW', SALE: 'SALE' });
+const TAX_ROUNDING = Object.freeze({ HALF_UP: 'HALF_UP', HALF_EVEN: 'HALF_EVEN', DOWN: 'DOWN', UP: 'UP' });
+const TAX_COMPONENT_TYPES = Object.freeze({ SERVICE_CHARGE: 'SERVICE_CHARGE', TMC: 'TMC', CESS: 'CESS' });
+const TAX_AMOUNT_BASIS = Object.freeze({ NET: 'NET', GROSS: 'GROSS' });
+const LBET_RATE_MODES = Object.freeze({ FIXED: 'FIXED', BY_FILM_TYPE: 'BY_FILM_TYPE' });
+const LBET_METHODS = Object.freeze({ INCLUSIVE: 'INCLUSIVE', EXCLUSIVE: 'EXCLUSIVE' });
+
 module.exports = {
   SCREEN_TYPES,
   LAYOUT_STATUS,
@@ -211,6 +221,14 @@ module.exports = {
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
   FILM_TYPES,
+  TAX_SCOPES,
+  TAX_POLICY_STATUS,
+  TAX_DATE_BASIS,
+  TAX_ROUNDING,
+  TAX_COMPONENT_TYPES,
+  TAX_AMOUNT_BASIS,
+  LBET_RATE_MODES,
+  LBET_METHODS,
   CREDIT_TYPES,
   MOVIE_MEDIA_TYPES,
   MODULES,

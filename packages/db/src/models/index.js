@@ -775,6 +775,78 @@ function defineModels(sequelize) {
     { updatedAt: false },
   );
 
+  // Tax (migration 202612091000-tax-policies). BIGINT paise arrive from tedious as strings: the
+  // tax service converts them with Number() (amounts stay far below 2^53).
+  const TaxPolicy = tenantTable('TaxPolicy', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Scope: { type: STRING(10), allowNull: false },
+    StateId: { type: INTEGER },
+    Name: { type: STRING(150), allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    Status: { type: STRING(10), allowNull: false, defaultValue: 'DRAFT' },
+    EffectiveFromUtc: { type: DATETIME2(), allowNull: false },
+    EffectiveToUtc: { type: DATETIME2() },
+    DateBasis: { type: STRING(4), allowNull: false, defaultValue: 'SHOW' },
+    RoundingMode: { type: STRING(10), allowNull: false, defaultValue: 'HALF_UP' },
+    LbetEnabled: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetRateMode: { type: STRING(12) },
+    LbetFixedRateBp: { type: INTEGER },
+    LbetMethod: { type: STRING(10) },
+    LbetDeductCgst: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductSgst: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductServiceCharge: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductTmc: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    LbetDeductCess: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    Description: { type: STRING(500) },
+    PublishedBy: { type: INTEGER },
+    PublishedAtUtc: { type: DATETIME2() },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const policyChild = (name, cols) =>
+    tenantTable(
+      name,
+      {
+        Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+        TenantId: { type: INTEGER, allowNull: false },
+        TaxPolicyId: { type: INTEGER, allowNull: false },
+        ...cols,
+        ...linkOnly,
+      },
+      { updatedAt: false },
+    );
+  const TaxPolicyGstSlab = policyChild('TaxPolicyGstSlab', {
+    FromPaise: { type: BIGINT, allowNull: false },
+    ToPaise: { type: BIGINT },
+    CgstBp: { type: INTEGER, allowNull: false },
+    SgstBp: { type: INTEGER, allowNull: false },
+  });
+  const TaxPolicyComponent = policyChild('TaxPolicyComponent', {
+    ComponentType: { type: STRING(20), allowNull: false },
+    AmountPaise: { type: BIGINT, allowNull: false },
+    AmountBasis: { type: STRING(5), allowNull: false },
+    LanguageId: { type: INTEGER },
+  });
+  const TaxPolicyLbetRate = policyChild('TaxPolicyLbetRate', {
+    FilmType: { type: STRING(10), allowNull: false },
+    RateBp: { type: INTEGER, allowNull: false },
+  });
+  const ShowTaxRule = tenantTable('ShowTaxRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    Version: { type: INTEGER, allowNull: false },
+    AmountPaise: { type: BIGINT, allowNull: false },
+    EffectiveFromUtc: { type: DATETIME2(), allowNull: false },
+    EffectiveToUtc: { type: DATETIME2() },
+    Remarks: { type: STRING(300) },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+
   // Associations used by includes.
   Tenant.hasMany(TenantDomain, { foreignKey: 'TenantId', as: 'domains' });
   User.hasMany(UserRole, { foreignKey: 'UserId', as: 'userRoles' });
@@ -832,6 +904,11 @@ function defineModels(sequelize) {
     MovieMedia,
     MovieSalesChannel,
     MovieCinemaSetting,
+    TaxPolicy,
+    TaxPolicyGstSlab,
+    TaxPolicyComponent,
+    TaxPolicyLbetRate,
+    ShowTaxRule,
     Tenant,
     TenantDomain,
     TenantSetting,

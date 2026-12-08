@@ -154,8 +154,24 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen)
 - `ShowSeat` BIGINT — see booking-engine.md
 
-### Tax — see tax-engine.md
-- `TaxPolicy`, `TaxPolicyGstSlab`, `TaxPolicyComponent`, `TaxPolicyLbetRate`, `ShowTaxRule`, `ShowTaxCharge`
+### Tax — see tax-engine.md (migration `202612091000-tax-policies`, all tenant-scoped with RLS)
+- `TaxPolicy` (Scope INDIA/STATE, StateId only for STATE (CHECK), Name, Version (unique per scope),
+  Status DRAFT/PUBLISHED, EffectiveFromUtc, EffectiveToUtc (CHECK > from), DateBasis SHOW/SALE
+  (default SHOW, Q5), RoundingMode HALF_UP/HALF_EVEN/DOWN/UP (default HALF_UP, Q4), LBET columns
+  LbetEnabled (STATE only, CHECK), LbetRateMode FIXED/BY_FILM_TYPE, LbetFixedRateBp, LbetMethod
+  INCLUSIVE/EXCLUSIVE, LbetDeductCgst/Sgst/ServiceCharge/Tmc/Cess, Description, PublishedBy,
+  PublishedAtUtc, RowVersion); filtered unique index: one DRAFT per (TenantId, Scope, StateId);
+  lookup index (TenantId, Scope, StateId, Status, EffectiveFromUtc). LBET settings are columns,
+  not the 1:1 `TaxPolicyLbet` table first sketched.
+- `TaxPolicyGstSlab` (TaxPolicyId, FromPaise, ToPaise NULL = no upper limit, CgstBp, SgstBp);
+  inclusive ranges; unique (policy, FromPaise)
+- `TaxPolicyComponent` (TaxPolicyId, ComponentType SERVICE_CHARGE/TMC/CESS, AmountPaise,
+  AmountBasis NET/GROSS, LanguageId NULL = all languages); unique (policy, type, language)
+- `TaxPolicyLbetRate` (TaxPolicyId, FilmType, RateBp); unique (policy, film type)
+- `ShowTaxRule` (CinemaId (composite FK), Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc,
+  Remarks, RowVersion); unique (cinema, version) and (cinema, EffectiveFromUtc)
+- `ShowTaxCharge` (ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId): Week 4, with Show
+- `MovieTaxExemption`: not built (D45h, Q24 asks which components "tax-free" waives)
 
 ### Booking & payments — see booking-engine.md / payments.md
 - `Customer` (TenantId, Email UNIQUE per tenant, PasswordHash, Name, Mobile, Status)
