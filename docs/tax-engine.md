@@ -63,34 +63,48 @@ see decisions.md). Derived: state from cinema, film type + language from movie/s
 Load both policies with their child rows in **one** query per policy (or one
 combined query); never per-component queries.
 
-## Calculation (proposed — confirm with client worked examples)
+## Calculation (`packages/tax`, built)
 
-Let `P` = selling price (paise), GST rate `g` = CGST+SGST for P's slab.
+`calculate({ sellingPricePaise, filmType, languageId, india, state })` → breakup. Pure: the
+service loads the policies; the calculator never reads a clock or the database.
 
-> **Rounding is pending Q4.** `round(...)` below is `@cbp/common/money`
-> `mulDiv`/`applyBp` with an explicit mode (`HALF_UP` default; `HALF_EVEN`, `DOWN`,
-> `UP` available). Confirm the mode against the client's worked examples before
-> golden tests are written.
+**Rounding rule (provisional, Q4).** Every derived amount is rounded **once** to whole paise
+with the India policy's `rounding` (`HALF_UP` default; `HALF_EVEN`, `DOWN`, `UP` available),
+via `@cbp/common/money` `mulDiv` (BigInt, exact). CGST takes the rounded half of the GST, SGST
+the rest (they differ by at most one paisa). The net ticket value is the remainder, so the parts
+add back up to the selling price **exactly** — asserted for every price from ₹0 to ₹500 in
+37-paise steps × every state set-up × film type.
 
-1. **GST**: `gst = round(P × g / (10000 + g))`; `cgst = round(gst / 2)`, `sgst = gst − cgst`.
-2. **Fixed components** (service charge, TMC, CESS): if Basis = GROSS,
-   `gross = amount`, `net = round(amount × 10000 / (10000 + g))`; if NET, the
-   reverse. The breakup shows both.
-3. **LBET** (if enabled): `rate` = fixed or by film type.
+Let `P` = selling price (paise), GST rate `g` = CGST + SGST bp of the slab containing `P`.
+
+1. **GST**: `gst = round(P × g / (10000 + g))`; `cgst = round(gst × cgstBp / g)`, `sgst = gst − cgst`.
+   No slab for `P` → `NO_GST_SLAB` (never a guessed rate).
+2. **Fixed components** (service charge, TMC, CESS): GROSS → `net = round(amount × 10000 / (10000 + g))`;
+   NET → `gross = round(amount × (10000 + g) / 10000)`. A row for the show's language wins over
+   the all-languages row; no row → 0.
+3. **LBET** (if enabled): `rate` = fixed, or by the movie's film type (REGIONAL / HOLLYWOOD /
+   OTHERS; the spec's Tamil / Hollywood / Bollywood & Others for Tamil Nadu).
    `base = P − (DeductCgst ? cgst) − (DeductSgst ? sgst) − (DeductServiceCharge ? sc.net) − (DeductTmc ? tmc.net) − (DeductCess ? cess.net)`.
-   INCLUSIVE: `lbet = round(base × rate / (10000 + rate))`. EXCLUSIVE: `round(base × rate / 10000)`.
-   - Kerala per spec: deduct CGST, SGST, SC, TMC, CESS.
-   - Tamil Nadu per spec: deduct CGST, SGST, SC, TMC; **CESS not deducted**.
-4. **Net ticket value** = `P − cgst − sgst − sc.net − tmc.net − cess.net − lbet`
-   (open question: whether the GST inside SC/TMC is shown separately).
-5. Return a breakup object `{ sellingPrice, cgst, sgst, components: [...], lbet: { base, rateBp, amount }, netTicketValue, policyRefs: [{id, version}] }`.
+   INCLUSIVE: `round(base × rate / (10000 + rate))`. EXCLUSIVE: `round(base × rate / 10000)`.
+   Kerala = deduct all five; Tamil Nadu = all but CESS — configuration, not code.
+4. **Net ticket value** = `P − cgst − sgst − Σ component.net − lbet`. Negative → `PRICE_BELOW_CHARGES`
+   (the price can't carry its charges; the simulator and price cards show it as a 400).
+5. Breakup: `{ sellingPricePaise, rounding, gst: { cgstBp, sgstBp, cgstPaise, sgstPaise },
+   components: [{ type, basis, netPaise, grossPaise, gstPaise }], lbet: { applied, basePaise,
+   rateBp, amountPaise, method }, netTicketPaise, policies: { india: {id, version}, state } }`.
 
-Invariant checked in code and tests: all parts add back up to `P` exactly.
+Also exported: `slabProblems(slabs)` (GAP / OVERLAP / NO_OPEN_END / BAD_RANGE / EMPTY, slabs
+inclusive at both ends, last one open), `lbetProblems(lbet)` (every film type needs a rate),
+`selectPolicy(policies, { showAtUtc, saleAtUtc })`, `showTaxAmount(rule, ticketsSold)`.
+
+**Date basis (Q5, provisional).** Each policy has `DateBasis` SHOW (default) or SALE: it is
+tested at the show start or at the sale time accordingly; if two match across a basis change,
+the latest `EffectiveFrom` wins.
 
 > The numbers in the mockups are illustrative and **don't reconcile** with each
-> other (e.g. CGST 11.47 on ₹150 at 9%), so they are **not** test oracles. Ask
-> the client for 3–4 real worked tickets (Maharashtra, Kerala, Tamil Nadu × film
-> types) and turn them into golden tests before building UI on top.
+> other (e.g. CGST 11.47 on ₹150 at 9%), so they are **not** test oracles. Tests use
+> hand-computed values from the formulas above; the client's 3–4 worked tickets (Q4) become
+> golden tests (`test.todo` today).
 
 ## Snapshot
 Every `BookingSeat` stores the full breakup columns (`CgstPaise, SgstPaise,
