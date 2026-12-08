@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Runs the CI gates (.github/workflows/ci.yml) locally before you push: `make pipe`.
+# Every gate runs even if an earlier one fails; a summary follows, and the exit code is
+# non-zero if any gate failed. Skip gates by name: SKIP=secrets,sast,integration make pipe
+#
+# Differences from CI:
+# - The base is origin/master (fetched first) and the head is your current HEAD.
+# - secrets and sast need Docker. They scan the committed files only (a clean export of HEAD),
+#   never local files such as .env.integration.
+# - integration uses the database in .env.integration. That database must be migrated to the
+#   same migrations as your branch, or the schema-drift check reports a difference.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+hooks="$(git config core.hooksPath || true)"
+if [ -n "$hooks" ] && [ -f "$hooks/ci-env.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$hooks/ci-env.sh"
+  set +e
+else
+  echo "Git hooks are not enabled (see README, 'After cloning'); hygiene and files checks will fail."
+fi
+
+git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }
+BASE=origin/master
+BRANCH="$(git branch --show-current)"
+GENERATED=(openapi apps/admin/src/api/generated apps/web/src/api/generated)
+EXPORT=""
+cleanup() { [ -n "$EXPORT" ] && rm -rf "$EXPORT"; }
+trap cleanup EXIT
+
+export_head() { # clean copy of the committed files, for the scanners
+  [ -n "$EXPORT" ] && return 0
+  EXPORT="$(mktemp -d)" && git archive HEAD | tar -x -C "$EXPORT"
+}
+need_docker() { command -v docker >/dev/null || { echo "Docker is not available (or SKIP=$1)."; return 1; }; }
+
+hygiene() { bash .github/scripts/hygiene.sh "$(git merge-base "$BASE" HEAD)" HEAD "$BRANCH"; }
+files() { bash .github/scripts/files-check.sh "$BASE" HEAD; }
+rebase() { bash .github/scripts/rebase-check.sh "$BASE" HEAD; }
+docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD; }
+lint() { npm run --silent lint; }
+secrets() {
+  need_docker secrets && export_head || return 1
+  local img=ghcr.io/gitleaks/gitleaks:v8.30.1
+  echo "Commits $BASE..HEAD"
+  git log -p "$BASE..HEAD" | docker run --rm -i "$img" stdin --redact --verbose --no-banner --exit-code 1 || return 1
+  echo "Committed files"
+  docker run --rm -v "$EXPORT:/repo:ro" "$img" dir /repo --redact --verbose --no-banner --exit-code 1
+}
+deps() { npm audit --omit=dev --audit-level=high; }
+sast() {
+  need_docker sast && export_head || return 1
+  docker run --rm -v "$EXPORT:/src:ro" -w /src semgrep/semgrep:1.188.0 \
+    semgrep scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
+    --severity ERROR --error --metrics off \
+    --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**'
+}
+tenancy() { node .github/scripts/tenancy-check.js .; }
+unit() { node .github/scripts/coverage.js && npm test -w apps/admin --if-present; }
+frontend() { npm run typecheck && npm run build -w apps/web -w apps/admin; }
+api_drift() {
+  npm run gen:spec && npm run gen:api || return 1
+  local changed
+  changed="$(git status --porcelain -- "${GENERATED[@]}")"
+  [ -z "$changed" ] && return 0
+  printf '%s\n' "$changed"
+  echo "Generated specs/clients differ from the last commit. Commit them (they were just regenerated)."
+  return 1
+}
+integration() {
+  [ -f .env.integration ] || { echo "No .env.integration (see .env.integration.example), or SKIP=integration."; return 1; }
+  (
+    set -a; . ./.env.integration; set +a
+    npm run db:migrate || exit 1
+    npm run db:migrate | tee /dev/stderr | grep -q ': migrating' && { echo "Second migration run was not a no-op"; exit 1; }
+    npm run db:export || exit 1
+    git diff --quiet -- db/ || { git diff --stat -- db/; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
+    npm run test:integration
+  )
+}
+
+NAMES=() RESULTS=()
+gate() { # gate <name> <function>
+  NAMES+=("$1")
+  if [[ ",${SKIP:-}," == *",$1,"* ]]; then RESULTS+=(SKIP); return; fi
+  printf '\n\033[1m▶ %s\033[0m\n' "$1"
+  if "$2"; then RESULTS+=(PASS); else RESULTS+=(FAIL); fi
+}
+
+gate hygiene hygiene
+gate files files
+gate rebase rebase
+gate docs docs
+gate lint lint
+gate secrets secrets
+gate deps deps
+gate sast sast
+gate tenancy tenancy
+gate unit unit
+gate frontend frontend
+gate api-drift api_drift
+gate integration integration
+
+failed=0
+printf '\n%-12s %s\n' GATE RESULT
+for i in "${!NAMES[@]}"; do
+  case "${RESULTS[$i]}" in
+    PASS) c=32 ;; FAIL) c=31; failed=1 ;; *) c=33 ;;
+  esac
+  printf '%-12s \033[%sm%s\033[0m\n' "${NAMES[$i]}" "$c" "${RESULTS[$i]}"
+done
+exit "$failed"
