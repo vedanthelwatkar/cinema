@@ -22,12 +22,22 @@ const MIN = 60 * 1000;
 const globalLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
 /** 30 login attempts / 15 minutes per IP (account lockout lives in the User row). */
 const loginLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
-/** 60 uploads / hour per authenticated user. Mount after authenticate. */
+/** The principal a request runs as (`staff:5`, `customer:9`, `partner:2`), else its IP. */
+function principalKey(req) {
+  const c = req.ctx;
+  const id = c && (c.userId || c.customerId || c.partnerId);
+  return c && c.principalType && id ? `${c.principalType}:${id}` : `ip:${req.ip}`;
+}
+
+/**
+ * 60 uploads / hour per principal. Mount after authenticate + tenantContext; a request without
+ * a principal is counted per IP, never in one shared bucket (R13).
+ */
 const uploadLimiter = (opts = {}) =>
   limiter({
     windowMs: 60 * MIN,
     limit: 60,
-    keyGenerator: (req) => `user:${req.ctx && req.ctx.userId}`,
+    keyGenerator: principalKey,
     ...opts,
   });
 

@@ -76,7 +76,8 @@ authorize.self = function authorizeSelf() {
 /** /platform/* routes. */
 function requirePlatformAdmin() {
   return function requirePlatformAdminMiddleware(req, res, next) {
-    next(req.ctx && req.ctx.isPlatformAdmin ? undefined : new ForbiddenError());
+    if (!req.ctx) return next(new UnauthenticatedError()); // not signed in → 401 (R14)
+    return next(req.ctx.isPlatformAdmin ? undefined : new ForbiddenError());
   };
 }
 

@@ -172,7 +172,7 @@ Race rules (D30):
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
 - Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
   `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
-  as their authorize step. `GET /auth/me` uses `authorize.self()` (any signed-in
+  as their authorize step (401 when not signed in, 403 for any other principal). `GET /auth/me` uses `authorize.self()` (any signed-in
   staff user, own record only).
 
 System role permissions (R = read, E = edit, D = delete), from `SYSTEM_ROLES`
@@ -236,7 +236,7 @@ because it's stored in the `User` row, not memory.
 | Login per account | 10 failures → lock 15 min (DB) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
-| Uploads per user | 60 / hour |
+| Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
 Node ports must not be exposed directly.

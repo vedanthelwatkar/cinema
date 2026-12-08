@@ -145,6 +145,6 @@ describe('requirePlatformAdmin', () => {
     const mw = requirePlatformAdmin();
     expect(await run(mw, req({ ctx: { isPlatformAdmin: true } }))).toBeUndefined();
     expect((await run(mw, req({ ctx: { isPlatformAdmin: false, tenantId: 7 } }))).status).toBe(403);
-    expect((await run(mw, req())).status).toBe(403);
+    expect((await run(mw, req())).status).toBe(401); // R14: not signed in → 401, not 403
   });
 });

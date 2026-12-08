@@ -86,7 +86,7 @@ describe('rate limiters', () => {
   const tiny = (mw) => {
     const a = express();
     a.use((req, res, next) => {
-      req.ctx = { userId: Number(req.get('x-user')) };
+      req.ctx = { principalType: 'staff', userId: Number(req.get('x-user')) };
       next();
     });
     a.post('/', mw, (req, res) => res.sendStatus(204));
@@ -104,6 +104,25 @@ describe('rate limiters', () => {
     expect((await request(upload).post('/').set('x-user', '1')).status).toBe(429);
     expect((await request(upload).post('/').set('x-user', '2')).status).toBe(204);
     expect(typeof globalLimiter()).toBe('function');
+  });
+
+  test('R13: the upload limiter keys by principal type and id; no principal falls back to the IP, never one shared bucket', async () => {
+    const a = express();
+    a.use((req, res, next) => {
+      const who = req.get('x-who');
+      const [type, id] = (who || '').split(':');
+      const idKey = { staff: 'userId', customer: 'customerId', partner: 'partnerId' }[type];
+      req.ctx = who ? { principalType: type, [idKey]: Number(id) } : undefined;
+      next();
+    });
+    a.post('/', uploadLimiter({ limit: 1 }), (req, res) => res.sendStatus(204));
+    a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    expect((await request(a).post('/')).status).toBe(204);
+    expect((await request(a).post('/').set('x-who', 'staff:1')).status).toBe(204);
+    expect((await request(a).post('/').set('x-who', 'staff:2')).status).toBe(204);
+    expect((await request(a).post('/').set('x-who', 'customer:1')).status).toBe(204);
+    expect((await request(a).post('/').set('x-who', 'customer:2')).status).toBe(204);
+    expect((await request(a).post('/').set('x-who', 'customer:2')).status).toBe(429);
   });
 });
 
