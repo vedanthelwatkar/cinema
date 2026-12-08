@@ -67,6 +67,8 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regio
 - `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
   code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
   SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
+  System codes are reserved: no other channel may be created with one or re-coded to one
+  (400 `any.reserved`).
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
 
 Company and Brand (`masters/companyMasters.js`) use the same pattern at

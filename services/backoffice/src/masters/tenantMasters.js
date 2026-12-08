@@ -42,7 +42,7 @@ const SYSTEM_CODES = new Set(SYSTEM_SALES_CHANNELS.map((c) => c.code));
 /** System channels (seeded per tenant) keep their name, code and type, and stay active. */
 async function salesChannelRules(ctx, input, { op, existing }) {
   // System codes are reserved for the seeded channels (also ones added in later releases).
-  if (op === 'create' && SYSTEM_CODES.has(input.code))
+  if ((op === 'create' || (op === 'update' && !existing.IsSystem)) && SYSTEM_CODES.has(input.code))
     throw new ValidationError('Request validation failed.', [
       { path: 'body.code', message: 'is reserved for a system channel', type: 'any.reserved' },
     ]);

@@ -248,6 +248,13 @@ describe('operating hours', () => {
     ]);
     const got = await as(ADMIN_A, request(app).get(`${BASE}/${c.id}/operating-hours`));
     expect(got.body.rowVersion).toBe(res.body.rowVersion);
+    // R25: what GET returns can be PUT back unchanged (closed day with null times).
+    const back = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: got.body.rowVersion,
+      items: got.body.items,
+    });
+    expect(back.status).toBe(200);
+    expect(back.body.items).toEqual(res.body.items);
     const stale = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
       rowVersion: c.rowVersion,
       items: [],

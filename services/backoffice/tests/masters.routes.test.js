@@ -173,6 +173,18 @@ describe('master-specific rules', () => {
       expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
     });
 
+    test('R28: an ordinary channel cannot be re-coded to a system code either', async () => {
+      const own = (await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'KIOSK1' }))
+        .body;
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/${own.id}`)).send({
+        ...body('sales-channels'),
+        code: 'POS',
+        rowVersion: own.rowVersion,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
+    });
+
     test('a client cannot create a system channel (isSystem is read-only)', async () => {
       const res = await as(ADMIN_A, request(app).post(BASE)).send({
         ...body('sales-channels'),
