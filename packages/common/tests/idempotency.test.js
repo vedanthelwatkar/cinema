@@ -400,6 +400,31 @@ describe('review R2/R3', () => {
     expect(db.__rows.size).toBe(0);
   });
 
+  test('a handler that throws after answering does not send a second (500) response; the answer is what is stored', async () => {
+    const app = optionalApp(async (req, res) => {
+      res.status(201).json({ ok: true });
+      throw new Error('late failure');
+    });
+    const first = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect(first.status).toBe(201);
+    expect(first.body).toEqual({ ok: true });
+    const retry = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect(retry.status).toBe(201);
+    expect(retry.body).toEqual({ ok: true });
+  });
+
+  test('a second answer from the same handler is dropped: client and replay both see the first', async () => {
+    const app = optionalApp((req, res) => {
+      res.status(201).json({ ok: true });
+      res.status(500).json({ error: { code: 'LATE' } });
+    });
+    const first = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect(first.status).toBe(201);
+    expect(first.body).toEqual({ ok: true });
+    const retry = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect([retry.status, retry.body]).toEqual([201, { ok: true }]);
+  });
+
   test('R3: a 204 is replayed as an empty 204', async () => {
     const app = optionalApp((req, res) => res.status(204).end());
     expect((await request(app).post('/opt').set('Idempotency-Key', KEY).send({})).status).toBe(204);

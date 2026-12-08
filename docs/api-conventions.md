@@ -88,7 +88,9 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    the handler ends it and **before** it is sent (a wrapped `res.end`), so an immediate retry
    never races the write and a client that disconnects doesn't leave the key IN_PROGRESS. A
    2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
-   client can retry. A 204 replays as an empty 204.
+   client can retry. A 204 replays as an empty 204. The first answer wins: if the handler
+   answers again or throws after answering, the later response is dropped (the error handler
+   sees `res.locals.responseEnding`), so the client gets exactly what was stored.
    Bodies over 64 KB are not stored: the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE`
    (`details.originalStatus`; the request did succeed, read the resource), never the original
    2xx with a different body.

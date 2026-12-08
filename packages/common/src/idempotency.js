@@ -240,10 +240,12 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
       const handle = { id: result.id, tenantId: ctx.tenantId, finalized: false };
       req.idempotency = handle;
       let captured;
+      let ending = false;
       const route = rec.scope;
       const bypassed = () => required && !handle.finalized && res.statusCode >= 200 && res.statusCode < 300;
       const json = res.json.bind(res);
       res.json = (body) => {
+        if (ending) return res.end();
         if (bypassed() && strictFinalize) {
           // Test builds: make the route's own tests fail instead of shipping a write whose DONE
           // is stored outside its business transaction.
@@ -259,9 +261,20 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
       // the response is ended (res.json/res.send/res.end all end here) and BEFORE it is sent, so
       // an immediate retry sees DONE (or no row) instead of a 409, and a client that has gone
       // away doesn't leave the key IN_PROGRESS (nothing waits for 'finish').
+      // While finalisation runs the real end is held back, so res.headersSent is still false:
+      // `res.locals.responseEnding` tells the error handler a response is already on its way, and
+      // any later end (a handler that answered, then threw) is dropped with the status and headers
+      // of the first answer restored, so the client gets exactly the response that was stored.
       const end = res.end.bind(res);
       res.end = (...args) => {
+        if (ending) {
+          logger.warn('second response ignored while the first is finalised', { route, requestId: req.id });
+          return res;
+        }
         if (handle.finalized) return end(...args);
+        ending = true;
+        res.locals.responseEnding = true;
+        const headers = res.getHeaders();
         if (bypassed()) {
           logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
         }
@@ -281,7 +294,12 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
               );
         work
           .catch((err) => logger.error('idempotency finalise failed', { err, requestId: req.id }))
-          .finally(() => end(...args));
+          .finally(() => {
+            res.statusCode = code;
+            for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
+            for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+            end(...args);
+          });
         return res;
       };
       next();

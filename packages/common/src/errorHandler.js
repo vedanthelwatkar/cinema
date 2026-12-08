@@ -56,7 +56,8 @@ function errorHandler({ log = logger } = {}) {
     if (appErr.status >= 500) log.error('request failed', { ...meta, err });
     else log.info('request rejected', meta);
 
-    if (res.headersSent) return;
+    // responseEnding: the idempotency fallback holds the first answer back while it stores it.
+    if (res.headersSent || res.locals.responseEnding) return;
     const body = { code: appErr.code, message: appErr.message };
     if (appErr.details !== undefined) body.details = appErr.details;
     body.requestId = req.id;
