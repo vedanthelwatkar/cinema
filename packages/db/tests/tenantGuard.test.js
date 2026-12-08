@@ -157,6 +157,20 @@ describe('tenant guard hooks', () => {
 });
 
 describe('tenant guard hardening (tenancy audit)', () => {
+  test('a saved row may not move to another tenant, not even under the system context', async () => {
+    const row = () => {
+      const r = models.Role.build({ Id: 1, TenantId: 7, Name: 'x' }, { isNewRecord: false, raw: true });
+      r.set('TenantId', 8);
+      return r;
+    };
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(run(models.Role, 'beforeUpdate', row(), {})).rejects.toThrow(/cannot be changed/);
+      const rename = models.Role.build({ Id: 1, TenantId: 7, Name: 'x' }, { isNewRecord: false, raw: true });
+      rename.set('Name', 'y');
+      await expect(run(models.Role, 'beforeUpdate', rename, {})).resolves.toBeUndefined();
+    });
+  });
+
   test('a transaction other than the scope’s own is rejected', async () => {
     await inScope({ tenantId: 7, system: false }, async () => {
       await expect(

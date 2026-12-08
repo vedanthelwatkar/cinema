@@ -255,13 +255,13 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
   let tenantId;
   let userId;
   const email = `r10-${suffix()}@example.test`;
-  const issue = async () => {
+  const issue = async (t = tenantId) => {
     const raw = require('node:crypto').randomBytes(32).toString('hex');
     await withSystemContext('test:r10-token', () =>
       sql(
         `INSERT INTO dbo.PasswordResetToken (TenantId, UserId, TokenHash, ExpiresAtUtc) OUTPUT INSERTED.Id AS id
          VALUES (:t, :u, :h, DATEADD(HOUR, 1, SYSUTCDATETIME()))`,
-        { t: tenantId, u: userId, h: sha256(raw) },
+        { t, u: userId, h: sha256(raw) },
       ),
     );
     return raw;
@@ -296,6 +296,10 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
     } finally {
       await setStatus('[User]', userId, 'ACTIVE');
     }
+  });
+
+  test('a token whose tenant differs from its user’s (NULL here, which the FK cannot check) is refused', async () => {
+    expect((await reset(await issue(null))).status).toBe(400);
   });
 
   test('a suspended tenant’s user cannot use a reset link', async () => {

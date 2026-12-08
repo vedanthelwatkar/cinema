@@ -91,6 +91,9 @@ function applyTenantGuard(model, column = 'TenantId') {
       throw new TenantGuardError(`${model.name}.update: ${column} cannot be changed`);
   });
   model.addHook('beforeUpdate', 'tenantGuard', (instance, options) => {
+    // Same rule for a single saved row: under the system context nothing else would stop it.
+    if (instance.changed(column))
+      throw new TenantGuardError(`${model.name}.save: ${column} cannot be changed`);
     assertTransaction(model, 'save', options);
     assertInstanceTenant(model, 'save', instance, column);
   });

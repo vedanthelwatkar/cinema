@@ -125,6 +125,7 @@ function findRefreshToken(tokenHash) {
               t.Status AS TenantStatus
          FROM dbo.RefreshToken r
          JOIN dbo.[User] u ON u.Id = r.UserId
+          AND (u.TenantId = r.TenantId OR (u.TenantId IS NULL AND r.TenantId IS NULL))
          LEFT JOIN dbo.Tenant t ON t.Id = u.TenantId
         WHERE r.TokenHash = :tokenHash`,
       { tokenHash },
@@ -226,6 +227,7 @@ function findPasswordResetUser(tokenHash) {
   return withSystemContext('auth:reset-lookup', async () => {
     const [row] = await select(
       `SELECT u.Email, p.TenantId FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
+          AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
         WHERE p.TokenHash = :tokenHash AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()
           AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
             OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,
@@ -304,6 +306,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
       `UPDATE p SET UsedAtUtc = SYSUTCDATETIME()
        OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
          FROM dbo.PasswordResetToken p JOIN dbo.[User] u WITH (UPDLOCK) ON u.Id = p.UserId
+          AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
         WHERE p.TokenHash = :tokenHash AND (p.TenantId = :tenantId OR (p.TenantId IS NULL AND :tenantId IS NULL))
           AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME() AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
             OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,

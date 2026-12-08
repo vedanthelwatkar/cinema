@@ -47,7 +47,7 @@ data takes `ctx` as its first argument.
   explicit `{ skipTenantCheck: 'reason' }` option, used by platform/jobs, grep-able.)
   A bulk `update` that sets `TenantId` to anything but the transaction's own tenant throws
   too, also under the system context and with `skipTenantCheck` (rows never move between
-  tenants). Models keep their secret-column exclusion even with their own `defaultScope`.
+  tenants); so does saving a loaded row whose `TenantId` was changed. Models keep their secret-column exclusion even with their own `defaultScope`.
 
 ### Layer 2 — SQL Server Row-Level Security
 Defence in depth in case layer 1 has a bug.
@@ -136,7 +136,8 @@ Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
 in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
 never in a body. Rotation is a compare-and-set on the old row; losing that race is
-treated as reuse. Reset links use `ADMIN_APP_URL`; the email goes through
+treated as reuse. A refresh or reset token is honoured only when its `TenantId` equals its
+user's (both NULL for platform admins): the composite FK can't check a NULL tenant. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
 
 Race rules (D30):
