@@ -8,6 +8,7 @@
 //   /api/admin/users, /api/admin/roles — staff users and roles
 //   /api/admin/screens             — screens, seat layouts, seat blocks, online seat rules
 //   /api/admin/movies              — movies and their tabs (classification, credits, distributors, media, …)
+//   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
@@ -23,6 +24,7 @@ const { mountCinemas } = require('./routes/cinemas.routes');
 const { mountUsersAndRoles } = require('./routes/users.routes');
 const { mountScreens } = require('./routes/screens.routes');
 const { mountMovies } = require('./routes/movies.routes');
+const { mountTax } = require('./routes/tax.routes');
 
 /**
  * @param {object} env validated config (src/config.js)
@@ -77,6 +79,7 @@ function createApp(env, deps = {}) {
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx });
+      mountTax(app, { authenticate: auth, tenantContext: ctx });
     },
   });
 }

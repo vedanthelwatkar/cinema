@@ -19,36 +19,44 @@ snapshot and pass it in.
 Ticket prices are **GST-inclusive selling prices** (what the customer pays).
 The engine breaks a selling price down into its components.
 
-## Data model
+## Data model (built: migration `202612091000-tax-policies`, docs/database.md → Tax)
 
 ```
-TaxPolicy          (TenantId, Scope INDIA|STATE|CINEMA, CountryId, StateId NULL, CinemaId NULL,
-                    Name, Version, Status DRAFT|PUBLISHED, EffectiveFromUtc, EffectiveToUtc NULL,
-                    Description, PublishedBy, PublishedAtUtc)
-TaxPolicyGstSlab   (TaxPolicyId, FromPaise, ToPaise NULL, CgstBp, SgstBp)        -- rates in basis points
-TaxPolicyComponent (TaxPolicyId, Type SERVICE_CHARGE|TMC|CESS, AmountPaise, Basis NET|GROSS,
-                    LanguageId NULL)                                              -- NULL = all languages
-TaxPolicyLbet      (TaxPolicyId, Enabled, RateMode FIXED|BY_FILM_TYPE, FixedRateBp,
-                    Method INCLUSIVE|EXCLUSIVE,
-                    DeductCgst, DeductSgst, DeductServiceCharge, DeductTmc, DeductCess)  -- BIT flags
+TaxPolicy          (TenantId, Scope INDIA|STATE, StateId NULL (STATE only), Name, Version,
+                    Status DRAFT|PUBLISHED, EffectiveFromUtc, EffectiveToUtc NULL,
+                    DateBasis SHOW|SALE (Q5), RoundingMode (Q4), Description, PublishedBy, PublishedAtUtc,
+                    LbetEnabled, LbetRateMode FIXED|BY_FILM_TYPE, LbetFixedRateBp, LbetMethod INCLUSIVE|EXCLUSIVE,
+                    LbetDeductCgst, LbetDeductSgst, LbetDeductServiceCharge, LbetDeductTmc, LbetDeductCess)
+TaxPolicyGstSlab   (TaxPolicyId, FromPaise, ToPaise NULL, CgstBp, SgstBp)     -- inclusive ranges, bp
+TaxPolicyComponent (TaxPolicyId, ComponentType SERVICE_CHARGE|TMC|CESS, AmountPaise,
+                    AmountBasis NET|GROSS, LanguageId NULL)                      -- NULL = all languages
 TaxPolicyLbetRate  (TaxPolicyId, FilmType, RateBp)
-ShowTaxRule        (TenantId, CinemaId, AmountPaise, EffectiveFromUtc, EffectiveToUtc NULL, Remarks)
-ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ComputedAtUtc)
+ShowTaxRule        (TenantId, CinemaId, Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc NULL, Remarks)
+ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId)   -- Week 4, with Show
 ```
 
 - Percentages are stored as **basis points** (9% = 900) — integers, no floats.
+- Scope CINEMA from the first sketch is not a policy: the only cinema-level item is show tax,
+  which is its own append-only table (D46).
+- LBET settings are columns on the policy (exactly one per policy), not a 1:1 table.
 - Status shown in the UI (Draft / Scheduled / Active / Expired) is **derived**:
   DRAFT stays DRAFT; a PUBLISHED policy is Scheduled/Active/Expired by comparing
   its dates with now. No job needed to "activate" a policy.
-- Published policies are **immutable**. A change = new version (copy → edit
-  draft → publish). The previous version gets `EffectiveToUtc` set to the new
-  one's `EffectiveFromUtc` in the same transaction.
-- No two published policies for the same scope/state may overlap in time
-  (checked in SQL under an applock).
-- **Publishing is blocked** if the GST slabs leave a gap or overlap in
-  `[0, ∞)`. The spec's known gap (₹105.01–₹117.99, rate not yet decided by the
-  client) must be filled before publish — the UI shows exactly which range is missing.
-- Approval workflows are out of scope; publish permission = `Tax.edit`.
+- **One draft per scope** (filtered unique index on (TenantId, Scope, StateId) WHERE DRAFT; a
+  second → 409 `DRAFT_EXISTS`). Published policies are **immutable** (409 `PUBLISHED`). A change
+  = copy as the next version → edit the draft → publish.
+- **Publish** compare-and-sets the draft's RowVersion first (two publishes of one scope can't
+  both win), then refuses (409, nothing written):
+  - `PUBLISH_BLOCKED` with `problems` while the GST slabs (India) leave a gap or overlap in
+    `[0, ∞)` or LBET is incomplete (a fixed rate, or a rate for every film type). The spec's
+    known gap (₹105.01–₹117.99, Q3) is reported as `{ type: GAP, fromPaise: 10501, toPaise: 11799 }`
+    and stays blocking until the client gives the rate — no default is assumed. `GET` on a draft
+    returns the same `problems`, so the UI shows the missing range before anyone presses Publish.
+  - `OVERLAP` if the new version doesn't start after the latest published one of its scope;
+    `BACKDATED` if it starts in the past (5-minute grace) while an earlier version exists.
+  - Otherwise the previous version's `EffectiveToUtc` becomes the new one's `EffectiveFromUtc`,
+    so published versions of a scope never overlap.
+- Approval workflows are out of scope; publish permission = `Tax:edit`.
 - The service-charge-by-language variant seen in one Maharashtra mockup is
   supported via `TaxPolicyComponent.LanguageId` (open question — see decisions.md).
 
@@ -58,7 +66,7 @@ Input from booking-core: `cinemaId, movieId, showId, sellingPricePaise, atUtc`
 see decisions.md). Derived: state from cinema, film type + language from movie/show.
 - India policy: scope INDIA, published, effective at `atUtc`.
 - State policy: scope STATE for the cinema's state, effective at `atUtc` (may be none → no state components).
-- Movie tax exemption (`MovieTaxExemption`) for that state/date applies on top (open question: which components does "tax-free" waive?).
+- Movie tax exemption: not built (D45h); Q7 asks which components "tax-free" waives.
 
 Load both policies with their child rows in **one** query per policy (or one
 combined query); never per-component queries.
@@ -113,22 +121,45 @@ LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
 `TaxPolicyIdState`. Reports read the snapshot — never recompute history.
 
 ## Show tax
-- `closeShows` job: for each show past start + grace with no ShowTaxCharge,
-  count CONFIRMED seats; insert `ShowTaxCharge` with the rule effective at show
-  start if count > 0, else amount 0. Unique on ShowId → idempotent.
+- `ShowTaxRule` per cinema, **append-only** (the spec: "the old record should never be
+  overwritten"): a new rule must start after the cinema's latest rule (409 `OVERLAP`) and not in
+  the past once a rule exists (409 `BACKDATED`); the latest rule's `EffectiveToUtc` becomes the
+  new rule's start. Version = previous + 1 (unique per cinema, so concurrent adds → one 409
+  `STALE_WRITE`). Cinema-restricted staff list and add only their cinemas' rules.
+- Week 4 (with Show): `closeShows` job — for each show past start + grace with no ShowTaxCharge,
+  count CONFIRMED seats; insert `ShowTaxCharge` with the rule effective at show start
+  (`showTaxAmount(rule, ticketsSold)`: the amount if ≥ 1 ticket, else 0). Unique on ShowId → idempotent.
+- Show tax is never split across tickets.
 - Cancellations after closure don't change it (open question for the client).
 
-## Admin features
-- Policy list with derived status, filters by scope/state/status.
-- Create/edit draft (stepper as in mockups: basic → GST slabs → components →
-  LBET → summary), publish, copy as new version.
-- **Simulator** endpoint `POST /api/admin/tax/simulate` — same calculator, any
-  cinema/movie/price/date, shows which policies were used. Also used by the show
-  form's "tax preview".
+## Admin API (`/api/admin/tax`, module `Tax`)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/policies` | `scope`, `stateId`, derived `status` filters; sort effectiveFrom/version/name |
+| POST | `/policies` | new draft (`scope`, `stateId` for STATE, content below) |
+| GET | `/policies/:id` | with `slabs`, `components`, `lbet`, `lbetRates`, `problems` |
+| PUT | `/policies/:id` | replace the draft's content with its `rowVersion` |
+| POST | `/policies/:id/copy` | next version of the scope as a draft (optional `name`) |
+| POST | `/policies/:id/publish` | `{ rowVersion }`; see Publish above |
+| DELETE | `/policies/:id?rowVersion=` | discard a draft |
+| GET/POST | `/show-tax-rules` | list (`cinemaId`), append a rule |
+| POST | `/simulate` | read-only (`Tax:read`) |
+
+Content: `name, effectiveFromUtc, effectiveToUtc, dateBasis, roundingMode, description, slabs[]`
+(India only), `components[]` (state only), `lbet { enabled, rateMode, fixedRateBp, method,
+deduct*, rates[] }` (state only). Instants need `Z` or an offset.
+
+**Simulator** `POST /simulate { cinemaId, movieId | filmType, languageId, sellingPricePaise,
+showAtUtc, saleAtUtc?, draftPolicyId? }`: picks the published India policy and the cinema's
+state policy with `selectPolicy` (or a draft in place of its scope, to test before publishing),
+returns the breakup, the policies used (`{ id, name, version, status }`) and the show tax rule
+effective at show start (listed per show, not added to the ticket). No slab for the price,
+missing policy or a price that can't carry its charges → 422 `UNPROCESSABLE` with `reason`.
 
 ## Tests (`packages/tax`)
 - Pure unit tests, table-driven: slabs at boundaries (₹105.00, ₹118.00), each
   state config, NET vs GROSS inputs, inclusive vs exclusive LBET, film types,
   rounding always sums to P.
-- Golden tests from client-confirmed examples (add when received).
+- Golden tests from client-confirmed examples: `test.todo` until Q4 is answered.
 - Policy selection: before/at/after effective boundaries, scheduled future policy, gap detection.

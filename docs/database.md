@@ -171,7 +171,7 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `ShowTaxRule` (CinemaId (composite FK), Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc,
   Remarks, RowVersion); unique (cinema, version) and (cinema, EffectiveFromUtc)
 - `ShowTaxCharge` (ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId): Week 4, with Show
-- `MovieTaxExemption`: not built (D45h, Q24 asks which components "tax-free" waives)
+- `MovieTaxExemption`: not built (D45h, Q7 asks which components "tax-free" waives)
 
 ### Booking & payments — see booking-engine.md / payments.md
 - `Customer` (TenantId, Email UNIQUE per tenant, PasswordHash, Name, Mobile, Status)

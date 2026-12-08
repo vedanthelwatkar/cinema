@@ -78,8 +78,10 @@ function routeTable({ base, tag, routes }) {
         parameters: parameters(r.schema),
         responses,
       };
-      if (r.schema && r.schema.body)
-        op.requestBody = { required: true, ...json(toOpenApi(Joi.object(r.schema.body))) };
+      if (r.schema && r.schema.body) {
+        const body = Joi.isSchema(r.schema.body) ? r.schema.body : Joi.object(r.schema.body);
+        op.requestBody = { required: true, ...json(toOpenApi(body)) };
+      }
       paths[p] = { ...(paths[p] || {}), [r.method]: op };
     }
     return paths;

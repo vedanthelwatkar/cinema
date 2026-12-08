@@ -1,0 +1,459 @@
+'use strict';
+// Tax policies, show tax rules and the simulator through the real app over the fake DB:
+// 400 / 403 / tenant B → 404 per endpoint, draft → publish with the Q3 gap blocking it, the
+// previous version closed at the new one's start, immutability, append-only show tax rules,
+// cinema scope, the simulator's breakup and policy references, list query counts.
+// The same flows against SQL Server: tax.int.test.js.
+jest.mock('@cbp/db', () =>
+  require('./fakeDb').createFakeDb({
+    TaxPolicy: { UQ_TaxPolicy_TenantId_Scope_StateId_Version: ['TenantId', 'Scope', 'StateId', 'Version'] },
+    TaxPolicyGstSlab: {},
+    TaxPolicyComponent: {},
+    TaxPolicyLbetRate: {},
+    ShowTaxRule: {
+      UQ_ShowTaxRule_TenantId_CinemaId_Version: ['TenantId', 'CinemaId', 'Version'],
+    },
+    State: {},
+    Language: {},
+    Cinema: {},
+    Movie: {},
+  }),
+);
+jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
+
+const request = require('supertest');
+const db = require('@cbp/db');
+const { audit } = require('@cbp/common/audit');
+const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+
+const BASE = '/api/admin/tax';
+const M = db.__models;
+const as = (p, req) => req.set('Authorization', bearer(p));
+const seed = (r) => ({ IsActive: true, CreatedAtUtc: new Date(), UpdatedAtUtc: new Date(), ...r });
+const DAY = 86400000;
+const future = (days) => new Date(Date.now() + days * DAY).toISOString();
+const SPEC_SLABS = [
+  { fromPaise: 0, toPaise: 10500, cgstBp: 250, sgstBp: 250 },
+  { fromPaise: 11800, toPaise: null, cgstBp: 900, sgstBp: 900 },
+];
+const GAP_SLAB = { fromPaise: 10501, toPaise: 11799, cgstBp: 600, sgstBp: 600 };
+
+let app;
+beforeEach(() => {
+  for (const mdl of Object.values(M)) mdl.rows.length = 0;
+  audit.mockClear();
+  M.State.rows.push(
+    seed({ Id: 18, Name: 'Kerala' }),
+    seed({ Id: 33, Name: 'Tamil Nadu' }),
+    seed({ Id: 99, IsActive: false }),
+  );
+  M.Language.rows.push(seed({ Id: 1 }), seed({ Id: 2, IsActive: false }));
+  M.Cinema.rows.push(
+    seed({ Id: 100, TenantId: 10, StateId: 18 }),
+    seed({ Id: 200, TenantId: 10, StateId: 33 }),
+    seed({ Id: 300, TenantId: 20, StateId: 18 }),
+  );
+  M.Movie.rows.push(seed({ Id: 7, TenantId: 10, Title: 'Film', FilmType: 'HOLLYWOOD' }));
+  app = makeApp();
+});
+
+const india = (extra = {}) => ({
+  scope: 'INDIA',
+  name: 'India GST',
+  effectiveFromUtc: '2026-04-01T00:00:00Z',
+  slabs: SPEC_SLABS,
+  ...extra,
+});
+const kerala = (extra = {}) => ({
+  scope: 'STATE',
+  stateId: 18,
+  name: 'Kerala',
+  effectiveFromUtc: '2026-04-01T00:00:00Z',
+  components: [
+    { componentType: 'SERVICE_CHARGE', amountPaise: 900, amountBasis: 'GROSS' },
+    { componentType: 'TMC', amountPaise: 300, amountBasis: 'NET' },
+    { componentType: 'CESS', amountPaise: 300, amountBasis: 'NET' },
+  ],
+  lbet: {
+    enabled: true,
+    rateMode: 'FIXED',
+    fixedRateBp: 850,
+    method: 'INCLUSIVE',
+    deductCgst: true,
+    deductSgst: true,
+    deductServiceCharge: true,
+    deductTmc: true,
+    deductCess: true,
+  },
+  ...extra,
+});
+const create = (p, body) => as(p, request(app).post(`${BASE}/policies`)).send(body);
+const publish = (p, pol) =>
+  as(p, request(app).post(`${BASE}/policies/${pol.id}/publish`)).send({ rowVersion: pol.rowVersion });
+const update = (p, pol, body) =>
+  as(p, request(app).put(`${BASE}/policies/${pol.id}`)).send({ rowVersion: pol.rowVersion, ...body });
+const content = (body) => {
+  const { scope, stateId, ...rest } = body; // eslint-disable-line no-unused-vars
+  return rest;
+};
+
+describe('tax policies', () => {
+  test('the spec GST table (₹105.01–₹117.99 undecided) is a valid draft but cannot be published (Q3)', async () => {
+    const d = await create(ADMIN_A, india());
+    expect(d.status).toBe(201);
+    expect(d.body).toMatchObject({
+      version: 1,
+      status: 'DRAFT',
+      displayStatus: 'DRAFT',
+      dateBasis: 'SHOW',
+      roundingMode: 'HALF_UP',
+    });
+    expect(d.body.problems.slabs).toEqual([{ type: 'GAP', fromPaise: 10501, toPaise: 11799 }]);
+    const blocked = await publish(ADMIN_A, d.body);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.details).toMatchObject({
+      reason: 'PUBLISH_BLOCKED',
+      problems: { slabs: [{ type: 'GAP', fromPaise: 10501, toPaise: 11799 }] },
+    });
+    const fixed = await update(ADMIN_A, d.body, content(india({ slabs: [...SPEC_SLABS, GAP_SLAB] })));
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.problems.slabs).toEqual([]);
+    const pub = await publish(ADMIN_A, fixed.body);
+    expect(pub.status).toBe(200);
+    expect(pub.body).toMatchObject({ status: 'PUBLISHED', displayStatus: 'ACTIVE', publishedBy: 1 });
+    expect(audit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'TAX_POLICY_PUBLISHED' }),
+    );
+    // Immutable: edit, publish again and discard are refused.
+    expect((await update(ADMIN_A, pub.body, content(india()))).body.error.details).toMatchObject({
+      reason: 'PUBLISHED',
+    });
+    expect((await publish(ADMIN_A, pub.body)).body.error.details).toMatchObject({ reason: 'PUBLISHED' });
+    const del = await as(
+      ADMIN_A,
+      request(app).delete(
+        `${BASE}/policies/${pub.body.id}?rowVersion=${encodeURIComponent(pub.body.rowVersion)}`,
+      ),
+    );
+    expect(del.status).toBe(409);
+  });
+
+  test('copy → new version; publishing it closes the previous one; earlier or past starts are refused', async () => {
+    const v1 = (await create(ADMIN_A, india({ slabs: [...SPEC_SLABS, GAP_SLAB] }))).body;
+    const p1 = (await publish(ADMIN_A, v1)).body;
+    const v2 = await as(ADMIN_A, request(app).post(`${BASE}/policies/${p1.id}/copy`)).send({
+      name: 'India GST 2027',
+    });
+    expect(v2.status).toBe(201);
+    expect(v2.body).toMatchObject({ version: 2, status: 'DRAFT', name: 'India GST 2027', slabs: p1.slabs });
+    // Starts before v1 → OVERLAP.
+    expect((await publish(ADMIN_A, v2.body)).body.error.details).toMatchObject({ reason: 'OVERLAP' });
+    const past = await update(
+      ADMIN_A,
+      v2.body,
+      content(india({ name: 'x', effectiveFromUtc: '2026-06-01T00:00:00Z', slabs: p1.slabs })),
+    );
+    expect((await publish(ADMIN_A, past.body)).body.error.details).toMatchObject({ reason: 'BACKDATED' });
+    const from = future(30);
+    const later = await update(
+      ADMIN_A,
+      past.body,
+      content(india({ name: 'x', effectiveFromUtc: from, slabs: p1.slabs })),
+    );
+    const p2 = await publish(ADMIN_A, later.body);
+    expect(p2.status).toBe(200);
+    expect(p2.body.displayStatus).toBe('SCHEDULED');
+    const old = await as(ADMIN_A, request(app).get(`${BASE}/policies/${p1.id}`));
+    expect(old.body.effectiveToUtc).toBe(from);
+    // Copy again: v3 is the scope's draft (one-draft-per-scope is a filtered index: tax.int.test.js).
+    await as(ADMIN_A, request(app).post(`${BASE}/policies/${p1.id}/copy`)).send({});
+    const list = await as(ADMIN_A, request(app).get(`${BASE}/policies?status=SCHEDULED`));
+    expect(list.body.items.map((x) => x.version)).toEqual([2]);
+    expect(
+      (await as(ADMIN_A, request(app).get(`${BASE}/policies?status=ACTIVE`))).body.items.map(
+        (x) => x.version,
+      ),
+    ).toEqual([1]);
+    expect(
+      (await as(ADMIN_A, request(app).get(`${BASE}/policies?status=DRAFT`))).body.items.map((x) => x.version),
+    ).toEqual([3]);
+  });
+
+  test('state policy: LBET by film type needs every film type; India carries no components; inactive refs → 400', async () => {
+    const tn = kerala({
+      stateId: 33,
+      name: 'Tamil Nadu',
+      lbet: {
+        ...kerala().lbet,
+        rateMode: 'BY_FILM_TYPE',
+        fixedRateBp: null,
+        deductCess: false,
+        rates: [{ filmType: 'REGIONAL', rateBp: 800 }],
+      },
+    });
+    const d = await create(ADMIN_A, tn);
+    expect(d.status).toBe(201);
+    expect(d.body.problems.lbet).toEqual([
+      { type: 'MISSING_FILM_TYPE_RATE', filmType: 'HOLLYWOOD' },
+      { type: 'MISSING_FILM_TYPE_RATE', filmType: 'OTHERS' },
+    ]);
+    expect((await publish(ADMIN_A, d.body)).body.error.details.reason).toBe('PUBLISH_BLOCKED');
+    for (const [body, path] of [
+      [india({ components: kerala().components }), 'body.components'],
+      [india({ lbet: kerala().lbet }), 'body.lbet.enabled'],
+      [kerala({ slabs: SPEC_SLABS }), 'body.slabs'],
+      [kerala({ stateId: 99 }), 'body.stateId'],
+      [
+        kerala({ components: [{ componentType: 'TMC', amountPaise: 1, amountBasis: 'NET', languageId: 2 }] }),
+        'body.components.0.languageId',
+      ],
+      [kerala({ effectiveToUtc: '2026-01-01T00:00:00Z' }), 'body.effectiveToUtc'],
+    ]) {
+      const r = await create(ADMIN_A, body);
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain(path);
+    }
+    for (const body of [
+      india({ stateId: 18 }),
+      kerala({ stateId: undefined }),
+      india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 10001, sgstBp: 0 }] }),
+      india({ slabs: [{ fromPaise: 1.5, toPaise: null, cgstBp: 1, sgstBp: 0 }] }),
+      india({ effectiveFromUtc: '2026-04-01T00:00:00' }),
+      kerala({ components: [{ componentType: 'GST', amountPaise: 1, amountBasis: 'NET' }] }),
+    ])
+      expect((await create(ADMIN_A, body)).status).toBe(400);
+  });
+
+  test('tenant B → 404, no Tax permission → 403 on every endpoint; stale rowVersion → 409', async () => {
+    const d = (await create(ADMIN_A, india())).body;
+    const rvq = `?rowVersion=${encodeURIComponent(d.rowVersion)}`;
+    for (const [method, url, body] of [
+      ['get', `${BASE}/policies/${d.id}`],
+      ['put', `${BASE}/policies/${d.id}`, { rowVersion: d.rowVersion, ...content(india()) }],
+      ['post', `${BASE}/policies/${d.id}/copy`, {}],
+      ['post', `${BASE}/policies/${d.id}/publish`, { rowVersion: d.rowVersion }],
+      ['delete', `${BASE}/policies/${d.id}${rvq}`],
+    ]) {
+      expect((await as(ADMIN_B, request(app)[method](url)).send(body)).status).toBe(404);
+      expect((await as(BOX_A, request(app)[method](url)).send(body)).status).toBe(403);
+    }
+    for (const [method, url] of [
+      ['get', `${BASE}/policies`],
+      ['post', `${BASE}/policies`],
+      ['get', `${BASE}/show-tax-rules`],
+      ['post', `${BASE}/show-tax-rules`],
+      ['post', `${BASE}/simulate`],
+    ])
+      expect((await as(BOX_A, request(app)[method](url)).send({})).status).toBe(403);
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/policies`))).body.items).toEqual([]);
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/policies/abc`))).status).toBe(400);
+    const stale = await as(ADMIN_A, request(app).put(`${BASE}/policies/${d.id}`)).send({
+      rowVersion: Buffer.alloc(8).toString('base64'),
+      ...content(india()),
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    const gone = await as(ADMIN_A, request(app).delete(`${BASE}/policies/${d.id}${rvq}`));
+    expect(gone.status).toBe(204);
+    expect(M.TaxPolicy.rows).toHaveLength(0);
+    expect(M.TaxPolicyGstSlab.rows).toHaveLength(0);
+  });
+
+  test('list: query count does not grow with page size; sort allow-listed', async () => {
+    for (let s = 1; s <= 12; s += 1) {
+      M.State.rows.push(seed({ Id: 500 + s }));
+      await create(ADMIN_A, kerala({ stateId: 500 + s, name: `S${s}` }));
+    }
+    const count = async (size) => {
+      db.__calls.n = 0;
+      const r = await as(ADMIN_A, request(app).get(`${BASE}/policies?pageSize=${size}&sort=name`));
+      expect(r.status).toBe(200);
+      return db.__calls.n;
+    };
+    expect(await count(1)).toBe(await count(100));
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/policies?sort=description`))).status).toBe(400);
+  });
+});
+
+describe('show tax rules', () => {
+  const add = (p, body) => as(p, request(app).post(`${BASE}/show-tax-rules`)).send(body);
+
+  test('append-only per cinema: first rule any date, next must start later and not in the past; previous closed', async () => {
+    const r1 = await add(ADMIN_A, {
+      cinemaId: 100,
+      amountPaise: 10000,
+      effectiveFromUtc: '2026-04-01T00:00:00Z',
+    });
+    expect(r1.status).toBe(201);
+    expect(r1.body).toMatchObject({ version: 1, amountPaise: 10000, effectiveToUtc: null });
+    expect(
+      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: '2026-03-01T00:00:00Z' })).body
+        .error.details.reason,
+    ).toBe('OVERLAP');
+    expect(
+      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: '2026-06-01T00:00:00Z' })).body
+        .error.details.reason,
+    ).toBe('BACKDATED');
+    const from = future(10);
+    const r2 = await add(ADMIN_A, {
+      cinemaId: 100,
+      amountPaise: 12500,
+      effectiveFromUtc: from,
+      remarks: 'revised',
+    });
+    expect(r2.body).toMatchObject({ version: 2, effectiveFromUtc: from });
+    const list = await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules?cinemaId=100`));
+    expect(list.body.items.map((x) => [x.version, x.effectiveToUtc])).toEqual([
+      [2, null],
+      [1, from],
+    ]);
+    for (const body of [
+      { cinemaId: 300, amountPaise: 1, effectiveFromUtc: from },
+      { cinemaId: 100, amountPaise: -1, effectiveFromUtc: from },
+      { cinemaId: 100, amountPaise: 1.5, effectiveFromUtc: from },
+      { cinemaId: 100, amountPaise: 1 },
+    ])
+      expect((await add(ADMIN_A, body)).status).toBe(400);
+    expect((await as(ADMIN_B, request(app).get(`${BASE}/show-tax-rules`))).body.items).toEqual([]);
+  });
+
+  test('cinema-restricted staff see and add only their cinemas', async () => {
+    await add(ADMIN_A, { cinemaId: 200, amountPaise: 7500, effectiveFromUtc: '2026-04-01T00:00:00Z' });
+    ADMIN_A.cinemaIds = [100];
+    try {
+      expect((await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules`))).body.items).toEqual([]);
+      expect((await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules?cinemaId=200`))).body.items).toEqual(
+        [],
+      );
+      expect(
+        (await add(ADMIN_A, { cinemaId: 200, amountPaise: 1, effectiveFromUtc: future(5) })).status,
+      ).toBe(400);
+      expect(
+        (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: future(5) })).status,
+      ).toBe(201);
+    } finally {
+      ADMIN_A.cinemaIds = null;
+    }
+  });
+});
+
+describe('simulator', () => {
+  const sim = (p, body) => as(p, request(app).post(`${BASE}/simulate`)).send(body);
+
+  async function published() {
+    const i = (await create(ADMIN_A, india({ slabs: [...SPEC_SLABS, GAP_SLAB] }))).body;
+    await publish(ADMIN_A, i);
+    const k = (await create(ADMIN_A, kerala())).body;
+    await publish(ADMIN_A, k);
+    await as(ADMIN_A, request(app).post(`${BASE}/show-tax-rules`)).send({
+      cinemaId: 100,
+      amountPaise: 10000,
+      effectiveFromUtc: '2026-04-01T00:00:00Z',
+    });
+    return { i, k };
+  }
+
+  test('Kerala cinema: India + Kerala policies, breakup adds up, film type from the movie, show tax listed', async () => {
+    const { i, k } = await published();
+    const r = await sim(ADMIN_A, {
+      cinemaId: 100,
+      movieId: 7,
+      sellingPricePaise: 20000,
+      showAtUtc: '2026-12-20T13:30:00Z',
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      filmType: 'HOLLYWOOD',
+      gst: { cgstPaise: 1526, sgstPaise: 1525 },
+      lbet: { basePaise: 15586, rateBp: 850, amountPaise: 1221 },
+      policies: { india: { id: i.id, version: 1 }, state: { id: k.id, name: 'Kerala', version: 1 } },
+      showTax: { amountPaise: 10000, version: 1, perShow: true },
+    });
+    const parts =
+      r.body.gst.cgstPaise +
+      r.body.gst.sgstPaise +
+      r.body.components.reduce((s, c) => s + c.netPaise, 0) +
+      r.body.lbet.amountPaise +
+      r.body.netTicketPaise;
+    expect(parts).toBe(20000);
+    // Tamil Nadu cinema: no TN policy yet → GST only, no show tax rule.
+    const tn = await sim(ADMIN_A, {
+      cinemaId: 200,
+      filmType: 'REGIONAL',
+      sellingPricePaise: 20000,
+      showAtUtc: '2026-12-20T13:30:00Z',
+    });
+    expect(tn.body).toMatchObject({ policies: { state: null }, lbet: { applied: false }, showTax: null });
+  });
+
+  test('a draft can be tested in place of its scope; before any policy → 422; bad input → 400; other tenant → 400', async () => {
+    await published();
+    const draft = (
+      await as(ADMIN_A, request(app).post(`${BASE}/policies/${M.TaxPolicy.rows[1].Id}/copy`)).send({})
+    ).body;
+    const changed = await update(
+      ADMIN_A,
+      draft,
+      content(kerala({ lbet: { ...kerala().lbet, fixedRateBp: 1000 } })),
+    );
+    const r = await sim(ADMIN_A, {
+      cinemaId: 100,
+      filmType: 'OTHERS',
+      sellingPricePaise: 20000,
+      showAtUtc: '2026-12-20T13:30:00Z',
+      draftPolicyId: changed.body.id,
+    });
+    expect(r.body.lbet.rateBp).toBe(1000);
+    expect(r.body.policies.state).toMatchObject({ version: 2, status: 'DRAFT' });
+    const wrongState = await sim(ADMIN_A, {
+      cinemaId: 200,
+      sellingPricePaise: 1,
+      showAtUtc: '2026-12-20T13:30:00Z',
+      draftPolicyId: changed.body.id,
+    });
+    expect(wrongState.status).toBe(400);
+    const early = await sim(ADMIN_A, {
+      cinemaId: 100,
+      sellingPricePaise: 20000,
+      showAtUtc: '2025-01-01T00:00:00Z',
+    });
+    expect(early.status).toBe(422);
+    expect(early.body.error.details.reason).toBe('NO_INDIA_POLICY');
+    const cheap = await sim(ADMIN_A, {
+      cinemaId: 100,
+      filmType: 'OTHERS',
+      sellingPricePaise: 500,
+      showAtUtc: '2026-12-20T13:30:00Z',
+    });
+    expect(cheap.status).toBe(422);
+    expect(cheap.body.error.details.reason).toBe('PRICE_BELOW_CHARGES');
+    for (const body of [
+      { cinemaId: 300, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' },
+      { cinemaId: 100, movieId: 999, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' },
+      {
+        cinemaId: 100,
+        movieId: 7,
+        filmType: 'OTHERS',
+        sellingPricePaise: 100,
+        showAtUtc: '2026-12-20T13:30:00Z',
+      },
+      { cinemaId: 100, sellingPricePaise: -1, showAtUtc: '2026-12-20T13:30:00Z' },
+      { cinemaId: 100, sellingPricePaise: 100 },
+    ])
+      expect((await sim(ADMIN_A, body)).status).toBe(400);
+    expect(
+      (await sim(ADMIN_B, { cinemaId: 100, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await sim(ADMIN_B, {
+          cinemaId: 100,
+          sellingPricePaise: 100,
+          showAtUtc: '2026-12-20T13:30:00Z',
+          draftPolicyId: changed.body.id,
+        })
+      ).status,
+    ).toBe(400);
+  });
+});

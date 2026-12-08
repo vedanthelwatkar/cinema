@@ -10,5 +10,7 @@
     "gen:spec": "node ../../scripts/gen-spec.js backoffice",
     "platform:create-admin": "node scripts/create-platform-admin.js"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@cbp/tax": "*"
+  }
 }

@@ -8,6 +8,7 @@ const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } =
 const { COMPANY, BRAND } = require('./masters/companyMasters');
 const { DISTRIBUTOR, PERSON, MOVIE } = require('./masters/movieMasters');
 const { moviesOpenApi } = require('./routes/movies.routes');
+const { taxOpenApi } = require('./routes/tax.routes');
 const { CINEMA } = require('./masters/cinemaMasters');
 const { operatingHours } = require('./routes/cinemas.routes');
 const { filmTerritoryStates, companyTabs } = require('./routes/masters.routes');
@@ -281,6 +282,9 @@ module.exports = function generatedOpenApi() {
   const moviesSpec = moviesOpenApi();
   Object.assign(paths, moviesSpec.paths);
   Object.assign(schemas, moviesSpec.schemas);
+  const taxSpec = taxOpenApi();
+  Object.assign(paths, taxSpec.paths);
+  Object.assign(schemas, taxSpec.schemas);
   const usersSpec = usersOpenApi();
   Object.assign(paths, usersSpec.paths);
   Object.assign(schemas, usersSpec.schemas);

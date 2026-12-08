@@ -104,8 +104,13 @@ function createFakeDb(specs, opts = {}) {
         const { where } = opts;
         calls.n += 1;
         note(name, 'findOne', opts);
-        const r = rows.find((x) => matches(x, where) && includeOk(name, x, opts.include));
-        return r ? wrap(r) : null;
+        const hit = rows.filter((x) => matches(x, where) && includeOk(name, x, opts.include));
+        if (opts.order && opts.order[0]) {
+          const [[col, dir]] = opts.order;
+          const v = (x) => (x[col] instanceof Date ? x[col].getTime() : x[col]);
+          hit.sort((a, c) => (v(a) > v(c) ? 1 : v(a) < v(c) ? -1 : 0) * (dir === 'DESC' ? -1 : 1));
+        }
+        return hit[0] ? wrap(hit[0]) : null;
       },
       async findAll(opts) {
         const { where, order } = opts;
