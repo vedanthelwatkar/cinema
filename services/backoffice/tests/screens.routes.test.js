@@ -146,8 +146,8 @@ beforeEach(() => {
     seed({ Id: 4, TenantId: 20, Name: 'B Gold' }),
   );
   M.SalesChannel.rows.push(
-    seed({ Id: 1, TenantId: 10, Code: 'WEB', ChannelType: 'ONLINE' }),
-    seed({ Id: 2, TenantId: 10, Code: 'POS', ChannelType: 'OFFLINE' }),
+    seed({ Id: 1, TenantId: 10, Code: 'KIOSK', ChannelType: 'ONLINE' }),
+    seed({ Id: 2, TenantId: 10, Code: 'COUNTER', ChannelType: 'OFFLINE' }),
   );
   M.MovieFormat.rows.push(
     seed({ Id: 1, Code: '2D' }),
@@ -658,8 +658,8 @@ describe('online seat rules', () => {
     });
     expect(off.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'online seat rule' });
     const offline = await as(ADMIN_A, request(app).put('/api/admin/masters/sales-channels/1')).send({
-      name: 'Web',
-      code: 'WEB',
+      name: 'Kiosk',
+      code: 'KIOSK',
       channelType: 'OFFLINE',
       rowVersion: rv(M.SalesChannel.rows[0]),
     });

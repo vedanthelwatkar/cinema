@@ -45,6 +45,9 @@ data takes `ctx` as its first argument.
   every tenant model **throws** if the query's `where` lacks `TenantId`. Catches
   forgotten scopes in tests instead of in production. (Bypass only with an
   explicit `{ skipTenantCheck: 'reason' }` option, used by platform/jobs, grep-able.)
+  A bulk `update` that sets `TenantId` to anything but the transaction's own tenant throws
+  too, also under the system context and with `skipTenantCheck` (rows never move between
+  tenants). Models keep their secret-column exclusion even with their own `defaultScope`.
 
 ### Layer 2 — SQL Server Row-Level Security
 Defence in depth in case layer 1 has a bug.

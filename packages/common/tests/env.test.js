@@ -36,8 +36,12 @@ describe('env', () => {
   test('R11: production requires at least one CORS origin (missing or empty fails the boot)', () => {
     const prod = { ...base, NODE_ENV: 'production' };
     expect(() => loadEnv([parts.base], prod)).toThrow(/CORS_ALLOWED_ORIGINS/);
-    expect(() => loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: '' })).toThrow(/CORS_ALLOWED_ORIGINS/);
-    expect(() => loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: ' , ' })).toThrow(/CORS_ALLOWED_ORIGINS/);
+    expect(() => loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: '' })).toThrow(
+      /CORS_ALLOWED_ORIGINS/,
+    );
+    expect(() => loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: ' , ' })).toThrow(
+      /CORS_ALLOWED_ORIGINS/,
+    );
     const ok = loadEnv([parts.base], { ...prod, CORS_ALLOWED_ORIGINS: 'https://admin.example.test' });
     expect(ok.CORS_ALLOWED_ORIGINS_LIST).toEqual(['https://admin.example.test']);
     expect(loadEnv([parts.base], base).CORS_ALLOWED_ORIGINS_LIST).toEqual([]);

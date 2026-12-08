@@ -1,7 +1,7 @@
 'use strict';
 // In-memory, per-process limits (no Redis; see tenancy-and-security.md → Rate limiting).
 // req.ip is correct only because app.set('trust proxy', env.TRUST_PROXY).
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { RateLimitedError } = require('./errors');
 
 function limiter({ windowMs, limit, keyGenerator, skipSuccessfulRequests = false }) {
@@ -26,7 +26,8 @@ const loginLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...
 function principalKey(req) {
   const c = req.ctx;
   const id = c && (c.userId || c.customerId || c.partnerId);
-  return c && c.principalType && id ? `${c.principalType}:${id}` : `ip:${req.ip}`;
+  // ipKeyGenerator groups an IPv6 client's /56, so rotating addresses doesn't reset the count.
+  return c && c.principalType && id ? `${c.principalType}:${id}` : `ip:${ipKeyGenerator(req.ip)}`;
 }
 
 /**

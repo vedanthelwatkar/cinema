@@ -80,6 +80,16 @@ function applyTenantGuard(model, column = 'TenantId') {
       assertWhere(model, op, options, column);
     });
   }
+  // A bulk update never moves rows to another tenant (R15). RLS blocks it in a tenant
+  // transaction; under the system context (Bypass) nothing else would, so it is refused here
+  // even with skipTenantCheck. Setting it to the transaction's own tenant is a no-op and passes.
+  model.addHook('beforeBulkUpdate', 'tenantGuardSet', (options) => {
+    const values = options.attributes || {};
+    if (!Object.prototype.hasOwnProperty.call(values, column)) return;
+    const s = scope();
+    if (!s || s.system || values[column] !== s.tenantId)
+      throw new TenantGuardError(`${model.name}.update: ${column} cannot be changed`);
+  });
   model.addHook('beforeUpdate', 'tenantGuard', (instance, options) => {
     assertTransaction(model, 'save', options);
     assertInstanceTenant(model, 'save', instance, column);
