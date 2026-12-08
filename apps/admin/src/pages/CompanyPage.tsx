@@ -70,7 +70,8 @@ async function saveBlob(blob: Blob, name: string) {
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Later, not now: Firefox and Safari abort a download whose URL is revoked straight away.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Upload a PDF into a document row: sets the row's filePath and (if blank) its fileName. */

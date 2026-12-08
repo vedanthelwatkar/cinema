@@ -34,3 +34,15 @@ test('PAN, CIN, LLPIN, TAN, FSSAI shapes', () => {
   expect(india.isFssai('11520013000456')).toBe(true);
   expect(india.isFssai('1152001300045')).toBe(false);
 });
+
+describe('R31: GSTIN state code', () => {
+  const india = require('../src/india');
+  const withCheck = (first14) => first14 + india.gstinCheckChar(first14);
+  test('00 and codes outside 01–38, 97, 99 are not valid state codes', () => {
+    expect(india.isGstin(withCheck('27AAPFU0939F1Z'))).toBe(true);
+    expect(india.isGstin(withCheck('97AAPFU0939F1Z'))).toBe(true);
+    expect(india.isGstin(withCheck('00AAPFU0939F1Z'))).toBe(false);
+    expect(india.isGstin(withCheck('39AAPFU0939F1Z'))).toBe(false);
+    expect(india.isGstin(withCheck('50AAPFU0939F1Z'))).toBe(false);
+  });
+});

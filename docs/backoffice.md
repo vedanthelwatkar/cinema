@@ -84,7 +84,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
   RowVersion (same as film-territory states), so ids change on every save (D37):
   - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`. The
-    GSTIN check digit must match; its first two digits must equal the state's
+    GSTIN check digit must match and its state code be 01–38, 97 or 99 (never 00); its first
+    two digits must equal the state's
     `GstStateCode`; its PAN part must equal the company PAN. One per state per company; a
     GSTIN is unique per tenant.
   - `contacts` (≤ 20): name, designation, email, phone, mobile, `isPrimary` (at most one).

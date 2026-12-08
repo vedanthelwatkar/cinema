@@ -65,7 +65,9 @@ function errorHandler({ log = logger } = {}) {
 }
 
 function routePattern(req) {
-  if (req.route && req.route.path) return `${req.baseUrl || ''}${req.route.path}`;
+  // createRouter saves the mount path in routerBase: Express has reset baseUrl by the time the
+  // app-level error handler runs.
+  if (req.route && req.route.path) return `${req.routerBase || req.baseUrl || ''}${req.route.path}`;
   return 'unmatched';
 }
 
