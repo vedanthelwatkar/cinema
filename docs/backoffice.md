@@ -151,8 +151,9 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
   opensAt` = closes after midnight, no times on a closed day. Replaced in one transaction
   that compare-and-sets the cinema's RowVersion.
-- Deactivate only if no future published shows. **Not enforced yet**: needs `Show`
-  (Week 3); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
+- Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
+  no future published show exists. The show part is **not enforced yet**: it needs `Show`
+  (Week 4); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
   `tests/cinema.routes.test.js`.
 
 ## Screens & seat layout

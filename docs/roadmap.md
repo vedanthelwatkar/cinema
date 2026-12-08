@@ -39,7 +39,7 @@ OpenAPI + (where relevant) admin screen.
 - [x] Masters: Area, Region, Territory, FilmTerritory, CinemaType, CinemaTier, SalesChannel, PaymentMode, SeatCategory; global master reads + platform edits
 - [x] Company (+ GST, contacts, documents with authenticated download), Brand
 - [x] Cinema (+ operating hours); UserCinema + `cinemaScope` (D38)
-- [ ] Cinema deactivation refused while future published shows exist (needs Show; TODO + `test.todo`)
+- [ ] Cinema deactivation refused while future published shows exist (needs Show, Week 4; TODO + `test.todo`). The active-screens part is done (R7).
 - [x] Screen, ScreenLayout versions, Seat; layout designer UI (canvas, 1,000 seats measured); publish (D42)
 - [x] Seat blocks, online seat rules, seat status history. **Week 4 follow-up (needs ShowSeat):** refuse a block while bookings exist in its range (409 listing them) and flip affected future ShowSeat rows AVAILABLE ↔ BLOCKED on block/release (TODOs in seatBlocks.service.js, `test.todo` in screens.routes.test.js)
 - [x] Distributor, Person, Movie + all tabs; media uploads (D45). **Week 4 follow-up (needs Show):** refuse movie deactivation while future shows use it (TODO + `test.todo`); refuse reactivating a movie whose distributor, territory or person has since been deactivated; refuse or define a week-0 (flat) share mixed with weekly shares; distributor agreement PDF waits for Q27; share-terms permission waits for Q28

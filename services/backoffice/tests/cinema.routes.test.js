@@ -23,6 +23,7 @@ jest.mock('@cbp/db', () =>
     TimeZone: {},
     Currency: {},
     TenantSetting: {},
+    Screen: {},
   }),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
@@ -166,7 +167,22 @@ describe('cinema master', () => {
     expect(res.body).toMatchObject({ name: 'Renamed', businessDayStartHour: 3 });
   });
 
-  test.todo('deactivate is refused while the cinema has future published shows (Week 3, with Show)');
+  test('R7: deactivate is refused while the cinema has an active screen (409 IN_USE)', async () => {
+    const c = await create();
+    db.__models.Screen.rows.push(seed({ Id: 900, TenantId: 10, CinemaId: c.id }));
+    const res = await as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toMatchObject({ reason: 'IN_USE', usedBy: 'screen' });
+    db.__models.Screen.rows[0].IsActive = false;
+    const ok = await as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({
+      rowVersion: c.rowVersion,
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  test.todo('deactivate is refused while the cinema has future published shows (Week 4, needs Show)');
 });
 
 describe('cinema scope (UserCinema)', () => {
