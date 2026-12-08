@@ -24,6 +24,9 @@ make web                   # customer app  :5173 (separate terminal)
 make admin                 # admin app     :5174 (separate terminal)
 ```
 
+Before pushing, run every CI gate locally with `make pipe` (summary at the end). `make test`,
+`make itest` and `make lint` run single steps; `make help` lists them all.
+
 The database must exist before `packages/db/scripts/create-logins.sql` runs, because the script
 doesn't create it. Run the **first** `db:migrate` with the services stopped and no other
 connections to the database (close SSMS query windows, sqlcmd, report tools): it switches on
