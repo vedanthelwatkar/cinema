@@ -63,14 +63,23 @@ async function run(scope, fn) {
   }
   return state.sequelize().transaction(async (t) => {
     namespace.set('dbScope', Object.freeze({ ...scope, transaction: t }));
+    let result;
     try {
       // Inside the try: if the batch fails half-way (e.g. timeout after TenantId was set),
-      // finally still clears both keys.
+      // the catch still clears both keys.
       await setContext(t, scope.tenantId, scope.system ? 1 : 0);
-      return await fn(t);
-    } finally {
-      await clearContext(t);
+      result = await fn(t);
+    } catch (err) {
+      // fn's error wins (a deadlock 1205 must reach the caller's retry). clearContext has
+      // already logged and closed the connection if clearing failed; the rollback then runs on
+      // a dead connection and Sequelize discards it.
+      await clearContext(t).catch(() => {});
+      throw err;
     }
+    // fn succeeded: a clear failure must abort the commit (never commit, then pool, a
+    // connection that may still carry a context).
+    await clearContext(t);
+    return result;
   });
 }
 

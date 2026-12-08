@@ -69,8 +69,11 @@ WITH (STATE = ON);
   Fail closed.
 - `@cbp/db.withTransaction(ctx, fn)` opens a transaction and first runs
   `EXEC sp_set_session_context @key=N'TenantId', @value=@t;` on that connection,
-  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both in
-  `finally`; if clearing fails the connection is closed so the pool discards it.
+  `EXEC sp_set_session_context @key=N'Bypass', @value=0;` and clears both
+  afterwards, whether `fn` succeeded or failed; if clearing fails the connection is closed so
+  the pool discards it. When `fn` failed, its error is the one the caller sees (a deadlock 1205
+  must reach the retry), and a clear failure is only logged; when `fn` succeeded, a clear
+  failure aborts the commit.
   Uses Sequelize CLS — an AsyncLocalStorage adapter in `@cbp/db/cls`, because
   Sequelize 6 expects a cls-hooked style namespace (D21) — so every query in `fn`
   uses that connection. Only `packages/db/src/context.js` sets session context (D16).

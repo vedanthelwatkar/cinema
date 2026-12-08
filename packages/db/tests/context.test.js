@@ -55,3 +55,54 @@ describe('D16: session context is set in exactly one file', () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe('clearing the context after fn (R1)', () => {
+  const state = require('../src/state');
+  let calls;
+  let failClear;
+  let closed;
+  const logger = { info() {}, error: jest.fn(), warn() {} };
+
+  beforeEach(() => {
+    calls = 0;
+    closed = 0;
+    logger.error.mockClear();
+    const t = { connection: { close: () => (closed += 1) }, finished: undefined };
+    state.set(
+      {
+        transaction: (cb) => namespace.run(() => cb(t)),
+        // 1st call sets the context, the 2nd clears it.
+        query: async () => {
+          calls += 1;
+          if (calls === 2 && failClear) throw new Error('clear failed (connection dead)');
+        },
+      },
+      logger,
+    );
+  });
+  afterAll(() => state.set(null, null));
+
+  test('fn fails and clearing fails → the caller sees fn’s error (e.g. deadlock 1205), connection closed', async () => {
+    failClear = true;
+    const deadlock = Object.assign(new Error('deadlock victim'), { number: 1205 });
+    await expect(
+      withTransaction({ tenantId: 1 }, async () => {
+        throw deadlock;
+      }),
+    ).rejects.toBe(deadlock);
+    expect(closed).toBe(1);
+    expect(logger.error).toHaveBeenCalled();
+  });
+
+  test('fn succeeds and clearing fails → the clear error (nothing commits with a context left)', async () => {
+    failClear = true;
+    await expect(withTransaction({ tenantId: 1 }, async () => 'ok')).rejects.toThrow(/clear failed/);
+    expect(closed).toBe(1);
+  });
+
+  test('both succeed → fn’s result', async () => {
+    failClear = false;
+    await expect(withTransaction({ tenantId: 1 }, async () => 'ok')).resolves.toBe('ok');
+    expect(closed).toBe(0);
+  });
+});
