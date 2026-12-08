@@ -11,9 +11,9 @@
 //     update lock on the key row (still IN_PROGRESS, or the handler is refused), then stores the
 //     response + DONE in that SAME transaction. Required-key routes must use it: a 2xx that
 //     bypasses it is logged at error level, and fails the request under NODE_ENV=test. On
-//     optional-key routes a response that did not go through it is finalised when it finishes:
-//     a 5xx deletes the row (only while still IN_PROGRESS) so the client may retry; a 2xx/4xx
-//     is stored as DONE.
+//     optional-key routes a response that did not go through it is finalised when it is ended,
+//     before it is sent: a 5xx deletes the row (only while still IN_PROGRESS) so the client may
+//     retry; a 2xx/4xx is stored as DONE.
 //  4. An expired row, or an IN_PROGRESS row older than the abandon threshold, is reclaimed with a
 //     compare-and-set DELETE. A request whose handler is still inside its business transaction
 //     holds the row lock, so the DELETE waits, finds the row DONE and deletes nothing: the
@@ -38,10 +38,16 @@ let strictFinalize = false;
 const MAX_CLAIM_ATTEMPTS = 3;
 const MAX_STORED_BODY = 64 * 1024;
 
+/**
+ * Key-order-independent JSON, otherwise as JSON.stringify: a Date (validate() has already
+ * converted date fields) or a Buffer hashes through its toJSON, and undefined keys are omitted.
+ */
 function canonicalJson(value) {
+  if (value && typeof value.toJSON === 'function') return canonicalJson(value.toJSON());
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value)
+      .filter((k) => value[k] !== undefined)
       .sort()
       .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`)
       .join(',')}}`;
@@ -141,6 +147,12 @@ async function claim(ctx, rec) {
       );
     }
     if (existing.Status === 'DONE') {
+      if (existing.ResponseBody === TOO_LARGE)
+        throw new ConflictError(
+          CODES.IDEMPOTENCY_RESPONSE_UNAVAILABLE,
+          'This request already succeeded, but its response is too large to replay. Read the resource instead.',
+          { originalStatus: existing.ResponseCode },
+        );
       return {
         replay: {
           code: existing.ResponseCode,
@@ -153,9 +165,13 @@ async function claim(ctx, rec) {
   throw inProgress();
 }
 
+// A body too large to store is stored as this marker; its replay is a 409, never the original
+// 2xx status with a body that isn't the original's.
+const TOO_LARGE = '{"__idempotencyTooLarge":true}';
+
 function serialise(body) {
   const s = JSON.stringify(body === undefined ? null : body);
-  return s.length > MAX_STORED_BODY ? JSON.stringify({ error: { code: 'RESPONSE_TOO_LARGE_TO_REPLAY' } }) : s;
+  return s.length > MAX_STORED_BODY ? TOO_LARGE : s;
 }
 
 /** Store DONE inside the current (business) transaction. */
@@ -239,8 +255,13 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
         captured = body;
         return json(body);
       };
-      res.on('finish', () => {
-        if (handle.finalized) return;
+      // Fallback finalisation (responses that didn't go through respondIdempotent): runs when
+      // the response is ended (res.json/res.send/res.end all end here) and BEFORE it is sent, so
+      // an immediate retry sees DONE (or no row) instead of a 409, and a client that has gone
+      // away doesn't leave the key IN_PROGRESS (nothing waits for 'finish').
+      const end = res.end.bind(res);
+      res.end = (...args) => {
+        if (handle.finalized) return end(...args);
         if (bypassed()) {
           logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
         }
@@ -258,8 +279,11 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
                   QueryTypes.UPDATE,
                 ),
               );
-        work.catch((err) => logger.error('idempotency finalise failed', { err, requestId: req.id }));
-      });
+        work
+          .catch((err) => logger.error('idempotency finalise failed', { err, requestId: req.id }))
+          .finally(() => end(...args));
+        return res;
+      };
       next();
     } catch (err) {
       next(err);

@@ -363,3 +363,60 @@ describe('required-key routes must finalise through respondIdempotent', () => {
     expect([...db.__rows.values()][0].Status).toBe('DONE');
   });
 });
+
+describe('review R2/R3', () => {
+  test('R2: dates hash by value (Joi has already turned them into Date objects); undefined keys are omitted', () => {
+    const a = { at: new Date('2027-01-01T10:00:00Z') };
+    const b = { at: new Date('2027-01-02T10:00:00Z') };
+    expect(canonicalJson(a)).toBe('{"at":"2027-01-01T10:00:00.000Z"}');
+    expect(requestHash('POST', '/x', a)).not.toBe(requestHash('POST', '/x', b));
+    expect(canonicalJson({ a: 1, b: undefined })).toBe(canonicalJson({ a: 1 }));
+    expect(canonicalJson(Buffer.from('ab'))).not.toBe(canonicalJson(Buffer.from('cd')));
+  });
+
+  function optionalApp(handler) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.ctx = { tenantId: 10, principalType: 'staff', userId: 1 };
+      next();
+    });
+    app.post('/opt', idempotency({ required: false }), handler);
+    app.use(errorHandler());
+    return app;
+  }
+
+  test('R3: an optional-key response is finalised before it is sent, so an immediate retry replays (no 409)', async () => {
+    const app = optionalApp((req, res) => res.status(422).json({ error: { code: 'NOPE' } }));
+    expect((await request(app).post('/opt').set('Idempotency-Key', KEY).send({})).status).toBe(422);
+    const retry = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect(retry.status).toBe(422);
+    expect(retry.headers['idempotent-replayed']).toBe('true');
+  });
+
+  test('R3: a 5xx ended with res.end() is released before it is sent', async () => {
+    const app = optionalApp((req, res) => res.status(503).end());
+    expect((await request(app).post('/opt').set('Idempotency-Key', KEY).send({})).status).toBe(503);
+    expect(db.__rows.size).toBe(0);
+  });
+
+  test('R3: a 204 is replayed as an empty 204', async () => {
+    const app = optionalApp((req, res) => res.status(204).end());
+    expect((await request(app).post('/opt').set('Idempotency-Key', KEY).send({})).status).toBe(204);
+    const retry = await request(app).post('/opt').set('Idempotency-Key', KEY).send({});
+    expect(retry.status).toBe(204);
+    expect(retry.text).toBe('');
+    expect(retry.headers['idempotent-replayed']).toBe('true');
+  });
+
+  test('R3: a response too large to store is not replayed as a 2xx with an error body', async () => {
+    const big = 'x'.repeat(70 * 1024);
+    const { app } = makeApp({
+      handler: (req, res) => respondIdempotent(req, res, 201, async () => ({ big })),
+    });
+    expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({})).status).toBe(201);
+    const retry = await request(app).post('/things').set('Idempotency-Key', KEY).send({});
+    expect(retry.status).toBe(409);
+    expect(retry.body.error.code).toBe('IDEMPOTENCY_RESPONSE_UNAVAILABLE');
+  });
+});

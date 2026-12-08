@@ -39,7 +39,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 401 | no/invalid credentials | `UNAUTHENTICATED` |
 | 403 | authenticated but not permitted (same tenant) | `FORBIDDEN`, `ACCOUNT_INACTIVE` |
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
-| 409 | state conflict | `SEATS_UNAVAILABLE`, `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
+| 409 | state conflict | `SEATS_UNAVAILABLE`, `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 422 | valid shape, broken business rule | `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
 | 429 | rate limited | `RATE_LIMITED` |
 | 500 | bug | `INTERNAL` (message generic; details only in logs) |
@@ -60,7 +60,8 @@ confirm, cancel, refunds, partner POSTs, POS sales, GRN/transfer/adjustment
 approve. Optional but honoured elsewhere.
 
 Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
-1. `requestHash = sha256(method + path + canonicalJson(body))` (key order ignored).
+1. `requestHash = sha256(method + path + canonicalJson(body))` (key order ignored; dates and
+   buffers hash by value through their `toJSON`, undefined keys are omitted as in JSON).
 2. Insert `IdempotencyKey (TenantId, PrincipalKey, Scope=route, Key, RequestHash,
    Status='IN_PROGRESS', ExpiresAtUtc=+24h)` in its own short transaction.
    - UQ violation → read the existing row:
@@ -84,9 +85,13 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    `respondIdempotent` is logged at error level with the route; under `NODE_ENV=test`
    the request fails with 500 `IDEMPOTENCY_NOT_FINALISED`, so the route's own tests catch it.
    Fallback (optional-key routes, and errors on any route): the response is finalised when
-   it finishes. A 2xx/4xx is stored as DONE; a 5xx deletes the row (only while still
-   IN_PROGRESS) so the client can retry.
-   Bodies over 64 KB are not replayed (a fixed error body is stored instead).
+   the handler ends it and **before** it is sent (a wrapped `res.end`), so an immediate retry
+   never races the write and a client that disconnects doesn't leave the key IN_PROGRESS. A
+   2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
+   client can retry. A 204 replays as an empty 204.
+   Bodies over 64 KB are not stored: the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE`
+   (`details.originalStatus`; the request did succeed, read the resource), never the original
+   2xx with a different body.
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and
 `respondIdempotent`'s lock (validation, outbound calls such as a payment gateway or SMTP)
