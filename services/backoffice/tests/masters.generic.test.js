@@ -291,7 +291,9 @@ describe('foreignKeyError (R6 backstop)', () => {
   test('maps a 547 naming a configured constraint; ignores everything else', () => {
     const msg = 'The UPDATE statement conflicted with the REFERENCE constraint "FK_Cinema_Brand".';
     expect(foreignKeyError(config, dbErr(547, msg))).toBe(mapped);
-    expect(foreignKeyError(config, dbErr(547, 'conflicted with the REFERENCE constraint "FK_Other".'))).toBeNull();
+    expect(
+      foreignKeyError(config, dbErr(547, 'conflicted with the REFERENCE constraint "FK_Other".')),
+    ).toBeNull();
     expect(foreignKeyError(config, dbErr(2627, msg))).toBeNull();
     expect(foreignKeyError({}, dbErr(547, msg))).toBeNull();
     const sequelizeFk = Object.assign(new Error(msg), { name: 'SequelizeForeignKeyConstraintError' });

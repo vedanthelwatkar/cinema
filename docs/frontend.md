@@ -58,7 +58,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Search, `isActive`, extra filters, page, page size and sort live in the URL. The
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
-  banner; 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
+  banner (a tab's Reload also hands the reloaded rowVersion to the page, so the next save of
+  any tab uses it); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
   field (`src/api/errors.ts`). System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages

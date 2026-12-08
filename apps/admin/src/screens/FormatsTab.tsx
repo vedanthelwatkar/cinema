@@ -1,6 +1,6 @@
 // Supported movie formats of a screen: one multi-select saved as a whole list with the screen's
 // rowVersion (shared with the main form and the other tabs).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Select, Space } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import * as api from '../api/generated/backoffice';
@@ -28,9 +28,15 @@ export function FormatsTab({
     staleTime: 60_000,
   });
 
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+
   const load = useCallback(async () => {
     try {
-      setIds(((await api.getScreenFormats(screenId)).data as ScreenFormats).movieFormatIds);
+      const data = (await api.getScreenFormats(screenId)).data as ScreenFormats;
+      setIds(data.movieFormatIds);
+      // After a STALE_WRITE the parent's rowVersion is behind: take the reloaded one (R24).
+      onSavedRef.current(data.rowVersion);
       setStale(false);
     } catch (err) {
       void message.error(describeError(err));

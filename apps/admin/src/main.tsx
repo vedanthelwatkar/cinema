@@ -6,7 +6,6 @@ import { App as AntApp, ConfigProvider } from 'antd';
 import { App } from './App';
 import { queryClient } from './api/queryClient';
 
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

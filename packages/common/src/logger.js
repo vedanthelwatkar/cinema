@@ -15,7 +15,8 @@ function redact(value, depth = 0, seen = new WeakSet()) {
   if (value === null || typeof value !== 'object') return value;
   // Audit before/after JSON keeps dates and RowVersions (not '{}' or byte-index objects).
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  if (Buffer.isBuffer(value)) return value.length <= 64 ? value.toString('base64') : `[BUFFER ${value.length} bytes]`;
+  if (Buffer.isBuffer(value))
+    return value.length <= 64 ? value.toString('base64') : `[BUFFER ${value.length} bytes]`;
   if (depth > MAX_DEPTH) return '[TRUNCATED]';
   if (seen.has(value)) return '[CIRCULAR]';
   seen.add(value);

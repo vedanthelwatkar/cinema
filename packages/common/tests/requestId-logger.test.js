@@ -100,7 +100,19 @@ describe('logger redaction', () => {
       footprint: 'ok',
       spin: 'ok',
     });
-    for (const k of ['otp', 'otpCode', 'customerOtp', 'cvv', 'pin', 'cardPin', 'card_number', 'cardNumber', 'credential', 'gatewayCredentials', 'passcode'])
+    for (const k of [
+      'otp',
+      'otpCode',
+      'customerOtp',
+      'cvv',
+      'pin',
+      'cardPin',
+      'card_number',
+      'cardNumber',
+      'credential',
+      'gatewayCredentials',
+      'passcode',
+    ])
       expect([k, out[k]]).toEqual([k, '[REDACTED]']);
     expect(out).toMatchObject({ pincode: '400001', PinCode: '400001', footprint: 'ok', spin: 'ok' });
   });
