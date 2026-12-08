@@ -49,7 +49,11 @@ export const NAV: NavGroup[] = [
   {
     key: 'tax',
     label: 'Tax Management',
-    items: [{ key: 'tax', label: 'Tax policies', path: '/tax', modules: ['Tax'] }],
+    items: [
+      { key: 'tax', label: 'Tax policies', path: '/tax', modules: ['Tax'] },
+      { key: 'show-tax', label: 'Show tax', path: '/tax/show-tax', modules: ['Tax'] },
+      { key: 'tax-simulator', label: 'Tax simulator', path: '/tax/simulator', modules: ['Tax'] },
+    ],
   },
   {
     key: 'masters',

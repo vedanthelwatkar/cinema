@@ -99,6 +99,15 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   upload entity `movie-poster`, stills `movie-still`, people photos `person`.
   `/movies/distributors` and `/movies/people` use the master list + drawer. State tax
   exemptions live on the tax policy screens.
+- Tax (built, `src/tax/`): `/tax` policy list (scope / derived status filters in the URL);
+  `/tax/policies/:id` editor — a draft is edited as a whole (GST slabs for India; service
+  charge / TMC / CESS rows and LBET for a state) and published; a published version is read-only
+  with "Copy as new version". The server's `problems` (e.g. "No GST rate for ₹105.01 – ₹117.99",
+  Q3) show on the draft, and a refused publish lists them. `/tax/show-tax` adds append-only show
+  tax amounts per cinema; `/tax/simulator` shows the server's breakup and the policy versions
+  used. Inputs show rupees / percent / IST but hold paise, basis points and UTC
+  (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
+  Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
   overlap highlighted from server validation), week view, add/edit show drawer
   with price card + tax preview, copy-paste day, bulk copy wizard with result list
@@ -123,6 +132,6 @@ Both apps use Vitest + Testing Library (jsdom), with `fetch` stubbed per test; n
 a running service. `node .github/scripts/coverage.js` runs the admin suite with v8 coverage
 (`@vitest/coverage-v8`, an admin devDependency) and enforces the `apps/admin` floor in
 `.github/coverage-thresholds.json`. Generated clients (`src/api/generated`), test files and
-`main.tsx` are excluded. The floor is 55% lines today (measured 55% after the movie screens; 45% at D44) and only goes up; the
+`main.tsx` are excluded. The floor is 55% lines today (measured 57% after the movie and tax screens; 45% at D44) and only goes up; the
 biggest gaps are the seat-blocks, company, screen and formats screens. `apps/web` gets an entry
 when its first screens and tests land (week 5).

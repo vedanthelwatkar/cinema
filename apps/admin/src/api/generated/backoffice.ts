@@ -4315,6 +4315,28 @@ export interface SeatStatusHistoryPage {
   total: number;
 }
 
+export interface ShowTaxRule {
+  amountPaise: number;
+  cinemaId: number;
+  createdAtUtc: string;
+  /** @nullable */
+  createdBy: number | null;
+  effectiveFromUtc: string;
+  /** @nullable */
+  effectiveToUtc: string | null;
+  id: number;
+  /** @nullable */
+  remarks: string | null;
+  version: number;
+}
+
+export interface ShowTaxRulePage {
+  items: ShowTaxRule[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface SoundFormat {
   /**
      * @maxLength 20
@@ -4590,6 +4612,297 @@ export interface StateUpdate {
      * @nullable
      */
   timeZoneId?: number | null;
+}
+
+export type TaxPolicyDisplayStatus = typeof TaxPolicyDisplayStatus[keyof typeof TaxPolicyDisplayStatus];
+
+
+export const TaxPolicyDisplayStatus = {
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+} as const;
+
+export type TaxPolicyScope = typeof TaxPolicyScope[keyof typeof TaxPolicyScope];
+
+
+export const TaxPolicyScope = {
+  INDIA: 'INDIA',
+  STATE: 'STATE',
+} as const;
+
+export type TaxPolicyStatus = typeof TaxPolicyStatus[keyof typeof TaxPolicyStatus];
+
+
+export const TaxPolicyStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+} as const;
+
+export interface TaxPolicy {
+  createdAtUtc: string;
+  dateBasis: string;
+  /** @nullable */
+  description: string | null;
+  displayStatus: TaxPolicyDisplayStatus;
+  effectiveFromUtc: string;
+  /** @nullable */
+  effectiveToUtc: string | null;
+  id: number;
+  name: string;
+  /** @nullable */
+  publishedAtUtc: string | null;
+  /** @nullable */
+  publishedBy: number | null;
+  roundingMode: string;
+  rowVersion: string;
+  scope: TaxPolicyScope;
+  /** @nullable */
+  stateId: number | null;
+  status: TaxPolicyStatus;
+  updatedAtUtc: string;
+  version: number;
+}
+
+export type TaxPolicyDetailComponentsItemAmountBasis = typeof TaxPolicyDetailComponentsItemAmountBasis[keyof typeof TaxPolicyDetailComponentsItemAmountBasis];
+
+
+export const TaxPolicyDetailComponentsItemAmountBasis = {
+  NET: 'NET',
+  GROSS: 'GROSS',
+} as const;
+
+export type TaxPolicyDetailComponentsItemComponentType = typeof TaxPolicyDetailComponentsItemComponentType[keyof typeof TaxPolicyDetailComponentsItemComponentType];
+
+
+export const TaxPolicyDetailComponentsItemComponentType = {
+  SERVICE_CHARGE: 'SERVICE_CHARGE',
+  TMC: 'TMC',
+  CESS: 'CESS',
+} as const;
+
+export type TaxPolicyDetailComponentsItem = {
+  amountBasis: TaxPolicyDetailComponentsItemAmountBasis;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  amountPaise: number;
+  componentType: TaxPolicyDetailComponentsItemComponentType;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  languageId?: number | null;
+};
+
+export type TaxPolicyDetailDisplayStatus = typeof TaxPolicyDetailDisplayStatus[keyof typeof TaxPolicyDetailDisplayStatus];
+
+
+export const TaxPolicyDetailDisplayStatus = {
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+} as const;
+
+export type TaxPolicyDetailLbet = {
+  deductCess: boolean;
+  deductCgst: boolean;
+  deductServiceCharge: boolean;
+  deductSgst: boolean;
+  deductTmc: boolean;
+  enabled: boolean;
+  /** @nullable */
+  fixedRateBp: number | null;
+  /** @nullable */
+  method: string | null;
+  /** @nullable */
+  rateMode: string | null;
+};
+
+export type TaxPolicyDetailLbetRatesItem = {
+  filmType: string;
+  rateBp: number;
+};
+
+export type TaxPolicyDetailProblemsLbetItem = {
+  filmType?: string;
+  fromPaise?: number;
+  index?: number;
+  /** @nullable */
+  toPaise?: number | null;
+  type: string;
+};
+
+export type TaxPolicyDetailProblemsSlabsItem = {
+  filmType?: string;
+  fromPaise?: number;
+  index?: number;
+  /** @nullable */
+  toPaise?: number | null;
+  type: string;
+};
+
+export type TaxPolicyDetailProblems = {
+  lbet: TaxPolicyDetailProblemsLbetItem[];
+  slabs: TaxPolicyDetailProblemsSlabsItem[];
+};
+
+export type TaxPolicyDetailScope = typeof TaxPolicyDetailScope[keyof typeof TaxPolicyDetailScope];
+
+
+export const TaxPolicyDetailScope = {
+  INDIA: 'INDIA',
+  STATE: 'STATE',
+} as const;
+
+export type TaxPolicyDetailSlabsItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  cgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  fromPaise: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  toPaise?: number | null;
+};
+
+export type TaxPolicyDetailStatus = typeof TaxPolicyDetailStatus[keyof typeof TaxPolicyDetailStatus];
+
+
+export const TaxPolicyDetailStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+} as const;
+
+export interface TaxPolicyDetail {
+  /** @maxItems 30 */
+  components: TaxPolicyDetailComponentsItem[];
+  createdAtUtc: string;
+  dateBasis: string;
+  /** @nullable */
+  description: string | null;
+  displayStatus: TaxPolicyDetailDisplayStatus;
+  effectiveFromUtc: string;
+  /** @nullable */
+  effectiveToUtc: string | null;
+  id: number;
+  lbet: TaxPolicyDetailLbet;
+  lbetRates: TaxPolicyDetailLbetRatesItem[];
+  name: string;
+  problems: TaxPolicyDetailProblems;
+  /** @nullable */
+  publishedAtUtc: string | null;
+  /** @nullable */
+  publishedBy: number | null;
+  roundingMode: string;
+  rowVersion: string;
+  scope: TaxPolicyDetailScope;
+  /** @maxItems 50 */
+  slabs: TaxPolicyDetailSlabsItem[];
+  /** @nullable */
+  stateId: number | null;
+  status: TaxPolicyDetailStatus;
+  updatedAtUtc: string;
+  version: number;
+}
+
+export interface TaxPolicyPage {
+  items: TaxPolicy[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export type TaxSimulationComponentsItem = {
+  basis: string;
+  grossPaise: number;
+  gstPaise: number;
+  netPaise: number;
+  type: string;
+};
+
+export type TaxSimulationGst = {
+  cgstBp: number;
+  cgstPaise: number;
+  sgstBp: number;
+  sgstPaise: number;
+};
+
+export type TaxSimulationLbet = {
+  amountPaise: number;
+  applied: boolean;
+  basePaise: number;
+  /** @nullable */
+  method: string | null;
+  rateBp: number;
+};
+
+/**
+ * @nullable
+ */
+export type TaxSimulationPoliciesIndia = {
+  id: number;
+  name: string;
+  status: string;
+  version: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type TaxSimulationPoliciesState = {
+  id: number;
+  name: string;
+  status: string;
+  version: number;
+} | null;
+
+export type TaxSimulationPolicies = {
+  /** @nullable */
+  india: TaxSimulationPoliciesIndia;
+  /** @nullable */
+  state: TaxSimulationPoliciesState;
+};
+
+/**
+ * @nullable
+ */
+export type TaxSimulationShowTax = {
+  amountPaise: number;
+  perShow: boolean;
+  ruleId: number;
+  version: number;
+} | null;
+
+export interface TaxSimulation {
+  components: TaxSimulationComponentsItem[];
+  /** @nullable */
+  filmType: string | null;
+  gst: TaxSimulationGst;
+  lbet: TaxSimulationLbet;
+  netTicketPaise: number;
+  policies: TaxSimulationPolicies;
+  rounding: string;
+  sellingPricePaise: number;
+  /** @nullable */
+  showTax: TaxSimulationShowTax;
 }
 
 export type TenantStatus = typeof TenantStatus[keyof typeof TenantStatus];
@@ -7348,6 +7661,530 @@ export const ListSeatStatusHistorySort = {
   id: 'id',
   '-id': '-id',
 } as const;
+
+export type ListTaxPoliciesParams = {
+  scope?: ListTaxPoliciesScope;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  stateId?: number;
+  status?: ListTaxPoliciesStatus;
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListTaxPoliciesSort;
+};
+
+export type ListTaxPoliciesScope = typeof ListTaxPoliciesScope[keyof typeof ListTaxPoliciesScope];
+
+
+export const ListTaxPoliciesScope = {
+  INDIA: 'INDIA',
+  STATE: 'STATE',
+} as const;
+
+export type ListTaxPoliciesStatus = typeof ListTaxPoliciesStatus[keyof typeof ListTaxPoliciesStatus];
+
+
+export const ListTaxPoliciesStatus = {
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+} as const;
+
+export type ListTaxPoliciesSort = typeof ListTaxPoliciesSort[keyof typeof ListTaxPoliciesSort];
+
+
+export const ListTaxPoliciesSort = {
+  effectiveFrom: 'effectiveFrom',
+  '-effectiveFrom': '-effectiveFrom',
+  version: 'version',
+  '-version': '-version',
+  name: 'name',
+  '-name': '-name',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreateTaxPolicyBodyComponentsItemAmountBasis = typeof CreateTaxPolicyBodyComponentsItemAmountBasis[keyof typeof CreateTaxPolicyBodyComponentsItemAmountBasis];
+
+
+export const CreateTaxPolicyBodyComponentsItemAmountBasis = {
+  NET: 'NET',
+  GROSS: 'GROSS',
+} as const;
+
+export type CreateTaxPolicyBodyComponentsItemComponentType = typeof CreateTaxPolicyBodyComponentsItemComponentType[keyof typeof CreateTaxPolicyBodyComponentsItemComponentType];
+
+
+export const CreateTaxPolicyBodyComponentsItemComponentType = {
+  SERVICE_CHARGE: 'SERVICE_CHARGE',
+  TMC: 'TMC',
+  CESS: 'CESS',
+} as const;
+
+export type CreateTaxPolicyBodyComponentsItem = {
+  amountBasis: CreateTaxPolicyBodyComponentsItemAmountBasis;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  amountPaise: number;
+  componentType: CreateTaxPolicyBodyComponentsItemComponentType;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  languageId?: number | null;
+};
+
+export type CreateTaxPolicyBodyDateBasis = typeof CreateTaxPolicyBodyDateBasis[keyof typeof CreateTaxPolicyBodyDateBasis];
+
+
+export const CreateTaxPolicyBodyDateBasis = {
+  SHOW: 'SHOW',
+  SALE: 'SALE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CreateTaxPolicyBodyLbetMethod = typeof CreateTaxPolicyBodyLbetMethod[keyof typeof CreateTaxPolicyBodyLbetMethod] | null;
+
+
+export const CreateTaxPolicyBodyLbetMethod = {
+  INCLUSIVE: 'INCLUSIVE',
+  EXCLUSIVE: 'EXCLUSIVE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CreateTaxPolicyBodyLbetRateMode = typeof CreateTaxPolicyBodyLbetRateMode[keyof typeof CreateTaxPolicyBodyLbetRateMode] | null;
+
+
+export const CreateTaxPolicyBodyLbetRateMode = {
+  FIXED: 'FIXED',
+  BY_FILM_TYPE: 'BY_FILM_TYPE',
+} as const;
+
+export type CreateTaxPolicyBodyLbetRatesItemFilmType = typeof CreateTaxPolicyBodyLbetRatesItemFilmType[keyof typeof CreateTaxPolicyBodyLbetRatesItemFilmType];
+
+
+export const CreateTaxPolicyBodyLbetRatesItemFilmType = {
+  REGIONAL: 'REGIONAL',
+  HOLLYWOOD: 'HOLLYWOOD',
+  OTHERS: 'OTHERS',
+} as const;
+
+export type CreateTaxPolicyBodyLbetRatesItem = {
+  filmType: CreateTaxPolicyBodyLbetRatesItemFilmType;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  rateBp: number;
+};
+
+export type CreateTaxPolicyBodyLbet = {
+  deductCess?: boolean;
+  deductCgst?: boolean;
+  deductServiceCharge?: boolean;
+  deductSgst?: boolean;
+  deductTmc?: boolean;
+  enabled?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     * @nullable
+     */
+  fixedRateBp?: number | null;
+  /** @nullable */
+  method?: CreateTaxPolicyBodyLbetMethod;
+  /** @nullable */
+  rateMode?: CreateTaxPolicyBodyLbetRateMode;
+  /** @maxItems 3 */
+  rates?: CreateTaxPolicyBodyLbetRatesItem[];
+};
+
+export type CreateTaxPolicyBodyRoundingMode = typeof CreateTaxPolicyBodyRoundingMode[keyof typeof CreateTaxPolicyBodyRoundingMode];
+
+
+export const CreateTaxPolicyBodyRoundingMode = {
+  HALF_UP: 'HALF_UP',
+  HALF_EVEN: 'HALF_EVEN',
+  DOWN: 'DOWN',
+  UP: 'UP',
+} as const;
+
+export type CreateTaxPolicyBodyScope = typeof CreateTaxPolicyBodyScope[keyof typeof CreateTaxPolicyBodyScope];
+
+
+export const CreateTaxPolicyBodyScope = {
+  INDIA: 'INDIA',
+  STATE: 'STATE',
+} as const;
+
+export type CreateTaxPolicyBodySlabsItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  cgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  fromPaise: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  toPaise?: number | null;
+};
+
+export type CreateTaxPolicyBody = {
+  /** @maxItems 30 */
+  components?: CreateTaxPolicyBodyComponentsItem[];
+  dateBasis?: CreateTaxPolicyBodyDateBasis;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  description?: string | null;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  effectiveFromUtc: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  effectiveToUtc?: string | null;
+  lbet?: CreateTaxPolicyBodyLbet;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  roundingMode?: CreateTaxPolicyBodyRoundingMode;
+  scope: CreateTaxPolicyBodyScope;
+  /** @maxItems 50 */
+  slabs?: CreateTaxPolicyBodySlabsItem[];
+  stateId?: unknown;
+};
+
+export type DiscardTaxPolicyParams = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type UpdateTaxPolicyBodyComponentsItemAmountBasis = typeof UpdateTaxPolicyBodyComponentsItemAmountBasis[keyof typeof UpdateTaxPolicyBodyComponentsItemAmountBasis];
+
+
+export const UpdateTaxPolicyBodyComponentsItemAmountBasis = {
+  NET: 'NET',
+  GROSS: 'GROSS',
+} as const;
+
+export type UpdateTaxPolicyBodyComponentsItemComponentType = typeof UpdateTaxPolicyBodyComponentsItemComponentType[keyof typeof UpdateTaxPolicyBodyComponentsItemComponentType];
+
+
+export const UpdateTaxPolicyBodyComponentsItemComponentType = {
+  SERVICE_CHARGE: 'SERVICE_CHARGE',
+  TMC: 'TMC',
+  CESS: 'CESS',
+} as const;
+
+export type UpdateTaxPolicyBodyComponentsItem = {
+  amountBasis: UpdateTaxPolicyBodyComponentsItemAmountBasis;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  amountPaise: number;
+  componentType: UpdateTaxPolicyBodyComponentsItemComponentType;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  languageId?: number | null;
+};
+
+export type UpdateTaxPolicyBodyDateBasis = typeof UpdateTaxPolicyBodyDateBasis[keyof typeof UpdateTaxPolicyBodyDateBasis];
+
+
+export const UpdateTaxPolicyBodyDateBasis = {
+  SHOW: 'SHOW',
+  SALE: 'SALE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type UpdateTaxPolicyBodyLbetMethod = typeof UpdateTaxPolicyBodyLbetMethod[keyof typeof UpdateTaxPolicyBodyLbetMethod] | null;
+
+
+export const UpdateTaxPolicyBodyLbetMethod = {
+  INCLUSIVE: 'INCLUSIVE',
+  EXCLUSIVE: 'EXCLUSIVE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type UpdateTaxPolicyBodyLbetRateMode = typeof UpdateTaxPolicyBodyLbetRateMode[keyof typeof UpdateTaxPolicyBodyLbetRateMode] | null;
+
+
+export const UpdateTaxPolicyBodyLbetRateMode = {
+  FIXED: 'FIXED',
+  BY_FILM_TYPE: 'BY_FILM_TYPE',
+} as const;
+
+export type UpdateTaxPolicyBodyLbetRatesItemFilmType = typeof UpdateTaxPolicyBodyLbetRatesItemFilmType[keyof typeof UpdateTaxPolicyBodyLbetRatesItemFilmType];
+
+
+export const UpdateTaxPolicyBodyLbetRatesItemFilmType = {
+  REGIONAL: 'REGIONAL',
+  HOLLYWOOD: 'HOLLYWOOD',
+  OTHERS: 'OTHERS',
+} as const;
+
+export type UpdateTaxPolicyBodyLbetRatesItem = {
+  filmType: UpdateTaxPolicyBodyLbetRatesItemFilmType;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  rateBp: number;
+};
+
+export type UpdateTaxPolicyBodyLbet = {
+  deductCess?: boolean;
+  deductCgst?: boolean;
+  deductServiceCharge?: boolean;
+  deductSgst?: boolean;
+  deductTmc?: boolean;
+  enabled?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     * @nullable
+     */
+  fixedRateBp?: number | null;
+  /** @nullable */
+  method?: UpdateTaxPolicyBodyLbetMethod;
+  /** @nullable */
+  rateMode?: UpdateTaxPolicyBodyLbetRateMode;
+  /** @maxItems 3 */
+  rates?: UpdateTaxPolicyBodyLbetRatesItem[];
+};
+
+export type UpdateTaxPolicyBodyRoundingMode = typeof UpdateTaxPolicyBodyRoundingMode[keyof typeof UpdateTaxPolicyBodyRoundingMode];
+
+
+export const UpdateTaxPolicyBodyRoundingMode = {
+  HALF_UP: 'HALF_UP',
+  HALF_EVEN: 'HALF_EVEN',
+  DOWN: 'DOWN',
+  UP: 'UP',
+} as const;
+
+export type UpdateTaxPolicyBodySlabsItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  cgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  fromPaise: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sgstBp: number;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  toPaise?: number | null;
+};
+
+export type UpdateTaxPolicyBody = {
+  /** @maxItems 30 */
+  components?: UpdateTaxPolicyBodyComponentsItem[];
+  dateBasis?: UpdateTaxPolicyBodyDateBasis;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  description?: string | null;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  effectiveFromUtc: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  effectiveToUtc?: string | null;
+  lbet?: UpdateTaxPolicyBodyLbet;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name: string;
+  roundingMode?: UpdateTaxPolicyBodyRoundingMode;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /** @maxItems 50 */
+  slabs?: UpdateTaxPolicyBodySlabsItem[];
+};
+
+export type CopyTaxPolicyBody = {
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     */
+  name?: string;
+};
+
+export type PublishTaxPolicyBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListShowTaxRulesParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  cinemaId?: number;
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListShowTaxRulesSort;
+};
+
+export type ListShowTaxRulesSort = typeof ListShowTaxRulesSort[keyof typeof ListShowTaxRulesSort];
+
+
+export const ListShowTaxRulesSort = {
+  effectiveFrom: 'effectiveFrom',
+  '-effectiveFrom': '-effectiveFrom',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreateShowTaxRuleBody = {
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  amountPaise: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  effectiveFromUtc: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^[^\p{Cf}]*$
+     */
+  remarks?: string | null;
+};
+
+export type SimulateTaxBodyFilmType = typeof SimulateTaxBodyFilmType[keyof typeof SimulateTaxBodyFilmType];
+
+
+export const SimulateTaxBodyFilmType = {
+  REGIONAL: 'REGIONAL',
+  HOLLYWOOD: 'HOLLYWOOD',
+  OTHERS: 'OTHERS',
+} as const;
+
+export type SimulateTaxBody = {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  draftPolicyId?: number;
+  filmType?: SimulateTaxBodyFilmType;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  languageId?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieId?: number;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  saleAtUtc?: string;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  sellingPricePaise: number;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  showAtUtc: string;
+};
 
 export type PostApiAdminUploadsEntityBody = {
   /** max MAX_UPLOAD_MB (default 5 MB) */
@@ -35929,6 +36766,1209 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
 
 
 
+
+export type listTaxPoliciesResponse200 = {
+  data: TaxPolicyPage
+  status: 200
+}
+
+export type listTaxPoliciesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listTaxPoliciesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listTaxPoliciesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listTaxPoliciesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listTaxPoliciesResponseSuccess = (listTaxPoliciesResponse200) & {
+  headers: Headers;
+};
+export type listTaxPoliciesResponseError = (listTaxPoliciesResponse400 | listTaxPoliciesResponse401 | listTaxPoliciesResponse403 | listTaxPoliciesResponse404) & {
+  headers: Headers;
+};
+
+export type listTaxPoliciesResponse = (listTaxPoliciesResponseSuccess | listTaxPoliciesResponseError)
+
+export const getListTaxPoliciesUrl = (params?: ListTaxPoliciesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/tax/policies?${stringifiedParams}` : `/api/admin/tax/policies`
+}
+
+/**
+ * @summary Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read)
+ */
+export const listTaxPolicies = async (params?: ListTaxPoliciesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listTaxPoliciesResponse> => {
+
+  return apiFetch<listTaxPoliciesResponse>(getListTaxPoliciesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaxPoliciesQueryKey = (params?: ListTaxPoliciesParams,) => {
+    return [
+    `/api/admin/tax/policies`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListTaxPoliciesQueryOptions = <TData = Awaited<ReturnType<typeof listTaxPolicies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListTaxPoliciesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaxPoliciesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaxPolicies>>> = ({ signal }) => listTaxPolicies(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaxPoliciesQueryResult = NonNullable<Awaited<ReturnType<typeof listTaxPolicies>>>
+export type ListTaxPoliciesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read) */
+export function useListTaxPolicies<TData = Awaited<ReturnType<typeof listTaxPolicies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListTaxPoliciesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaxPolicies>>,
+          TError,
+          Awaited<ReturnType<typeof listTaxPolicies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read) */
+export function useListTaxPolicies<TData = Awaited<ReturnType<typeof listTaxPolicies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListTaxPoliciesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaxPolicies>>,
+          TError,
+          Awaited<ReturnType<typeof listTaxPolicies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read) */
+export function useListTaxPolicies<TData = Awaited<ReturnType<typeof listTaxPolicies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListTaxPoliciesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tax policies, paginated; status filter is the derived DRAFT/SCHEDULED/ACTIVE/EXPIRED (Tax:read) */
+export function useListTaxPolicies<TData = Awaited<ReturnType<typeof listTaxPolicies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListTaxPoliciesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaxPolicies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaxPoliciesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createTaxPolicyResponse201 = {
+  data: TaxPolicyDetail
+  status: 201
+}
+
+export type createTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createTaxPolicyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createTaxPolicyResponseSuccess = (createTaxPolicyResponse201) & {
+  headers: Headers;
+};
+export type createTaxPolicyResponseError = (createTaxPolicyResponse400 | createTaxPolicyResponse401 | createTaxPolicyResponse403 | createTaxPolicyResponse404 | createTaxPolicyResponse409) & {
+  headers: Headers;
+};
+
+export type createTaxPolicyResponse = (createTaxPolicyResponseSuccess | createTaxPolicyResponseError)
+
+export const getCreateTaxPolicyUrl = () => {
+
+
+
+
+  return `/api/admin/tax/policies`
+}
+
+/**
+ * @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit)
+ */
+export const createTaxPolicy = async (createTaxPolicyBody: CreateTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<createTaxPolicyResponse> => {
+
+  return apiFetch<createTaxPolicyResponse>(getCreateTaxPolicyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createTaxPolicyBody)
+  }
+);}
+
+
+
+
+
+export const getCreateTaxPolicyMutationKey = () => ['createTaxPolicy'] as const;
+
+export const getCreateTaxPolicyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaxPolicy>>, TError,CreateTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTaxPolicy>>, TError,CreateTaxPolicyMutationVariables, TContext> => {
+
+const mutationKey = getCreateTaxPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTaxPolicy>>, CreateTaxPolicyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createTaxPolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTaxPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof createTaxPolicy>>>
+    export type CreateTaxPolicyMutationBody = CreateTaxPolicyBody
+    export type CreateTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateTaxPolicyMutationVariables = {data: CreateTaxPolicyBody}
+
+    /** @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit) */
+export const useCreateTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaxPolicy>>, TError,CreateTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTaxPolicy>>,
+        TError,
+        CreateTaxPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTaxPolicyMutationOptions(options), queryClient);
+    }
+
+export type discardTaxPolicyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type discardTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type discardTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type discardTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type discardTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type discardTaxPolicyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type discardTaxPolicyResponseSuccess = (discardTaxPolicyResponse204) & {
+  headers: Headers;
+};
+export type discardTaxPolicyResponseError = (discardTaxPolicyResponse400 | discardTaxPolicyResponse401 | discardTaxPolicyResponse403 | discardTaxPolicyResponse404 | discardTaxPolicyResponse409) & {
+  headers: Headers;
+};
+
+export type discardTaxPolicyResponse = (discardTaxPolicyResponseSuccess | discardTaxPolicyResponseError)
+
+export const getDiscardTaxPolicyUrl = (id: number,
+    params: DiscardTaxPolicyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/tax/policies/${id}?${stringifiedParams}` : `/api/admin/tax/policies/${id}`
+}
+
+/**
+ * @summary Discard a draft; rowVersion in the query (Tax:edit)
+ */
+export const discardTaxPolicy = async (id: number,
+    params: DiscardTaxPolicyParams, options?: Parameters<typeof apiFetch>[1]): Promise<discardTaxPolicyResponse> => {
+
+  return apiFetch<discardTaxPolicyResponse>(getDiscardTaxPolicyUrl(id,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscardTaxPolicyMutationKey = () => ['discardTaxPolicy'] as const;
+
+export const getDiscardTaxPolicyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardTaxPolicy>>, TError,DiscardTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardTaxPolicy>>, TError,DiscardTaxPolicyMutationVariables, TContext> => {
+
+const mutationKey = getDiscardTaxPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardTaxPolicy>>, DiscardTaxPolicyMutationVariables> = (props) => {
+          const {id,params} = props ?? {};
+
+          return  discardTaxPolicy(id,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardTaxPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof discardTaxPolicy>>>
+
+    export type DiscardTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DiscardTaxPolicyMutationVariables = {id: number;params: DiscardTaxPolicyParams}
+
+    /** @summary Discard a draft; rowVersion in the query (Tax:edit) */
+export const useDiscardTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardTaxPolicy>>, TError,DiscardTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardTaxPolicy>>,
+        TError,
+        DiscardTaxPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardTaxPolicyMutationOptions(options), queryClient);
+    }
+
+export type getTaxPolicyResponse200 = {
+  data: TaxPolicyDetail
+  status: 200
+}
+
+export type getTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getTaxPolicyResponseSuccess = (getTaxPolicyResponse200) & {
+  headers: Headers;
+};
+export type getTaxPolicyResponseError = (getTaxPolicyResponse400 | getTaxPolicyResponse401 | getTaxPolicyResponse403 | getTaxPolicyResponse404) & {
+  headers: Headers;
+};
+
+export type getTaxPolicyResponse = (getTaxPolicyResponseSuccess | getTaxPolicyResponseError)
+
+export const getGetTaxPolicyUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/tax/policies/${id}`
+}
+
+/**
+ * @summary One policy with slabs, components, LBET rates and what would block publishing (Tax:read)
+ */
+export const getTaxPolicy = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getTaxPolicyResponse> => {
+
+  return apiFetch<getTaxPolicyResponse>(getGetTaxPolicyUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaxPolicyQueryKey = (id: number,) => {
+    return [
+    `/api/admin/tax/policies/${id}`
+    ] as const;
+    }
+
+
+export const getGetTaxPolicyQueryOptions = <TData = Awaited<ReturnType<typeof getTaxPolicy>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaxPolicyQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaxPolicy>>> = ({ signal }) => getTaxPolicy(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaxPolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getTaxPolicy>>>
+export type GetTaxPolicyQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One policy with slabs, components, LBET rates and what would block publishing (Tax:read) */
+export function useGetTaxPolicy<TData = Awaited<ReturnType<typeof getTaxPolicy>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaxPolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getTaxPolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One policy with slabs, components, LBET rates and what would block publishing (Tax:read) */
+export function useGetTaxPolicy<TData = Awaited<ReturnType<typeof getTaxPolicy>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaxPolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getTaxPolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One policy with slabs, components, LBET rates and what would block publishing (Tax:read) */
+export function useGetTaxPolicy<TData = Awaited<ReturnType<typeof getTaxPolicy>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One policy with slabs, components, LBET rates and what would block publishing (Tax:read) */
+export function useGetTaxPolicy<TData = Awaited<ReturnType<typeof getTaxPolicy>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaxPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaxPolicyQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateTaxPolicyResponse200 = {
+  data: TaxPolicyDetail
+  status: 200
+}
+
+export type updateTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateTaxPolicyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateTaxPolicyResponseSuccess = (updateTaxPolicyResponse200) & {
+  headers: Headers;
+};
+export type updateTaxPolicyResponseError = (updateTaxPolicyResponse400 | updateTaxPolicyResponse401 | updateTaxPolicyResponse403 | updateTaxPolicyResponse404 | updateTaxPolicyResponse409) & {
+  headers: Headers;
+};
+
+export type updateTaxPolicyResponse = (updateTaxPolicyResponseSuccess | updateTaxPolicyResponseError)
+
+export const getUpdateTaxPolicyUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/tax/policies/${id}`
+}
+
+/**
+ * @summary Replace a draft as a whole; send its rowVersion. Published policies never change (409 PUBLISHED) (Tax:edit)
+ */
+export const updateTaxPolicy = async (id: number,
+    updateTaxPolicyBody: UpdateTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateTaxPolicyResponse> => {
+
+  return apiFetch<updateTaxPolicyResponse>(getUpdateTaxPolicyUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateTaxPolicyBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateTaxPolicyMutationKey = () => ['updateTaxPolicy'] as const;
+
+export const getUpdateTaxPolicyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaxPolicy>>, TError,UpdateTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTaxPolicy>>, TError,UpdateTaxPolicyMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTaxPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTaxPolicy>>, UpdateTaxPolicyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateTaxPolicy(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTaxPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof updateTaxPolicy>>>
+    export type UpdateTaxPolicyMutationBody = UpdateTaxPolicyBody
+    export type UpdateTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateTaxPolicyMutationVariables = {id: number;data: UpdateTaxPolicyBody}
+
+    /** @summary Replace a draft as a whole; send its rowVersion. Published policies never change (409 PUBLISHED) (Tax:edit) */
+export const useUpdateTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaxPolicy>>, TError,UpdateTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateTaxPolicy>>,
+        TError,
+        UpdateTaxPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTaxPolicyMutationOptions(options), queryClient);
+    }
+
+export type copyTaxPolicyResponse201 = {
+  data: TaxPolicyDetail
+  status: 201
+}
+
+export type copyTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type copyTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type copyTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type copyTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type copyTaxPolicyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type copyTaxPolicyResponseSuccess = (copyTaxPolicyResponse201) & {
+  headers: Headers;
+};
+export type copyTaxPolicyResponseError = (copyTaxPolicyResponse400 | copyTaxPolicyResponse401 | copyTaxPolicyResponse403 | copyTaxPolicyResponse404 | copyTaxPolicyResponse409) & {
+  headers: Headers;
+};
+
+export type copyTaxPolicyResponse = (copyTaxPolicyResponseSuccess | copyTaxPolicyResponseError)
+
+export const getCopyTaxPolicyUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/tax/policies/${id}/copy`
+}
+
+/**
+ * @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit)
+ */
+export const copyTaxPolicy = async (id: number,
+    copyTaxPolicyBody: CopyTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<copyTaxPolicyResponse> => {
+
+  return apiFetch<copyTaxPolicyResponse>(getCopyTaxPolicyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(copyTaxPolicyBody)
+  }
+);}
+
+
+
+
+
+export const getCopyTaxPolicyMutationKey = () => ['copyTaxPolicy'] as const;
+
+export const getCopyTaxPolicyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyTaxPolicy>>, TError,CopyTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyTaxPolicy>>, TError,CopyTaxPolicyMutationVariables, TContext> => {
+
+const mutationKey = getCopyTaxPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyTaxPolicy>>, CopyTaxPolicyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  copyTaxPolicy(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyTaxPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof copyTaxPolicy>>>
+    export type CopyTaxPolicyMutationBody = CopyTaxPolicyBody
+    export type CopyTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CopyTaxPolicyMutationVariables = {id: number;data: CopyTaxPolicyBody}
+
+    /** @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit) */
+export const useCopyTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyTaxPolicy>>, TError,CopyTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyTaxPolicy>>,
+        TError,
+        CopyTaxPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyTaxPolicyMutationOptions(options), queryClient);
+    }
+
+export type publishTaxPolicyResponse200 = {
+  data: TaxPolicyDetail
+  status: 200
+}
+
+export type publishTaxPolicyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type publishTaxPolicyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type publishTaxPolicyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type publishTaxPolicyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type publishTaxPolicyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type publishTaxPolicyResponseSuccess = (publishTaxPolicyResponse200) & {
+  headers: Headers;
+};
+export type publishTaxPolicyResponseError = (publishTaxPolicyResponse400 | publishTaxPolicyResponse401 | publishTaxPolicyResponse403 | publishTaxPolicyResponse404 | publishTaxPolicyResponse409) & {
+  headers: Headers;
+};
+
+export type publishTaxPolicyResponse = (publishTaxPolicyResponseSuccess | publishTaxPolicyResponseError)
+
+export const getPublishTaxPolicyUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/tax/policies/${id}/publish`
+}
+
+/**
+ * @summary Publish a draft: refused while GST slabs leave a gap/overlap or LBET is incomplete (409 PUBLISH_BLOCKED with problems), if it starts no later than the current version (OVERLAP) or in the past (BACKDATED). Closes the previous version at its start (Tax:edit)
+ */
+export const publishTaxPolicy = async (id: number,
+    publishTaxPolicyBody: PublishTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<publishTaxPolicyResponse> => {
+
+  return apiFetch<publishTaxPolicyResponse>(getPublishTaxPolicyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(publishTaxPolicyBody)
+  }
+);}
+
+
+
+
+
+export const getPublishTaxPolicyMutationKey = () => ['publishTaxPolicy'] as const;
+
+export const getPublishTaxPolicyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishTaxPolicy>>, TError,PublishTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishTaxPolicy>>, TError,PublishTaxPolicyMutationVariables, TContext> => {
+
+const mutationKey = getPublishTaxPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishTaxPolicy>>, PublishTaxPolicyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  publishTaxPolicy(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishTaxPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof publishTaxPolicy>>>
+    export type PublishTaxPolicyMutationBody = PublishTaxPolicyBody
+    export type PublishTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PublishTaxPolicyMutationVariables = {id: number;data: PublishTaxPolicyBody}
+
+    /** @summary Publish a draft: refused while GST slabs leave a gap/overlap or LBET is incomplete (409 PUBLISH_BLOCKED with problems), if it starts no later than the current version (OVERLAP) or in the past (BACKDATED). Closes the previous version at its start (Tax:edit) */
+export const usePublishTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishTaxPolicy>>, TError,PublishTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof publishTaxPolicy>>,
+        TError,
+        PublishTaxPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishTaxPolicyMutationOptions(options), queryClient);
+    }
+
+export type listShowTaxRulesResponse200 = {
+  data: ShowTaxRulePage
+  status: 200
+}
+
+export type listShowTaxRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listShowTaxRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listShowTaxRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listShowTaxRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listShowTaxRulesResponseSuccess = (listShowTaxRulesResponse200) & {
+  headers: Headers;
+};
+export type listShowTaxRulesResponseError = (listShowTaxRulesResponse400 | listShowTaxRulesResponse401 | listShowTaxRulesResponse403 | listShowTaxRulesResponse404) & {
+  headers: Headers;
+};
+
+export type listShowTaxRulesResponse = (listShowTaxRulesResponseSuccess | listShowTaxRulesResponseError)
+
+export const getListShowTaxRulesUrl = (params?: ListShowTaxRulesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/tax/show-tax-rules?${stringifiedParams}` : `/api/admin/tax/show-tax-rules`
+}
+
+/**
+ * @summary Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read)
+ */
+export const listShowTaxRules = async (params?: ListShowTaxRulesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listShowTaxRulesResponse> => {
+
+  return apiFetch<listShowTaxRulesResponse>(getListShowTaxRulesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListShowTaxRulesQueryKey = (params?: ListShowTaxRulesParams,) => {
+    return [
+    `/api/admin/tax/show-tax-rules`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListShowTaxRulesQueryOptions = <TData = Awaited<ReturnType<typeof listShowTaxRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListShowTaxRulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListShowTaxRulesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listShowTaxRules>>> = ({ signal }) => listShowTaxRules(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListShowTaxRulesQueryResult = NonNullable<Awaited<ReturnType<typeof listShowTaxRules>>>
+export type ListShowTaxRulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read) */
+export function useListShowTaxRules<TData = Awaited<ReturnType<typeof listShowTaxRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListShowTaxRulesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShowTaxRules>>,
+          TError,
+          Awaited<ReturnType<typeof listShowTaxRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read) */
+export function useListShowTaxRules<TData = Awaited<ReturnType<typeof listShowTaxRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListShowTaxRulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShowTaxRules>>,
+          TError,
+          Awaited<ReturnType<typeof listShowTaxRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read) */
+export function useListShowTaxRules<TData = Awaited<ReturnType<typeof listShowTaxRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListShowTaxRulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Show tax rules (per cinema, newest first); cinema-restricted staff see only their cinemas (Tax:read) */
+export function useListShowTaxRules<TData = Awaited<ReturnType<typeof listShowTaxRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListShowTaxRulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowTaxRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListShowTaxRulesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createShowTaxRuleResponse201 = {
+  data: ShowTaxRule
+  status: 201
+}
+
+export type createShowTaxRuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createShowTaxRuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createShowTaxRuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createShowTaxRuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createShowTaxRuleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createShowTaxRuleResponseSuccess = (createShowTaxRuleResponse201) & {
+  headers: Headers;
+};
+export type createShowTaxRuleResponseError = (createShowTaxRuleResponse400 | createShowTaxRuleResponse401 | createShowTaxRuleResponse403 | createShowTaxRuleResponse404 | createShowTaxRuleResponse409) & {
+  headers: Headers;
+};
+
+export type createShowTaxRuleResponse = (createShowTaxRuleResponseSuccess | createShowTaxRuleResponseError)
+
+export const getCreateShowTaxRuleUrl = () => {
+
+
+
+
+  return `/api/admin/tax/show-tax-rules`
+}
+
+/**
+ * @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit)
+ */
+export const createShowTaxRule = async (createShowTaxRuleBody: CreateShowTaxRuleBody, options?: Parameters<typeof apiFetch>[1]): Promise<createShowTaxRuleResponse> => {
+
+  return apiFetch<createShowTaxRuleResponse>(getCreateShowTaxRuleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createShowTaxRuleBody)
+  }
+);}
+
+
+
+
+
+export const getCreateShowTaxRuleMutationKey = () => ['createShowTaxRule'] as const;
+
+export const getCreateShowTaxRuleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShowTaxRule>>, TError,CreateShowTaxRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createShowTaxRule>>, TError,CreateShowTaxRuleMutationVariables, TContext> => {
+
+const mutationKey = getCreateShowTaxRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createShowTaxRule>>, CreateShowTaxRuleMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createShowTaxRule(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateShowTaxRuleMutationResult = NonNullable<Awaited<ReturnType<typeof createShowTaxRule>>>
+    export type CreateShowTaxRuleMutationBody = CreateShowTaxRuleBody
+    export type CreateShowTaxRuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateShowTaxRuleMutationVariables = {data: CreateShowTaxRuleBody}
+
+    /** @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit) */
+export const useCreateShowTaxRule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShowTaxRule>>, TError,CreateShowTaxRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createShowTaxRule>>,
+        TError,
+        CreateShowTaxRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateShowTaxRuleMutationOptions(options), queryClient);
+    }
+
+export type simulateTaxResponse200 = {
+  data: TaxSimulation
+  status: 200
+}
+
+export type simulateTaxResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type simulateTaxResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type simulateTaxResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type simulateTaxResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type simulateTaxResponseSuccess = (simulateTaxResponse200) & {
+  headers: Headers;
+};
+export type simulateTaxResponseError = (simulateTaxResponse400 | simulateTaxResponse401 | simulateTaxResponse403 | simulateTaxResponse404) & {
+  headers: Headers;
+};
+
+export type simulateTaxResponse = (simulateTaxResponseSuccess | simulateTaxResponseError)
+
+export const getSimulateTaxUrl = () => {
+
+
+
+
+  return `/api/admin/tax/simulate`
+}
+
+/**
+ * @summary Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read)
+ */
+export const simulateTax = async (simulateTaxBody: SimulateTaxBody, options?: Parameters<typeof apiFetch>[1]): Promise<simulateTaxResponse> => {
+
+  return apiFetch<simulateTaxResponse>(getSimulateTaxUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(simulateTaxBody)
+  }
+);}
+
+
+
+
+
+export const getSimulateTaxMutationKey = () => ['simulateTax'] as const;
+
+export const getSimulateTaxMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext> => {
+
+const mutationKey = getSimulateTaxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof simulateTax>>, SimulateTaxMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  simulateTax(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SimulateTaxMutationResult = NonNullable<Awaited<ReturnType<typeof simulateTax>>>
+    export type SimulateTaxMutationBody = SimulateTaxBody
+    export type SimulateTaxMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type SimulateTaxMutationVariables = {data: SimulateTaxBody}
+
+    /** @summary Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read) */
+export const useSimulateTax = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof simulateTax>>,
+        TError,
+        SimulateTaxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSimulateTaxMutationOptions(options), queryClient);
+    }
 
 export type postApiAdminUploadsEntityResponse201 = {
   data: UploadResult
