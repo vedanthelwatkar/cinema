@@ -47,6 +47,9 @@ on retry so a reload never creates a second payment.
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces).
+Sign-out and an ended session (refresh refused) clear the React Query cache
+(`src/api/queryClient.ts`), so the next person at a shared counter PC never sees the
+previous user's data.
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one

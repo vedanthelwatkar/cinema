@@ -6,6 +6,7 @@ import {
   postApiAdminAuthLogout,
 } from '../api/generated/backoffice';
 import { refreshAccessToken, tokenStore } from '../api/http';
+import { queryClient } from '../api/queryClient';
 
 type Status = 'unknown' | 'authenticated' | 'anonymous';
 
@@ -46,11 +47,14 @@ export const useAuth = create<AuthState>((set) => ({
       await postApiAdminAuthLogout();
     } finally {
       tokenStore.set(null);
+      // The next person at a shared counter PC must not see this user's cached data.
+      queryClient.clear();
       set({ status: 'anonymous', me: null });
     }
   },
   sessionEnded() {
     tokenStore.set(null);
+    queryClient.clear();
     set({ status: 'anonymous', me: null });
   },
 }));
