@@ -279,7 +279,11 @@ Node ports must not be exposed directly.
 inside the same transaction for: every create/update/delete on masters,
 price and tax changes, refunds, manual seat blocks, role/permission changes,
 partner key changes, logins (success/failure), and every platform bypass.
-Sensitive fields are redacted from `before/after`.
+Sensitive fields are redacted from `before/after` and from every log line (`@cbp/common/logger`
+`redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
+a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
+(word-start match: `pincode` stays readable). Dates are kept as ISO strings and buffers (e.g.
+RowVersion) as base64.
 
 ## Security checklist before each release
 - [ ] Every new route has authenticate + authorize + validate
