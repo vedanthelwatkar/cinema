@@ -171,7 +171,8 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
   (SgstBp = CgstBp, each ≤ 2000; migration `202612091020-tax-slab-even-split`)
 - `TaxPolicyComponent` (TaxPolicyId, ComponentType SERVICE_CHARGE/TMC/CESS, AmountPaise,
   AmountBasis NET/GROSS, LanguageId NULL = all languages); unique (policy, type, language)
-- `TaxPolicyLbetRate` (TaxPolicyId, FilmType, RateBp); unique (policy, film type)
+- `TaxPolicyLbetRate` (TaxPolicyId, FilmType VARCHAR(20) like every enum column (widened from 10 in
+  `202612091110-lbet-filmtype-width`), RateBp); unique (policy, film type)
 - `ShowTaxRule` (CinemaId (composite FK), Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc,
   Remarks, RowVersion); unique (cinema, version) and (cinema, EffectiveFromUtc)
 - `ShowTaxCharge` (ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId): Week 4, with Show

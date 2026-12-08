@@ -830,7 +830,7 @@ function defineModels(sequelize) {
     LanguageId: { type: INTEGER },
   });
   const TaxPolicyLbetRate = policyChild('TaxPolicyLbetRate', {
-    FilmType: { type: STRING(10), allowNull: false },
+    FilmType: { type: STRING(20), allowNull: false },
     RateBp: { type: INTEGER, allowNull: false },
   });
   const ShowTaxRule = tenantTable('ShowTaxRule', {
