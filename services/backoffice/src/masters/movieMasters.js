@@ -211,7 +211,7 @@ const MOVIE = defineMaster({
       filter: true,
     },
     displayOrder: { column: 'DisplayOrder', schema: f.sortOrder(), default: 0, sort: true },
-    trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string' },
+    trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string', nullable: true },
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
   lockedChecks: movieRefsActive,

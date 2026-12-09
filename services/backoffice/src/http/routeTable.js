@@ -8,6 +8,7 @@
 //       operationId: 'getUser', summary: '…', response: 'UserDetail', handler: (req) => … },
 //   ]})
 // response: a components/schemas name, an inline schema object, or null with status 204.
+// conflict / unprocessable: the 409 / 422 description (codes and reasons the handler can return).
 const Joi = require('joi');
 const { createRouter } = require('@cbp/common/http/createRouter');
 const { validate } = require('@cbp/common/validate');
@@ -71,6 +72,7 @@ function routeTable({ base, tag, routes }) {
         404: err('NotFound'),
       };
       if (r.conflict) responses[409] = { description: r.conflict, ...json(ref('ErrorBody')) };
+      if (r.unprocessable) responses[422] = { description: r.unprocessable, ...json(ref('ErrorBody')) };
       const op = {
         tags: [tag],
         operationId: r.operationId,

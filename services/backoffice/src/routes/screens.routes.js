@@ -85,7 +85,8 @@ function subTable({ layouts, blocks, settings }) {
         summary:
           'Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion',
         response: 'ScreenLayoutDetail',
-        conflict: 'STALE_WRITE',
+        conflict:
+          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)',
         handler: (req) => layouts.publish(req.ctx, req.params.id, req.body),
       },
       {

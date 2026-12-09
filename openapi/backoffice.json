@@ -1276,7 +1276,8 @@
               "type": "object"
             },
             "maxItems": 7,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -2389,7 +2390,8 @@
               "type": "object"
             },
             "maxItems": 20,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -2509,7 +2511,8 @@
               "type": "object"
             },
             "maxItems": 30,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -2621,7 +2624,8 @@
               "type": "object"
             },
             "maxItems": 40,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -3453,11 +3457,9 @@
           },
           "defaultTimeZone": {
             "default": "Asia/Kolkata",
-            "description": "a name from the TimeZone master",
-            "enum": [
-              "Asia/Kolkata",
-              "UTC"
-            ],
+            "description": "IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones",
+            "maxLength": 64,
+            "pattern": "^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]*){1,2})$",
             "type": "string"
           },
           "domains": {
@@ -3684,6 +3686,8 @@
             "type": "string"
           },
           "gstin": {
+            "maxLength": 15,
+            "minLength": 15,
             "nullable": true,
             "type": "string"
           },
@@ -3776,6 +3780,8 @@
           },
           "gstin": {
             "default": null,
+            "maxLength": 15,
+            "minLength": 15,
             "nullable": true,
             "type": "string"
           },
@@ -3870,6 +3876,8 @@
           },
           "gstin": {
             "default": null,
+            "maxLength": 15,
+            "minLength": 15,
             "nullable": true,
             "type": "string"
           },
@@ -4067,7 +4075,8 @@
               "type": "integer"
             },
             "maxItems": 100,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -4582,6 +4591,7 @@
             "type": "string"
           },
           "trailerUrl": {
+            "nullable": true,
             "type": "string"
           },
           "updatedAtUtc": {
@@ -6087,7 +6097,9 @@
             "type": "string"
           },
           "heightMeters": {
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           },
@@ -6123,7 +6135,9 @@
             "type": "string"
           },
           "widthMeters": {
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           }
@@ -6191,7 +6205,9 @@
           },
           "heightMeters": {
             "default": null,
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           },
@@ -6214,7 +6230,9 @@
           },
           "widthMeters": {
             "default": null,
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           }
@@ -6455,7 +6473,9 @@
           },
           "heightMeters": {
             "default": null,
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           },
@@ -6482,7 +6502,9 @@
           },
           "widthMeters": {
             "default": null,
+            "exclusiveMinimum": true,
             "maximum": 999.99,
+            "minimum": 0,
             "nullable": true,
             "type": "number"
           }
@@ -7554,7 +7576,8 @@
               "type": "object"
             },
             "maxItems": 30,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "createdAtUtc": {
             "format": "date-time",
@@ -7775,7 +7798,8 @@
               "type": "object"
             },
             "maxItems": 50,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "stateId": {
             "nullable": true,
@@ -9272,7 +9296,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Cinema (Cinemas:edit; create is tenant-wide users only).",
@@ -9380,7 +9404,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit; create is tenant-wide users only).",
@@ -9445,7 +9469,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Cinema (Cinemas:edit; create is tenant-wide users only).",
@@ -9510,7 +9534,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Cinema (Cinemas:edit; create is tenant-wide users only).",
@@ -11246,7 +11270,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Area (Masters:edit).",
@@ -11354,7 +11378,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Area (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -11419,7 +11443,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Area (Masters:edit).",
@@ -11484,7 +11508,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Area (Masters:edit).",
@@ -11626,7 +11650,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Brand (Masters:edit).",
@@ -11734,7 +11758,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Brand (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -11799,7 +11823,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Brand (Masters:edit).",
@@ -11864,7 +11888,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Brand (Masters:edit).",
@@ -11997,7 +12021,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create CinemaTier (Masters:edit).",
@@ -12105,7 +12129,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace CinemaTier (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -12170,7 +12194,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate CinemaTier (Masters:edit).",
@@ -12235,7 +12259,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate CinemaTier (Masters:edit).",
@@ -12368,7 +12392,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create CinemaType (Masters:edit).",
@@ -12476,7 +12500,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace CinemaType (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -12541,7 +12565,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate CinemaType (Masters:edit).",
@@ -12606,7 +12630,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate CinemaType (Masters:edit).",
@@ -12752,7 +12776,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Company (Masters:edit).",
@@ -12860,7 +12884,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Company (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -12925,7 +12949,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Company (Masters:edit).",
@@ -13098,7 +13122,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Company (Masters:edit).",
@@ -13512,7 +13536,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Distributor (Movies:edit).",
@@ -13620,7 +13644,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Distributor (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
@@ -13685,7 +13709,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Distributor (Movies:edit).",
@@ -13750,7 +13774,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Distributor (Movies:edit).",
@@ -13883,7 +13907,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create FilmTerritory (Masters:edit).",
@@ -13991,7 +14015,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace FilmTerritory (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -14056,7 +14080,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate FilmTerritory (Masters:edit).",
@@ -14121,7 +14145,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate FilmTerritory (Masters:edit).",
@@ -14375,7 +14399,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create PaymentMode (Masters:edit).",
@@ -14483,7 +14507,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace PaymentMode (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -14548,7 +14572,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate PaymentMode (Masters:edit).",
@@ -14613,7 +14637,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate PaymentMode (Masters:edit).",
@@ -14746,7 +14770,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Person (Movies:edit).",
@@ -14854,7 +14878,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Person (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit).",
@@ -14919,7 +14943,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Person (Movies:edit).",
@@ -14984,7 +15008,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Person (Movies:edit).",
@@ -15117,7 +15141,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Region (Masters:edit).",
@@ -15225,7 +15249,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Region (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -15290,7 +15314,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Region (Masters:edit).",
@@ -15355,7 +15379,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Region (Masters:edit).",
@@ -15501,7 +15525,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create SalesChannel (Masters:edit).",
@@ -15609,7 +15633,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace SalesChannel (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -15674,7 +15698,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate SalesChannel (Masters:edit).",
@@ -15739,7 +15763,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate SalesChannel (Masters:edit).",
@@ -15874,7 +15898,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create SeatCategory (Masters:edit).",
@@ -15982,7 +16006,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace SeatCategory (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -16047,7 +16071,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate SeatCategory (Masters:edit).",
@@ -16112,7 +16136,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate SeatCategory (Masters:edit).",
@@ -16254,7 +16278,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Territory (Masters:edit).",
@@ -16362,7 +16386,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Territory (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
@@ -16427,7 +16451,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Territory (Masters:edit).",
@@ -16492,7 +16516,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Territory (Masters:edit).",
@@ -16652,7 +16676,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Movie (Movies:edit; the trailer URL is set on the media tab).",
@@ -16760,7 +16784,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Movie (send rowVersion; 409 STALE_WRITE if it changed) (Movies:edit; the trailer URL is set on the media tab).",
@@ -16825,7 +16849,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Movie (Movies:edit; the trailer URL is set on the media tab).",
@@ -16918,7 +16942,8 @@
                       "type": "object"
                     },
                     "maxItems": 500,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -17045,7 +17070,9 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "languageIds": {
                     "items": {
@@ -17054,7 +17081,9 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "movieFormatIds": {
                     "items": {
@@ -17063,7 +17092,9 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -17076,7 +17107,9 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "minItems": 0,
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "required": [
@@ -17231,7 +17264,8 @@
                       "type": "object"
                     },
                     "maxItems": 200,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -17344,7 +17378,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Movie (Movies:edit; the trailer URL is set on the media tab).",
@@ -17454,7 +17488,9 @@
                             "type": "object"
                           },
                           "maxItems": 53,
-                          "type": "array"
+                          "minItems": 1,
+                          "type": "array",
+                          "uniqueItems": true
                         },
                         "toDate": {
                           "default": null,
@@ -17621,7 +17657,8 @@
                       "type": "object"
                     },
                     "maxItems": 22,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -17767,7 +17804,8 @@
                       "type": "object"
                     },
                     "maxItems": 100,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -17959,7 +17997,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create CensorRating (platform admin only, audited).",
@@ -18067,7 +18105,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace CensorRating (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -18132,7 +18170,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate CensorRating (platform admin only, audited).",
@@ -18197,7 +18235,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate CensorRating (platform admin only, audited).",
@@ -18339,7 +18377,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create City (platform admin only, audited).",
@@ -18447,7 +18485,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace City (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -18512,7 +18550,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate City (platform admin only, audited).",
@@ -18577,7 +18615,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate City (platform admin only, audited).",
@@ -18710,7 +18748,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Country (platform admin only, audited).",
@@ -18818,7 +18856,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Country (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -18883,7 +18921,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Country (platform admin only, audited).",
@@ -18948,7 +18986,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Country (platform admin only, audited).",
@@ -19081,7 +19119,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Currency (platform admin only, audited).",
@@ -19189,7 +19227,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Currency (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -19254,7 +19292,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Currency (platform admin only, audited).",
@@ -19319,7 +19357,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Currency (platform admin only, audited).",
@@ -19452,7 +19490,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Genre (platform admin only, audited).",
@@ -19560,7 +19598,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Genre (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -19625,7 +19663,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Genre (platform admin only, audited).",
@@ -19690,7 +19728,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Genre (platform admin only, audited).",
@@ -19823,7 +19861,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Language (platform admin only, audited).",
@@ -19931,7 +19969,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Language (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -19996,7 +20034,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Language (platform admin only, audited).",
@@ -20061,7 +20099,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Language (platform admin only, audited).",
@@ -20196,7 +20234,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create MovieFormat (platform admin only, audited).",
@@ -20304,7 +20342,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace MovieFormat (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -20369,7 +20407,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate MovieFormat (platform admin only, audited).",
@@ -20434,7 +20472,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate MovieFormat (platform admin only, audited).",
@@ -20569,7 +20607,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create SoundFormat (platform admin only, audited).",
@@ -20677,7 +20715,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace SoundFormat (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -20742,7 +20780,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate SoundFormat (platform admin only, audited).",
@@ -20807,7 +20845,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate SoundFormat (platform admin only, audited).",
@@ -20958,7 +20996,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create State (platform admin only, audited).",
@@ -21066,7 +21104,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace State (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -21131,7 +21169,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate State (platform admin only, audited).",
@@ -21196,7 +21234,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate State (platform admin only, audited).",
@@ -21329,7 +21367,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create TimeZone (platform admin only, audited).",
@@ -21437,7 +21475,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace TimeZone (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -21502,7 +21540,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate TimeZone (platform admin only, audited).",
@@ -21567,7 +21605,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate TimeZone (platform admin only, audited).",
@@ -21714,7 +21752,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create UnitOfMeasure (platform admin only, audited).",
@@ -21822,7 +21860,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace UnitOfMeasure (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
@@ -21887,7 +21925,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate UnitOfMeasure (platform admin only, audited).",
@@ -21952,7 +21990,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate UnitOfMeasure (platform admin only, audited).",
@@ -22248,7 +22286,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Cinemas": {
                         "items": {
@@ -22260,7 +22299,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Customers": {
                         "items": {
@@ -22272,7 +22312,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Dashboard": {
                         "items": {
@@ -22284,7 +22325,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Inventory": {
                         "items": {
@@ -22296,7 +22338,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Masters": {
                         "items": {
@@ -22308,7 +22351,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Movies": {
                         "items": {
@@ -22320,7 +22364,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Partners": {
                         "items": {
@@ -22332,7 +22377,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Pricing": {
                         "items": {
@@ -22344,7 +22390,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Purchasing": {
                         "items": {
@@ -22356,7 +22403,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Refunds": {
                         "items": {
@@ -22368,7 +22416,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Reports": {
                         "items": {
@@ -22380,7 +22429,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Roles": {
                         "items": {
@@ -22392,7 +22442,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Schedules": {
                         "items": {
@@ -22404,7 +22455,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Screens": {
                         "items": {
@@ -22416,7 +22468,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Settings": {
                         "items": {
@@ -22428,7 +22481,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Tax": {
                         "items": {
@@ -22440,7 +22494,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Users": {
                         "items": {
@@ -22452,7 +22507,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Vouchers": {
                         "items": {
@@ -22464,7 +22520,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       }
                     },
                     "type": "object"
@@ -22656,7 +22713,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Cinemas": {
                         "items": {
@@ -22668,7 +22726,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Customers": {
                         "items": {
@@ -22680,7 +22739,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Dashboard": {
                         "items": {
@@ -22692,7 +22752,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Inventory": {
                         "items": {
@@ -22704,7 +22765,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Masters": {
                         "items": {
@@ -22716,7 +22778,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Movies": {
                         "items": {
@@ -22728,7 +22791,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Partners": {
                         "items": {
@@ -22740,7 +22804,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Pricing": {
                         "items": {
@@ -22752,7 +22817,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Purchasing": {
                         "items": {
@@ -22764,7 +22830,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Refunds": {
                         "items": {
@@ -22776,7 +22843,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Reports": {
                         "items": {
@@ -22788,7 +22856,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Roles": {
                         "items": {
@@ -22800,7 +22869,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Schedules": {
                         "items": {
@@ -22812,7 +22882,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Screens": {
                         "items": {
@@ -22824,7 +22895,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Settings": {
                         "items": {
@@ -22836,7 +22908,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Tax": {
                         "items": {
@@ -22848,7 +22921,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Users": {
                         "items": {
@@ -22860,7 +22934,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       },
                       "Vouchers": {
                         "items": {
@@ -22872,7 +22947,8 @@
                           "type": "string"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       }
                     },
                     "type": "object"
@@ -23082,7 +23158,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Create Screen (Screens:edit; capacity is set by publishing a layout).",
@@ -23190,7 +23266,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
         "summary": "Replace Screen (send rowVersion; 409 STALE_WRITE if it changed) (Screens:edit; capacity is set by publishing a layout).",
@@ -23255,7 +23331,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
         "summary": "Activate Screen (Screens:edit; capacity is set by publishing a layout).",
@@ -23320,7 +23396,7 @@
                 }
               }
             },
-            "description": "DUPLICATE (details.field) or STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
         "summary": "Deactivate Screen (Screens:edit; capacity is set by publishing a layout).",
@@ -23399,7 +23475,8 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -23697,6 +23774,7 @@
                       "type": "object"
                     },
                     "maxItems": 1000,
+                    "minItems": 1,
                     "type": "array"
                   }
                 },
@@ -23816,7 +23894,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)"
           }
         },
         "summary": "Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit)",
@@ -23978,7 +24056,8 @@
                       "type": "object"
                     },
                     "maxItems": 200,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -24182,7 +24261,9 @@
                       "type": "integer"
                     },
                     "maxItems": 1000,
-                    "type": "array"
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "toUtc": {
                     "default": null,
@@ -24559,7 +24640,8 @@
                       "type": "object"
                     },
                     "maxItems": 30,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "dateBasis": {
                     "default": "SHOW",
@@ -24660,7 +24742,8 @@
                           "type": "object"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       }
                     },
                     "type": "object"
@@ -24723,7 +24806,8 @@
                       "type": "object"
                     },
                     "maxItems": 50,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "stateId": {}
                 },
@@ -24936,7 +25020,8 @@
                       "type": "object"
                     },
                     "maxItems": 30,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "dateBasis": {
                     "default": "SHOW",
@@ -25037,7 +25122,8 @@
                           "type": "object"
                         },
                         "maxItems": 3,
-                        "type": "array"
+                        "type": "array",
+                        "uniqueItems": true
                       }
                     },
                     "type": "object"
@@ -25097,7 +25183,8 @@
                       "type": "object"
                     },
                     "maxItems": 50,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "required": [
@@ -25289,7 +25376,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE or CONFLICT (PUBLISH_BLOCKED, OVERLAP, BACKDATED, PUBLISHED)"
+            "description": "STALE_WRITE or CONFLICT (PUBLISH_BLOCKED, REF_INACTIVE, BASIS_CHANGE, OVERLAP, BACKDATED, PUBLISHED)"
           }
         },
         "summary": "Publish a draft: refused while GST slabs leave a gap/overlap or LBET is incomplete (409 PUBLISH_BLOCKED with problems), if it starts no later than the current version (OVERLAP) or in the past (BACKDATED). Closes the previous version at its start (Tax:edit)",
@@ -25549,6 +25636,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_SLAB, PRICE_BELOW_CHARGES)"
           }
         },
         "summary": "Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read)",
@@ -25768,7 +25865,8 @@
                       "type": "integer"
                     },
                     "maxItems": 500,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "email": {
                     "format": "email",
@@ -25796,7 +25894,8 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "required": [
@@ -26122,7 +26221,8 @@
                       "type": "integer"
                     },
                     "maxItems": 500,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -26336,7 +26436,8 @@
                       "type": "integer"
                     },
                     "maxItems": 20,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
