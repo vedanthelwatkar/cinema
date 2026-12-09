@@ -58,13 +58,16 @@ async function assertFilesExist(ctx, refs) {
  * them (another save may have attached one meanwhile). A failed delete only logs (D33).
  */
 function dropUnreferencedAfterCommit(ctx, rels) {
-  const gone = [...new Set(rels.filter(Boolean))];
+  // only this tenant's files of a known entity: anything else is never deleted from here
+  const gone = [...new Set(rels.filter(Boolean))].filter((rel) => {
+    const p = parseStoredPath(rel);
+    return p && p.tenantId === ctx.tenantId && Object.hasOwn(REFERENCED_BY, p.entity);
+  });
   if (!gone.length) return Promise.resolve();
   return afterCommit(async () => {
     const byTable = new Map();
     for (const rel of gone) {
       const p = parseStoredPath(rel);
-      if (!p || !Object.hasOwn(REFERENCED_BY, p.entity)) continue;
       const key = REFERENCED_BY[p.entity].join('.');
       byTable.set(key, [...(byTable.get(key) || []), rel]);
     }
