@@ -574,6 +574,28 @@ describe('seat blocks and history', () => {
     expect(rel.body.error.details).toEqual({ reason: 'ENDED' });
   });
 
+  test('A40: a block that ends between the read and the release is not released', async () => {
+    const { s, layout } = await published();
+    const made = await block(ADMIN_A, s.id, {
+      seatIds: [layout.seats[0].id],
+      reason: 'BROKEN',
+      fromUtc: new Date(Date.now() - 3600e3).toISOString(),
+      toUtc: new Date(Date.now() + 3600e3).toISOString(),
+    });
+    expect(made.status).toBe(201);
+    const row = M.SeatBlock.rows[0];
+    // the read sees it open; it ends before the compare-and-set runs
+    const update = M.SeatBlock.update;
+    const spy = jest.spyOn(M.SeatBlock, 'update').mockImplementation((...args) => {
+      row.ToUtc = new Date(Date.now() - 1000);
+      return update.apply(M.SeatBlock, args);
+    });
+    const rel = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${row.Id}/release`));
+    spy.mockRestore();
+    expect(rel.body.error.details).toEqual({ reason: 'ENDED' });
+    expect(row.ReleasedAtUtc ?? null).toBeNull();
+  });
+
   test('publishing a new layout is refused while seat blocks are active (they point at the old seats)', async () => {
     const { s, layout } = await published();
     await block(ADMIN_A, s.id, {
