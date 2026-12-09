@@ -47,12 +47,21 @@ on retry so a reload never creates a second payment.
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces).
-Sign-out and an ended session (refresh refused) clear the React Query cache
-(`src/api/queryClient.ts`), so the next person at a shared counter PC never sees the
-previous user's data.
-Only a refused refresh (401/403) ends the session; a dropped connection or a proxy 5xx during
-refresh keeps the user signed in, and a non-JSON error page becomes an `ApiError` with its
-status (`src/api/http.ts`).
+Sign-out and an ended session (refresh refused) clear the token, cancel and clear the React
+Query cache (`src/api/queryClient.ts`) and show the sign-in page at once, before the server is
+asked, so the next person at a shared counter PC never sees the previous user's data; the next
+sign-in starts at `/`. A sign-out the server didn't get (offline, 5xx) leaves the refresh cookie
+valid: the sign-in page says so with Retry, and a flag (not a token) in `localStorage` makes the
+next page load sign out first instead of resuming that session.
+Tabs share the refresh cookie, so they share sign-in and sign-out through a `BroadcastChannel`:
+signing out in one tab signs out the others, and another user signing in ends this tab's
+session. A refreshed token for a different user or tenant than this tab's is refused, and a
+refresh that finishes after sign-out can't bring the token back (session epoch).
+Only a refused refresh (401/403) ends the session; a dropped connection, a proxy 5xx, a body
+without a token or a refresh that takes over 15 s keeps the user signed in, and a non-JSON
+error page becomes an `ApiError` with its status (`src/api/http.ts`). A 401 for a token that
+another request already replaced retries with the new token instead of refreshing again.
+Queries retry once on network or 5xx errors, never on a 4xx.
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one
