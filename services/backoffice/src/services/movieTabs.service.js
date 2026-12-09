@@ -543,6 +543,18 @@ function createMovieTabs(movies) {
             { tenant: true },
           );
       if (details.length) throw invalid(details);
+      // an interval inside the film (A26); the row is X-locked by touch(), so this is current
+      const film = await m().Movie.findOne({
+        where: withTenant(ctx, { Id: movieId }),
+        attributes: ['DurationMinutes'],
+      });
+      const tooLong = items
+        .map((it, i) => [it, i])
+        .filter(([it]) => it.intervalMinutes >= film.DurationMinutes)
+        .map(([, i]) =>
+          detail(`body.items.${i}.intervalMinutes`, 'must be less than the movie duration', 'number.less'),
+        );
+      if (tooLong.length) throw invalid(tooLong);
       await replaceRows(
         ctx,
         'MovieCinemaSetting',

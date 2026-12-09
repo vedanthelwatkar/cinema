@@ -252,6 +252,53 @@ describe('movie master', () => {
   test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
 });
 
+describe('movie timings and share weeks (A26, A3.9)', () => {
+  test('interval and end credits must fit inside the film, on the movie and per cinema', async () => {
+    for (const [extra, path] of [
+      [{ durationMinutes: 5, intervalMinutes: 5 }, 'body.intervalMinutes'],
+      [{ durationMinutes: 30, intervalMinutes: 0, endCreditMinutes: 45 }, 'body.endCreditMinutes'],
+    ]) {
+      const r = await as(ADMIN_A, request(app).post(BASE)).send(movieBody(extra));
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain(path);
+    }
+    const m = await movie(ADMIN_A, { durationMinutes: 40, intervalMinutes: 10 });
+    const r = await put(ADMIN_A, m.id, 'cinema-intervals', {
+      rowVersion: m.rowVersion,
+      items: [{ cinemaId: 100, intervalMinutes: 40 }],
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.intervalMinutes');
+  });
+
+  test('shares: week 0 stands alone; otherwise weeks 1..n with no gap', async () => {
+    const m = await movie();
+    const d = await distributor('Dist');
+    const send = (shares) =>
+      put(ADMIN_A, m.id, 'distributors', {
+        rowVersion: m.rowVersion,
+        items: [{ distributorId: d.id, filmTerritoryId: 1, fromDate: '2026-12-25', toDate: null, shares }],
+      });
+    for (const weeks of [
+      [0, 1],
+      [2, 3],
+      [1, 3],
+    ]) {
+      const r = await send(weeks.map((weekNo) => ({ weekNo, shareBp: 4000 })));
+      expect({ weeks, status: r.status }).toEqual({ weeks, status: 400 });
+      expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.shares');
+    }
+    expect(
+      (
+        await send([
+          { weekNo: 2, shareBp: 4000 },
+          { weekNo: 1, shareBp: 5000 },
+        ])
+      ).status,
+    ).toBe(200);
+  });
+});
+
 describe('distributors and people', () => {
   test('distributor: GSTIN checked; deactivation refused while an active movie uses it', async () => {
     const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/distributors')).send({
@@ -504,7 +551,7 @@ describe('movie tabs', () => {
     const m = await movie();
     const r = await put(ADMIN_A, m.id, 'media', {
       rowVersion: m.rowVersion,
-      trailerUrl: 'https://videos.example.com/t.mp4',
+      trailerUrl: 'https://www.youtube.com/watch?v=abc123',
       items: [
         { mediaType: 'POSTER', filePath: img('movie-poster', 10, 1) },
         { mediaType: 'BANNER', filePath: img('movie-poster', 10, 2) },
@@ -512,10 +559,10 @@ describe('movie tabs', () => {
       ],
     });
     expect(r.status).toBe(200);
-    expect(r.body.trailerUrl).toBe('https://videos.example.com/t.mp4');
+    expect(r.body.trailerUrl).toBe('https://www.youtube.com/watch?v=abc123');
     expect(r.body.items).toHaveLength(3);
     expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).body.trailerUrl).toBe(
-      'https://videos.example.com/t.mp4',
+      'https://www.youtube.com/watch?v=abc123',
     );
     const rv = r.body.rowVersion;
     for (const filePath of [img('movie-poster', 20, 1), img('movie-still', 10, 1), 'x/../../etc'])
@@ -531,7 +578,12 @@ describe('movie tabs', () => {
       ],
     });
     expect(twoPosters.status).toBe(400);
-    for (const trailerUrl of ['http://videos.example.com/t.mp4', 'javascript:alert(1)', 'ftp://x.test/a'])
+    for (const trailerUrl of [
+      'https://videos.example.com/t.mp4',
+      'http://www.youtube.com/watch?v=abc123',
+      'javascript:alert(1)',
+      'ftp://x.test/a',
+    ])
       expect((await put(ADMIN_A, m.id, 'media', { rowVersion: rv, trailerUrl, items: [] })).status).toBe(400);
     const stills = Array.from({ length: 21 }, (_, i) => ({
       mediaType: 'STILL',

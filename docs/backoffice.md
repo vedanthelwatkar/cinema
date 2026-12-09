@@ -154,7 +154,8 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   create cinemas (403 otherwise).
 - `GET`/`PUT /cinemas/:id/operating-hours` `{ rowVersion, items: [{ dayOfWeek 1–7,
   isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
-  opensAt` = closes after midnight, no times on a closed day. Replaced in one transaction
+  opensAt` = closes after midnight, no times on a closed day. A day not listed has **no recorded
+  hours** (it is not closed and does not restrict scheduling); `[]` clears them all (D49). Replaced in one transaction
   that compare-and-sets the cinema's RowVersion.
 - Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
   no future published show exists. The show part is **not enforced yet**: it needs `Show`
@@ -227,7 +228,8 @@ Permission module `Movies` for movies, distributors and people (D45).
   (default 15), end-credit minutes, censor rating, release date, `FilmType`
   (REGIONAL/HOLLYWOOD/OTHERS, used by LBET), display order. List: search on code/title/original
   title, filters censor rating/film type/active, sort code/title/duration/release date/display
-  order (default newest release first). `trailerUrl` is read-only here (the media tab sets it).
+  order (default newest release first). `trailerUrl` is read-only here (the media tab sets it). `intervalMinutes` and
+  `endCreditMinutes` must each be less than `durationMinutes` (400).
 - TODO Week 4: deactivating a movie with future non-cancelled shows → 409 `IN_USE`.
 
 **Tabs** — `GET`/`PUT /api/admin/movies/:id/<tab>`, each a whole list saved in one transaction
@@ -239,10 +241,10 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | --- | --- | --- |
 | `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
 | `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
-| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week (only week 0 = flat rate) | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
-| `media` | `trailerUrl` (https only), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
+| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week; week 0 alone = flat rate, otherwise weeks run 1, 2, … with no gap (400, D49) | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
+| `media` | `trailerUrl` (https, YouTube or Vimeo only: the customer app embeds it), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
 | `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
-| `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 | cinema-restricted staff see and replace only their cinemas' rows (D38) |
+| `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 and less than the movie's duration | cinema-restricted staff see and replace only their cinemas' rows (D38) |
 
 - Distributor agreement PDF (`MovieDistributor.AgreementPath`) and state tax exemptions are not
   exposed yet (D45): exemptions belong to the tax policy (tax-engine.md).

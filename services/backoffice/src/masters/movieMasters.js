@@ -214,10 +214,20 @@ const MOVIE = defineMaster({
     trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string', nullable: true },
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
+  beforeWrite: movieTimings,
   lockedChecks: movieRefsActive,
   // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
   // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
 });
+
+/** The interval and the end credits fit inside the film (A26); scheduling adds them up. */
+async function movieTimings(ctx, input, { op }) {
+  if (op !== 'create' && op !== 'update') return;
+  const details = ['intervalMinutes', 'endCreditMinutes']
+    .filter((k) => input[k] != null && input[k] >= input.durationMinutes)
+    .map((k) => ({ path: `body.${k}`, message: `must be less than durationMinutes`, type: 'number.less' }));
+  if (details.length) throw new ValidationError('Request validation failed.', details);
+}
 
 const territoryInUse = usedByActiveMovie('MovieDistributor', 'FilmTerritoryId', 'film territory');
 
