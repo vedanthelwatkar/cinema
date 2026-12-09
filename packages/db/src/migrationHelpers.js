@@ -72,6 +72,55 @@ async function addConstraint(qi, name, ddl) {
 }
 
 /**
+ * Run static T-SQL `body` in one XACT_ABORT transaction with the RLS Bypass key set, so a
+ * COUNT(*) sees every tenant's rows (without it RLS hides them all and a data pre-check passes
+ * on anything). The key is cleared on success and on failure; any error rolls everything back.
+ * Migrations only: the migration login is one of the users the predicate lets bypass (D51).
+ */
+async function runBypassed(qi, body) {
+  await run(
+    qi,
+    `SET XACT_ABORT ON;
+BEGIN TRY
+  BEGIN TRANSACTION;
+  EXEC sp_set_session_context @key = N'Bypass', @value = 1;
+  ${body}
+  EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
+  COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+  IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+  EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
+  THROW;
+END CATCH;`,
+  );
+}
+
+/**
+ * Replace CHECK `name` on `table` (or add it if missing) atomically: under Bypass, refuse with a
+ * clear message if any row breaks the new rule (`badWhere`, a static predicate), then DROP and ADD
+ * in the same transaction. A failure leaves the old rule exactly as it was.
+ * @param {{ table: string, name: string, check: string, badWhere: string }} spec
+ *   check = the CHECK body, e.g. "(Col IS NULL OR Col LIKE '...')"
+ */
+async function replaceCheck(qi, { table, name, check, badWhere }) {
+  const q = qualified(table);
+  const t = q.quoted;
+  const n = ident(name);
+  await runBypassed(
+    qi,
+    `DECLARE @bad INT = (SELECT COUNT(*) FROM ${t} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' row(s) in ${table} break the new rule ${name}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  IF OBJECT_ID(N'${ident(q.schema)}.${n}') IS NOT NULL ALTER TABLE ${t} DROP CONSTRAINT ${n};
+  ALTER TABLE ${t} ADD CONSTRAINT ${n} CHECK ${check};`,
+  );
+}
+
+/**
  * Row count from metadata (sys.partitions). Deliberately NOT `COUNT(*)`: RLS would make a
  * migrator session without tenant context see zero rows and drop real data.
  */
@@ -204,6 +253,8 @@ module.exports = {
   createTable,
   createIndex,
   addConstraint,
+  runBypassed,
+  replaceCheck,
   rowCount,
   dropTablesIfEmpty,
   addTenantRls,

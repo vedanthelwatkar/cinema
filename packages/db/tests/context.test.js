@@ -44,9 +44,18 @@ describe('D16: session context is set in exactly one file', () => {
     return out;
   }
 
-  test('only packages/db/src/context.js calls it', () => {
+  test('only context.js (requests) and the migration Bypass helper call it', () => {
     const hits = walk(packagesDir).filter((f) => fs.readFileSync(f, 'utf8').toLowerCase().includes(NEEDLE));
-    expect(hits.map((f) => path.relative(packagesDir, f))).toEqual([path.join('db', 'src', 'context.js')]);
+    expect(hits.map((f) => path.relative(packagesDir, f)).sort()).toEqual([
+      path.join('db', 'src', 'context.js'),
+      path.join('db', 'src', 'migrationHelpers.js'),
+    ]);
+  });
+
+  test('no root script calls it (A1.4)', () => {
+    const scripts = path.resolve(packagesDir, '..', 'scripts');
+    const hits = walk(scripts).filter((f) => fs.readFileSync(f, 'utf8').toLowerCase().includes(NEEDLE));
+    expect(hits).toEqual([]);
   });
 
   test('no service calls it either', () => {
