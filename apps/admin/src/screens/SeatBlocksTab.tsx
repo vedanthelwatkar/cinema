@@ -27,7 +27,9 @@ import type {
 } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
-import { formatDateTime, zonedToUtc } from '../lib/time';
+import { formatDateTime, tryZonedToUtc } from '../lib/time';
+import { listAll } from '../masters/resources';
+import { blockedCells, dayAllowed } from './seatBlocks';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import { fromSeats, key } from './layoutModel';
@@ -46,6 +48,8 @@ export function SeatBlocksTab({
   const { message } = AntApp.useApp();
   const [current, setCurrent] = useState<ScreenLayoutDetail | null | undefined>(undefined);
   const [blocks, setBlocks] = useState<SeatBlockPage | null>(null);
+  // Every active block, for the map; the table below shows one page (A84).
+  const [activeBlocks, setActiveBlocks] = useState<SeatBlockPage['items']>([]);
   const [activeOnly, setActiveOnly] = useState(true);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -75,6 +79,11 @@ export function SeatBlocksTab({
         ...(activeOnly ? { active: true } : {}),
       });
       setBlocks(res.data as SeatBlockPage);
+      setActiveBlocks(
+        (await listAll(((p: api.ListSeatBlocksParams) => api.listSeatBlocks(screenId, p)) as never, {
+          active: true,
+        })) as unknown as SeatBlockPage['items'],
+      );
     } catch (err) {
       void message.error(describeError(err));
     }
@@ -91,16 +100,7 @@ export function SeatBlocksTab({
   const seatAt = useMemo(() => new Map((current?.seats ?? []).map((s) => [key(s.x, s.y), s])), [current]);
   const cellOf = useMemo(() => new Map((current?.seats ?? []).map((s) => [s.id, key(s.x, s.y)])), [current]);
   const colors = useMemo(() => new Map(categories.map((c) => [c.id, c.colorHex])), [categories]);
-  const blocked = useMemo(
-    () =>
-      new Set(
-        (blocks?.items ?? [])
-          .filter((b) => !b.releasedAtUtc)
-          .map((b) => cellOf.get(b.seatId))
-          .filter((k): k is string => Boolean(k)),
-      ),
-    [blocks, cellOf],
-  );
+  const blocked = useMemo(() => blockedCells(activeBlocks, cellOf), [activeBlocks, cellOf]);
 
   /** Click/drag toggles: a rectangle of all-selected seats is deselected, otherwise added. */
   const onCells = (keys: string[]) => {
@@ -122,13 +122,19 @@ export function SeatBlocksTab({
       return;
     }
     const seatIds = [...selected].map((k) => seatAt.get(k)!.id);
+    const fromUtc = tryZonedToUtc(range[0], timeZone);
+    const toUtc = range[1] ? tryZonedToUtc(range[1], timeZone) : null;
+    if (!fromUtc || (range[1] && !toUtc)) {
+      setProblem('The period is not a valid date and time.');
+      return;
+    }
     setSaving(true);
     try {
       await api.createSeatBlocks(screenId, {
         seatIds,
         reason: reason as api.CreateSeatBlocksBodyReason,
-        fromUtc: zonedToUtc(range[0], timeZone),
-        toUtc: range[1] ? zonedToUtc(range[1], timeZone) : null,
+        fromUtc,
+        toUtc,
         note: note || null,
       });
       void message.success(`${seatIds.length} seat(s) blocked`);
@@ -203,8 +209,8 @@ export function SeatBlocksTab({
           showTime={{ format: 'HH:mm' }}
           format="YYYY-MM-DD HH:mm"
           allowEmpty={[false, true]}
-          // UX only: the server refuses a start more than 24 h back or an end in the past.
-          disabledDate={(d) => d.valueOf() < Date.now() - 24 * 60 * 60 * 1000}
+          // UX only, in the cinema's zone: the server refuses a start more than 24 h back.
+          disabledDate={(d) => !dayAllowed(d.format('YYYY-MM-DD'), timeZone, Date.now())}
           placeholder={['From', 'Until (open-ended)']}
           onChange={(_, s) => setRange([s[0] ?? '', s[1] ?? ''])}
         />

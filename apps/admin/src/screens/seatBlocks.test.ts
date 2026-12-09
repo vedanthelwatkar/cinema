@@ -1,0 +1,24 @@
+import { describe, expect, test } from 'vitest';
+import { blockedCells, dayAllowed } from './seatBlocks';
+
+describe('seat blocks (A84)', () => {
+  test('every active block is hatched, whatever page the table shows', () => {
+    const cellOf = new Map(Array.from({ length: 40 }, (_, i) => [i + 1, `${i},0`]));
+    const blocks = Array.from({ length: 40 }, (_, i) => ({ seatId: i + 1, releasedAtUtc: null }));
+    blocks[3] = { seatId: 4, releasedAtUtc: '2026-12-01T00:00:00.000Z' as never };
+    const cells = blockedCells(blocks, cellOf);
+    expect(cells.size).toBe(39);
+    expect(cells.has('39,0')).toBe(true);
+    expect(cells.has('3,0')).toBe(false);
+  });
+
+  test('the allowed days follow the cinema zone, not the browser', () => {
+    // 9 Dec 2026 20:00 UTC = 10 Dec 01:30 in Kolkata. 8 Dec ends (Kolkata) at 8 Dec 18:29 UTC:
+    // more than 24 h back. 9 Dec ends at 9 Dec 18:29 UTC: within 24 h.
+    const now = Date.parse('2026-12-09T20:00:00.000Z');
+    expect(dayAllowed('2026-12-08', 'Asia/Kolkata', now)).toBe(false);
+    expect(dayAllowed('2026-12-09', 'Asia/Kolkata', now)).toBe(true);
+    // The same instant in Honolulu (UTC−10) is 9 Dec 10:00: 8 Dec ends 9 Dec 09:59 UTC, allowed.
+    expect(dayAllowed('2026-12-08', 'Pacific/Honolulu', now)).toBe(true);
+  });
+});

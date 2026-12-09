@@ -111,7 +111,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     reloads the screen (capacity and rowVersion change). Older versions open read-only.
 - Seat blocks (calendar range), online seat rules: blocks pick seats on the current
   layout's map, a range in the **cinema's** time zone (`lib/time.ts` converts to UTC),
-  reason and note; active blocks are hatched; release and per-seat history. Online rules
+  reason and note; every active block is hatched on the map (loaded on its own, not from the
+  table's page), and the days offered follow the cinema's zone; release and per-seat history. Online rules
   use `TabListEditor`; the channel list offers ONLINE channels only (server enforces).
 - Users (`/users`): list with search / status / role filters in the URL; drawer with
   Details, Roles (assignable roles; held roles the caller can't change shown locked) and
