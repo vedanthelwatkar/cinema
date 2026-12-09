@@ -136,4 +136,83 @@ describe('MoviePage', () => {
     ])
       await userEvent.click(screen.getByRole('tab', { name: t }));
   });
+
+  const renderMovie = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AntApp>
+          <MemoryRouter initialEntries={['/movies/7']}>
+            <Routes>
+              <Route path="/movies/:id" element={<MoviePage />} />
+            </Routes>
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>,
+    );
+  };
+
+  test('A7.1: opening a list tab loads it once, not in a loop', async () => {
+    const gets: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if ((init.method ?? 'GET') === 'GET') gets.push(url);
+        if (url === '/api/admin/movies/7') return json(200, movie);
+        if (/\/movies\/7\/(credits|distributors|cinema-intervals)$/.test(url))
+          return json(200, { rowVersion: movie.rowVersion, items: [] });
+        return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    for (const [tab, path] of [
+      ['Cast & crew', 'credits'],
+      ['Distributors & share', 'distributors'],
+      ['Cinema intervals', 'cinema-intervals'],
+    ] as const) {
+      await userEvent.click(screen.getByRole('tab', { name: tab }));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(gets.filter((u) => u === `/api/admin/movies/7/${path}`)).toHaveLength(1);
+    }
+  });
+
+  test('A81: after a stale write, Reload hands the reloaded rowVersion to the next save', async () => {
+    const puts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        if (url === '/api/admin/movies/7') return json(200, movie);
+        if (url === '/api/admin/movies/7/sales-channels') {
+          const item = {
+            salesChannelId: 1,
+            name: 'Web',
+            code: 'WEB',
+            channelType: 'ONLINE',
+            isAllowed: true,
+          };
+          if (method === 'PUT') {
+            puts.push(JSON.parse(init.body as string).rowVersion as string);
+            if (puts.length === 1)
+              return json(409, { error: { code: 'STALE_WRITE', message: 'stale', requestId: 'r' } });
+            return json(200, { rowVersion: 'AAAAAAAAB9M=', items: [item] });
+          }
+          // first GET: the version the page has; later GETs: someone else saved meanwhile
+          return json(200, { rowVersion: puts.length ? 'AAAAAAAAB9J=' : movie.rowVersion, items: [item] });
+        }
+        return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Sales channels' }));
+    await screen.findByRole('switch', { name: 'Allowed 0' });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reload' }));
+    await new Promise((r) => setTimeout(r, 100));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved');
+    expect(puts).toEqual([movie.rowVersion, 'AAAAAAAAB9J=']);
+  });
 });

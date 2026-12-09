@@ -1,7 +1,7 @@
 // A movie tab that isn't a plain row list (classification, media, sales channels): load into a
 // form, save the whole tab with the movie's rowVersion, show a stale-write prompt, and place the
 // server's 400 details on the matching fields. The server owns every rule.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, App as AntApp, Button, Form } from 'antd';
 import type { FormInstance } from 'antd';
@@ -25,12 +25,17 @@ export function MovieTabForm<V extends object>(p: MovieTabFormProps<V>) {
   const [saving, setSaving] = useState(false);
   const [stale, setStale] = useState(false);
   const { load } = p;
+  // Parents pass inline callbacks: a ref keeps reload stable.
+  const onSaved = useRef(p.onSaved);
+  onSaved.current = p.onSaved;
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       const data = await load();
       form.setFieldsValue(data as never);
+      // The page's rowVersion must follow what was loaded (after a STALE_WRITE it is behind; A81).
+      onSaved.current(data.rowVersion);
       setStale(false);
     } catch (err) {
       void message.error(describeError(err));

@@ -71,7 +71,12 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   };
 
   /** A sub-resource tab returned the record's new rowVersion. */
-  const bumpRowVersion = (rowVersion: string) => setRow((r) => (r ? { ...r, rowVersion } : r));
+  // Same object when nothing changed: a tab reload reports the version it read, and a new row
+  // object would re-render the page and re-run the tab's load (A7.1).
+  const bumpRowVersion = useCallback(
+    (rowVersion: string) => setRow((r) => (r && r.rowVersion !== rowVersion ? { ...r, rowVersion } : r)),
+    [],
+  );
 
   return { row, loading, loadError, load, save, bumpRowVersion };
 }

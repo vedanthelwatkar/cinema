@@ -256,6 +256,20 @@ export function MoviePage() {
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
   const row = rec.row;
+  // Stable loaders: a tab reloads when its load changes (A7.1).
+  const movieId = id ?? 0;
+  const loadCredits = useCallback(
+    async () => (await api.getMovieCredits(movieId)).data as TabData<MovieCreditsItemsItem>,
+    [movieId],
+  );
+  const loadDistributors = useCallback(
+    async () => fromDistributorRows((await api.getMovieDistributors(movieId)).data as api.MovieDistributors),
+    [movieId],
+  );
+  const loadIntervals = useCallback(
+    async () => (await api.getMovieCinemaIntervals(movieId)).data as TabData<MovieCinemaIntervalsItemsItem>,
+    [movieId],
+  );
 
   const save = async () => {
     setSaving(true);
@@ -286,7 +300,7 @@ export function MoviePage() {
         label: 'Cast & crew',
         children: (
           <TabListEditor<MovieCreditsItemsItem>
-            load={async () => (await api.getMovieCredits(id)).data as TabData<MovieCreditsItemsItem>}
+            load={loadCredits}
             save={async (body) =>
               (await api.replaceMovieCredits(id, body as never)).data as TabData<MovieCreditsItemsItem>
             }
@@ -303,9 +317,7 @@ export function MoviePage() {
         label: 'Distributors & share',
         children: (
           <TabListEditor<api.ReplaceMovieDistributorsBodyItemsItem>
-            load={async () =>
-              fromDistributorRows((await api.getMovieDistributors(id)).data as api.MovieDistributors)
-            }
+            load={loadDistributors}
             save={async (body) =>
               fromDistributorRows(
                 (await api.replaceMovieDistributors(id, body)).data as api.MovieDistributors,
@@ -327,9 +339,7 @@ export function MoviePage() {
         label: 'Cinema intervals',
         children: (
           <TabListEditor<MovieCinemaIntervalsItemsItem>
-            load={async () =>
-              (await api.getMovieCinemaIntervals(id)).data as TabData<MovieCinemaIntervalsItemsItem>
-            }
+            load={loadIntervals}
             save={async (body) =>
               (await api.replaceMovieCinemaIntervals(id, body as never))
                 .data as TabData<MovieCinemaIntervalsItemsItem>
