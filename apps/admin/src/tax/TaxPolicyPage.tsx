@@ -9,6 +9,7 @@ import {
   App as AntApp,
   Button,
   Col,
+  ConfigProvider,
   Divider,
   Form,
   Input,
@@ -18,6 +19,7 @@ import {
   Space,
   Switch,
   Tag,
+  Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import * as api from '../api/generated/backoffice';
@@ -140,10 +142,19 @@ export function TaxPolicyPage() {
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string[]>([]);
+  // Unsaved edits: Publish acts on the saved draft, so it waits for Save (A7.4).
+  const [dirty, setDirty] = useState(false);
   const scope = detail?.scope ?? (sp.get('scope') === 'STATE' ? 'STATE' : 'INDIA');
   const readOnly = detail !== null && detail.status !== 'DRAFT';
 
   const load = useCallback(async () => {
+    // A new id (or "new") starts clean: nothing from the previous policy may linger (A88).
+    setDetail(null);
+    setLoadError(null);
+    setStale(false);
+    setBlocked([]);
+    setDirty(false);
+    form.resetFields();
     if (id === null) return;
     setLoading(true);
     try {
@@ -172,6 +183,7 @@ export function TaxPolicyPage() {
       if (d) {
         setDetail(d);
         form.setFieldsValue(toValues(d));
+        setDirty(false);
         if (d.id !== id) void navigate(`/tax/policies/${String(d.id)}`, { replace: id === null });
       }
     } catch (err) {
@@ -182,10 +194,14 @@ export function TaxPolicyPage() {
       ) {
         const pr = (
           err.details as {
-            problems: { slabs: TaxPolicyDetailProblemsSlabsItem[]; lbet: TaxPolicyDetailProblemsSlabsItem[] };
+            problems?: {
+              slabs?: TaxPolicyDetailProblemsSlabsItem[];
+              lbet?: TaxPolicyDetailProblemsSlabsItem[];
+            };
           }
         ).problems;
-        setBlocked([...pr.slabs, ...pr.lbet].map(describeProblem));
+        const listed = [...(pr?.slabs ?? []), ...(pr?.lbet ?? [])].map(describeProblem);
+        setBlocked(listed.length ? listed : [describeError(err)]);
       } else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
     } finally {
       setBusy(false);
@@ -259,6 +275,7 @@ export function TaxPolicyPage() {
         form={form}
         layout="vertical"
         disabled={readOnly || busy}
+        onValuesChange={() => setDirty(true)}
         initialValues={{
           dateBasis: 'SHOW',
           roundingMode: 'HALF_UP',
@@ -279,9 +296,12 @@ export function TaxPolicyPage() {
           </Col>
           {scope === 'STATE' && (
             <Col span={12}>
-              <FieldItem
-                field={{ name: 'stateId', label: 'State', kind: 'ref', ref: states, required: true }}
-              />
+              {/* The server keeps a saved policy's state: only a new policy picks one (A88). */}
+              <ConfigProvider componentDisabled={id !== null ? true : undefined}>
+                <FieldItem
+                  field={{ name: 'stateId', label: 'State', kind: 'ref', ref: states, required: true }}
+                />
+              </ConfigProvider>
             </Col>
           )}
           <Col span={6}>
@@ -574,7 +594,7 @@ export function TaxPolicyPage() {
                 )
               }
             >
-              <Button disabled={busy}>Publish</Button>
+              <Button disabled={busy || dirty}>Publish</Button>
             </Popconfirm>
             <Popconfirm
               title="Discard this draft?"
@@ -591,6 +611,9 @@ export function TaxPolicyPage() {
               </Button>
             </Popconfirm>
           </>
+        )}
+        {dirty && detail && detail.status === 'DRAFT' && (
+          <Typography.Text type="secondary">Save the draft before publishing</Typography.Text>
         )}
         {readOnly && detail && (
           <Button

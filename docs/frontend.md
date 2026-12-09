@@ -65,7 +65,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   any tab uses it, list tabs and movie form tabs alike; a tab's loader is memoised and the page
   keeps the same record object when the version is unchanged, so loading a tab never re-triggers
   itself); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
-  field (`src/api/errors.ts`). System sales channels are shown read-only-ish (the server
+  field (`src/api/errors.ts`). Reference pickers search the server, show a failed list as an
+  error (not as "no options"), follow the form's disabled state, and clear a dependent choice
+  (e.g. city) when the user picks another parent (not when a record loads). System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
   (`useRecord` + `TabListEditor`). The main form and each sub-resource tab (GST,
@@ -112,7 +114,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   `/tax/policies/:id` editor — a draft is edited as a whole (GST slabs for India; service
   charge / TMC / CESS rows and LBET for a state) and published; a published version is read-only
   with "Copy as new version". The server's `problems` (e.g. "No GST rate for ₹105.01 – ₹117.99",
-  Q3) show on the draft, and a refused publish lists them. `/tax/show-tax` adds append-only show
+  Q3) show on the draft, and a refused publish lists them. Publish acts on the saved draft, so
+  it is disabled while the form has unsaved edits; a saved state policy keeps its state; opening
+  "new" after a policy starts from an empty form. `/tax/show-tax` adds append-only show
   tax amounts per cinema; `/tax/simulator` shows the server's breakup and the policy versions
   used. Inputs show rupees / percent / IST but hold paise, basis points and UTC
   (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory

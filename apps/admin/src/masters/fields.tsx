@@ -1,6 +1,6 @@
 // Declarative form fields for master screens. Only presentation lives here: the server
 // validates every value and its 400 details are mapped back onto these fields by name.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   Col,
@@ -74,14 +74,28 @@ export function toBody(values: Record<string, unknown>, fields: FieldDef[]): Rec
   return out;
 }
 
+// Fields the user just picked, per form; read once by the fields that depend on them.
+const userPicks = new WeakMap<object, Set<string>>();
+function markUserPick(form: object, name: string) {
+  const set = userPicks.get(form) ?? new Set<string>();
+  set.add(name);
+  userPicks.set(form, set);
+}
+function consumeUserPick(form: object, name: string): boolean {
+  return userPicks.get(form)?.delete(name) ?? false;
+}
+
 function RefSelect({
   field,
   value,
   onChange,
+  id,
 }: {
   field: FieldDef;
   value?: number | null;
   onChange?: (v: number | null) => void;
+  /** from Form.Item, so the label points at the control */
+  id?: string;
 }) {
   const form = Form.useFormInstance();
   const dep = field.ref?.dependsOn;
@@ -89,6 +103,17 @@ function RefSelect({
   const [options, setOptions] = useState<Option[]>([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  // The user picked another parent (e.g. another state): the chosen child no longer fits, clear
+  // it (A89). Only a user pick counts: a record (re)loading sets both values together, and
+  // setFieldsValue can't be told apart from typing by the form itself.
+  useEffect(() => {
+    if (!dep || !consumeUserPick(form, dep.field)) return;
+    onChangeRef.current?.(null);
+  }, [dep, depValue, form]);
 
   useEffect(() => {
     let live = true;
@@ -96,8 +121,16 @@ function RefSelect({
     setLoading(true);
     field
       .ref!.load(q, filter)
-      .then((o) => live && setOptions(o))
-      .catch(() => live && setOptions([]))
+      .then((o) => {
+        if (!live) return;
+        setOptions(o);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setOptions([]);
+        setFailed(true);
+      })
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
@@ -106,14 +139,21 @@ function RefSelect({
 
   return (
     <Select
+      id={id}
       allowClear
       showSearch={{ filterOption: false, onSearch: setQ }}
       loading={loading}
       options={options}
       value={value ?? undefined}
-      onChange={(v) => onChange?.((v as number | undefined) ?? null)}
+      onChange={(v) => {
+        markUserPick(form, field.name);
+        onChange?.((v as number | undefined) ?? null);
+      }}
       placeholder={field.placeholder ?? 'Select'}
-      disabled={Boolean(dep && depValue == null)}
+      status={failed ? 'error' : undefined}
+      notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
+      // undefined, not false: an explicit false would override a disabled form
+      disabled={dep && depValue == null ? true : undefined}
     />
   );
 }
