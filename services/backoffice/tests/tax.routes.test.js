@@ -205,6 +205,55 @@ describe('tax policies', () => {
     expect(rule.body.error.details.map((x) => x.path)).toContain('body.effectiveFromUtc');
   });
 
+  test('A23: India carries no LBET settings; a state policy stores only the LBET that applies', async () => {
+    const off = { ...kerala().lbet, enabled: false };
+    for (const [lbet, path] of [
+      [
+        {
+          ...off,
+          rateMode: null,
+          fixedRateBp: null,
+          method: null,
+          deductCgst: false,
+          deductSgst: false,
+          deductServiceCharge: false,
+          deductTmc: false,
+          deductCess: false,
+          rates: [{ filmType: 'REGIONAL', rateBp: 500 }],
+        },
+        'body.lbet.rates',
+      ],
+      [{ enabled: false, rateMode: 'FIXED', fixedRateBp: 500 }, 'body.lbet.rateMode'],
+      [{ enabled: false, deductCgst: true }, 'body.lbet.deductCgst'],
+    ]) {
+      const r = await create(ADMIN_A, india({ lbet }));
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain(path);
+    }
+    // LBET switched off: nothing of it is kept, so it can't come back half-configured
+    const d = await create(
+      ADMIN_A,
+      kerala({ stateId: 33, lbet: { ...off, rates: [{ filmType: 'REGIONAL', rateBp: 500 }] } }),
+    );
+    expect(d.status).toBe(201);
+    expect(d.body.lbet).toMatchObject({
+      enabled: false,
+      rateMode: null,
+      fixedRateBp: null,
+      method: null,
+      deductCgst: false,
+    });
+    expect(d.body.lbetRates).toEqual([]);
+    // a fixed rate keeps no film-type rates
+    const fixed = await update(ADMIN_A, d.body, {
+      ...content(kerala({ stateId: 33 })),
+      lbet: { ...kerala().lbet, rates: [{ filmType: 'REGIONAL', rateBp: 500 }] },
+    });
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.lbetRates).toEqual([]);
+    expect(fixed.body.lbet.fixedRateBp).toBe(850);
+  });
+
   test('state policy: LBET by film type needs every film type; India carries no components; inactive refs → 400', async () => {
     const tn = kerala({
       stateId: 33,
@@ -554,5 +603,21 @@ describe('simulator', () => {
     } finally {
       ADMIN_A.cinemaIds = null;
     }
+  });
+});
+
+describe('unique refusals on policy writes are told apart by constraint (A37, A4.24)', () => {
+  const { UniqueConstraintError } = require('sequelize');
+  const { policyUniqueError } = require('../src/services/tax.service');
+  const refused = (name) =>
+    policyUniqueError(
+      new UniqueConstraintError({ parent: { message: `Violation of UNIQUE KEY constraint '${name}'.` } }),
+    );
+  test('draft, version race and child rows map to different answers', () => {
+    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
+    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
+    const slab = refused('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
+    expect([slab.code, slab.details.field]).toEqual(['DUPLICATE', 'slabs']);
+    expect(refused('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
   });
 });

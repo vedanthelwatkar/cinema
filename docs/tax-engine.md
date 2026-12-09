@@ -38,12 +38,16 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
 - Percentages are stored as **basis points** (9% = 900) — integers, no floats.
 - Scope CINEMA from the first sketch is not a policy: the only cinema-level item is show tax,
   which is its own append-only table (D46).
-- LBET settings are columns on the policy (exactly one per policy), not a 1:1 table.
+- LBET settings are columns on the policy (exactly one per policy), not a 1:1 table. Only
+  the settings that take effect are stored: none when LBET is off, film-type rates only in
+  `BY_FILM_TYPE` mode, the fixed rate only in `FIXED` mode. The India policy carries no LBET
+  setting at all (400 on the field).
 - Status shown in the UI (Draft / Scheduled / Active / Expired) is **derived**:
   DRAFT stays DRAFT; a PUBLISHED policy is Scheduled/Active/Expired by comparing
   its dates with now. No job needed to "activate" a policy.
 - **One draft per scope** (filtered unique index on (TenantId, Scope, StateId) WHERE DRAFT; a
-  second → 409 `DRAFT_EXISTS`). Published policies are **immutable** (409 `PUBLISHED`). A change
+  second → 409 `DRAFT_EXISTS`; unique refusals are told apart by constraint name, so a version
+  number taken by a concurrent create is 409 `STALE_WRITE`). Published policies are **immutable** (409 `PUBLISHED`). A change
   = copy as the next version → edit the draft → publish.
 - **Publish** compare-and-sets the draft's RowVersion first (two publishes of one scope can't
   both win), then refuses (409, nothing written):
