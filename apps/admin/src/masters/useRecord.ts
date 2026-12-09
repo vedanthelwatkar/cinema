@@ -35,7 +35,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     if (id === null) return;
     setLoading(true);
     try {
-      const fresh = (await resource.api.get(id as never)).data as Row;
+      const fresh = await resource.api.get(id);
       setRow(fresh);
       form.setFieldsValue(toFormValues(fresh, fields));
       setLoadError(null);
@@ -56,11 +56,10 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     if (!values) return { ok: false, stale: false };
     const body = toBody(values, fields);
     try {
-      const res =
+      const saved =
         id === null
-          ? await resource.api.create(body as never)
-          : await resource.api.update(id as never, { ...body, rowVersion: row?.rowVersion } as never);
-      const saved = res.data as Row;
+          ? await resource.api.create(body)
+          : await resource.api.update(id, { ...body, rowVersion: row?.rowVersion ?? null });
       setRow(saved);
       form.setFieldsValue(toFormValues(saved, fields));
       return { ok: true, stale: false, row: saved };

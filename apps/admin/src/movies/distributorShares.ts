@@ -73,7 +73,11 @@ export const formatShares = (shares: { weekNo: number; shareBp: number }[]): str
 export function fromDistributorRows(d: MovieDistributors): TabData<ReplaceMovieDistributorsBodyItemsItem> {
   return {
     rowVersion: d.rowVersion,
-    items: d.items.map((i) => ({ ...i, shares: formatShares(i.shares) })) as never,
+    // The form edits shares as text ("1=50, 2=45"); toDistributorItems parses it back on save.
+    items: d.items.map((i) => ({
+      ...i,
+      shares: formatShares(i.shares),
+    })) as unknown as ReplaceMovieDistributorsBodyItemsItem[],
   };
 }
 

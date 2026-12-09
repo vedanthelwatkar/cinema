@@ -3,8 +3,53 @@
 import * as api from '../api/generated/backoffice';
 import type { FieldDef, FieldGroup, Option, RefSource } from './fields';
 
-/** A generated client call; arguments are typed by the generated function itself. */
-type Call = (...args: never[]) => Promise<{ data: unknown; status: number }>;
+type Res = Promise<{ data: unknown; status: number }>;
+
+/** Form values: shaped by the field definitions, checked by the server (400 lands on the field). */
+export type Body = Record<string, unknown>;
+export interface ListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  isActive?: boolean;
+  [k: string]: unknown;
+}
+export interface Versioned {
+  rowVersion: string | null;
+}
+
+/** What a master screen needs from the server; built from the generated calls by crud(). */
+export interface MasterApi {
+  list(params: ListParams): Promise<Page>;
+  get(id: number): Promise<Row>;
+  create(body: Body): Promise<Row>;
+  update(id: number, body: Body & Versioned): Promise<Row>;
+  activate(id: number, body: Versioned): Promise<unknown>;
+  deactivate(id: number, body: Versioned): Promise<unknown>;
+}
+
+/**
+ * The one place generated CRUD calls meet untyped form values (A91). The generated functions
+ * are checked here (an id-taking call, a body-taking call...), so a wrong pairing fails to
+ * compile; screens then call MasterApi without casts.
+ */
+export function crud<P, C, U, A, D>(c: {
+  list: (params: P) => Res;
+  get: (id: number) => Res;
+  create: (body: C) => Res;
+  update: (id: number, body: U) => Res;
+  activate: (id: number, body: A) => Res;
+  deactivate: (id: number, body: D) => Res;
+}): MasterApi {
+  return {
+    list: async (params) => (await c.list(params as P)).data as Page,
+    get: async (id) => (await c.get(id)).data as Row,
+    create: async (body) => (await c.create(body as C)).data as Row,
+    update: async (id, body) => (await c.update(id, body as U)).data as Row,
+    activate: (id, body) => c.activate(id, body as A),
+    deactivate: (id, body) => c.deactivate(id, body as D),
+  };
+}
 
 export interface Row {
   id: number;
@@ -34,7 +79,7 @@ export interface MasterResource {
   title: string;
   /** singular, for buttons and drawer titles */
   noun: string;
-  api: { list: Call; get: Call; create: Call; update: Call; activate: Call; deactivate: Call };
+  api: MasterApi;
   columns: Column[];
   groups: FieldGroup[];
   /** list filters (query params) beyond q / isActive */
@@ -47,7 +92,8 @@ export interface MasterResource {
 
 // ---- reference sources (dropdowns) ------------------------------------------------------------
 
-type Lister = (params: never) => Promise<{ data: unknown }>;
+/** A generated list call; its own params type is inferred, so callers need no cast. */
+export type Lister<P> = (params: P) => Promise<{ data: unknown }>;
 
 export { objectKey } from '../lib/objectKey';
 
@@ -55,10 +101,10 @@ export { objectKey } from '../lib/objectKey';
 export const ALL_PAGES_MAX = 10;
 
 /** Every row of a list call (active and inactive), up to ALL_PAGES_MAX pages. */
-export async function listAll(list: Lister, params: Record<string, unknown> = {}): Promise<Row[]> {
+export async function listAll<P>(list: Lister<P>, params: ListParams = {}): Promise<Row[]> {
   const rows: Row[] = [];
   for (let page = 1; page <= ALL_PAGES_MAX; page += 1) {
-    const res = (await list({ ...params, page, pageSize: 100 } as never)).data as Page;
+    const res = (await list({ ...params, page, pageSize: 100 } as P)).data as Page;
     rows.push(...(res.items ?? []));
     if (rows.length >= (res.total ?? 0) || !res.items?.length) break;
   }
@@ -66,8 +112,8 @@ export async function listAll(list: Lister, params: Record<string, unknown> = {}
 }
 
 /** Options from a generated list call: active rows, searched by q, optionally filtered. */
-export function refFrom(
-  list: Lister,
+export function refFrom<P>(
+  list: Lister<P>,
   label = (r: Row) => String(r.name),
   dependsOn?: RefSource['dependsOn'],
 ): RefSource {
@@ -80,38 +126,38 @@ export function refFrom(
       }));
     },
     async load(q, filter) {
-      const params = { pageSize: 100, isActive: true, ...(q ? { q } : {}), ...filter };
-      const res = await list(params as never);
+      const params: ListParams = { pageSize: 100, isActive: true, ...(q ? { q } : {}), ...filter };
+      const res = await list(params as P);
       return ((res.data as Page).items ?? []).map((r): Option => ({ value: r.id, label: label(r) }));
     },
   };
 }
 
 export const refs = {
-  state: refFrom(api.listStates as Lister),
-  city: refFrom(api.listCities as Lister, (r) => String(r.name), { field: 'stateId', param: 'stateId' }),
-  regCity: refFrom(api.listCities as Lister, (r) => String(r.name), {
+  state: refFrom(api.listStates),
+  city: refFrom(api.listCities, (r) => String(r.name), { field: 'stateId', param: 'stateId' }),
+  regCity: refFrom(api.listCities, (r) => String(r.name), {
     field: 'regStateId',
     param: 'stateId',
   }),
-  commCity: refFrom(api.listCities as Lister, (r) => String(r.name), {
+  commCity: refFrom(api.listCities, (r) => String(r.name), {
     field: 'commStateId',
     param: 'stateId',
   }),
-  currency: refFrom(api.listCurrencies as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
-  timeZone: refFrom(api.listTimeZones as Lister, (r) => String(r.ianaName)),
-  company: refFrom(api.listCompanies as Lister),
-  brand: refFrom(api.listBrands as Lister, (r) => String(r.name), { field: 'companyId', param: 'companyId' }),
-  cinemaType: refFrom(api.listCinemaTypes as Lister),
-  cinemaTier: refFrom(api.listCinemaTiers as Lister),
-  area: refFrom(api.listAreas as Lister),
-  region: refFrom(api.listRegions as Lister),
-  territory: refFrom(api.listTerritories as Lister),
-  cinema: refFrom(api.listCinemas as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
-  censorRating: refFrom(api.listCensorRatings as Lister, (r) => `${String(r.code)} — ${String(r.name)}`),
-  person: refFrom(api.listPeople as Lister),
-  distributor: refFrom(api.listDistributors as Lister),
-  filmTerritory: refFrom(api.listFilmTerritories as Lister),
+  currency: refFrom(api.listCurrencies, (r) => `${String(r.code)} — ${String(r.name)}`),
+  timeZone: refFrom(api.listTimeZones, (r) => String(r.ianaName)),
+  company: refFrom(api.listCompanies),
+  brand: refFrom(api.listBrands, (r) => String(r.name), { field: 'companyId', param: 'companyId' }),
+  cinemaType: refFrom(api.listCinemaTypes),
+  cinemaTier: refFrom(api.listCinemaTiers),
+  area: refFrom(api.listAreas),
+  region: refFrom(api.listRegions),
+  territory: refFrom(api.listTerritories),
+  cinema: refFrom(api.listCinemas, (r) => `${String(r.code)} — ${String(r.name)}`),
+  censorRating: refFrom(api.listCensorRatings, (r) => `${String(r.code)} — ${String(r.name)}`),
+  person: refFrom(api.listPeople),
+  distributor: refFrom(api.listDistributors),
+  filmTerritory: refFrom(api.listFilmTerritories),
 };
 
 const opts = (o: Record<string, string>): Option[] =>
@@ -159,7 +205,7 @@ const cityField: FieldDef = {
   name: 'cityId',
   label: 'City',
   kind: 'ref',
-  ref: refFrom(api.listCities as Lister),
+  ref: refFrom(api.listCities),
 };
 const stateField: FieldDef = { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state };
 const channel = (name: string): FieldDef => ({
@@ -175,78 +221,98 @@ export const SIMPLE_MASTERS: MasterResource[] = [
     'areas',
     'Areas',
     'Area',
-    {
+    crud({
       list: api.listAreas,
       get: api.getArea,
       create: api.createArea,
       update: api.updateArea,
       activate: api.activateArea,
       deactivate: api.deactivateArea,
-    },
+    }),
     [cityField, { name: 'pincode', label: 'Pincode', kind: 'text' }],
     [{ key: 'pincode', title: 'Pincode' }],
     [cityField],
   ),
-  simple('regions', 'Regions', 'Region', {
-    list: api.listRegions,
-    get: api.getRegion,
-    create: api.createRegion,
-    update: api.updateRegion,
-    activate: api.activateRegion,
-    deactivate: api.deactivateRegion,
-  }),
+  simple(
+    'regions',
+    'Regions',
+    'Region',
+    crud({
+      list: api.listRegions,
+      get: api.getRegion,
+      create: api.createRegion,
+      update: api.updateRegion,
+      activate: api.activateRegion,
+      deactivate: api.deactivateRegion,
+    }),
+  ),
   simple(
     'territories',
     'Territories',
     'Territory',
-    {
+    crud({
       list: api.listTerritories,
       get: api.getTerritory,
       create: api.createTerritory,
       update: api.updateTerritory,
       activate: api.activateTerritory,
       deactivate: api.deactivateTerritory,
-    },
+    }),
     [stateField],
     [],
     [stateField],
   ),
-  simple('film-territories', 'Film territories', 'Film territory', {
-    list: api.listFilmTerritories,
-    get: api.getFilmTerritory,
-    create: api.createFilmTerritory,
-    update: api.updateFilmTerritory,
-    activate: api.activateFilmTerritory,
-    deactivate: api.deactivateFilmTerritory,
-  }),
-  simple('cinema-types', 'Cinema types', 'Cinema type', {
-    list: api.listCinemaTypes,
-    get: api.getCinemaType,
-    create: api.createCinemaType,
-    update: api.updateCinemaType,
-    activate: api.activateCinemaType,
-    deactivate: api.deactivateCinemaType,
-  }),
-  simple('cinema-tiers', 'Cinema tiers', 'Cinema tier', {
-    list: api.listCinemaTiers,
-    get: api.getCinemaTier,
-    create: api.createCinemaTier,
-    update: api.updateCinemaTier,
-    activate: api.activateCinemaTier,
-    deactivate: api.deactivateCinemaTier,
-  }),
+  simple(
+    'film-territories',
+    'Film territories',
+    'Film territory',
+    crud({
+      list: api.listFilmTerritories,
+      get: api.getFilmTerritory,
+      create: api.createFilmTerritory,
+      update: api.updateFilmTerritory,
+      activate: api.activateFilmTerritory,
+      deactivate: api.deactivateFilmTerritory,
+    }),
+  ),
+  simple(
+    'cinema-types',
+    'Cinema types',
+    'Cinema type',
+    crud({
+      list: api.listCinemaTypes,
+      get: api.getCinemaType,
+      create: api.createCinemaType,
+      update: api.updateCinemaType,
+      activate: api.activateCinemaType,
+      deactivate: api.deactivateCinemaType,
+    }),
+  ),
+  simple(
+    'cinema-tiers',
+    'Cinema tiers',
+    'Cinema tier',
+    crud({
+      list: api.listCinemaTiers,
+      get: api.getCinemaTier,
+      create: api.createCinemaTier,
+      update: api.updateCinemaTier,
+      activate: api.activateCinemaTier,
+      deactivate: api.deactivateCinemaTier,
+    }),
+  ),
   simple(
     'payment-modes',
     'Payment modes',
     'Payment mode',
-    {
+    crud({
       list: api.listPaymentModes,
       get: api.getPaymentMode,
       create: api.createPaymentMode,
       update: api.updatePaymentMode,
       activate: api.activatePaymentMode,
       deactivate: api.deactivatePaymentMode,
-    },
+    }),
     [channel('modeType'), { name: 'requiresGateway', label: 'Requires gateway', kind: 'switch' }],
     [{ key: 'modeType', title: 'Type' }],
   ),
@@ -254,14 +320,14 @@ export const SIMPLE_MASTERS: MasterResource[] = [
     'seat-categories',
     'Seat categories',
     'Seat category',
-    {
+    crud({
       list: api.listSeatCategories,
       get: api.getSeatCategory,
       create: api.createSeatCategory,
       update: api.updateSeatCategory,
       activate: api.activateSeatCategory,
       deactivate: api.deactivateSeatCategory,
-    },
+    }),
     [
       { name: 'colorHex', label: 'Colour', kind: 'color', required: true },
       { name: 'sortOrder', label: 'Sort order', kind: 'number', min: 0 },
@@ -276,14 +342,14 @@ export const SIMPLE_MASTERS: MasterResource[] = [
       'sales-channels',
       'Sales channels',
       'Sales channel',
-      {
+      crud({
         list: api.listSalesChannels,
         get: api.getSalesChannel,
         create: api.createSalesChannel,
         update: api.updateSalesChannel,
         activate: api.activateSalesChannel,
         deactivate: api.deactivateSalesChannel,
-      },
+      }),
       [channel('channelType')],
       [
         { key: 'channelType', title: 'Type' },
@@ -353,14 +419,14 @@ export const COMPANIES: MasterResource = {
   key: 'companies',
   title: 'Companies',
   noun: 'Company',
-  api: {
+  api: crud({
     list: api.listCompanies,
     get: api.getCompany,
     create: api.createCompany,
     update: api.updateCompany,
     activate: api.activateCompany,
     deactivate: api.deactivateCompany,
-  },
+  }),
   columns: [
     { key: 'name', title: 'Name' },
     { key: 'shortName', title: 'Short name' },
@@ -378,14 +444,14 @@ export const BRANDS: MasterResource = {
   key: 'brands',
   title: 'Brands',
   noun: 'Brand',
-  api: {
+  api: crud({
     list: api.listBrands,
     get: api.getBrand,
     create: api.createBrand,
     update: api.updateBrand,
     activate: api.activateBrand,
     deactivate: api.deactivateBrand,
-  },
+  }),
   columns: [
     { key: 'code', title: 'Code' },
     { key: 'name', title: 'Name' },
@@ -475,18 +541,18 @@ export const CINEMAS: MasterResource = {
   key: 'cinemas',
   title: 'Cinemas',
   noun: 'Cinema',
-  api: {
+  api: crud({
     list: api.listCinemas,
     get: api.getCinema,
     create: api.createCinema,
     update: api.updateCinema,
     activate: api.activateCinema,
     deactivate: api.deactivateCinema,
-  },
+  }),
   columns: [
     { key: 'code', title: 'Code' },
     { key: 'name', title: 'Name' },
-    { key: 'cityId', title: 'City', ref: refFrom(api.listCities as Lister) },
+    { key: 'cityId', title: 'City', ref: refFrom(api.listCities) },
     { key: 'companyId', title: 'Company', ref: refs.company },
   ],
   groups: CINEMA_GROUPS,
@@ -501,14 +567,14 @@ export const SCREENS: MasterResource = {
   key: 'screens',
   title: 'Screens',
   noun: 'Screen',
-  api: {
+  api: crud({
     list: api.listScreens,
     get: api.getScreen,
     create: api.createScreen,
     update: api.updateScreen,
     activate: api.activateScreen,
     deactivate: api.deactivateScreen,
-  },
+  }),
   columns: [
     { key: 'code', title: 'Code' },
     { key: 'name', title: 'Name' },
@@ -555,14 +621,14 @@ export const DISTRIBUTORS: MasterResource = {
   key: 'distributors',
   title: 'Distributors',
   noun: 'Distributor',
-  api: {
+  api: crud({
     list: api.listDistributors,
     get: api.getDistributor,
     create: api.createDistributor,
     update: api.updateDistributor,
     activate: api.activateDistributor,
     deactivate: api.deactivateDistributor,
-  },
+  }),
   columns: [
     ...baseColumns,
     { key: 'gstin', title: 'GSTIN' },
@@ -589,14 +655,14 @@ export const PEOPLE: MasterResource = {
   key: 'people',
   title: 'Cast & crew',
   noun: 'Person',
-  api: {
+  api: crud({
     list: api.listPeople,
     get: api.getPerson,
     create: api.createPerson,
     update: api.updatePerson,
     activate: api.activatePerson,
     deactivate: api.deactivatePerson,
-  },
+  }),
   columns: baseColumns,
   groups: [
     {
@@ -614,14 +680,14 @@ export const MOVIES: MasterResource = {
   key: 'movies',
   title: 'Movies',
   noun: 'Movie',
-  api: {
+  api: crud({
     list: api.listMovies,
     get: api.getMovie,
     create: api.createMovie,
     update: api.updateMovie,
     activate: api.activateMovie,
     deactivate: api.deactivateMovie,
-  },
+  }),
   columns: [
     { key: 'code', title: 'Code' },
     { key: 'title', title: 'Title' },

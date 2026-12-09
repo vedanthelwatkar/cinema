@@ -25,8 +25,7 @@ export function FormatsTab({
   const [saving, setSaving] = useState(false);
   const formats = useQuery({
     queryKey: ['movie-formats', 'all'],
-    queryFn: async () =>
-      (await listAll(api.listMovieFormats as never)) as unknown as MovieFormatPage['items'],
+    queryFn: async () => (await listAll(api.listMovieFormats)) as unknown as MovieFormatPage['items'],
     staleTime: 60_000,
   });
 

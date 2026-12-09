@@ -34,7 +34,7 @@ export function MovieTabForm<V extends object>(p: MovieTabFormProps<V>) {
     setLoading(true);
     try {
       const data = await load();
-      form.setFieldsValue(data as never);
+      form.setFieldsValue(data);
       // The page's rowVersion must follow what was loaded (after a STALE_WRITE it is behind; A81).
       onSaved.current(data.rowVersion);
       setStale(false);
@@ -56,7 +56,7 @@ export function MovieTabForm<V extends object>(p: MovieTabFormProps<V>) {
     setSaving(true);
     try {
       const data = await p.save(values, p.rowVersion);
-      form.setFieldsValue(data as never);
+      form.setFieldsValue(data);
       p.onSaved(data.rowVersion);
       void message.success('Saved');
     } catch (err) {

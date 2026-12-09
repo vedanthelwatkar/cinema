@@ -67,7 +67,7 @@ function useGlobalOptions(key: string, list: (p: { pageSize: number }) => Promis
     queryKey: [key, 'all'],
     staleTime: 60_000,
     // every page: small global lists, and inactive rows are needed to label old choices (A7.5)
-    queryFn: () => listAll(list as never),
+    queryFn: () => listAll(list),
   });
 }
 
@@ -302,7 +302,8 @@ export function MoviePage() {
           <TabListEditor<MovieCreditsItemsItem>
             load={loadCredits}
             save={async (body) =>
-              (await api.replaceMovieCredits(id, body as never)).data as TabData<MovieCreditsItemsItem>
+              (await api.replaceMovieCredits(id, body as api.ReplaceMovieCreditsBody))
+                .data as TabData<MovieCreditsItemsItem>
             }
             {...shared}
             fields={CREDIT_FIELDS}
@@ -341,7 +342,7 @@ export function MoviePage() {
           <TabListEditor<MovieCinemaIntervalsItemsItem>
             load={loadIntervals}
             save={async (body) =>
-              (await api.replaceMovieCinemaIntervals(id, body as never))
+              (await api.replaceMovieCinemaIntervals(id, body as api.ReplaceMovieCinemaIntervalsBody))
                 .data as TabData<MovieCinemaIntervalsItemsItem>
             }
             {...shared}

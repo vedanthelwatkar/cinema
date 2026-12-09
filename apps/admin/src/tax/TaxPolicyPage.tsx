@@ -39,8 +39,8 @@ const label = (v: string) =>
     .toLowerCase()
     .replace(/^\w/, (c) => c.toUpperCase());
 const options = (o: Record<string, string>) => Object.values(o).map((v) => ({ value: v, label: label(v) }));
-const languages = refFrom(api.listLanguages as never);
-const states = refFrom(api.listStates as never);
+const languages = refFrom(api.listLanguages);
+const states = refFrom(api.listStates);
 
 /** Server problem → one line for the user. */
 export function describeProblem(p: TaxPolicyDetailProblemsSlabsItem): string {
@@ -220,10 +220,11 @@ export function TaxPolicyPage() {
             ...body,
             scope,
             stateId: scope === 'STATE' ? v.stateId : null,
-          } as never)
+          } as api.CreateTaxPolicyBody)
         ).data as TaxPolicyDetail;
-      return (await api.updateTaxPolicy(id, { ...body, rowVersion: detail!.rowVersion } as never))
-        .data as TaxPolicyDetail;
+      return (
+        await api.updateTaxPolicy(id, { ...body, rowVersion: detail!.rowVersion } as api.UpdateTaxPolicyBody)
+      ).data as TaxPolicyDetail;
     }, 'Draft saved');
   };
 

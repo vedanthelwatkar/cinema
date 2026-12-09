@@ -23,7 +23,7 @@ import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAG
 import { FieldsGrid, toBody, toFormValues } from './fields';
 import type { FieldDef, Option } from './fields';
 import { allFields, objectKey } from './resources';
-import type { Column, MasterResource, Page, Row } from './resources';
+import type { Column, MasterResource, Row } from './resources';
 import { validated } from '../lib/forms';
 
 const DEFAULT_PAGE_SIZE = 25;
@@ -130,7 +130,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const queryKey = [resource.key, 'list', params];
   const list = useQuery({
     queryKey,
-    queryFn: async () => (await resource.api.list(params as never)).data as Page,
+    queryFn: () => resource.api.list(params),
   });
 
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
@@ -163,7 +163,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const reload = async () => {
     if (!editing || editing === 'new') return;
     try {
-      const fresh = (await resource.api.get(editing.id as never)).data as Row;
+      const fresh = await resource.api.get(editing.id);
       form.setFieldsValue(toFormValues(fresh, fields));
       setEditing(fresh);
       setStale(false);
@@ -178,9 +178,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     const body = toBody(values, fields);
     setSaving(true);
     try {
-      if (editing === 'new') await resource.api.create(body as never);
-      else if (editing)
-        await resource.api.update(editing.id as never, { ...body, rowVersion: editing.rowVersion } as never);
+      if (editing === 'new') await resource.api.create(body);
+      else if (editing) await resource.api.update(editing.id, { ...body, rowVersion: editing.rowVersion });
       void message.success(`${resource.noun} saved`);
       setEditing(null);
       await refresh();
@@ -199,7 +198,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const toggle = async (row: Row, active: boolean) => {
     try {
       const call = active ? resource.api.activate : resource.api.deactivate;
-      await call(row.id as never, { rowVersion: row.rowVersion } as never);
+      await call(row.id, { rowVersion: row.rowVersion });
       await refresh();
     } catch (err) {
       void message.error(isStale(err) ? STALE_MESSAGE : describeError(err));

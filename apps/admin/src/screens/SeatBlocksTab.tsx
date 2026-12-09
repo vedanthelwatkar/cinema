@@ -80,7 +80,7 @@ export function SeatBlocksTab({
       });
       setBlocks(res.data as SeatBlockPage);
       setActiveBlocks(
-        (await listAll(((p: api.ListSeatBlocksParams) => api.listSeatBlocks(screenId, p)) as never, {
+        (await listAll((p: api.ListSeatBlocksParams) => api.listSeatBlocks(screenId, p), {
           active: true,
         })) as unknown as SeatBlockPage['items'],
       );

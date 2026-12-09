@@ -40,7 +40,7 @@ export const RULE_FIELDS: FieldDef[] = [
     label: 'Seat category',
     kind: 'ref',
     required: true,
-    ref: refFrom(api.listSeatCategories as never),
+    ref: refFrom(api.listSeatCategories),
     span: 6,
   },
   {

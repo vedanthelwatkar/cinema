@@ -96,7 +96,7 @@ export function RolesPage() {
     setSaving(true);
     setProblem(null);
     try {
-      const permissions = grid as never;
+      const permissions = grid as api.CreateRoleBody['permissions'];
       if (editing === 'new') await api.createRole({ name, permissions });
       else if (editing)
         await api.updateRole(editing.id, { name, permissions, rowVersion: editing.rowVersion });

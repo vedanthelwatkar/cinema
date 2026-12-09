@@ -12,8 +12,8 @@ import { refFrom, refs } from '../masters/resources';
 import { IstInput, MoneyInput, percent, rupees } from './inputs';
 import { validated } from '../lib/forms';
 
-const movies = refFrom(api.listMovies as never, (r) => `${String(r.code)} — ${String(r.title)}`);
-const languages = refFrom(api.listLanguages as never);
+const movies = refFrom(api.listMovies, (r) => `${String(r.code)} — ${String(r.title)}`);
+const languages = refFrom(api.listLanguages);
 
 export function TaxSimulatorPage() {
   const [form] = Form.useForm();
@@ -30,7 +30,7 @@ export function TaxSimulatorPage() {
       const body = Object.fromEntries(
         Object.entries(v).filter(([, x]) => x !== undefined && x !== null && x !== ''),
       );
-      setResult((await api.simulateTax(body as never)).data as TaxSimulation);
+      setResult((await api.simulateTax(body as api.SimulateTaxBody)).data as TaxSimulation);
     } catch (err) {
       setResult(null);
       if (err instanceof ApiError && err.status === 422) setError(describeError(err));

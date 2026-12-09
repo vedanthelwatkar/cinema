@@ -6,8 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { ApiError, tokenStore } from '../api/http';
 import { isStale, serverFieldErrors, toFieldName } from '../api/errors';
+import * as gen from '../api/generated/backoffice';
 import { labelMap, listParams, MasterListPage } from './MasterListPage';
-import { SIMPLE_MASTERS } from './resources';
+import { crud, SIMPLE_MASTERS } from './resources';
 import { toHourItems } from '../pages/CinemaPage';
 
 const json = (status: number, body: unknown) =>
@@ -172,4 +173,27 @@ test('R23: every cell of a column shares one label map per loaded list', () => {
   expect(labelMap(data)).toBe(labelMap(data));
   expect(labelMap(data).get(1)).toBe('One');
   expect(labelMap(undefined).size).toBe(0);
+});
+
+test('A91: crud() checks the generated calls it is given; screens call it without casts', () => {
+  const ok = crud({
+    list: gen.listAreas,
+    get: gen.getArea,
+    create: gen.createArea,
+    update: gen.updateArea,
+    activate: gen.activateArea,
+    deactivate: gen.deactivateArea,
+  });
+  expect(typeof ok.list).toBe('function');
+  const wrong = () =>
+    crud({
+      list: gen.listAreas,
+      // @ts-expect-error a create call (body) where a get call (id) belongs fails to compile
+      get: gen.createArea,
+      create: gen.createArea,
+      update: gen.updateArea,
+      activate: gen.activateArea,
+      deactivate: gen.deactivateArea,
+    });
+  expect(typeof wrong).toBe('function');
 });
