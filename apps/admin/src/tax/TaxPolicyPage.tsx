@@ -31,6 +31,7 @@ import { FieldItem } from '../masters/fields';
 import { refFrom } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
 import { IstInput, MoneyInput, PercentInput, rupees } from './inputs';
+import { validated } from '../lib/forms';
 
 const label = (v: string) =>
   v
@@ -209,7 +210,8 @@ export function TaxPolicyPage() {
   };
 
   const save = async () => {
-    const v = await form.validateFields().then(() => form.getFieldsValue(true));
+    if (!(await validated(form))) return;
+    const v = form.getFieldsValue(true) as Values;
     const body = toBody(v, scope);
     await run(async () => {
       if (id === null)

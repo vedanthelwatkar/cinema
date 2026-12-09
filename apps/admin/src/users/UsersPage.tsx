@@ -28,6 +28,7 @@ import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { refs } from '../masters/resources';
 import { useAuth } from '../auth/store';
+import { validated } from '../lib/forms';
 
 /** URL → list params (known keys only). */
 export function userListParams(sp: URLSearchParams): api.ListUsersParams {
@@ -150,7 +151,8 @@ function UserDrawer({
   };
 
   const saveDetails = async () => {
-    const v = (await form.validateFields()) as { name: string; email: string; mobile?: string };
+    const v = await validated<{ name: string; email: string; mobile?: string }>(form);
+    if (!v) return;
     const body = { name: v.name, email: v.email, mobile: v.mobile || null };
     if (id === 'new') {
       const ok = await run('Invitation sent', () => api.createUser({ ...body, roleIds, cinemaIds }));

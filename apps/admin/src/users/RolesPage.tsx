@@ -25,6 +25,7 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { useAuth } from '../auth/store';
 import type { Grid } from './permissions';
 import { ACTIONS, holds, MODULES, toggle } from './permissions';
+import { validated } from '../lib/forms';
 
 export function PermissionGrid({
   value,
@@ -89,7 +90,9 @@ export function RolesPage() {
   const readOnly = editing !== null && editing !== 'new' && editing.isSystem;
 
   const save = async () => {
-    const { name } = await form.validateFields();
+    const v = await validated<{ name: string }>(form);
+    if (!v) return;
+    const { name } = v;
     setSaving(true);
     setProblem(null);
     try {

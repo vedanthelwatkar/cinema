@@ -9,7 +9,12 @@ Shared conventions:
 - Server state: TanStack Query (via Orval hooks). Client state: zustand (small).
 - Money arrives in paise; format with one `formatMoney(paise)` helper (₹, en-IN).
 - Times arrive as UTC ISO strings; display in the cinema's time zone
-  (`cinema.timeZone`) with one `formatDateTime` helper (dayjs + tz).
+  (`cinema.timeZone`) with one `formatDateTime` helper (`lib/time.ts`, `Intl` with cached
+  formatters). Entered wall times go back to UTC with `zonedToUtc`, which refuses
+  non-calendar input (31 Feb, 24:00) and follows the usual DST rule: a repeated time is the
+  earlier instant, a time skipped by the clock moving forward moves forward by the gap.
+- An invalid form submit just shows the field messages (`lib/forms.ts` `validated`), and a
+  screen that fails to render shows a message with Reload (`layout/ErrorBoundary.tsx`).
 - Auth: access token in memory, refresh token in an httpOnly cookie. Never store
   tokens in localStorage.
 - Every list: server-side pagination, filters in the URL query string.

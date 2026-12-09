@@ -10,6 +10,7 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
 import { refFrom, refs } from '../masters/resources';
 import { IstInput, MoneyInput, percent, rupees } from './inputs';
+import { validated } from '../lib/forms';
 
 const movies = refFrom(api.listMovies as never, (r) => `${String(r.code)} — ${String(r.title)}`);
 const languages = refFrom(api.listLanguages as never);
@@ -21,7 +22,8 @@ export function TaxSimulatorPage() {
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
-    const v = (await form.validateFields()) as Record<string, unknown>;
+    const v = await validated(form);
+    if (!v) return;
     setBusy(true);
     setError(null);
     try {

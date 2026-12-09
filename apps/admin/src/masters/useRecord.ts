@@ -7,6 +7,7 @@ import { duplicateField, isStale, serverFieldErrors } from '../api/errors';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import { toBody, toFormValues } from './fields';
+import { validated } from '../lib/forms';
 
 export interface SaveOutcome {
   ok: boolean;
@@ -51,7 +52,8 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
 
   /** Main form save: create or whole-record update with the current rowVersion. */
   const save = async (): Promise<SaveOutcome & { row?: Row }> => {
-    const values = (await form.validateFields()) as Record<string, unknown>;
+    const values = await validated(form);
+    if (!values) return { ok: false, stale: false };
     const body = toBody(values, fields);
     try {
       const res =

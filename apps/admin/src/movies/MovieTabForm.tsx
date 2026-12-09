@@ -7,6 +7,7 @@ import { Alert, App as AntApp, Button, Form } from 'antd';
 import type { FormInstance } from 'antd';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
+import { validated } from '../lib/forms';
 
 export interface MovieTabFormProps<V> {
   /** server data → form values; must include rowVersion */
@@ -49,7 +50,7 @@ export function MovieTabForm<V extends object>(p: MovieTabFormProps<V>) {
   }, [reload]);
 
   const submit = async () => {
-    await form.validateFields();
+    if (!(await validated(form))) return;
     // The whole store, not only mounted fields (e.g. channel ids shown as text, not inputs).
     const values = form.getFieldsValue(true) as V;
     setSaving(true);

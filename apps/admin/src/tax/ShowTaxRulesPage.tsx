@@ -10,6 +10,7 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
 import { IstInput, MoneyInput, istDateTime, rupees } from './inputs';
+import { validated } from '../lib/forms';
 
 export function ShowTaxRulesPage() {
   const { message } = AntApp.useApp();
@@ -25,7 +26,8 @@ export function ShowTaxRulesPage() {
   });
 
   const add = async () => {
-    const v = (await form.validateFields()) as Record<string, unknown>;
+    const v = await validated(form);
+    if (!v) return;
     setSaving(true);
     try {
       await api.createShowTaxRule({

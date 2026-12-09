@@ -2,7 +2,7 @@
 // points, UTC instants), so form values are request bodies as-is and server 400 paths such as
 // body.slabs.1.fromPaise land on the right field. Conversion only; the server decides validity.
 import { Input, InputNumber } from 'antd';
-import { formatDateTime, utcToZoned, zonedToUtc } from '../lib/time';
+import { formatDateTime, tryZonedToUtc, utcToZoned } from '../lib/time';
 
 /** Tax dates are statutory Indian dates/times (spec §38): entered and shown in IST. */
 export const TAX_TZ = 'Asia/Kolkata';
@@ -76,7 +76,7 @@ export function IstInput({
       {...rest}
       type="datetime-local"
       value={value ? utcToZoned(value, TAX_TZ) : ''}
-      onChange={(e) => onChange?.(e.target.value ? zonedToUtc(e.target.value, TAX_TZ) : null)}
+      onChange={(e) => onChange?.(e.target.value ? tryZonedToUtc(e.target.value, TAX_TZ) : null)}
     />
   );
 }

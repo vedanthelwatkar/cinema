@@ -24,6 +24,7 @@ import { FieldsGrid, toBody, toFormValues } from './fields';
 import type { FieldDef, Option } from './fields';
 import { allFields } from './resources';
 import type { Column, MasterResource, Page, Row } from './resources';
+import { validated } from '../lib/forms';
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -140,7 +141,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   };
 
   const save = async () => {
-    const values = (await form.validateFields()) as Record<string, unknown>;
+    const values = await validated(form);
+    if (!values) return;
     const body = toBody(values, fields);
     setSaving(true);
     try {
