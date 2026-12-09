@@ -380,3 +380,27 @@ test('A27: canonicalZone ignores names inherited from Object.prototype', () => {
   expect(canonicalZone('constructor')).toEqual({ ok: false });
   expect(canonicalZone('Asia/Kolkata')).toEqual({ ok: true });
 });
+
+describe('adversarial review follow-ups (A28, A20)', () => {
+  test('names and text keep joiners Indic and Urdu scripts need; refuse lone surrogates and bidi controls', () => {
+    for (const ok of ['क्‍ष', 'ന്‍', 'می‌خواهم', '👨‍💻 Film'])
+      expect({ ok, name: f.name(50).validate(ok).error, text: f.text().validate(ok).error }).toEqual({
+        ok,
+        name: undefined,
+        text: undefined,
+      });
+    for (const bad of ['\uD800PAN', 'PAN\u202Egpj', 'a\u200Bb', 'x\uFEFFy'])
+      expect({
+        bad,
+        name: Boolean(f.name(50).validate(bad).error),
+        text: Boolean(f.text().validate(bad).error),
+      }).toEqual({
+        bad,
+        name: true,
+        text: true,
+      });
+  });
+  test('utc() treats a lowercase t like T', () => {
+    expect(f.utc().validate('2026-12-10t10:00:00Z').value).toBe('2026-12-10T10:00:00.000Z');
+  });
+});

@@ -53,10 +53,16 @@ const credits = {
 const TRAILER_HOSTS = new Set([
   'www.youtube.com',
   'youtube.com',
+  'm.youtube.com',
   'youtu.be',
+  'www.youtube-nocookie.com',
   'vimeo.com',
   'player.vimeo.com',
 ]);
+const trailerOk = (v) => {
+  const u = new URL(v);
+  return TRAILER_HOSTS.has(u.hostname.toLowerCase()) && !u.username && !u.password; // no user-info
+};
 
 const share = Joi.object({
   weekNo: Joi.number().integer().min(0).max(52).required(),
@@ -111,9 +117,7 @@ const media = {
         .trim()
         .max(500)
         .uri({ scheme: ['https'] })
-        .custom((v, h) =>
-          TRAILER_HOSTS.has(new URL(v).hostname.toLowerCase()) ? v : h.error('trailer.host'),
-        )
+        .custom((v, h) => (trailerOk(v) ? v : h.error('trailer.host')))
         .messages({ 'trailer.host': `{{#label}} must be a ${[...TRAILER_HOSTS].join(', ')} link` })
         .allow(null)
         .empty('')

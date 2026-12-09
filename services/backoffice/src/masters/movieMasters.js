@@ -222,11 +222,25 @@ const MOVIE = defineMaster({
 });
 
 /** The interval and the end credits fit inside the film (A26); scheduling adds them up. */
-async function movieTimings(ctx, input, { op }) {
+async function movieTimings(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
   const details = ['intervalMinutes', 'endCreditMinutes']
     .filter((k) => Number.isInteger(input[k]) && input[k] >= input.durationMinutes)
-    .map((k) => ({ path: `body.${k}`, message: `must be less than durationMinutes`, type: 'number.less' }));
+    .map((k) => ({ path: `body.${k}`, message: 'must be less than durationMinutes', type: 'number.less' }));
+  if (op === 'update' && input.durationMinutes < existing.DurationMinutes) {
+    // a shorter film must still be longer than every saved per-cinema interval
+    const { getModels, withTenant, Op } = require('@cbp/db');
+    const longer = await getModels().MovieCinemaSetting.findOne({
+      where: withTenant(ctx, { MovieId: existing.Id, IntervalMinutes: { [Op.gte]: input.durationMinutes } }),
+      attributes: ['CinemaId'],
+    });
+    if (longer)
+      details.push({
+        path: 'body.durationMinutes',
+        message: 'must be longer than every cinema interval of this movie',
+        type: 'number.min',
+      });
+  }
   if (details.length) throw new ValidationError('Request validation failed.', details);
 }
 

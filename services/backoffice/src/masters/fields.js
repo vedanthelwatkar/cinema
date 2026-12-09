@@ -20,7 +20,9 @@ const id = () => Joi.number().integer().min(1).max(MAX_INT);
 // identical while differing in bytes.
 // SQL Server DATE/DATETIME2 start at year 1; nothing here predates 1900, so earlier is a typo.
 const MIN_YEAR = 1900;
-const VISIBLE = /^[^\p{Cc}\p{Cf}]*$/u;
+// No control, format (bidi overrides, zero-width space, BOM) or lone-surrogate characters, but
+// ZWNJ/ZWJ stay: Indic and Urdu spelling and emoji sequences need them (A28 review).
+const VISIBLE = /^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$/u;
 const name = (max = 100) => Joi.string().trim().min(1).max(max).pattern(VISIBLE, 'visible characters');
 const code = (max = 20) =>
   Joi.string()
@@ -33,7 +35,7 @@ const text = (max = 300) =>
     .trim()
     .max(max)
     // no invisible format characters and no control characters except tab and line breaks (A28)
-    .pattern(/^(?:[^\p{Cc}\p{Cf}]|[\t\n\r])*$/u, 'visible characters');
+    .pattern(/^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$/u, 'visible characters');
 const hexColor = () =>
   Joi.string()
     .trim()
@@ -70,7 +72,7 @@ const isoDate = () =>
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 // Parts of an INSTANT, to check the written wall time is on the calendar: Date() would roll
 // 31 February into March instead of refusing it (A20).
-const PARTS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
+const PARTS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/i;
 const OFFSET = /([+-])(\d{2}):(\d{2})$/;
 function onCalendar(v) {
   const [, y, mo, d, hh, mm, ss = '0'] = PARTS.exec(v);

@@ -272,6 +272,18 @@ describe('movie timings and share weeks (A26, A3.9)', () => {
     });
     expect(r.status).toBe(400);
     expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.intervalMinutes');
+    // shortening the film below a saved per-cinema interval is refused too
+    const ok = await put(ADMIN_A, m.id, 'cinema-intervals', {
+      rowVersion: m.rowVersion,
+      items: [{ cinemaId: 100, intervalMinutes: 30 }],
+    });
+    expect(ok.status).toBe(200);
+    const shorter = await as(ADMIN_A, request(app).put(`${BASE}/${m.id}`)).send({
+      ...movieBody({ durationMinutes: 25, intervalMinutes: 10 }),
+      rowVersion: ok.body.rowVersion,
+    });
+    expect(shorter.status).toBe(400);
+    expect(shorter.body.error.details.map((x) => x.path)).toContain('body.durationMinutes');
   });
 
   test('shares: week 0 stands alone; otherwise weeks 1..n with no gap', async () => {
@@ -609,6 +621,7 @@ describe('movie tabs', () => {
     });
     expect(twoPosters.status).toBe(400);
     for (const trailerUrl of [
+      'https://x@www.youtube.com/watch?v=abc123',
       'https://videos.example.com/t.mp4',
       'http://www.youtube.com/watch?v=abc123',
       'javascript:alert(1)',
