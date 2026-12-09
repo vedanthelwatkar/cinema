@@ -22,7 +22,7 @@ import type { TableProps } from 'antd';
 import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAGE } from '../api/errors';
 import { FieldsGrid, toBody, toFormValues } from './fields';
 import type { FieldDef, Option } from './fields';
-import { allFields } from './resources';
+import { allFields, objectKey } from './resources';
 import type { Column, MasterResource, Page, Row } from './resources';
 import { validated } from '../lib/forms';
 
@@ -49,8 +49,9 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
 
 function useRefLabels(column: Column): Map<unknown, string> {
   const { data } = useQuery({
-    queryKey: ['ref-labels', column.key],
-    queryFn: () => column.ref!.load('', {}),
+    // keyed by the source, not the column name: two lists may share a column name (R23)
+    queryKey: ['ref-labels', column.ref ? objectKey(column.ref) : column.key],
+    queryFn: () => (column.ref!.all ? column.ref!.all() : column.ref!.load('', {})),
     enabled: Boolean(column.ref),
     staleTime: 60_000,
   });
@@ -72,8 +73,17 @@ function FilterSelect({
   onChange: (v: string | null) => void;
 }) {
   const { data } = useQuery({
-    queryKey: ['filter-options', field.name],
-    queryFn: () => (field.ref ? field.ref.load('', {}) : Promise.resolve(field.options ?? [])),
+    // one cache entry per source: the same field name on two lists must not share options (R23)
+    queryKey: [
+      'filter-options',
+      field.ref ? objectKey(field.ref) : field.options ? objectKey(field.options) : field.name,
+    ],
+    queryFn: () =>
+      field.ref
+        ? field.ref.all
+          ? field.ref.all()
+          : field.ref.load('', {})
+        : Promise.resolve(field.options ?? []),
     staleTime: 60_000,
   });
   return (

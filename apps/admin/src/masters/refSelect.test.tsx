@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'antd';
 import type { FormInstance } from 'antd';
-import { FieldItem } from './fields';
+import { FieldItem, RefMultiSelect } from './fields';
 import type { FieldDef } from './fields';
 
 function renderFields(
@@ -77,5 +77,20 @@ describe('RefSelect (A89)', () => {
     await userEvent.click(await screen.findByText('Kerala'));
     await waitFor(() => expect(form().getFieldValue('cityId')).toBeNull());
     expect(form().getFieldValue('stateId')).toBe(32);
+  });
+});
+
+describe('RefMultiSelect (A7.5)', () => {
+  test('searches the server, so rows past the first page can be picked', async () => {
+    const load = vi.fn(async (q: string) =>
+      q === 'zz' ? [{ value: 150, label: 'ZZ — Cinema 150' }] : [{ value: 1, label: 'AA — Cinema 1' }],
+    );
+    const onChange = vi.fn();
+    render(<RefMultiSelect source={{ load }} value={[1]} onChange={onChange} ariaLabel="Cinemas" />);
+    await waitFor(() => expect(load).toHaveBeenCalledWith('', {}));
+    await userEvent.type(screen.getByLabelText('Cinemas'), 'zz');
+    await waitFor(() => expect(load).toHaveBeenCalledWith('zz', {}));
+    await userEvent.click(await screen.findByText('ZZ — Cinema 150'));
+    expect(onChange).toHaveBeenLastCalledWith([1, 150]);
   });
 });

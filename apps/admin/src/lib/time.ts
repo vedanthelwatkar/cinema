@@ -1,6 +1,9 @@
 // Times arrive in UTC; staff read and enter them in the cinema's time zone (IANA name).
 // Display only: the server stores and compares UTC.
 
+/** Zone for times that belong to no cinema (staff sign-ins, statutory tax dates). */
+export const STAFF_TZ = 'Asia/Kolkata';
+
 // Intl formatters are costly to build: one per zone, reused (R30).
 const partsFormatters = new Map<string, Intl.DateTimeFormat>();
 const displayFormatters = new Map<string, Intl.DateTimeFormat>();

@@ -81,7 +81,11 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   itself); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
   field (`src/api/errors.ts`). Reference pickers search the server, show a failed list as an
   error (not as "no options"), follow the form's disabled state, and clear a dependent choice
-  (e.g. city) when the user picks another parent (not when a record loads). System sales channels are shown read-only-ish (the server
+  (e.g. city) when the user picks another parent (not when a record loads). Multi-pickers
+  over large lists (cinemas on a user) search the server too; list cells, list filters and
+  small global-master pickers read every page (`listAll`, up to 1,000 rows) with inactive rows
+  marked, so nothing shows as `#id`. Their caches are keyed per source, not per field name.
+  Staff sign-in times show in IST with the zone named. System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
   (`useRecord` + `TabListEditor`). The main form and each sub-resource tab (GST,

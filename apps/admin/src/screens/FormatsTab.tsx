@@ -7,6 +7,7 @@ import * as api from '../api/generated/backoffice';
 import type { MovieFormatPage, ScreenFormats } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { listAll } from '../masters/resources';
 
 export function FormatsTab({
   screenId,
@@ -24,7 +25,8 @@ export function FormatsTab({
   const [saving, setSaving] = useState(false);
   const formats = useQuery({
     queryKey: ['movie-formats', 'all'],
-    queryFn: async () => ((await api.listMovieFormats({ pageSize: 100 })).data as MovieFormatPage).items,
+    queryFn: async () =>
+      (await listAll(api.listMovieFormats as never)) as unknown as MovieFormatPage['items'],
     staleTime: 60_000,
   });
 

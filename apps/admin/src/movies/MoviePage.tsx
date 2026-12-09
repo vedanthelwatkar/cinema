@@ -17,8 +17,7 @@ import type {
 import { describeError } from '../api/errors';
 import { FieldsGrid, ImageField } from '../masters/fields';
 import type { FieldDef } from '../masters/fields';
-import { MOVIES, refs } from '../masters/resources';
-import type { Page } from '../masters/resources';
+import { listAll, MOVIES, refs } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
@@ -67,7 +66,8 @@ function useGlobalOptions(key: string, list: (p: { pageSize: number }) => Promis
   return useQuery({
     queryKey: [key, 'all'],
     staleTime: 60_000,
-    queryFn: async () => ((await list({ pageSize: 100 })).data as Page).items,
+    // every page: small global lists, and inactive rows are needed to label old choices (A7.5)
+    queryFn: () => listAll(list as never),
   });
 }
 

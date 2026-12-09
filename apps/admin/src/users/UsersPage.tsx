@@ -29,6 +29,8 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { refs } from '../masters/resources';
 import { useAuth } from '../auth/store';
 import { validated } from '../lib/forms';
+import { formatDateTime, STAFF_TZ } from '../lib/time';
+import { RefMultiSelect } from '../masters/fields';
 
 /** URL → list params (known keys only). */
 export function userListParams(sp: URLSearchParams): api.ListUsersParams {
@@ -45,15 +47,8 @@ export function userListParams(sp: URLSearchParams): api.ListUsersParams {
   return p;
 }
 
-const fmt = (utc: string | null) => (utc ? new Date(utc).toLocaleString() : '—');
-
-function useCinemaOptions() {
-  return useQuery({
-    queryKey: ['cinema-options'],
-    queryFn: () => refs.cinema.load('', {}),
-    staleTime: 60_000,
-  });
-}
+// Sign-in times are shown in IST with the zone named, never in the browser's own zone (A86).
+const fmt = (utc: string | null) => (utc ? `${formatDateTime(utc, STAFF_TZ)} IST` : '—');
 
 function useAssignable() {
   return useQuery({
@@ -110,11 +105,12 @@ function UserDrawer({
   const [cinemaIds, setCinemaIds] = useState<number[]>([]);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
-  const cinemas = useCinemaOptions();
+  const [loading, setLoading] = useState(id !== 'new');
   const self = id !== 'new' && me?.id === id;
 
   const load = async () => {
     if (id === 'new') return;
+    setLoading(true);
     try {
       const u = (await api.getUser(id)).data as UserDetail;
       setUser(u);
@@ -124,6 +120,8 @@ function UserDrawer({
       setStale(false);
     } catch (err) {
       void message.error(describeError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -157,11 +155,13 @@ function UserDrawer({
     if (id === 'new') {
       const ok = await run('Invitation sent', () => api.createUser({ ...body, roleIds, cinemaIds }));
       if (ok) onClose();
-    } else await run('User saved', () => api.updateUser(id, { ...body, rowVersion: user!.rowVersion }));
+    } else if (user)
+      // user is null until loaded; the form is disabled meanwhile (A86)
+      await run('User saved', () => api.updateUser(id, { ...body, rowVersion: user.rowVersion }));
   };
 
   const details = (
-    <Form form={form} layout="vertical" style={{ maxWidth: 480 }}>
+    <Form form={form} layout="vertical" style={{ maxWidth: 480 }} disabled={loading}>
       <Form.Item name="name" label="Name" rules={[{ required: true, message: 'Name is required' }]}>
         <Input />
       </Form.Item>
@@ -180,13 +180,11 @@ function UserDrawer({
             label="Cinemas"
             help="Needed for every role except tenant admin, accountant and report viewer, which see all cinemas."
           >
-            <Select
-              mode="multiple"
-              aria-label="Cinemas"
+            <RefMultiSelect
+              source={refs.cinema}
+              ariaLabel="Cinemas"
               value={cinemaIds}
               onChange={setCinemaIds}
-              options={cinemas.data ?? []}
-              optionFilterProp="label"
             />
           </Form.Item>
         </>
@@ -229,15 +227,12 @@ function UserDrawer({
             <Typography.Text type="secondary">
               Tenant admins, accountants and report viewers see every cinema; other roles see only these.
             </Typography.Text>
-            <Select
-              mode="multiple"
-              aria-label="Assigned cinemas"
-              style={{ width: '100%' }}
-              disabled={self}
+            <RefMultiSelect
+              source={refs.cinema}
+              ariaLabel="Assigned cinemas"
+              disabled={self || loading}
               value={cinemaIds}
               onChange={setCinemaIds}
-              options={cinemas.data ?? []}
-              optionFilterProp="label"
             />
             <Button
               type="primary"

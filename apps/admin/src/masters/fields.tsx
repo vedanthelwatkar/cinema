@@ -29,6 +29,8 @@ export interface RefSource {
   load: (q: string, filter: Record<string, unknown>) => Promise<Option[]>;
   /** another field whose value filters this one (e.g. cityId depends on stateId) */
   dependsOn?: { field: string; param: string };
+  /** every row, inactive ones marked (labels for list cells and filters; A7.5) */
+  all?: () => Promise<Option[]>;
 }
 
 export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' | 'movie-still';
@@ -156,6 +158,72 @@ function RefSelect({
       notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
       // undefined, not false: an explicit false would override a disabled form
       disabled={dep && depValue == null ? true : undefined}
+    />
+  );
+}
+
+/**
+ * Multi-select over a reference list that searches the server (A7.5): the first page is shown,
+ * typing searches the rest. Labels of every option seen are kept, so chosen values stay named
+ * after a search moves on.
+ */
+export function RefMultiSelect({
+  source,
+  value,
+  onChange,
+  disabled,
+  ariaLabel,
+}: {
+  source: RefSource;
+  value: number[];
+  onChange: (v: number[]) => void;
+  disabled?: boolean;
+  ariaLabel: string;
+}) {
+  const [q, setQ] = useState('');
+  const [options, setOptions] = useState<Option[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const seen = useRef(new Map<unknown, Option>());
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    source
+      .load(q, {})
+      .then((o) => {
+        if (!live) return;
+        for (const x of o) seen.current.set(x.value, x);
+        setOptions(o);
+        setFailed(false);
+      })
+      .catch(() => live && setFailed(true))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [source, q]);
+
+  // Chosen values the current search didn't return still need an option to show their label.
+  const shown = [
+    ...options,
+    ...value
+      .filter((v) => !options.some((o) => o.value === v))
+      .map((v) => seen.current.get(v) ?? { value: v, label: `#${String(v)}` }),
+  ];
+  return (
+    <Select
+      mode="multiple"
+      aria-label={ariaLabel}
+      style={{ width: '100%' }}
+      disabled={disabled}
+      value={value}
+      onChange={(v) => onChange(v as number[])}
+      options={shown}
+      showSearch={{ filterOption: false, onSearch: setQ }}
+      loading={loading}
+      status={failed ? 'error' : undefined}
+      notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
     />
   );
 }

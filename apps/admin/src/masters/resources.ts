@@ -49,6 +49,33 @@ export interface MasterResource {
 
 type Lister = (params: never) => Promise<{ data: unknown }>;
 
+/** A stable id per object (query keys hash like JSON, so functions can't tell two sources apart). */
+const objectIds = new WeakMap<object, number>();
+let nextObjectId = 0;
+export function objectKey(o: object): number {
+  let id = objectIds.get(o);
+  if (id === undefined) {
+    nextObjectId += 1;
+    id = nextObjectId;
+    objectIds.set(o, id);
+  }
+  return id;
+}
+
+/** Labels need every row, not the first page: read up to this many pages of 100 (A7.5). */
+export const ALL_PAGES_MAX = 10;
+
+/** Every row of a list call (active and inactive), up to ALL_PAGES_MAX pages. */
+export async function listAll(list: Lister, params: Record<string, unknown> = {}): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (let page = 1; page <= ALL_PAGES_MAX; page += 1) {
+    const res = (await list({ ...params, page, pageSize: 100 } as never)).data as Page;
+    rows.push(...(res.items ?? []));
+    if (rows.length >= (res.total ?? 0) || !res.items?.length) break;
+  }
+  return rows;
+}
+
 /** Options from a generated list call: active rows, searched by q, optionally filtered. */
 export function refFrom(
   list: Lister,
@@ -57,6 +84,12 @@ export function refFrom(
 ): RefSource {
   return {
     dependsOn,
+    async all() {
+      return (await listAll(list)).map((r): Option => ({
+        value: r.id,
+        label: r.isActive === false ? `${label(r)} (inactive)` : label(r),
+      }));
+    },
     async load(q, filter) {
       const params = { pageSize: 100, isActive: true, ...(q ? { q } : {}), ...filter };
       const res = await list(params as never);
