@@ -59,6 +59,11 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
     the basis stays fixed per scope until Q5 is settled.
   - `OVERLAP` if the new version doesn't start after the latest published one of its scope;
     `BACKDATED` if it starts in the past (5-minute grace) while an earlier version exists.
+    The **first** version of a scope may start in the past on purpose: it is the baseline the
+    tenant onboards with (the rates already in force), and only later versions are change
+    records. A start more than 731 days ahead is refused when the draft is saved (400 on
+    `effectiveFromUtc`): published versions are immutable and each next one must start later,
+    so a typo like 2099 would block the scope for good (D48).
   - Otherwise the previous version's `EffectiveToUtc` becomes the new one's `EffectiveFromUtc`.
 - A draft has **no end date of its own** (it is always open-ended; an `effectiveToUtc` sent
   in the body is ignored): only the next version's publish closes a version, so published
@@ -132,7 +137,8 @@ LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
 ## Show tax
 - `ShowTaxRule` per cinema, **append-only** (the spec: "the old record should never be
   overwritten"): a new rule must start after the cinema's latest rule (409 `OVERLAP`) and not in
-  the past once a rule exists (409 `BACKDATED`); the latest rule's `EffectiveToUtc` becomes the
+  the past once a rule exists (409 `BACKDATED`; the first rule is the baseline and may be
+  older) and not more than 731 days ahead (400, D48); the latest rule's `EffectiveToUtc` becomes the
   new rule's start. Version = previous + 1. The cinema row is read with an update lock, so two
   adds for one cinema run one after the other (the second then sees the first: `OVERLAP` or
   `BACKDATED`); the unique (cinema, version) is the backstop (409 `STALE_WRITE`). Cinema-restricted staff list and add only their cinemas' rules.

@@ -18,6 +18,8 @@ const MAX_INT = 2147483647;
 const id = () => Joi.number().integer().min(1).max(MAX_INT);
 // No control or invisible format characters (zero-width space etc.): two names must not look
 // identical while differing in bytes.
+// SQL Server DATE/DATETIME2 start at year 1; nothing here predates 1900, so earlier is a typo.
+const MIN_YEAR = 1900;
 const VISIBLE = /^[^\p{Cc}\p{Cf}]*$/u;
 const name = (max = 100) => Joi.string().trim().min(1).max(max).pattern(VISIBLE, 'visible characters');
 const code = (max = 20) =>
@@ -58,12 +60,33 @@ const isoDate = () =>
     .pattern(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
     .custom((v, h) => {
       const d = new Date(`${v}T00:00:00Z`);
-      return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? h.error('any.invalid') : v;
-    }, 'calendar date');
+      const bad = Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v;
+      return bad || d.getUTCFullYear() < MIN_YEAR ? h.error('any.invalid') : v;
+    }, 'calendar date from 1900');
 // An instant, never a wall time: the offset is required (Z or ±hh:mm), otherwise the server's own
 // zone would decide what "10:00" means. Ordering and "not in the past" are checked by the service.
 // (isoDate() is not used: it converts before other rules run, so a missing offset would pass.)
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+// Parts of an INSTANT, to check the written wall time is on the calendar: Date() would roll
+// 31 February into March instead of refusing it (A20).
+const PARTS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
+const OFFSET = /([+-])(\d{2}):(\d{2})$/;
+function onCalendar(v) {
+  const [, y, mo, d, hh, mm, ss = '0'] = PARTS.exec(v);
+  const n = [y, mo, d, hh, mm, ss].map(Number);
+  const wall = new Date(Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4], n[5]));
+  wall.setUTCFullYear(n[0]); // Date.UTC maps years 0–99 to 1900–1999
+  const o = OFFSET.exec(v);
+  return (
+    wall.getUTCFullYear() === n[0] &&
+    wall.getUTCMonth() === n[1] - 1 &&
+    wall.getUTCDate() === n[2] &&
+    wall.getUTCHours() === n[3] &&
+    wall.getUTCMinutes() === n[4] &&
+    wall.getUTCSeconds() === n[5] &&
+    (!o || (Number(o[2]) <= 14 && Number(o[3]) <= 59))
+  );
+}
 const utc = () =>
   Joi.string()
     .trim()
@@ -71,9 +94,12 @@ const utc = () =>
     .pattern(INSTANT, 'ISO 8601 instant with Z or ±hh:mm')
     .custom((v, h) => {
       const d = new Date(v);
-      return Number.isNaN(d.getTime()) || d.getUTCFullYear() >= 2100 ? h.error('date.base') : d.toISOString();
+      const year = d.getUTCFullYear();
+      return Number.isNaN(d.getTime()) || !onCalendar(v) || year < MIN_YEAR || year >= 2100
+        ? h.error('date.base')
+        : d.toISOString();
     })
-    .messages({ 'date.base': '{{#label}} must be a valid date before 2100' });
+    .messages({ 'date.base': '{{#label}} must be a real date from 1900 to 2099' });
 
 const rowVersion = () =>
   Joi.string()
@@ -113,19 +139,19 @@ function toOpenApi(schema) {
       out.type = rule('integer') ? 'integer' : 'number';
       const min = rule('min');
       const max = rule('max');
-      if (min) out.minimum = min.args.limit;
-      if (max) out.maximum = max.args.limit;
+      // a Joi.ref limit (toPaise ≥ fromPaise) has no OpenAPI form; the server checks it
+      const num = (r) => (r && typeof r.args.limit === 'number' ? r.args.limit : null);
+      if (num(min) !== null) out.minimum = num(min);
+      if (num(max) !== null) out.maximum = num(max);
       // exclusive bounds: OpenAPI 3.0 booleans; an integer's become the next whole number
-      const lower = rule('greater')
-        ? rule('greater').args.limit
-        : rule('sign')?.args.sign === 'positive'
-          ? 0
-          : null;
-      const upper = rule('less')
-        ? rule('less').args.limit
-        : rule('sign')?.args.sign === 'negative'
-          ? 0
-          : null;
+      const lower =
+        num(rule('greater')) !== null
+          ? num(rule('greater'))
+          : rule('sign')?.args.sign === 'positive'
+            ? 0
+            : null;
+      const upper =
+        num(rule('less')) !== null ? num(rule('less')) : rule('sign')?.args.sign === 'negative' ? 0 : null;
       if (lower !== null) {
         if (out.type === 'integer') out.minimum = Math.floor(lower) + 1;
         else Object.assign(out, { minimum: lower, exclusiveMinimum: true });

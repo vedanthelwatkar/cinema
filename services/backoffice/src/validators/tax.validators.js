@@ -17,6 +17,18 @@ const {
 const f = require('../masters/fields');
 
 const params = { id: f.id().required() };
+
+// Published versions are immutable and each next one must start later, so a far-future start
+// (2099) would block every later version of that scope or cinema. Two years covers any budget
+// or notified change announced in advance (A19, D48).
+const MAX_DAYS_AHEAD = 731;
+const effectiveFrom = () =>
+  f
+    .utc()
+    .custom((v, h) =>
+      new Date(v).getTime() > Date.now() + MAX_DAYS_AHEAD * 86400000 ? h.error('date.max') : v,
+    )
+    .messages({ 'date.max': `{{#label}} must be at most ${MAX_DAYS_AHEAD} days ahead` });
 const valid = (o) => Joi.string().valid(...Object.values(o));
 // Ticket prices and fixed charges: whole paise, up to ₹1,00,000 (BIGINT in the database).
 const paise = (max = 10000000) => Joi.number().integer().min(0).max(max);
@@ -26,7 +38,8 @@ const bp = () => Joi.number().integer().min(0).max(10000);
 const gstHalf = () => Joi.number().integer().min(0).max(2000);
 const slab = Joi.object({
   fromPaise: paise().required(),
-  toPaise: paise().allow(null).default(null),
+  // inclusive range, so a one-price slab has toPaise = fromPaise (DB CK_TaxPolicyGstSlab_Range; A18)
+  toPaise: paise().min(Joi.ref('fromPaise')).allow(null).default(null),
   cgstBp: gstHalf().required(),
   sgstBp: gstHalf().required(),
 }).assert('.sgstBp', Joi.ref('cgstBp'), 'equal to cgstBp (intra-state GST splits evenly)');
@@ -56,7 +69,7 @@ const lbet = Joi.object({
 /** The editable content of a draft (scope and state are fixed when the draft is created). */
 const content = {
   name: f.name(150).required(),
-  effectiveFromUtc: f.utc().required(),
+  effectiveFromUtc: effectiveFrom().required(),
   dateBasis: valid(TAX_DATE_BASIS).default(TAX_DATE_BASIS.SHOW),
   roundingMode: valid(TAX_ROUNDING).default(TAX_ROUNDING.HALF_UP),
   description: f.text(500).allow(null).empty('').default(null),
@@ -110,7 +123,7 @@ const showTaxRules = {
     body: {
       cinemaId: f.id().required(),
       amountPaise: paise(100000000).required(),
-      effectiveFromUtc: f.utc().required(),
+      effectiveFromUtc: effectiveFrom().required(),
       remarks: f.text(300).allow(null).empty('').default(null),
     },
   },
@@ -129,4 +142,9 @@ const simulate = {
   }).oxor('movieId', 'filmType'),
 };
 
-module.exports = { policies, showTaxRules, simulate };
+module.exports = {
+  MAX_DAYS_AHEAD,
+  policies,
+  showTaxRules,
+  simulate,
+};

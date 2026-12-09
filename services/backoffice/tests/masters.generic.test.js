@@ -327,3 +327,27 @@ describe('toOpenApi states the same constraints as the validator (A3.5, A77)', (
     expect(spec(Joi.number().integer().greater(0))).toMatchObject({ minimum: 1 });
   });
 });
+
+describe('dates SQL Server can store and that are on the calendar (A20, A3.2)', () => {
+  const ok = (schema, v) => schema.validate(v);
+  test('utc(): year 1900 or later, real calendar day and time, any offset', () => {
+    for (const bad of [
+      '0000-01-01T00:00:00Z',
+      '1899-12-31T23:59:59Z',
+      '2026-02-31T10:00:00Z',
+      '2026-04-31T00:00:00Z',
+      '2026-01-01T24:00:00Z',
+      '2026-01-01T10:60:00Z',
+      '2026-01-01T10:00:00+15:00',
+    ])
+      expect({ bad, error: Boolean(ok(f.utc(), bad).error) }).toEqual({ bad, error: true });
+    expect(ok(f.utc(), '2028-02-29T10:00:00Z').value).toBe('2028-02-29T10:00:00.000Z');
+    expect(ok(f.utc(), '2026-03-01T00:30:00+05:30').value).toBe('2026-02-28T19:00:00.000Z');
+    expect(ok(f.utc(), '1900-01-01T00:00:00Z').error).toBeUndefined();
+  });
+  test('isoDate(): year 1900 or later', () => {
+    expect(ok(f.isoDate(), '0000-01-01').error).toBeDefined();
+    expect(ok(f.isoDate(), '1899-12-31').error).toBeDefined();
+    expect(ok(f.isoDate(), '1900-01-01').error).toBeUndefined();
+  });
+});
