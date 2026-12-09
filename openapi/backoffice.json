@@ -83,7 +83,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -144,7 +144,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -210,7 +210,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -278,7 +278,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -293,7 +293,7 @@
           "shortName": {
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -311,7 +311,7 @@
           "tagLine": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -386,7 +386,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "secondaryColor": {
@@ -399,7 +399,7 @@
             "default": null,
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -420,7 +420,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -504,7 +504,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -521,7 +521,7 @@
             "default": null,
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -542,7 +542,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -586,7 +586,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -653,7 +653,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "minAge": {
@@ -725,7 +725,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "minAge": {
@@ -765,13 +765,13 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -838,7 +838,7 @@
           "displayName": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -877,7 +877,7 @@
           "landmark": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -918,7 +918,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -996,14 +996,14 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "default": null,
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -1074,7 +1074,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -1113,7 +1113,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -1160,7 +1160,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -1330,7 +1330,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -1377,7 +1377,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -1430,7 +1430,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -1465,7 +1465,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -1512,7 +1512,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -1565,7 +1565,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -1591,14 +1591,14 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "default": null,
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -1669,7 +1669,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -1708,7 +1708,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -1755,7 +1755,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1849,7 +1849,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1936,7 +1936,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -2029,7 +2029,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -2061,7 +2061,7 @@
           "businessGroup": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2072,13 +2072,13 @@
           "commAddressLine1": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2145,7 +2145,7 @@
           "industryType": {
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "isActive": {
@@ -2170,19 +2170,19 @@
           "primaryActivity": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -2205,7 +2205,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -2292,7 +2292,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
-                  "pattern": "^[^\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                   "type": "string"
                 },
                 "email": {
@@ -2352,7 +2352,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
-                  "pattern": "^[^\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                   "type": "string"
                 },
                 "email": {
@@ -2431,6 +2431,7 @@
                 "fileName": {
                   "maxLength": 150,
                   "minLength": 1,
+                  "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
                   "type": "string"
                 },
                 "filePath": {
@@ -2492,6 +2493,7 @@
                 "fileName": {
                   "maxLength": 150,
                   "minLength": 1,
+                  "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
                   "type": "string"
                 },
                 "filePath": {
@@ -2644,7 +2646,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2657,14 +2659,14 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2732,7 +2734,7 @@
             "default": null,
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "logoPath": {
@@ -2756,21 +2758,21 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -2797,7 +2799,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "shortName": {
@@ -2875,7 +2877,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2888,14 +2890,14 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2963,7 +2965,7 @@
             "default": null,
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "logoPath": {
@@ -2987,21 +2989,21 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -3028,7 +3030,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3141,7 +3143,7 @@
           "nationality": {
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3152,7 +3154,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3257,7 +3259,7 @@
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3269,7 +3271,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "timeFormat": {
@@ -3379,7 +3381,7 @@
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3391,7 +3393,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3654,7 +3656,7 @@
           "addressLine": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3706,7 +3708,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3748,7 +3750,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3795,7 +3797,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -3844,7 +3846,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3891,7 +3893,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3955,7 +3957,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -4002,7 +4004,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -4096,7 +4098,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -4271,7 +4273,7 @@
           "nativeName": {
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4312,7 +4314,7 @@
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           }
         },
@@ -4365,7 +4367,7 @@
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4575,13 +4577,13 @@
           "synopsis": {
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
@@ -5030,14 +5032,14 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
@@ -5233,14 +5235,14 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
@@ -5318,7 +5320,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5378,7 +5380,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "modeType": {
@@ -5443,7 +5445,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "modeType": {
@@ -5481,7 +5483,7 @@
           "bio": {
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5538,7 +5540,7 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5597,7 +5599,7 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5643,7 +5645,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5690,7 +5692,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -5743,7 +5745,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -5923,7 +5925,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5982,7 +5984,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -6043,7 +6045,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -6093,7 +6095,7 @@
           "description": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6200,7 +6202,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6468,7 +6470,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6686,7 +6688,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -6745,7 +6747,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -6809,7 +6811,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -7194,7 +7196,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7301,7 +7303,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "timeZoneId": {
@@ -7412,7 +7414,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7785,7 +7787,6 @@
                 "toPaise": {
                   "default": null,
                   "maximum": 10000000,
-                  "minimum": 0,
                   "nullable": true,
                   "type": "integer"
                 }
@@ -8229,7 +8230,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -8283,7 +8284,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -8343,7 +8344,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
@@ -24243,7 +24244,7 @@
                     "default": null,
                     "maxLength": 300,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "reason": {
@@ -24655,7 +24656,7 @@
                     "default": null,
                     "maxLength": 500,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "effectiveFromUtc": {
@@ -24793,7 +24794,6 @@
                         "toPaise": {
                           "default": null,
                           "maximum": 10000000,
-                          "minimum": 0,
                           "nullable": true,
                           "type": "integer"
                         }
@@ -25035,7 +25035,7 @@
                     "default": null,
                     "maxLength": 500,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "effectiveFromUtc": {
@@ -25170,7 +25170,6 @@
                         "toPaise": {
                           "default": null,
                           "maximum": 10000000,
-                          "minimum": 0,
                           "nullable": true,
                           "type": "integer"
                         }
@@ -25493,7 +25492,7 @@
                     "default": null,
                     "maxLength": 300,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}]|[\\t\\n\\r])*$",
                     "type": "string"
                   }
                 },
