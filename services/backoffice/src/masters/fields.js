@@ -32,7 +32,8 @@ const text = (max = 300) =>
   Joi.string()
     .trim()
     .max(max)
-    .pattern(/^[^\p{Cf}]*$/u, 'visible characters');
+    // no invisible format characters and no control characters except tab and line breaks (A28)
+    .pattern(/^[^\p{Cf}\x00-\x08\x0B\x0C\x0E-\x1F\x7F]*$/u, 'visible characters');
 const hexColor = () =>
   Joi.string()
     .trim()

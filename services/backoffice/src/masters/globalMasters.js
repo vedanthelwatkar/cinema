@@ -70,11 +70,12 @@ function resolveZone(name) {
  * @returns {{ ok: true } | { ok: false, use?: string }} `use` = the canonical name to suggest
  */
 function canonicalZone(name) {
-  if (ICU_LEGACY[name]) return { ok: false, use: ICU_LEGACY[name] };
+  const legacy = (n) => (Object.hasOwn(ICU_LEGACY, n) ? ICU_LEGACY[n] : undefined); // own keys only (A27)
+  if (legacy(name)) return { ok: false, use: legacy(name) };
   const resolved = resolveZone(name);
   if (!resolved) return { ok: false };
-  if (resolved === name || ICU_LEGACY[resolved] === name) return { ok: true };
-  return { ok: false, use: ICU_LEGACY[resolved] || resolved };
+  if (resolved === name || legacy(resolved) === name) return { ok: true };
+  return { ok: false, use: legacy(resolved) || resolved };
 }
 const isCanonicalZone = (name) => canonicalZone(name).ok;
 

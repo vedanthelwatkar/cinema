@@ -17,6 +17,9 @@ const { COMPANY, BRAND } = require('../masters/companyMasters');
 const { DISTRIBUTOR, PERSON } = require('../masters/movieMasters');
 const { createFilmTerritoryStates } = require('../services/filmTerritory.service');
 const { createCompanyService, contentDisposition } = require('../services/company.service');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const { pipeline } = require('stream/promises');
 const f = require('../masters/fields');
 
 const filmTerritoryStates = {
@@ -72,7 +75,7 @@ const companyTabs = {
         .valid(...Object.values(COMPANY_DOCUMENT_TYPES))
         .required(),
       filePath: Joi.string().max(200).required(),
-      fileName: Joi.string().trim().min(1).max(150).required(),
+      fileName: f.name(150).required(), // visible characters only: U+202E would spoof it (A3.7)
       expiresOn: f.isoDate().allow(null),
       isActive: Joi.boolean().default(true),
     },
@@ -100,20 +103,25 @@ function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
       validate(documentDownload),
       async (req, res) => {
         const { abs, fileName } = await company.documentFile(req.ctx, req.params.id, req.params.documentId);
+        // Streamed by hand: Express's sendFile forces the app's ETag setting and checks dotfiles
+        // on every ancestor of UPLOAD_ROOT. The stored path is already validated (hex name in the
+        // tenant's folder), and a no-store document gets no ETag / Last-Modified (A24).
+        let size;
+        try {
+          size = (await fsp.stat(abs)).size;
+        } catch (err) {
+          if (err.code === 'ENOENT') throw new NotFoundError();
+          throw err;
+        }
         res.set({
           'Content-Type': 'application/pdf',
+          'Content-Length': String(size),
           'Content-Disposition': contentDisposition(fileName),
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'private, no-store',
           'Content-Security-Policy': "default-src 'none'; sandbox",
         });
-        await new Promise((resolve, reject) => {
-          res.sendFile(abs, { dotfiles: 'deny', headers: {} }, (err) => {
-            if (!err) return resolve();
-            if (err.code === 'ENOENT' && !res.headersSent) return reject(new NotFoundError());
-            return reject(err);
-          });
-        });
+        await pipeline(fs.createReadStream(abs), res);
       },
     );
   };

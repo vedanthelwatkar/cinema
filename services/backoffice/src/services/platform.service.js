@@ -4,7 +4,19 @@
 const { withSystemContext, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { passwordProblems, hashPassword } = require('@cbp/common/auth/passwords');
-const { ValidationError, NotFoundError, ConflictError, CODES } = require('@cbp/common/errors');
+const {
+  ValidationError,
+  NotFoundError,
+  ConflictError,
+  ForbiddenError,
+  CODES,
+} = require('@cbp/common/errors');
+
+/** Second wall behind requirePlatformAdmin() on /platform routes (R14, A3.1). */
+function assertPlatformAdmin(ctx) {
+  if (!ctx || !ctx.isPlatformAdmin)
+    throw new ForbiddenError('Only platform administrators can manage tenants.');
+}
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const {
   SYSTEM_ROLES,
@@ -58,6 +70,7 @@ function duplicateError(err) {
 }
 
 async function createTenant(ctx, input) {
+  assertPlatformAdmin(ctx);
   const problems = passwordProblems(input.admin.password, { email: input.admin.email });
   if (problems.length) {
     throw new ValidationError(
@@ -204,6 +217,7 @@ function escapeLike(s) {
 }
 
 async function listTenants(ctx, query) {
+  assertPlatformAdmin(ctx);
   return withSystemContext('platform:tenants:list', async () => {
     const { Tenant } = getModels();
     const where = {};
@@ -232,6 +246,7 @@ async function listTenants(ctx, query) {
 }
 
 async function getTenant(ctx, id) {
+  assertPlatformAdmin(ctx);
   return withSystemContext('platform:tenants:get', async () => {
     const { Tenant, TenantDomain, TenantSetting } = getModels();
     const tenant = await Tenant.findOne({ where: { Id: id }, attributes: TENANT_ATTRS });

@@ -196,3 +196,11 @@ describe('uploadMiddleware', () => {
     ).toBe(413);
   });
 });
+
+test('A27: an entity name from Object.prototype is an unknown entity, not a crash', async () => {
+  const { storeUpload } = require('../src/upload');
+  for (const entity of ['constructor', 'toString'])
+    await expect(
+      storeUpload({ root: '/nonexistent', tenantId: 1, entity, buffer: Buffer.from('x') }),
+    ).rejects.toMatchObject({ status: 400 });
+});

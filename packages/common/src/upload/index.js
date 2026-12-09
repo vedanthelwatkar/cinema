@@ -99,7 +99,7 @@ async function writeExclusive(abs, data) {
  * @param {{ root: string, tenantId: number, entity: string, buffer: Buffer }} o
  */
 async function storeUpload({ root, tenantId, entity, buffer }) {
-  const cfg = ENTITY_CONFIG[entity];
+  const cfg = Object.hasOwn(ENTITY_CONFIG, entity) ? ENTITY_CONFIG[entity] : null; // A27
   if (!cfg) throw new ValidationError('Unknown upload entity.');
   if (!Number.isSafeInteger(tenantId) || tenantId <= 0) throw new Error('storeUpload: tenantId');
   if (!buffer || !buffer.length)

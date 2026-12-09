@@ -1,5 +1,6 @@
 'use strict';
 const Joi = require('joi');
+const f = require('../masters/fields');
 const { listQuery } = require('@cbp/common/pagination');
 const { TENANT_STATUS } = require('@cbp/common/constants');
 
@@ -31,7 +32,7 @@ module.exports = {
         .lowercase()
         .pattern(/^[a-z0-9][a-z0-9-]{1,29}$/, 'code')
         .required(),
-      name: Joi.string().trim().min(2).max(150).required(),
+      name: f.name(150).min(2).required(),
       defaultTimeZone: ianaZone.default('Asia/Kolkata'),
       supportEmail: Joi.string().trim().lowercase().email({ tlds: false, allowUnicode: false }).max(254),
       primaryColor: hexColor,
@@ -44,7 +45,7 @@ module.exports = {
           .email({ tlds: false, allowUnicode: false })
           .max(254)
           .required(),
-        name: Joi.string().trim().min(2).max(150).required(),
+        name: f.name(150).min(2).required(),
         password: Joi.string().min(1).max(200).required(),
       }).required(),
     },

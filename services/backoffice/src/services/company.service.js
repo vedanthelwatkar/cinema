@@ -334,8 +334,16 @@ function createCompanyService(master, { uploadRoot }) {
 
 /** RFC 6266 Content-Disposition: ASCII fallback plus UTF-8 filename*, always attachment. */
 function contentDisposition(name) {
-  const base = String(name || 'document').replace(/\.pdf$/i, '');
-  const ascii = base.replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 100) || 'document';
+  // never empty and never a dotfile, in either form (".pdf" alone, "..hidden"; A28)
+  const base =
+    String(name || '')
+      .replace(/\.pdf$/i, '')
+      .replace(/^\.+/, '') || 'document';
+  const ascii =
+    base
+      .replace(/[^A-Za-z0-9 ._-]/g, '_')
+      .slice(0, 100)
+      .replace(/^\.+/, '') || 'document';
   return `attachment; filename="${ascii}.pdf"; filename*=UTF-8''${encodeURIComponent(`${base}.pdf`)}`;
 }
 

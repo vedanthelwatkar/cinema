@@ -322,8 +322,24 @@ describe('company documents tab and download', () => {
     expect(res.headers['content-disposition']).toMatch(/^attachment; filename="PAN card _scan_.pdf"/);
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+    // A24: a no-store PDF carries no validators that describe the file
+    expect(res.headers.etag).toBeUndefined();
+    expect(res.headers['last-modified']).toBeUndefined();
     expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
     expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
+  });
+
+  test('A3.7: a document name with invisible or control characters → 400', async () => {
+    const c = await createCompany();
+    plant(rel(10));
+    for (const fileName of ['PAN\u202Egpj.pdf', 'PAN\u0000.pdf']) {
+      const r = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+        rowVersion: c.rowVersion,
+        items: [{ ...doc(rel(10)), fileName }],
+      });
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.fileName');
+    }
   });
 
   test('download needs Masters:edit: box office and a Masters:read-only manager → 403', async () => {

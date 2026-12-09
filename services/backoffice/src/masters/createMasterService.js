@@ -20,7 +20,13 @@ const {
 } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
-const { NotFoundError, ConflictError, ValidationError, CODES } = require('@cbp/common/errors');
+const {
+  NotFoundError,
+  ConflictError,
+  ValidationError,
+  ForbiddenError,
+  CODES,
+} = require('@cbp/common/errors');
 
 /** SQL Server LIKE has no backslash escape: wrap wildcards in brackets. */
 function escapeLike(s) {
@@ -77,7 +83,9 @@ function createMasterService(config) {
 
   function write(ctx, op, fn) {
     if (isTenant) return withTransaction(ctx, fn);
-    if (!ctx.isPlatformAdmin) throw new Error('global master writes are platform-only');
+    // second wall behind requirePlatformAdmin(): a mis-mounted route is a 403, not a 500 (A3.1)
+    if (!ctx.isPlatformAdmin)
+      throw new ForbiddenError('Only platform administrators can change global masters.');
     return withSystemContext(`platform:masters:${config.key}:${op}`, fn);
   }
 

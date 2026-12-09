@@ -94,7 +94,10 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
     this tenant, not attached to another company), `fileName`, `expiresOn`. Files dropped
     from the list are deleted after the commit.
   - `GET /companies/:id/documents/:documentId/download` (`Masters:edit`, D37): streams the PDF
-    as an attachment with `no-store`, `nosniff` and a sandbox CSP. Another tenant's
+    as an attachment with `no-store`, `nosniff` and a sandbox CSP, and no `ETag` /
+    `Last-Modified` (streamed by the route, not `sendFile`, which adds them and refuses an
+    `UPLOAD_ROOT` under a dot-directory). The name is visible text (no control or bidi
+    characters), and the download name never collapses to a dotfile. Another tenant's
     company or document → 404.
 - Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`
   (company → brands/cinemas; brand, cinema type/tier, area, region, territory → cinemas), D39.

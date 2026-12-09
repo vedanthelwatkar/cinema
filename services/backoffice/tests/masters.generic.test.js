@@ -351,3 +351,32 @@ describe('dates SQL Server can store and that are on the calendar (A20, A3.2)', 
     expect(ok(f.isoDate(), '1900-01-01').error).toBeUndefined();
   });
 });
+
+describe('visible text and safe file names (A28, A3.7)', () => {
+  const { contentDisposition } = require('../src/services/company.service');
+  const platform = require('../src/validators/platform.validators');
+  test('text() refuses control characters but keeps line breaks and tabs', () => {
+    expect(f.text().validate('a\u0000b').error).toBeDefined();
+    expect(f.text().validate('a\u001bb').error).toBeDefined();
+    expect(f.text().validate('line one\nline two\tend').error).toBeUndefined();
+  });
+  test('tenant and admin names are visible text', () => {
+    const body = require('joi').object(platform.create.body);
+    const base = { code: 'acme', name: 'Acme', admin: { email: 'a@a.test', name: 'Boss', password: 'x' } };
+    expect(body.validate({ ...base, name: 'Ac‮me' }).error).toBeDefined();
+    expect(body.validate({ ...base, admin: { ...base.admin, name: 'Bo\u0000ss' } }).error).toBeDefined();
+    expect(body.validate(base).error).toBeUndefined();
+  });
+  test('a download name that is only an extension still has a name', () => {
+    expect(contentDisposition('.pdf')).toBe(
+      `attachment; filename="document.pdf"; filename*=UTF-8''document.pdf`,
+    );
+    expect(contentDisposition('..hidden')).toContain('filename="hidden.pdf"');
+  });
+});
+
+test('A27: canonicalZone ignores names inherited from Object.prototype', () => {
+  const { canonicalZone } = require('../src/masters/globalMasters');
+  expect(canonicalZone('constructor')).toEqual({ ok: false });
+  expect(canonicalZone('Asia/Kolkata')).toEqual({ ok: true });
+});

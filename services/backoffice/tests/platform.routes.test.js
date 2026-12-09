@@ -127,3 +127,28 @@ describe('GET /platform/tenants/:id', () => {
     expect((await request(app).get(`${BASE}/7`).set('Authorization', bearer(ADMIN_A))).status).toBe(403);
   });
 });
+
+describe('service-layer guard behind requirePlatformAdmin (A3.1, R14)', () => {
+  const svc = jest.requireActual('../src/services/platform.service');
+  const staff = {
+    principalType: 'staff',
+    tenantId: 10,
+    userId: 1,
+    isPlatformAdmin: false,
+    roles: ['tenant_admin'],
+  };
+  test('tenant staff calling the platform service directly get a 403 ForbiddenError, not a 500', async () => {
+    for (const call of [
+      () => svc.listTenants(staff, { page: 1, pageSize: 25, sort: 'code' }),
+      () => svc.getTenant(staff, 1),
+      () => svc.createTenant(staff, { admin: { password: 'a long enough passphrase', email: 'a@a.test' } }),
+    ])
+      await expect(call()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+  });
+  test('a global master write without platform admin is a 403 too', async () => {
+    const { createMasterService } = require('../src/masters/createMasterService');
+    const { GLOBAL_MASTERS } = require('../src/masters/globalMasters');
+    const service = createMasterService(GLOBAL_MASTERS[0]);
+    await expect(service.create(staff, { code: 'X', name: 'X' })).rejects.toMatchObject({ status: 403 });
+  });
+});
