@@ -115,6 +115,7 @@ const PERSON = defineMaster({
     bio: { column: 'Bio', schema: f.text(1000) },
   },
   unique: { UQ_Person_TenantId_Code: 'code' },
+  files: { photoPath: 'person' },
   beforeWrite: personRules,
   lockedChecks: usedByActiveMovie('MovieCredit', 'PersonId', 'person'),
 });

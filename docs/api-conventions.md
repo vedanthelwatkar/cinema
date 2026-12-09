@@ -41,6 +41,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
 | 409 | state conflict | `SEATS_UNAVAILABLE`, `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 422 | valid shape, broken business rule | `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (image encoding slots full) |
 | 429 | rate limited | `RATE_LIMITED` |
 | 500 | bug | `INTERNAL` (message generic; details only in logs) |
 

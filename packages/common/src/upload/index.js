@@ -16,6 +16,63 @@ const { MODULES, ACTIONS, UPLOAD_ENTITIES } = require('../constants');
 
 const VARIANTS = Object.freeze({ thumb: 200, md: 600, lg: 1200 });
 
+// libvips memory is native (outside the JS heap): no cache, two threads per encode, at most
+// MAX_ENCODES images at once, and a 16-megapixel input cap (~64 MB decoded RGBA). A request that
+// can't get a slot within ENCODE_WAIT_MS gets 503 SERVICE_BUSY instead of queuing forever (A47).
+sharp.cache(false);
+sharp.concurrency(2);
+const MAX_INPUT_PIXELS = 16_000_000;
+const MAX_ENCODES = 2;
+const ENCODE_WAIT_MS = 10_000;
+
+/** A counting gate: run(fn) waits for a free slot up to waitMs, else throws SERVICE_BUSY. */
+function createGate(max, waitMs) {
+  let active = 0;
+  const queue = [];
+  const busy = () =>
+    new AppError(503, CODES.SERVICE_BUSY, 'Too many images are being processed. Try again shortly.');
+  async function acquire() {
+    if (active < max) {
+      active += 1;
+      return;
+    }
+    await new Promise((resolve, reject) => {
+      const entry = { resolve };
+      entry.timer = setTimeout(() => {
+        queue.splice(queue.indexOf(entry), 1);
+        reject(busy());
+      }, waitMs);
+      queue.push(entry);
+    });
+  }
+  function release() {
+    const next = queue.shift();
+    if (!next) {
+      active -= 1;
+      return;
+    }
+    clearTimeout(next.timer);
+    next.resolve(); // the slot passes straight to the next waiter
+  }
+  return {
+    async run(fn) {
+      await acquire();
+      try {
+        return await fn();
+      } finally {
+        release();
+      }
+    },
+    get active() {
+      return active;
+    },
+    get waiting() {
+      return queue.length;
+    },
+  };
+}
+const encodeGate = createGate(MAX_ENCODES, ENCODE_WAIT_MS);
+
 /** Entity → kind + permission. Only entities with a permission are enabled. */
 const ENTITY_CONFIG = Object.freeze({
   'tenant-logo': { kind: 'image', permission: [MODULES.Settings, ACTIONS.edit] },
@@ -44,9 +101,14 @@ function detectType(buf) {
   return null;
 }
 
-const ENTITY_ALT = Object.keys(ENTITY_CONFIG).join('|');
+// Image entities only as .webp variants, PDF entities only as .pdf (A25): a path can't claim
+// a document folder for an image or the reverse.
+const entitiesOf = (kind) =>
+  Object.keys(ENTITY_CONFIG)
+    .filter((e) => ENTITY_CONFIG[e].kind === kind)
+    .join('|');
 const STORED_PATH = new RegExp(
-  `^([1-9][0-9]{0,9})/(${ENTITY_ALT})/([0-9a-f]{32})-(thumb|md|lg)\\.webp$|^([1-9][0-9]{0,9})/(${ENTITY_ALT})/([0-9a-f]{32})\\.pdf$`,
+  `^([1-9][0-9]{0,9})/(${entitiesOf('image')})/([0-9a-f]{32})-(thumb|md|lg)\\.webp$|^([1-9][0-9]{0,9})/(${entitiesOf('pdf')})/([0-9a-f]{32})\\.pdf$`,
 );
 
 /**
@@ -94,6 +156,32 @@ async function writeExclusive(abs, data) {
   await fs.writeFile(abs, data, { flag: 'wx', mode: 0o640 });
 }
 
+/** Decode once, encode every variant to WebP (nothing is written here). */
+async function encodeVariants(buffer) {
+  let image;
+  try {
+    // failOn 'warning' rejects truncated/corrupt input; the pixel limit stops decompression bombs.
+    image = sharp(buffer, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS }).rotate();
+    await image.metadata();
+  } catch {
+    throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
+  }
+  // Encode every variant first, then write: a decode failure never leaves files behind, and a
+  // write failure removes what was already written.
+  const encoded = [];
+  for (const [variant, width] of Object.entries(VARIANTS)) {
+    try {
+      encoded.push([
+        variant,
+        await image.clone().resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer(),
+      ]);
+    } catch {
+      throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
+    }
+  }
+  return encoded;
+}
+
 /**
  * Validate + re-encode + store. Returns relative paths keyed by variant.
  * @param {{ root: string, tenantId: number, entity: string, buffer: Buffer }} o
@@ -124,27 +212,7 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
     return { document: rel };
   }
 
-  let image;
-  try {
-    // failOn 'warning' rejects truncated/corrupt input; the pixel limit stops decompression bombs.
-    image = sharp(buffer, { failOn: 'warning', limitInputPixels: 40_000_000 }).rotate();
-    await image.metadata();
-  } catch {
-    throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
-  }
-  // Encode every variant first, then write: a decode failure never leaves files behind, and a
-  // write failure removes what was already written.
-  const encoded = [];
-  for (const [variant, width] of Object.entries(VARIANTS)) {
-    try {
-      encoded.push([
-        variant,
-        await image.clone().resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer(),
-      ]);
-    } catch {
-      throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
-    }
-  }
+  const encoded = await encodeGate.run(() => encodeVariants(buffer));
   const out = {};
   try {
     for (const [variant, data] of encoded) {
@@ -157,6 +225,33 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
     throw err;
   }
   return out;
+}
+
+/** Every file of one stored upload: the three WebP variants of an image, or the PDF. */
+function filesOf(rel) {
+  const p = parseStoredPath(rel);
+  if (!p) return [];
+  if (!p.variant) return [rel];
+  return Object.keys(VARIANTS).map((v) => `${p.tenantId}/${p.entity}/${p.name}-${v}.webp`);
+}
+
+/** Delete every variant of a stored upload (A22). Missing files are fine; returns how many went. */
+async function deleteStoredVariants(root, rel) {
+  let n = 0;
+  for (const f of filesOf(rel)) if (await deleteStored(root, f)) n += 1;
+  return n;
+}
+
+/** Whether the stored file is on disk (a well-formed path can still name nothing; A3.6). */
+async function storedExists(root, rel) {
+  const abs = resolveStoredPath(root, rel);
+  if (!abs) return false;
+  try {
+    await fs.access(abs);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function deleteStored(root, rel) {
@@ -182,4 +277,10 @@ module.exports = {
   uploadMiddleware,
   storeUpload,
   deleteStored,
+  deleteStoredVariants,
+  storedExists,
+  filesOf,
+  createGate,
+  encodeGate,
+  MAX_INPUT_PIXELS,
 };

@@ -168,19 +168,31 @@ function createFakeDb(specs, opts = {}) {
   const txns = [];
   let sqlHandler = null;
   let depth = 0;
+  let hooks = [];
   /** Outermost transaction: snapshot every table, restore it if fn throws (rollback). */
   async function inTxn(fn) {
     if (depth > 0) return fn();
     const snap = Object.values(models).map((m) => [m.rows, m.rows.map((r) => ({ ...r }))]);
     depth += 1;
+    hooks = [];
+    let result;
     try {
-      return await fn();
+      result = await fn();
     } catch (err) {
       for (const [rows, copy] of snap) rows.splice(0, rows.length, ...copy);
+      hooks = [];
       throw err;
     } finally {
       depth -= 1;
     }
+    // committed: after-commit hooks, outside the transaction (like @cbp/db; failures only log)
+    const run = hooks;
+    hooks = [];
+    for (const h of run)
+      await Promise.resolve()
+        .then(h)
+        .catch(() => {});
+    return result;
   }
   return {
     Op,
@@ -214,6 +226,13 @@ function createFakeDb(specs, opts = {}) {
       return inTxn(fn);
     },
     withSystemContext: async (reason, fn) => inTxn(fn),
+    afterCommit: async (fn) => {
+      if (depth > 0) hooks.push(fn);
+      else
+        await Promise.resolve()
+          .then(fn)
+          .catch(() => {});
+    },
   };
 }
 

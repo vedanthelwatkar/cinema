@@ -10,9 +10,9 @@
 const fs = require('fs/promises');
 const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { logger } = require('@cbp/common/logger');
 const { ValidationError, ConflictError, NotFoundError, CODES } = require('@cbp/common/errors');
-const { assertOwnUploadPath, resolveStoredPath, deleteStored } = require('@cbp/common/upload');
+const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
+const { dropUnreferencedAfterCommit } = require('../files');
 const india = require('@cbp/common/india');
 
 const bad = (details) => new ValidationError('Request validation failed.', details);
@@ -245,7 +245,6 @@ function createCompanyService(master, { uploadRoot }) {
 
   async function replace(ctx, tab, companyId, { rowVersion, items }) {
     const t = TABS[tab];
-    let removedFiles = [];
     const result = await master.write(ctx, tab, async () => {
       const newRowVersion = await master.touch(ctx, companyId, rowVersion);
       const before = await load(ctx, tab, companyId);
@@ -282,7 +281,11 @@ function createCompanyService(master, { uploadRoot }) {
       const after = await load(ctx, tab, companyId);
       if (tab === 'documents') {
         const kept = new Set(items.map((i) => i.filePath));
-        removedFiles = before.map((d) => d.filePath).filter((p) => !kept.has(p));
+        // deleted after the OUTERMOST commit, if no row names them by then (A39, A4.21, D33)
+        await dropUnreferencedAfterCommit(
+          ctx,
+          before.map((d) => d.filePath).filter((p) => !kept.has(p)),
+        );
       }
       await audit(ctx, {
         action: 'MASTER_UPDATED',
@@ -293,23 +296,6 @@ function createCompanyService(master, { uploadRoot }) {
       });
       return { items: after, rowVersion: newRowVersion };
     });
-    // Committed: now drop files no longer referenced. Re-check first: another save may have
-    // attached the path since this one committed. A failed delete only logs (D33).
-    const stillUsed = removedFiles.length
-      ? await master.read(ctx, async () =>
-          (
-            await getModels().CompanyDocument.findAll({
-              where: withTenant(ctx, { FilePath: { [Op.in]: removedFiles } }),
-              attributes: ['FilePath'],
-            })
-          ).map((r) => r.FilePath),
-        )
-      : [];
-    for (const rel of removedFiles.filter((p) => !stillUsed.includes(p))) {
-      await deleteStored(uploadRoot, rel).catch((err) =>
-        logger.warn('company document delete failed', { err: err.message, path: rel }),
-      );
-    }
     return result;
   }
 

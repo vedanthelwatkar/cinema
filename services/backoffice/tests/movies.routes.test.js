@@ -44,14 +44,15 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+const { makeApp, makeEnv, plantUpload, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
 
 const BASE = '/api/admin/movies';
 const M = db.__models;
 const as = (p, req) => req.set('Authorization', bearer(p));
 const HEX = 'ab'.repeat(16);
+// a stored image path, with the file planted so the record may name it (A3.6)
 const img = (entity, tenant = 10, n = 0) =>
-  `${tenant}/${entity}/${HEX.slice(0, 30)}${String(n).padStart(2, '0')}-md.webp`;
+  plantUpload(env, `${tenant}/${entity}/${HEX.slice(0, 30)}${String(n).padStart(2, '0')}-md.webp`);
 let rvN = 1;
 const rvBuf = () => {
   const b = Buffer.alloc(8);
@@ -70,6 +71,7 @@ const seed = (r) => ({
 const READER = BOX_A;
 
 let app;
+let env;
 beforeEach(() => {
   for (const mdl of Object.values(M)) mdl.rows.length = 0;
   db.__setSql((sql, { replacements: p }, models) => {
@@ -113,7 +115,8 @@ beforeEach(() => {
     seed({ Id: 200, TenantId: 10, Name: 'Pune' }),
     seed({ Id: 300, TenantId: 20, Name: 'Other' }),
   );
-  app = makeApp();
+  env = makeEnv();
+  app = makeApp(env);
 });
 
 const movieBody = (extra = {}) => ({
@@ -545,6 +548,33 @@ describe('movie tabs', () => {
     const cleared = await put(ADMIN_A, m.id, 'distributors', { rowVersion: r.body.rowVersion, items: [] });
     expect(cleared.status).toBe(200);
     expect(M.MovieShareTerm.rows).toHaveLength(0);
+  });
+
+  test('A22, A3.6: a replaced poster loses all its variants after commit; a new one must be on disk', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const m = await movie();
+    const base = (n) => `10/movie-poster/${'c'.repeat(30)}${n}`;
+    const files = (n) => ['thumb', 'md', 'lg'].map((v) => `${base(n)}-${v}.webp`);
+    const exists = (rel) => fs.existsSync(path.join(env.UPLOAD_ROOT, ...rel.split('/')));
+    files('01').forEach((r) => plantUpload(env, r));
+    files('02').forEach((r) => plantUpload(env, r));
+    const poster = (n) => [{ mediaType: 'POSTER', filePath: `${base(n)}-md.webp` }];
+    const first = await put(ADMIN_A, m.id, 'media', { rowVersion: m.rowVersion, items: poster('01') });
+    expect(first.status).toBe(200);
+    const missing = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: first.body.rowVersion,
+      items: poster('03'),
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.details.map((d) => d.path)).toContain('body.items.0.filePath');
+    const second = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: first.body.rowVersion,
+      items: poster('02'),
+    });
+    expect(second.status).toBe(200);
+    expect(files('01').map(exists)).toEqual([false, false, false]);
+    expect(files('02').map(exists)).toEqual([true, true, true]);
   });
 
   test('media: own-tenant images of the right entity; one poster, one banner; https trailer', async () => {

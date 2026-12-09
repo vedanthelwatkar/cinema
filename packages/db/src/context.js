@@ -9,7 +9,7 @@
 // Both clear the keys before the connection goes back to the pool. If clearing fails the
 // connection is closed so the pool discards it instead of reusing a connection with a context.
 const { QueryTypes } = require('sequelize');
-const { namespace } = require('./cls');
+const { namespace, als } = require('./cls');
 const state = require('./state');
 
 const SET_SQL =
@@ -61,8 +61,9 @@ async function run(scope, fn) {
     if (!same) throw new Error('Nested transaction with a different tenant/system scope is not allowed');
     return fn(currentTransaction());
   }
-  return state.sequelize().transaction(async (t) => {
-    namespace.set('dbScope', Object.freeze({ ...scope, transaction: t }));
+  const hooks = [];
+  const result = await state.sequelize().transaction(async (t) => {
+    namespace.set('dbScope', Object.freeze({ ...scope, transaction: t, hooks }));
     let result;
     try {
       // Inside the try: if the batch fails half-way (e.g. timeout after TenantId was set),
@@ -81,6 +82,32 @@ async function run(scope, fn) {
     await clearContext(t);
     return result;
   });
+  // Committed (a throw above skips this: rolled back, nothing runs).
+  for (const hook of hooks) await runHook(hook);
+  return result;
+}
+
+/** Run a hook outside any transaction context; a failure only logs (e.g. a file delete). */
+async function runHook(fn) {
+  try {
+    await als.exit(() => fn());
+  } catch (err) {
+    state.logger().warn('after-commit hook failed', { err: err && err.message });
+  }
+}
+
+/**
+ * Run fn once the OUTERMOST transaction has committed, outside its context (so fn may open its
+ * own); never after a rollback. Outside a transaction it runs now. For side effects that can't
+ * be rolled back, like deleting a file the committed rows no longer reference (A39, A4.21).
+ */
+function afterCommit(fn) {
+  const scope = activeScope();
+  if (scope && scope.hooks) {
+    scope.hooks.push(fn);
+    return Promise.resolve();
+  }
+  return runHook(fn);
 }
 
 /**
@@ -106,4 +133,4 @@ function withSystemContext(reason, fn) {
   return run({ tenantId: null, system: true, reason }, fn);
 }
 
-module.exports = { withTransaction, withSystemContext, currentTransaction, activeScope };
+module.exports = { withTransaction, withSystemContext, currentTransaction, activeScope, afterCommit };

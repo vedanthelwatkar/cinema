@@ -47,6 +47,8 @@ function defineMaster(config) {
     if (!fld.column || (!fld.readOnly && !Joi.isSchema(fld.schema)))
       throw new Error(`master ${config.key}: field ${k} needs column and schema`);
   }
+  for (const k of Object.keys(config.files || {}))
+    if (!fields[k]) throw new Error(`master ${config.key}: files.${k} is not a field`);
   const writable = Object.entries(fields).filter(([, fld]) => !fld.readOnly);
 
   const sortMap = { ...BASE_SORT };

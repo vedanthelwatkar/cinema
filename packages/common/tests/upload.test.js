@@ -204,3 +204,45 @@ test('A27: an entity name from Object.prototype is an unknown entity, not a cras
       storeUpload({ root: '/nonexistent', tenantId: 1, entity, buffer: Buffer.from('x') }),
     ).rejects.toMatchObject({ status: 400 });
 });
+
+describe('audit: kinds, variants, existence, encode limits (A25, A22, A3.6, A47)', () => {
+  test('A25: an image entity is only a .webp variant, a document entity only a .pdf', () => {
+    expect(u.parseStoredPath(`1/company-document/${HEX}-lg.webp`)).toBeNull();
+    expect(u.parseStoredPath(`1/company-logo/${HEX}.pdf`)).toBeNull();
+    expect(u.parseStoredPath(`1/company-document/${HEX}.pdf`)).toMatchObject({ ext: 'pdf' });
+    expect(u.parseStoredPath(`1/company-logo/${HEX}-md.webp`)).toMatchObject({ variant: 'md' });
+  });
+
+  test('A22: deleting an image removes all three variants; a document removes its PDF', async () => {
+    const stored = await u.storeUpload({ root, tenantId: 3, entity: 'brand', buffer: await png() });
+    expect(await u.storedExists(root, stored.md)).toBe(true);
+    expect(await u.deleteStoredVariants(root, stored.md)).toBe(3);
+    for (const rel of Object.values(stored)) expect(await u.storedExists(root, rel)).toBe(false);
+    expect(await u.deleteStoredVariants(root, stored.md)).toBe(0); // already gone: fine
+    expect(u.filesOf('../x')).toEqual([]);
+  });
+
+  test('A47: the encode gate runs at most N at once and refuses a waiter past its deadline', async () => {
+    const gate = u.createGate(1, 30);
+    let release;
+    const first = gate.run(() => new Promise((r) => (release = r)));
+    await new Promise((r) => setImmediate(r));
+    expect(gate.active).toBe(1);
+    await expect(gate.run(async () => 'late')).rejects.toMatchObject({ status: 503, code: 'SERVICE_BUSY' });
+    const queued = gate.run(async () => 'next');
+    release('first');
+    await expect(first).resolves.toBe('first');
+    await expect(queued).resolves.toBe('next');
+    expect([gate.active, gate.waiting]).toEqual([0, 0]);
+  });
+
+  test('A47: images over 16 megapixels are refused', async () => {
+    expect(u.MAX_INPUT_PIXELS).toBe(16_000_000);
+    const big = await sharp({ create: { width: 5000, height: 4000, channels: 3, background: '#000' } })
+      .png()
+      .toBuffer();
+    await expect(u.storeUpload({ root, tenantId: 3, entity: 'brand', buffer: big })).rejects.toMatchObject({
+      status: 415,
+    });
+  });
+});

@@ -27,6 +27,7 @@ const {
   ForbiddenError,
   CODES,
 } = require('@cbp/common/errors');
+const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
 
 /** SQL Server LIKE has no backslash escape: wrap wildcards in brackets. */
 function escapeLike(s) {
@@ -163,8 +164,25 @@ function createMasterService(config) {
     return read(ctx, async () => config.toDto(await findById(ctx, id)));
   }
 
+  /** Stored-file fields (config.files: field → entity) this write points somewhere new. */
+  function newFileRefs(input, current) {
+    if (!config.files) return [];
+    return Object.keys(config.files)
+      .filter((k) => input[k] && (!current || current[config.fields[k].column] !== input[k]))
+      .map((k) => ({ path: `body.${k}`, rel: input[k], entity: config.files[k] }));
+  }
+  /** Files the saved row no longer names: deleted after the commit if nothing else uses them. */
+  function dropReplacedFiles(ctx, input, existing) {
+    if (!config.files) return Promise.resolve();
+    const old = Object.keys(config.files)
+      .filter((k) => existing[config.fields[k].column] && existing[config.fields[k].column] !== input[k])
+      .map((k) => existing[config.fields[k].column]);
+    return dropUnreferencedAfterCommit(ctx, old);
+  }
+
   async function create(ctx, input) {
     if (config.canCreate) config.canCreate(ctx);
+    await assertFilesExist(ctx, newFileRefs(input, null));
     try {
       return await write(ctx, 'create', async () => {
         await checkRefs(ctx, input, null);
@@ -213,6 +231,12 @@ function createMasterService(config) {
 
   async function update(ctx, id, input) {
     const rowVersion = Buffer.from(input.rowVersion, 'base64');
+    if (config.files) {
+      // outside the transaction: a filesystem check never holds row locks (A3.6)
+      const cols = Object.keys(config.files).map((k) => config.fields[k].column);
+      const current = await read(ctx, () => findById(ctx, id, ['Id', ...cols]));
+      await assertFilesExist(ctx, newFileRefs(input, current.get({ plain: true })));
+    }
     try {
       return await write(ctx, 'update', async () => {
         const existingRow = await findById(ctx, id);
@@ -221,6 +245,7 @@ function createMasterService(config) {
         await checkRefs(ctx, input, existing);
         if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'update', existing });
         await casUpdate(ctx, id, rowVersion, config.toColumns(input));
+        await dropReplacedFiles(ctx, input, existing);
         if (config.lockedChecks) await config.lockedChecks(ctx, input, { op: 'update', existing });
         const before = config.toDto(existingRow);
         const dto = config.toDto(await findById(ctx, id));

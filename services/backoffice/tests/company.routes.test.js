@@ -25,7 +25,7 @@ const path = require('path');
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A } = require('./helpers');
+const { makeApp, makeEnv, plantUpload, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A } = require('./helpers');
 
 const C = '/api/admin/masters/companies';
 const B = '/api/admin/masters/brands';
@@ -120,8 +120,44 @@ describe('company master', () => {
     await createCompany(ADMIN_B);
   });
 
+  test('A3.6, A22: a logo must be an uploaded md file; a replaced logo loses all its variants after commit', async () => {
+    const hex = (ch) => ch.repeat(32);
+    const variants = (h) => ['thumb', 'md', 'lg'].map((v) => `10/company-logo/${h}-${v}.webp`);
+    const exists = (rel) => fs.existsSync(path.join(env.UPLOAD_ROOT, ...rel.split('/')));
+    variants(hex('1')).forEach((r) => plantUpload(env, r));
+    variants(hex('2')).forEach((r) => plantUpload(env, r));
+    const notUploaded = await as(ADMIN_A, request(app).post(C)).send(
+      company({ logoPath: `10/company-logo/${hex('3')}-md.webp` }),
+    );
+    expect(notUploaded.status).toBe(400);
+    expect(notUploaded.body.error.details.map((d) => d.path)).toContain('body.logoPath');
+    const thumb = await as(ADMIN_A, request(app).post(C)).send(
+      company({ logoPath: `10/company-logo/${hex('1')}-thumb.webp` }),
+    );
+    expect(thumb.status).toBe(400);
+    const c = await as(ADMIN_A, request(app).post(C)).send(company({ logoPath: variants(hex('1'))[1] }));
+    expect(c.status).toBe(201);
+    const { id, rowVersion } = c.body;
+    const swapped = await as(ADMIN_A, request(app).put(`${C}/${id}`)).send({
+      ...company(),
+      logoPath: variants(hex('2'))[1],
+      rowVersion,
+    });
+    expect(swapped.status).toBe(200);
+    expect(variants(hex('1')).map(exists)).toEqual([false, false, false]);
+    expect(variants(hex('2')).map(exists)).toEqual([true, true, true]);
+    // a refused save deletes nothing
+    const stale = await as(ADMIN_A, request(app).put(`${C}/${id}`)).send({
+      ...company(),
+      logoPath: null,
+      rowVersion,
+    });
+    expect(stale.status).toBe(409);
+    expect(variants(hex('2')).map(exists)).toEqual([true, true, true]);
+  });
+
   test("logo must be this tenant's company-logo image: another tenant's path → 404", async () => {
-    const mine = `10/company-logo/${'a'.repeat(32)}-md.webp`;
+    const mine = plantUpload(env, `10/company-logo/${'a'.repeat(32)}-md.webp`);
     expect((await as(ADMIN_A, request(app).post(C)).send(company({ logoPath: mine }))).status).toBe(201);
     const theirs = `20/company-logo/${'b'.repeat(32)}-md.webp`;
     const res = await as(ADMIN_A, request(app).post(C)).send(

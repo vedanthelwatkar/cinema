@@ -13,6 +13,7 @@ const { audit } = require('@cbp/common/audit');
 const { ValidationError } = require('@cbp/common/errors');
 const { MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
+const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
 const { rowVersionOf } = require('../masters/createMasterService');
 const { MAX_STILLS } = require('../validators/movies.validators');
 
@@ -399,11 +400,23 @@ function createMovieTabs(movies) {
     return details;
   }
 
-  function replaceMedia(ctx, movieId, { rowVersion: rv, trailerUrl, items }) {
+  async function replaceMedia(ctx, movieId, { rowVersion: rv, trailerUrl, items }) {
     // Own tenant's image of the right entity, else 404 (D29), before anything is written.
     for (const it of items) assertOwnImage(ctx, it.filePath, ENTITY_OF[it.mediaType]);
     const details = mediaDetails(items);
     if (details.length) throw invalid(details);
+    // new images must be uploaded md files; checked before the transaction (A3.6)
+    const current = new Set((await movies.read(ctx, () => loadMedia(ctx, movieId))).map((x) => x.filePath));
+    await assertFilesExist(
+      ctx,
+      items
+        .map((it, i) => ({
+          path: `body.items.${i}.filePath`,
+          rel: it.filePath,
+          entity: ENTITY_OF[it.mediaType],
+        }))
+        .filter((r) => !current.has(r.rel)),
+    );
     return movies.write(ctx, 'media', async () => {
       const movie = await movies.findById(ctx, movieId, ['Id', 'TrailerUrl']);
       const before = { trailerUrl: movie.TrailerUrl ?? null, items: await loadMedia(ctx, movieId) };
@@ -420,6 +433,11 @@ function createMovieTabs(movies) {
         })),
       );
       const after = { trailerUrl, items: await loadMedia(ctx, movieId) };
+      const kept = new Set(items.map((it) => it.filePath));
+      await dropUnreferencedAfterCommit(
+        ctx,
+        before.items.map((x) => x.filePath).filter((p) => !kept.has(p)),
+      ); // A22
       await audit(ctx, { action: 'MOVIE_MEDIA_REPLACED', entity: 'Movie', entityId: movieId, before, after });
       return { ...after, rowVersion };
     });
