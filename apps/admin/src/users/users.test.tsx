@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => {
+  cleanup(); // unmount before resetting the auth store, or the page re-renders outside act (A72)
   vi.unstubAllGlobals();
   tokenStore.set(null);
   useAuth.setState({ me: null });
@@ -105,7 +106,7 @@ describe('RolesPage', () => {
     expect(within(drawer).getByRole('checkbox', { name: 'Movies read' })).toBeDisabled();
     await userEvent.click(within(drawer).getByRole('checkbox', { name: 'Users edit' }));
     await userEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put.url).toBe('/api/admin/roles/8');
     expect(JSON.parse(put.body!)).toEqual({
@@ -193,7 +194,7 @@ describe('UsersPage', () => {
     await userEvent.click(await within(drawer).findByRole('tab', { name: 'Roles' }));
     await userEvent.click(await within(drawer).findByRole('checkbox', { name: /box_office/ }));
     await userEvent.click(within(drawer).getByRole('button', { name: 'Save roles' }));
-    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put.url).toBe('/api/admin/users/5/roles');
     expect(JSON.parse(put.body!)).toEqual({ rowVersion: 'AAAAAAAAB95=', roleIds: [3, 4] });

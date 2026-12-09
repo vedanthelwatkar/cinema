@@ -176,3 +176,10 @@ a running service. `node .github/scripts/coverage.js` runs the admin suite with 
 `main.tsx` are excluded. The floor is 55% lines today (measured 57% after the movie and tax screens; 45% at D44) and only goes up; the
 biggest gaps are the seat-blocks, company, screen and formats screens. `apps/web` gets an entry
 when its first screens and tests land (week 5).
+
+Admin tests time out at 15 s (AntD suites ran past the 5 s default on a loaded machine), and
+any React `act(...)` or deprecated-prop warning fails the test that logged it
+(`src/test/setup.ts`); Vitest hides console output from passing tests, so a warning would
+otherwise go unseen. Wait with Testing Library's `waitFor` / `findBy*` or `settle(ms)`
+(`src/test/settle.ts`), never a bare `setTimeout` or `vi.waitFor`, and unmount (`cleanup()`)
+before resetting a store a mounted page reads.

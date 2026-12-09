@@ -202,7 +202,7 @@ function UserDrawer({
         key: 'roles',
         label: 'Roles',
         children: (
-          <Space direction="vertical">
+          <Space orientation="vertical">
             <RoleChecks value={roleIds} onChange={setRoleIds} held={user.roles} disabled={self} />
             <Button
               type="primary"
@@ -223,7 +223,7 @@ function UserDrawer({
         key: 'cinemas',
         label: 'Cinemas',
         children: (
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             <Typography.Text type="secondary">
               Tenant admins, accountants and report viewers see every cinema; other roles see only these.
             </Typography.Text>
@@ -291,7 +291,7 @@ function UserDrawer({
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={() => void load()}>Reload</Button>}
           style={{ marginBottom: 12 }}
         />
@@ -300,7 +300,7 @@ function UserDrawer({
         <Alert
           type="info"
           showIcon
-          message="This is you: someone else must change your roles, cinemas or status."
+          title="This is you: someone else must change your roles, cinemas or status."
           style={{ marginBottom: 12 }}
         />
       )}
@@ -379,7 +379,7 @@ export function UsersPage() {
           options={(roles.data ?? []).map((r) => ({ value: r.id, label: r.name }))}
         />
       </Space>
-      {list.error && <Alert type="error" showIcon message={describeError(list.error)} />}
+      {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<User>
         rowKey="id"
         loading={list.isLoading}

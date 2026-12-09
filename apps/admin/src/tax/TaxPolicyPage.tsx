@@ -254,7 +254,7 @@ export function TaxPolicyPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="This draft cannot be published yet"
+          title="This draft cannot be published yet"
           description={
             <ul style={{ margin: 0 }}>
               {problems.map((p, i) => (
@@ -269,7 +269,7 @@ export function TaxPolicyPage() {
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Publish refused"
+          title="Publish refused"
           description={blocked.join('; ')}
         />
       )}

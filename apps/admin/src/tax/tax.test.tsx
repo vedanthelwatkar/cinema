@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -195,7 +195,7 @@ describe('screens', () => {
     renderAt('/tax/show-tax', <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />);
     expect(await screen.findByText('C1 — Andheri')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Page 2' }));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(urls.some((u) => u.startsWith('/api/admin/tax/show-tax-rules?') && u.includes('page=2'))).toBe(
         true,
       ),
@@ -203,11 +203,11 @@ describe('screens', () => {
     const rulesCalls = () => urls.filter((u) => u.startsWith('/api/admin/tax/show-tax-rules?'));
     await userEvent.click(screen.getByLabelText('Cinema'));
     await userEvent.click(await screen.findByTitle('C1 — Andheri'));
-    await vi.waitFor(() => expect(rulesCalls().at(-1)).toContain('cinemaId=100'));
+    await waitFor(() => expect(rulesCalls().at(-1)).toContain('cinemaId=100'));
     await userEvent.click(document.querySelector('.ant-select-clear')!);
-    await vi.waitFor(() => expect(rulesCalls().at(-1)).not.toContain('cinemaId'));
+    await waitFor(() => expect(rulesCalls().at(-1)).not.toContain('cinemaId'));
     expect(rulesCalls().at(-1)).toContain('page=1');
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(urls.some((u) => u.startsWith('/api/admin/tax/show-tax-rules?') && u.includes('page=2'))).toBe(
         true,
       ),

@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { settle } from '../test/settle';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -74,11 +75,11 @@ describe('RefSelect (A89)', () => {
       { initial: { stateId: 27, cityId: 5 } },
     );
     await waitFor(() => expect(form().getFieldValue('cityId')).toBe(5));
-    await new Promise((r) => setTimeout(r, 50));
+    await settle(50);
     expect(form().getFieldValue('cityId')).toBe(5);
     // another record loading (not the user) keeps its own child
     act(() => form().setFieldsValue({ stateId: 30, cityId: 7 }));
-    await new Promise((r) => setTimeout(r, 50));
+    await settle(50);
     expect(form().getFieldValue('cityId')).toBe(7);
     // the user picking another parent clears it
     await userEvent.click(screen.getByLabelText('State'));
@@ -115,7 +116,7 @@ describe('picker requests (R23)', () => {
       { name: 'c', label: 'State C', kind: 'ref', ref: source },
     ]);
     await waitFor(() => expect(load).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 50));
+    await settle(50);
     expect(load).toHaveBeenCalledTimes(1);
     await userEvent.type(screen.getByLabelText('State A'), 'mah');
     await waitFor(() => expect(load).toHaveBeenCalledWith('mah', {}));

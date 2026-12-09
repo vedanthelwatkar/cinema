@@ -73,7 +73,7 @@ export function MovieTabForm<V extends object>(p: MovieTabFormProps<V>) {
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={() => void reload()}>Reload</Button>}
           style={{ marginBottom: 16 }}
         />

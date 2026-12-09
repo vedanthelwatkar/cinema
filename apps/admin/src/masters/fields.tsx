@@ -229,7 +229,7 @@ export function ImageField({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   return (
-    <Space direction="vertical">
+    <Space orientation="vertical">
       {preview && <Image src={preview} width={96} />}
       {value && !preview && <span>{value.split('/').pop()}</span>}
       <Space>

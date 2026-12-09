@@ -244,7 +244,7 @@ export function LayoutDesigner({
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={() => void load()}>Reload</Button>}
           style={{ marginBottom: 12 }}
         />
@@ -289,7 +289,7 @@ export function LayoutDesigner({
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message={`Viewing v${viewing.version} (${viewing.status}), read-only. Clear the version to keep editing.`}
+          title={`Viewing v${viewing.version} (${viewing.status}), read-only. Clear the version to keep editing.`}
         />
       )}
 
@@ -357,7 +357,7 @@ export function LayoutDesigner({
           type="error"
           showIcon
           style={{ marginBottom: 12 }}
-          message={`The server refused the layout: ${errors.size} seat(s) marked in red.`}
+          title={`The server refused the layout: ${errors.size} seat(s) marked in red.`}
           description={
             <ul style={{ margin: 0, paddingLeft: 16 }}>
               {otherErrors.map((e) => (

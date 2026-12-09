@@ -190,7 +190,7 @@ export function SeatBlocksTab({
 
   if (current === null)
     return (
-      <Alert type="info" showIcon message="Publish a seat layout for this screen before blocking seats." />
+      <Alert type="info" showIcon title="Publish a seat layout for this screen before blocking seats." />
     );
 
   return (
@@ -228,7 +228,7 @@ export function SeatBlocksTab({
         {selected.size > 0 && <Button onClick={() => setSelected(new Set())}>Clear selection</Button>}
         <Typography.Text type="secondary">Times in {timeZone}</Typography.Text>
       </Space>
-      {problem && <Alert type="error" showIcon message={problem} style={{ marginBottom: 12 }} />}
+      {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
       {layout && (
         <div style={{ overflow: 'auto', maxHeight: 560, marginBottom: 16 }}>
           <SeatCanvas

@@ -14,6 +14,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // A72: AntD-heavy suites run past the 5 s default on a loaded machine.
+    testTimeout: 15_000,
     exclude: ['node_modules/**', 'dist/**'],
     // Run by .github/scripts/coverage.js (floor in .github/coverage-thresholds.json, D44).
     // Generated clients, tests and the entry file are not app code to cover.

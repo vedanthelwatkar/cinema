@@ -93,7 +93,7 @@ export function TaxSimulatorPage() {
           </Card>
         </Col>
         <Col span={14}>
-          {error && <Alert type="error" showIcon message={error} />}
+          {error && <Alert type="error" showIcon title={error} />}
           {result && (
             <Descriptions bordered size="small" column={1} title="Breakup">
               <Descriptions.Item label="Ticket selling price">

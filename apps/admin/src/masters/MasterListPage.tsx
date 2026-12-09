@@ -281,7 +281,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         ))}
       </Space>
       {list.error && (
-        <Alert type="error" showIcon message={describeError(list.error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={describeError(list.error)} style={{ marginBottom: 16 }} />
       )}
       <Table<Row>
         rowKey="id"
@@ -323,7 +323,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
           <Alert
             type="warning"
             showIcon
-            message={STALE_MESSAGE}
+            title={STALE_MESSAGE}
             action={<Button onClick={() => void reload()}>Reload</Button>}
             style={{ marginBottom: 16 }}
           />
@@ -332,7 +332,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
           <Alert
             type="info"
             showIcon
-            message="System row: only the description can change."
+            title="System row: only the description can change."
             style={{ marginBottom: 16 }}
           />
         )}

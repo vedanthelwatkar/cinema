@@ -131,7 +131,7 @@ export function RolesPage() {
           New role
         </Button>
       </Space>
-      {list.error && <Alert type="error" showIcon message={describeError(list.error)} />}
+      {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<Role>
         rowKey="id"
         loading={list.isLoading}
@@ -186,7 +186,7 @@ export function RolesPage() {
           <Alert
             type="warning"
             showIcon
-            message={STALE_MESSAGE}
+            title={STALE_MESSAGE}
             style={{ marginBottom: 12 }}
             action={
               <Button
@@ -201,9 +201,9 @@ export function RolesPage() {
           />
         )}
         {readOnly && (
-          <Alert type="info" showIcon message="System roles are read-only." style={{ marginBottom: 12 }} />
+          <Alert type="info" showIcon title="System roles are read-only." style={{ marginBottom: 12 }} />
         )}
-        {problem && <Alert type="error" showIcon message={problem} style={{ marginBottom: 12 }} />}
+        {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
         <Form form={form} layout="vertical" disabled={readOnly}>
           <Form.Item
             name="name"

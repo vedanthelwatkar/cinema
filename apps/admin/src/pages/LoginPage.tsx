@@ -58,7 +58,7 @@ export function LoginPage() {
             type="warning"
             showIcon
             style={{ marginBottom: 16 }}
-            message="Sign-out did not reach the server"
+            title="Sign-out did not reach the server"
             description="Until it does, this browser can still resume the previous session. Check the connection and retry."
             action={
               <Button
@@ -74,7 +74,7 @@ export function LoginPage() {
             }
           />
         )}
-        {error && <Alert type="error" message={error} style={{ marginBottom: 16 }} showIcon />}
+        {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} showIcon />}
         <Form<Values> layout="vertical" onFinish={onFinish} requiredMark={false}>
           <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email', max: 254 }]}>
             <Input autoComplete="username" autoFocus />

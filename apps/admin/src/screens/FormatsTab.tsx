@@ -77,16 +77,16 @@ export function FormatsTab({
   };
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       {stale && (
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={() => void load()}>Reload</Button>}
         />
       )}
-      {problem && <Alert type="error" showIcon message={problem} />}
+      {problem && <Alert type="error" showIcon title={problem} />}
       <Select
         mode="multiple"
         aria-label="Movie formats"

@@ -15,7 +15,7 @@ export function RecordShell(p: {
   onBack: () => void;
   children: ReactNode;
 }) {
-  if (p.loadError) return <Alert type="error" showIcon message={describeError(p.loadError)} />;
+  if (p.loadError) return <Alert type="error" showIcon title={describeError(p.loadError)} />;
   return (
     <Spin spinning={p.loading}>
       <Space style={{ marginBottom: 16 }}>
@@ -29,7 +29,7 @@ export function RecordShell(p: {
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={p.onReload}>Reload</Button>}
           style={{ marginBottom: 16 }}
         />

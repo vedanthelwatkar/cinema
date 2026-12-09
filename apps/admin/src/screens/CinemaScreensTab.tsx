@@ -14,11 +14,11 @@ export function CinemaScreensTab({ cinemaId }: { cinemaId: number }) {
     queryFn: async () => (await listScreens({ cinemaId, pageSize: 100, sort: 'code' })).data as ScreenPage,
   });
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       <Button type="primary" onClick={() => void navigate(`/screens/new?cinemaId=${cinemaId}`)}>
         New screen
       </Button>
-      {list.error && <Alert type="error" showIcon message={describeError(list.error)} />}
+      {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<Screen>
         rowKey="id"
         size="small"

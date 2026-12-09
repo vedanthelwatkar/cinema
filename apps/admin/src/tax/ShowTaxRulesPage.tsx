@@ -101,7 +101,7 @@ export function ShowTaxRulesPage() {
       <Space style={{ marginBottom: 8 }}>
         {cinemaId ? 'Rules of the selected cinema' : 'All cinemas you can see'}
       </Space>
-      {q.error && <Alert type="error" showIcon message={describeError(q.error)} />}
+      {q.error && <Alert type="error" showIcon title={describeError(q.error)} />}
       <Table<ShowTaxRule>
         rowKey="id"
         size="small"

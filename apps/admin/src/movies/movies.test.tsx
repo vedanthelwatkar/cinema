@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { settle } from '../test/settle';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -195,7 +196,7 @@ describe('MoviePage', () => {
       ['Cinema intervals', 'cinema-intervals'],
     ] as const) {
       await userEvent.click(screen.getByRole('tab', { name: tab }));
-      await new Promise((r) => setTimeout(r, 300));
+      await settle(300);
       expect(gets.filter((u) => u === `/api/admin/movies/7/${path}`)).toHaveLength(1);
     }
   });
@@ -233,7 +234,7 @@ describe('MoviePage', () => {
     await screen.findByRole('switch', { name: 'Allowed 0' });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Reload' }));
-    await new Promise((r) => setTimeout(r, 100));
+    await settle(100);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved');
     expect(puts).toEqual([movie.rowVersion, 'AAAAAAAAB9J=']);

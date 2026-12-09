@@ -89,7 +89,7 @@ export function TaxPoliciesPage() {
           }))}
         />
       </Space>
-      {q.error && <Alert type="error" showIcon message={describeError(q.error)} />}
+      {q.error && <Alert type="error" showIcon title={describeError(q.error)} />}
       <Table<TaxPolicy>
         rowKey="id"
         loading={q.isLoading}
