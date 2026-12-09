@@ -1,7 +1,7 @@
 // Generic master list + create/edit drawer. Filters, search, page and sort live in the URL so a
 // view can be bookmarked or shared. Edits send the record's rowVersion; a 409 STALE_WRITE keeps
 // the user's input and offers a reload. Server 400 details land on the matching fields.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -64,7 +64,20 @@ function useRefLabels(column: Column): Map<unknown, string> {
     enabled: Boolean(column.ref),
     staleTime: 60_000,
   });
-  return useMemo(() => new Map((data ?? []).map((o: Option) => [o.value, o.label])), [data]);
+  return labelMap(data);
+}
+
+// One label map per loaded list, shared by every cell of the column (R23).
+const labelMaps = new WeakMap<Option[], Map<unknown, string>>();
+const EMPTY_LABELS = new Map<unknown, string>();
+export function labelMap(data: Option[] | undefined): Map<unknown, string> {
+  if (!data) return EMPTY_LABELS;
+  let m = labelMaps.get(data);
+  if (!m) {
+    m = new Map(data.map((o) => [o.value, o.label]));
+    labelMaps.set(data, m);
+  }
+  return m;
 }
 
 function RefCell({ column, value }: { column: Column; value: unknown }) {

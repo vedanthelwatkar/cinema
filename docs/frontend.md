@@ -86,6 +86,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   over large lists (cinemas on a user) search the server too; list cells, list filters and
   small global-master pickers read every page (`listAll`, up to 1,000 rows) with inactive rows
   marked, so nothing shows as `#id`. Their caches are keyed per source, not per field name.
+  Picker searches wait 300 ms after typing and share one cached request per source, search
+  and filter, so a form with several pickers on one master asks once; every cell of a list
+  column shares one label map.
   Staff sign-in times show in IST with the zone named. System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
@@ -103,7 +106,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     or custom per grid row) and seat numbers (gaps skipped, left→right or right→left)
     are derived when the request is built. Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
-    frame, never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
+    frame and only when something it draws changed (hover moving inside one cell does
+    nothing), never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
     drag-paint 0.08 ms, request serialisation 0.55 ms (medians; asserted < 50 ms). The
     designer shows "N seats drawn in X ms" under the canvas for an in-browser reading.
   - Server 400 details `body.seats.<i>.<field>` are mapped to cells through the request's

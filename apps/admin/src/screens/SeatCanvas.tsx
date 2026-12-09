@@ -1,7 +1,7 @@
 // Seat grid on one <canvas>: 1,000 seats are one draw call per frame instead of 1,000 DOM
 // nodes. Pointer down/move/up give a rectangle of cells to the caller (click = 1×1). The time of
 // the last draw is reported so the designer can show it (docs/frontend.md: measure it).
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Layout } from './layoutModel';
 import { key, parseKey, rect, rowLabelMap, toRequest } from './layoutModel';
 
@@ -37,6 +37,12 @@ export function SeatCanvas(p: SeatCanvasProps) {
   const top = p.mode === 'preview' ? SCREEN_BAR : 0;
   const width = GUTTER * 2 + p.layout.cols * size;
   const height = top + p.layout.rows * size + 4;
+  // Seat numbers for the preview: once per layout, not once per frame (R23).
+  const numbers = useMemo(
+    () => (p.mode === 'preview' ? new Map(numberedCells(p.layout)) : null),
+    [p.mode, p.layout],
+  );
+  const lastHover = useRef<string | null>(null);
 
   const draw = () => {
     const canvas = ref.current;
@@ -83,7 +89,6 @@ export function SeatCanvas(p: SeatCanvasProps) {
       ctx.fillText(label, width - GUTTER / 2, cy);
     }
 
-    const numbers = p.mode === 'preview' ? new Map(numberedCells(p.layout)) : null;
     const pad = 2;
     for (const [k, cell] of p.layout.cells) {
       const [x, y] = parseKey(k);
@@ -141,22 +146,36 @@ export function SeatCanvas(p: SeatCanvasProps) {
       timing.current.textContent = `${p.layout.cells.size} seats drawn in ${(performance.now() - t0).toFixed(1)} ms`;
   };
 
+  // The frame always paints with the latest props, even if it was scheduled before they changed.
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+
   // Redraw at most once per animation frame.
   const schedule = () => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
-      draw();
+      drawRef.current();
     });
   };
 
+  // Only when something drawn changed, not on every parent render (R23).
   useEffect(() => {
     schedule();
     return () => {
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  });
+    // schedule reads refs only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.layout, p.colors, p.blocked, p.selected, p.errors, p.mode, width, height]);
+
+  /** Tell the parent about a new hovered cell only, not every pixel the pointer moves. */
+  const hoverTo = (k: string | null) => {
+    if (k === lastHover.current) return;
+    lastHover.current = k;
+    p.onHover?.(k);
+  };
 
   const cellAt = (e: React.PointerEvent): [number, number] | null => {
     const r = ref.current!.getBoundingClientRect();
@@ -184,7 +203,7 @@ export function SeatCanvas(p: SeatCanvasProps) {
         }}
         onPointerMove={(e) => {
           const c = cellAt(e);
-          p.onHover?.(c ? key(c[0], c[1]) : null);
+          hoverTo(c ? key(c[0], c[1]) : null);
           if (drag.current && c && (c[0] !== drag.current.to[0] || c[1] !== drag.current.to[1])) {
             drag.current.to = c;
             schedule();
@@ -201,7 +220,7 @@ export function SeatCanvas(p: SeatCanvasProps) {
           drag.current = null;
           schedule();
         }}
-        onPointerLeave={() => p.onHover?.(null)}
+        onPointerLeave={() => hoverTo(null)}
       />
       {p.showTiming && (
         <div ref={timing} data-testid="draw-timing" style={{ fontSize: 12, color: '#8c8c8c' }} />

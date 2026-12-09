@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { ApiError, tokenStore } from '../api/http';
 import { isStale, serverFieldErrors, toFieldName } from '../api/errors';
-import { listParams, MasterListPage } from './MasterListPage';
+import { labelMap, listParams, MasterListPage } from './MasterListPage';
 import { SIMPLE_MASTERS } from './resources';
 import { toHourItems } from '../pages/CinemaPage';
 
@@ -165,4 +165,11 @@ describe('MasterListPage', () => {
     await userEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
     expect(await within(drawer).findByText('must be upper-case')).toBeInTheDocument();
   });
+});
+
+test('R23: every cell of a column shares one label map per loaded list', () => {
+  const data = [{ value: 1, label: 'One' }];
+  expect(labelMap(data)).toBe(labelMap(data));
+  expect(labelMap(data).get(1)).toBe('One');
+  expect(labelMap(undefined).size).toBe(0);
 });

@@ -206,9 +206,11 @@ export function LayoutDesigner({
     }
   };
 
-  const labels = rowLabelMap(layout);
+  // Derived once per layout, not per render (R23): the canvas redraws only when its inputs change.
+  const labels = useMemo(() => rowLabelMap(layout), [layout]);
   const req = useMemo(() => toRequest(layout), [layout]);
-  const labelOf = (k: string) => req.seats[req.order.indexOf(k)]?.label ?? k;
+  const labelByCell = useMemo(() => new Map(req.order.map((k, i) => [k, req.seats[i]?.label ?? k])), [req]);
+  const labelOf = (k: string) => labelByCell.get(k) ?? k;
   const hoverText = hover
     ? (errors
         .get(hover)
@@ -227,7 +229,11 @@ export function LayoutDesigner({
     change(resize(layout, rows, cols));
   };
 
-  const shown = viewing ? fromSeats(viewing.grid, viewing.seats) : layout;
+  const shown = useMemo(() => (viewing ? fromSeats(viewing.grid, viewing.seats) : layout), [viewing, layout]);
+  const usedCategories = useMemo(
+    () => new Set([...shown.cells.values()].map((s) => s.seatCategoryId)),
+    [shown],
+  );
   const status = draft
     ? `Editing draft v${draft.version}${dirty ? ' (unsaved changes)' : ''}`
     : `New draft from ${versions.find((v) => v.isCurrent) ? 'the current layout' : 'scratch'}${dirty ? ' (unsaved)' : ''}`;
@@ -411,7 +417,7 @@ export function LayoutDesigner({
 
       <Space wrap style={{ marginTop: 8 }}>
         {categories
-          .filter((c) => [...shown.cells.values()].some((s) => s.seatCategoryId === c.id) || c.isActive)
+          .filter((c) => usedCategories.has(c.id) || c.isActive)
           .map((c) => (
             <Tag key={c.id} color={c.colorHex}>
               {c.name}

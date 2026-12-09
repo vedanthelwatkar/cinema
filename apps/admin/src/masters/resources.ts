@@ -49,18 +49,7 @@ export interface MasterResource {
 
 type Lister = (params: never) => Promise<{ data: unknown }>;
 
-/** A stable id per object (query keys hash like JSON, so functions can't tell two sources apart). */
-const objectIds = new WeakMap<object, number>();
-let nextObjectId = 0;
-export function objectKey(o: object): number {
-  let id = objectIds.get(o);
-  if (id === undefined) {
-    nextObjectId += 1;
-    id = nextObjectId;
-    objectIds.set(o, id);
-  }
-  return id;
-}
+export { objectKey } from '../lib/objectKey';
 
 /** Labels need every row, not the first page: read up to this many pages of 100 (A7.5). */
 export const ALL_PAGES_MAX = 10;

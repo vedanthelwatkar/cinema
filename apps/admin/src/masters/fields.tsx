@@ -1,6 +1,8 @@
 // Declarative form fields for master screens. Only presentation lives here: the server
 // validates every value and its 400 details are mapped back onto these fields by name.
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { objectKey } from '../lib/objectKey';
 import {
   Button,
   Col,
@@ -78,6 +80,34 @@ export function toBody(values: Record<string, unknown>, fields: FieldDef[]): Rec
   return out;
 }
 
+/** `value`, updated only after it has stopped changing for `ms` (search-as-you-type). */
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+export const REF_SEARCH_DEBOUNCE_MS = 300;
+const NO_FILTER: Record<string, unknown> = {};
+
+/**
+ * Options for a reference picker through the query cache (R23): typing is debounced, and N
+ * pickers over the same list (e.g. a state on every GST row) share one request.
+ */
+function useRefOptions(source: RefSource, q: string, filter: Record<string, unknown>) {
+  const search = useDebounced(q, REF_SEARCH_DEBOUNCE_MS);
+  const res = useQuery({
+    queryKey: ['ref-options', objectKey(source), search, filter],
+    queryFn: () => source.load(search, filter),
+    staleTime: 60_000,
+    retry: false,
+  });
+  return { options: res.data ?? [], loading: res.isFetching, failed: res.isError };
+}
+
 // Fields the user just picked, per form; read once by the fields that depend on them.
 const userPicks = new WeakMap<object, Set<string>>();
 function markUserPick(form: object, name: string) {
@@ -104,10 +134,7 @@ function RefSelect({
   const form = Form.useFormInstance();
   const dep = field.ref?.dependsOn;
   const depValue = Form.useWatch(dep?.field ?? '__none__', form) as unknown;
-  const [options, setOptions] = useState<Option[]>([]);
   const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -119,27 +146,8 @@ function RefSelect({
     onChangeRef.current?.(null);
   }, [dep, depValue, form]);
 
-  useEffect(() => {
-    let live = true;
-    const filter = dep && depValue != null ? { [dep.param]: depValue } : {};
-    setLoading(true);
-    field
-      .ref!.load(q, filter)
-      .then((o) => {
-        if (!live) return;
-        setOptions(o);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (!live) return;
-        setOptions([]);
-        setFailed(true);
-      })
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [field, dep, depValue, q]);
+  const filter = dep && depValue != null ? { [dep.param]: depValue } : {};
+  const { options, loading, failed } = useRefOptions(field.ref!, q, filter);
 
   return (
     <Select
@@ -181,28 +189,9 @@ export function RefMultiSelect({
   ariaLabel: string;
 }) {
   const [q, setQ] = useState('');
-  const [options, setOptions] = useState<Option[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { options, loading, failed } = useRefOptions(source, q, NO_FILTER);
   const seen = useRef(new Map<unknown, Option>());
-
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    source
-      .load(q, {})
-      .then((o) => {
-        if (!live) return;
-        for (const x of o) seen.current.set(x.value, x);
-        setOptions(o);
-        setFailed(false);
-      })
-      .catch(() => live && setFailed(true))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [source, q]);
+  for (const x of options) seen.current.set(x.value, x);
 
   // Chosen values the current search didn't return still need an option to show their label.
   const shown = [

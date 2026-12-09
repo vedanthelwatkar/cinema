@@ -2,9 +2,17 @@ import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Form } from 'antd';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import type { FormInstance } from 'antd';
 import { FieldItem, RefMultiSelect } from './fields';
 import type { FieldDef } from './fields';
+
+const withQuery = (ui: ReactNode) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {ui}
+  </QueryClientProvider>
+);
 
 function renderFields(
   fields: FieldDef[],
@@ -22,7 +30,7 @@ function renderFields(
       </Form>
     );
   }
-  render(<Host />);
+  render(withQuery(<Host />));
   return () => form;
 }
 
@@ -86,11 +94,31 @@ describe('RefMultiSelect (A7.5)', () => {
       q === 'zz' ? [{ value: 150, label: 'ZZ — Cinema 150' }] : [{ value: 1, label: 'AA — Cinema 1' }],
     );
     const onChange = vi.fn();
-    render(<RefMultiSelect source={{ load }} value={[1]} onChange={onChange} ariaLabel="Cinemas" />);
+    render(
+      withQuery(<RefMultiSelect source={{ load }} value={[1]} onChange={onChange} ariaLabel="Cinemas" />),
+    );
     await waitFor(() => expect(load).toHaveBeenCalledWith('', {}));
     await userEvent.type(screen.getByLabelText('Cinemas'), 'zz');
     await waitFor(() => expect(load).toHaveBeenCalledWith('zz', {}));
     await userEvent.click(await screen.findByText('ZZ — Cinema 150'));
     expect(onChange).toHaveBeenLastCalledWith([1, 150]);
+  });
+});
+
+describe('picker requests (R23)', () => {
+  test('pickers over the same list share one request; typing is debounced', async () => {
+    const load = vi.fn(async () => [{ value: 1, label: 'Maharashtra' }]);
+    const source = { load };
+    renderFields([
+      { name: 'a', label: 'State A', kind: 'ref', ref: source },
+      { name: 'b', label: 'State B', kind: 'ref', ref: source },
+      { name: 'c', label: 'State C', kind: 'ref', ref: source },
+    ]);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(load).toHaveBeenCalledTimes(1);
+    await userEvent.type(screen.getByLabelText('State A'), 'mah');
+    await waitFor(() => expect(load).toHaveBeenCalledWith('mah', {}));
+    expect(load.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['', 'mah']);
   });
 });
