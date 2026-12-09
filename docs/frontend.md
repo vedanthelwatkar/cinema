@@ -120,7 +120,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Media, Sales channels, Cinema intervals — each saved on its own with the movie's
   rowVersion (`TabListEditor` for row lists, `MovieTabForm` for the others; both send the
   whole tab and show the stale-write banner). Weekly shares are typed as `week=percent`
-  pairs and sent as basis points (`distributorShares.ts`, format only). Poster/banner use
+  pairs and sent as basis points (`distributorShares.ts`, format only: an entry that isn't
+  `week=percent` with up to two decimals is a field error, and basis points come from the
+  digits, not a float multiply). Poster/banner use
   upload entity `movie-poster`, stills `movie-still`, people photos `person`.
   `/movies/distributors` and `/movies/people` use the master list + drawer. State tax
   exemptions live on the tax policy screens.

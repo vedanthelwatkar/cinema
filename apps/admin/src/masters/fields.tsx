@@ -47,6 +47,8 @@ export interface FieldDef {
   /** grid span out of 24 (default 12) */
   span?: number;
   help?: string;
+  /** format check on the client (a message, or null when fine); the server still decides */
+  validate?: (value: unknown) => string | null;
 }
 
 export interface FieldGroup {
@@ -246,7 +248,19 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
       getValueFromEvent={
         f.kind === 'color' ? (c: { toHexString: () => string }) => c.toHexString().toUpperCase() : undefined
       }
-      rules={f.required ? [{ required: true, message: `${f.label} is required` }] : undefined}
+      rules={[
+        ...(f.required ? [{ required: true, message: `${f.label} is required` }] : []),
+        ...(f.validate
+          ? [
+              {
+                validator: (_: unknown, v: unknown) => {
+                  const problem = v === undefined || v === null || v === '' ? null : f.validate!(v);
+                  return problem ? Promise.reject(new Error(problem)) : Promise.resolve();
+                },
+              },
+            ]
+          : []),
+      ]}
     >
       {control(f)}
     </Form.Item>

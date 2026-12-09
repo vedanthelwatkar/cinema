@@ -33,19 +33,38 @@ export const DISTRIBUTOR_FIELDS: FieldDef[] = [
     span: 6,
     placeholder: '1=50, 2=42.5',
     help: 'week=percent; week 0 = flat',
+    validate: sharesProblem,
   },
 ];
 
-/** "1=50, 2=42.5" → [{weekNo 1, shareBp 5000}, …]; anything unparsable goes to the server as-is to fail there. */
-export function parseShares(text: string): { weekNo: number; shareBp: number }[] {
-  return text
+// One entry: week 0–99, percent with up to two decimals (format only; the server checks ranges).
+const ENTRY = /^(\d{1,2})\s*=\s*(\d{1,3})(?:\.(\d{1,2}))?$/;
+
+const entries = (text: string) =>
+  text
     .split(',')
     .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => {
-      const [w, pct] = p.split('=').map((x) => x.trim());
-      return { weekNo: Number(w), shareBp: Math.round(Number(pct) * 100) };
-    });
+    .filter(Boolean);
+
+/** Field message for text that isn't a list of "week=percent" entries, else null (A83). */
+export function sharesProblem(text: unknown): string | null {
+  const list = entries(String(text ?? ''));
+  if (!list.length) return 'Enter at least one week=percent entry';
+  const bad = list.find((e) => !ENTRY.test(e));
+  return bad ? `"${bad}" is not week=percent (e.g. 1=50 or 2=42.5)` : null;
+}
+
+/**
+ * "1=50, 2=42.5" → [{weekNo 1, shareBp 5000}, …]. Basis points come from the digits, not from
+ * a float multiply, so 50.05 is exactly 5005. Call after sharesProblem() passed.
+ */
+export function parseShares(text: string): { weekNo: number; shareBp: number }[] {
+  return entries(text).map((e) => {
+    const m = ENTRY.exec(e);
+    if (!m) throw new Error(`Invalid share entry: ${e}`);
+    const [, week, whole, frac = ''] = m;
+    return { weekNo: Number(week), shareBp: Number(whole) * 100 + Number(frac.padEnd(2, '0')) };
+  });
 }
 
 export const formatShares = (shares: { weekNo: number; shareBp: number }[]): string =>

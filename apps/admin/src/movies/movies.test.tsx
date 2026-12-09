@@ -5,7 +5,13 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { tokenStore } from '../api/http';
-import { formatShares, fromDistributorRows, parseShares, toDistributorItems } from './distributorShares';
+import {
+  formatShares,
+  fromDistributorRows,
+  parseShares,
+  sharesProblem,
+  toDistributorItems,
+} from './distributorShares';
 import { MoviePage } from './MoviePage';
 
 const json = (status: number, body: unknown) =>
@@ -24,6 +30,23 @@ describe('distributor shares', () => {
       { weekNo: 0, shareBp: 3000 },
     ]);
     expect(formatShares([{ weekNo: 1, shareBp: 4250 }])).toBe('1=42.5');
+  });
+
+  test('A83: malformed entries are a field error, never a 0% or a flat rate', () => {
+    for (const bad of ['1=', '=50', '1=50=60', 'a=50', '1=50%', '1=1.005', '1=-5'])
+      expect(sharesProblem(bad)).toMatch(/week=percent/);
+    expect(sharesProblem('')).toMatch(/at least one/);
+    expect(sharesProblem('1=50, 2=42.5')).toBeNull();
+  });
+
+  test('A83: percent → basis points with integer arithmetic (no float drift)', () => {
+    expect(parseShares('1=1.01, 2=50.05, 3=0.29, 4=100')).toEqual([
+      { weekNo: 1, shareBp: 101 },
+      { weekNo: 2, shareBp: 5005 },
+      { weekNo: 3, shareBp: 29 },
+      { weekNo: 4, shareBp: 10000 },
+    ]);
+    expect(formatShares([{ weekNo: 3, shareBp: 29 }])).toBe('3=0.29');
   });
 
   test('rows round-trip through the form shape; empty toDate → null', () => {
