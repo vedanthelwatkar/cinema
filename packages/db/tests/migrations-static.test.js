@@ -2,6 +2,7 @@
 // Static checks on migration files (the real run-twice test is an integration test).
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const {
   MODULES,
   TENANT_STATUS,
@@ -30,11 +31,27 @@ const source = (needle) =>
     'utf8',
   );
 
-/** Values inside `CONSTRAINT <name> CHECK (Col IN ('A', 'B'))` */
-function checkValues(sql, name) {
+/** Source of the LAST migration that defines CHECK `name` (a later file may redefine it). */
+function definer(name) {
+  const re = new RegExp(`CONSTRAINT ${name} CHECK \\(`);
+  const f = files.filter((x) => re.test(fs.readFileSync(path.join(dir, x), 'utf8'))).at(-1);
+  if (!f) throw new Error(`CHECK ${name} not found in any migration`);
+  return fs.readFileSync(path.join(dir, f), 'utf8');
+}
+
+/** Values inside `CONSTRAINT <name> CHECK (Col IN ('A', 'B'))`, from its last definer. */
+function checkValues(name) {
+  const sql = definer(name);
   const m = new RegExp(`CONSTRAINT ${name} CHECK \\(\\w+ IN \\(([^)]*)\\)`).exec(sql);
   if (!m) throw new Error(`CHECK ${name} not found`);
   return m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+}
+
+/** Files not on master that sort at or before master's newest migration. */
+function newerThanMaster(local, master) {
+  const top = [...master].sort().at(-1) || '';
+  const known = new Set(master);
+  return local.filter((f) => !known.has(f) && f <= top);
 }
 
 describe('migrations: conventions', () => {
@@ -48,6 +65,37 @@ describe('migrations: conventions', () => {
   test('timestamps are unique and ordered', () => {
     const stamps = files.map((f) => f.slice(0, 12));
     expect(new Set(stamps).size).toBe(stamps.length);
+  });
+
+  // A4.2: a migration added on a branch must sort after every migration already on master.
+  // Otherwise a fresh database runs it earlier than an upgraded one does, and the two schemas
+  // can differ. Needs origin/master (make pipe fetches it); skipped in shallow checkouts.
+  const onMaster = (() => {
+    try {
+      const out = execFileSync(
+        'git',
+        ['ls-tree', '--name-only', 'origin/master', 'packages/db/migrations/'],
+        {
+          cwd: path.resolve(__dirname, '..', '..', '..'),
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      return out
+        .split('\n')
+        .filter((l) => l.endsWith('.js'))
+        .map((l) => path.basename(l));
+    } catch {
+      return null;
+    }
+  })();
+  (onMaster ? test : test.skip)('new migrations sort after every migration on origin/master', () => {
+    expect(newerThanMaster(files, onMaster)).toEqual([]);
+  });
+  test('the stamp-order check flags a new file that sorts before master', () => {
+    const master = ['202612091110-a.js', '202612091000-b.js'];
+    expect(newerThanMaster([...master, '202612091200-ok.js'], master)).toEqual([]);
+    expect(newerThanMaster([...master, '202612081500-late.js'], master)).toEqual(['202612081500-late.js']);
   });
 
   test('every CREATE TABLE with TenantId is added to the RLS policy in the same file', () => {
@@ -84,42 +132,32 @@ describe('migrations: conventions', () => {
 
 describe('constants mirror CHECK constraints', () => {
   test('RolePermission.Module = MODULES', () => {
-    expect(checkValues(source('access'), 'CK_RolePermission_Module').sort()).toEqual(
-      Object.values(MODULES).sort(),
-    );
+    expect(checkValues('CK_RolePermission_Module').sort()).toEqual(Object.values(MODULES).sort());
   });
   test('Tenant.Status', () => {
-    expect(checkValues(source('tenancy'), 'CK_Tenant_Status').sort()).toEqual(
-      Object.values(TENANT_STATUS).sort(),
-    );
+    expect(checkValues('CK_Tenant_Status').sort()).toEqual(Object.values(TENANT_STATUS).sort());
   });
   test('User.Status', () => {
-    expect(checkValues(source('access'), 'CK_User_Status').sort()).toEqual(Object.values(USER_STATUS).sort());
+    expect(checkValues('CK_User_Status').sort()).toEqual(Object.values(USER_STATUS).sort());
   });
   test('IdempotencyKey.Status', () => {
-    expect(checkValues(source('idempotency'), 'CK_IdempotencyKey_Status').sort()).toEqual(
-      Object.values(IDEMPOTENCY_STATUS).sort(),
-    );
+    expect(checkValues('CK_IdempotencyKey_Status').sort()).toEqual(Object.values(IDEMPOTENCY_STATUS).sort());
   });
   test('EmailOutbox.Status', () => {
-    expect(checkValues(source('idempotency'), 'CK_EmailOutbox_Status').sort()).toEqual(
-      Object.values(EMAIL_OUTBOX_STATUS).sort(),
-    );
+    expect(checkValues('CK_EmailOutbox_Status').sort()).toEqual(Object.values(EMAIL_OUTBOX_STATUS).sort());
   });
   test('Country.TimeFormat', () => {
-    expect(checkValues(source('global-masters'), 'CK_Country_TimeFormat').sort()).toEqual(
-      Object.values(TIME_FORMATS).sort(),
-    );
+    expect(checkValues('CK_Country_TimeFormat').sort()).toEqual(Object.values(TIME_FORMATS).sort());
   });
   test.each([['CK_PaymentMode_ModeType'], ['CK_SalesChannel_ChannelType']])('%s = CHANNEL_TYPES', (name) => {
-    expect(checkValues(source('tenant-masters'), name).sort()).toEqual(Object.values(CHANNEL_TYPES).sort());
+    expect(checkValues(name).sort()).toEqual(Object.values(CHANNEL_TYPES).sort());
   });
   test.each([
     ['CK_Company_CompanyType', COMPANY_TYPES],
     ['CK_CompanyGst_RegistrationType', GST_REGISTRATION_TYPES],
     ['CK_CompanyDocument_DocumentType', COMPANY_DOCUMENT_TYPES],
   ])('%s mirrors constants', (name, values) => {
-    expect(checkValues(source('company-brand'), name).sort()).toEqual(Object.values(values).sort());
+    expect(checkValues(name).sort()).toEqual(Object.values(values).sort());
   });
   test.each([
     ['CK_Screen_ScreenType', 'SCREEN_TYPES'],
@@ -130,7 +168,7 @@ describe('constants mirror CHECK constraints', () => {
     ['CK_SeatStatusHistory_NewStatus', 'SEAT_STATUS'],
   ])('%s mirrors %s', (name, key) => {
     const values = require('@cbp/common/constants')[key];
-    expect(checkValues(source('screens-layouts'), name).sort()).toEqual(Object.values(values).sort());
+    expect(checkValues(name).sort()).toEqual(Object.values(values).sort());
   });
   test.each([
     ['CK_Movie_FilmType', 'FILM_TYPES'],
@@ -138,7 +176,7 @@ describe('constants mirror CHECK constraints', () => {
     ['CK_MovieMedia_MediaType', 'MOVIE_MEDIA_TYPES'],
   ])('%s mirrors %s', (name, key) => {
     const values = require('@cbp/common/constants')[key];
-    expect(checkValues(source('movies'), name).sort()).toEqual(Object.values(values).sort());
+    expect(checkValues(name).sort()).toEqual(Object.values(values).sort());
   });
   test.each([
     ['CK_TaxPolicy_Scope', 'TAX_SCOPES'],
@@ -152,7 +190,7 @@ describe('constants mirror CHECK constraints', () => {
     ['CK_TaxPolicyLbetRate_FilmType', 'FILM_TYPES'],
   ])('%s mirrors %s', (name, key) => {
     const values = require('@cbp/common/constants')[key];
-    expect(checkValues(source('tax-policies'), name).sort()).toEqual(Object.values(values).sort());
+    expect(checkValues(name).sort()).toEqual(Object.values(values).sort());
   });
   test('money ROUNDING modes are the tax rounding modes', () => {
     const { TAX_ROUNDING } = require('@cbp/common/constants');
@@ -161,9 +199,7 @@ describe('constants mirror CHECK constraints', () => {
     );
   });
   test('UnitOfMeasure.Dimension', () => {
-    expect(checkValues(source('global-masters'), 'CK_UnitOfMeasure_Dimension').sort()).toEqual(
-      Object.values(UOM_DIMENSIONS).sort(),
-    );
+    expect(checkValues('CK_UnitOfMeasure_Dimension').sort()).toEqual(Object.values(UOM_DIMENSIONS).sort());
   });
 });
 

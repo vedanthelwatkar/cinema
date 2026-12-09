@@ -5,7 +5,10 @@ paths:
 
 # Migration rules (full detail: docs/database.md → Migrations)
 
-- File name `YYYYMMDDHHMM-kebab-description.js`.
+- File name `YYYYMMDDHHMM-kebab-description.js`. The stamp must sort after every migration already on
+  origin/master (a static test checks it): never back-date or reuse an earlier stamp, even if
+  the latest one on master is in the future.
+- Never edit a migration that has been merged: add a follow-up migration instead.
 - Guard every DDL with an existence check (sys.tables / sys.columns / sys.indexes /
   sys.check_constraints / sys.security_policies) so the migration is re-runnable.
 - Name every PK/FK/UQ/IX/CK explicitly.
