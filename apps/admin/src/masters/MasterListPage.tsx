@@ -27,12 +27,19 @@ import type { Column, MasterResource, Page, Row } from './resources';
 import { validated } from '../lib/forms';
 
 const DEFAULT_PAGE_SIZE = 25;
+const MAX_PAGE_SIZE = 100;
 
 /** URL search params → list query (only known keys pass through). */
+/** A positive whole number from the URL, or null (a hand-edited "abc" or "1.5" is ignored; A90). */
+const positiveInt = (v: string | null): number | null => {
+  const n = Number(v);
+  return v !== null && Number.isInteger(n) && n > 0 ? n : null;
+};
+
 export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<string, unknown> {
   const p: Record<string, unknown> = {
-    page: Number(sp.get('page') ?? 1) || 1,
-    pageSize: Number(sp.get('pageSize') ?? DEFAULT_PAGE_SIZE) || DEFAULT_PAGE_SIZE,
+    page: positiveInt(sp.get('page')) ?? 1,
+    pageSize: Math.min(positiveInt(sp.get('pageSize')) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
   };
   const q = sp.get('q');
   if (q) p.q = q;
@@ -42,7 +49,9 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
   if (active === 'true' || active === 'false') p.isActive = active === 'true';
   for (const f of filters) {
     const v = sp.get(f.name);
-    if (v !== null && v !== '') p[f.name] = f.kind === 'ref' ? Number(v) : v;
+    if (v === null || v === '') continue;
+    if (f.kind !== 'ref') p[f.name] = v;
+    else if (positiveInt(v) !== null) p[f.name] = positiveInt(v);
   }
   return p;
 }
@@ -236,6 +245,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         <Input.Search
           allowClear
           placeholder="Search"
+          // re-mounted when the URL's q changes (Back/Forward), so the box shows the search in use
+          key={sp.get('q') ?? ''}
           defaultValue={sp.get('q') ?? ''}
           onSearch={(v) => setParam('q', v)}
           style={{ width: 240 }}

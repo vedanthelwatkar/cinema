@@ -72,7 +72,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one
   list + drawer reused by every master, driven by a resource entry in
   `src/masters/resources.ts` (generated client calls, columns, fields, filters).
-  Search, `isActive`, extra filters, page, page size and sort live in the URL. The
+  Search, `isActive`, extra filters, page, page size and sort live in the URL (a hand-edited
+  non-number is ignored, page size is capped at 100, and the search box follows Back/Forward). The
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
   banner (a tab's Reload also hands the reloaded rowVersion to the page, so the next save of
@@ -93,7 +94,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   rowVersion, updated after every save. Company documents upload as PDFs and download
   through `apiDownload` (bearer token; never a public link). Brand uses the drawer.
 - Screen + **seat layout designer**: grid editor — click/drag to add seats, set
-  row labels, numbering direction, category paint tool, aisle/gap, wheelchair/couple,
+  row labels, numbering direction, category paint tool, aisle/gap (an aisle between a couple
+  breaks the pair), wheelchair/couple, a cancelled pointer drops the drag,
   preview as customer sees it, save draft / publish version
   - Built (`src/screens/`): `/screens` list, `/screens/:id` tabs (Screen, Formats, Seat
     layout, Seat blocks, Online seat rules) and a Screens tab on each cinema. The model

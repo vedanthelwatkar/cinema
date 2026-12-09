@@ -196,6 +196,11 @@ export function SeatCanvas(p: SeatCanvasProps) {
           if (d) p.onCells?.(rect(d.from, d.to));
           schedule();
         }}
+        // a cancelled pointer (system gesture, lost capture) drops the drag instead of applying it
+        onPointerCancel={() => {
+          drag.current = null;
+          schedule();
+        }}
         onPointerLeave={() => p.onHover?.(null)}
       />
       {p.showTiming && (

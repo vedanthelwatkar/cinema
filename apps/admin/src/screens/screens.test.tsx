@@ -97,6 +97,16 @@ describe('layout model', () => {
     expect(pairSeats(l, [key(3, 0)])).toBe(l);
   });
 
+  test('A90: an aisle inserted between a couple breaks the pair instead of splitting it', () => {
+    let l = pairSeats(block(emptyLayout(5, 10), 0, 0, 4, 1), [key(0, 0), key(2, 0)]);
+    l = insertColumn(l, 1); // between seats 0 and 1 (pair 1)
+    expect(l.cells.get(key(0, 0))).toMatchObject({ type: 'NORMAL', pair: null });
+    expect(l.cells.get(key(2, 0))).toMatchObject({ type: 'NORMAL', pair: null });
+    // pair 2 (now at 3 and 4) is untouched
+    expect(l.cells.get(key(3, 0))).toMatchObject({ type: 'COUPLE' });
+    expect(l.cells.get(key(4, 0))).toMatchObject({ type: 'COUPLE' });
+  });
+
   test('wheelchair / paint / unchanged tools return the same object (no re-render)', () => {
     const l = block(emptyLayout(3, 3), 0, 0, 2, 1);
     const w = applyTool(l, 'wheelchair', [key(0, 0)], null);

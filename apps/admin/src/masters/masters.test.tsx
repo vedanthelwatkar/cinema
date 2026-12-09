@@ -61,6 +61,16 @@ describe('list filters live in the URL', () => {
       sort: '-name',
     });
   });
+
+  test('A90: hand-edited numbers never reach the server as NaN or fractions', () => {
+    const areas = SIMPLE_MASTERS.find((m) => m.key === 'areas')!;
+    const sp = new URLSearchParams('page=abc&pageSize=1.5&cityId=x7');
+    expect(listParams(sp, areas.filters)).toEqual({ page: 1, pageSize: 25 });
+    expect(listParams(new URLSearchParams('page=-3&pageSize=500'), areas.filters)).toEqual({
+      page: 1,
+      pageSize: 100,
+    });
+  });
 });
 
 describe('operating hours', () => {
