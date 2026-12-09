@@ -224,7 +224,7 @@ const MOVIE = defineMaster({
 async function movieTimings(ctx, input, { op }) {
   if (op !== 'create' && op !== 'update') return;
   const details = ['intervalMinutes', 'endCreditMinutes']
-    .filter((k) => input[k] != null && input[k] >= input.durationMinutes)
+    .filter((k) => Number.isInteger(input[k]) && input[k] >= input.durationMinutes)
     .map((k) => ({ path: `body.${k}`, message: `must be less than durationMinutes`, type: 'number.less' }));
   if (details.length) throw new ValidationError('Request validation failed.', details);
 }
