@@ -82,6 +82,9 @@ describe('units', () => {
     expect(rupees(10501)).toBe('₹105.01');
     expect(rupees(-5)).toBe('-₹0.05');
     expect(rupees(null)).toBe('');
+    // A90: Indian grouping (lakh, crore), still from integer paise
+    expect(rupees(12345678901)).toBe('₹12,34,56,789.01');
+    expect(rupees(-150000)).toBe('-₹1,500.00');
     expect(percent(850)).toBe('8.5%');
   });
 
@@ -157,6 +160,58 @@ describe('screens', () => {
     expect(JSON.parse(calls.find((c) => c.url.endsWith('/publish'))!.body!)).toEqual({
       rowVersion: 'AAAAAAAAB9E=',
     });
+  });
+
+  test('A7.6 / A90: show tax rules page through the server, name the cinema, and clearing the cinema filter clears it', async () => {
+    const urls: string[] = [];
+    const rule = (id: number) => ({
+      id,
+      cinemaId: 100,
+      version: id,
+      amountPaise: 1500,
+      effectiveFromUtc: '2026-04-01T00:00:00.000Z',
+      effectiveToUtc: null,
+      remarks: null,
+      createdAtUtc: '2026-12-01T00:00:00.000Z',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.startsWith('/api/admin/tax/show-tax-rules?')) {
+          const page = Number(new URL(url, 'http://x').searchParams.get('page') ?? 1);
+          return json(200, { items: [rule(page)], page, pageSize: 25, total: 30 });
+        }
+        if (url.startsWith('/api/admin/cinemas?'))
+          return json(200, {
+            items: [{ id: 100, code: 'C1', name: 'Andheri', isActive: true }],
+            page: 1,
+            pageSize: 100,
+            total: 1,
+          });
+        return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    renderAt('/tax/show-tax', <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />);
+    expect(await screen.findByText('C1 — Andheri')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    await vi.waitFor(() =>
+      expect(urls.some((u) => u.startsWith('/api/admin/tax/show-tax-rules?') && u.includes('page=2'))).toBe(
+        true,
+      ),
+    );
+    const rulesCalls = () => urls.filter((u) => u.startsWith('/api/admin/tax/show-tax-rules?'));
+    await userEvent.click(screen.getByLabelText('Cinema'));
+    await userEvent.click(await screen.findByTitle('C1 — Andheri'));
+    await vi.waitFor(() => expect(rulesCalls().at(-1)).toContain('cinemaId=100'));
+    await userEvent.click(document.querySelector('.ant-select-clear')!);
+    await vi.waitFor(() => expect(rulesCalls().at(-1)).not.toContain('cinemaId'));
+    expect(rulesCalls().at(-1)).toContain('page=1');
+    await vi.waitFor(() =>
+      expect(urls.some((u) => u.startsWith('/api/admin/tax/show-tax-rules?') && u.includes('page=2'))).toBe(
+        true,
+      ),
+    );
   });
 
   const serve = (detail: TaxPolicyDetail, publish?: () => Response) =>

@@ -138,8 +138,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Q3) show on the draft, and a refused publish lists them. Publish acts on the saved draft, so
   it is disabled while the form has unsaved edits; a saved state policy keeps its state; opening
   "new" after a policy starts from an empty form. `/tax/show-tax` adds append-only show
-  tax amounts per cinema; `/tax/simulator` shows the server's breakup and the policy versions
-  used. Inputs show rupees / percent / IST but hold paise, basis points and UTC
+  tax amounts per cinema (list paged on the server, cinemas by name; clearing the cinema clears
+  the filter); `/tax/simulator` shows the server's breakup and the policy versions
+  used. Inputs show rupees (Indian grouping, ₹12,34,567.00) / percent / IST but hold paise, basis points and UTC
   (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
   Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
