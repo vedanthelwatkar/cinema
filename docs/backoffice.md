@@ -24,7 +24,16 @@ and drop anything the scope excludes.
   - Changing another user at all (details, email, status, reset, roles, cinemas) needs
     every permission that user holds (403), so a weaker admin can't redirect a stronger
     user's email and reset their password. An email change voids open invite/reset links
-    and revokes the user's sessions.
+    and revokes the user's sessions, and queues an `EMAIL_CHANGED` notice to the old address
+    (A2.1). The roles of the user being changed are read with `LOCK.HOLD`, so a concurrent edit
+    that strengthens one of them waits or is seen (A31).
+  - Changing your own email needs `currentPassword` (400 on `body.currentPassword` when
+    missing or wrong). It is checked like a login: counted against the account lock (D54)
+    before the password is compared. Nobody changes another `tenant_admin`'s email (403):
+    a tenant admin changes their own (D55).
+  - Cinema-restricted callers see only the cinemas they share with a user in its `cinemaIds`
+    (A4).
+  - Create and update are limited to 30 per hour per staff member (429, A2).
   - Deactivation revokes every refresh token and voids every open reset/invite link in the same
     transaction (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).

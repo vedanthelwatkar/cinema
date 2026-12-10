@@ -171,6 +171,7 @@ function makeApp(env = makeEnv(), limits = {}) {
       reset: generous,
       forgot: generous,
       upload: generous,
+      userWrites: generous,
       ...limits,
     },
   });

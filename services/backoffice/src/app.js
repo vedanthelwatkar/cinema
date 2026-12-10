@@ -83,7 +83,7 @@ function createApp(env, deps = {}) {
       mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
-      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env });
+      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx });
       mountTax(app, { authenticate: auth, tenantContext: ctx });

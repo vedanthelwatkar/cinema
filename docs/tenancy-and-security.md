@@ -227,7 +227,10 @@ Race rules (D30):
   removing a role, and creating or editing one, needs every permission involved; nobody
   changes their own roles, cinemas or status, or a role they hold; cinema-restricted
   callers manage only users inside their cinemas and never grant tenant-wide roles; the
-  last active `tenant_admin` is protected with a lock.
+  last active `tenant_admin` is protected with a lock. A role edit re-checks "not a role
+  you hold" after its compare-and-set with a locking read, and a user change holds the
+  target's roles (`LOCK.HOLD`), so neither check can be raced (A31). Changing your own email
+  needs your current password; a peer can't change a `tenant_admin`'s email (D55).
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
 - Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
   `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
@@ -299,6 +302,7 @@ because it's stored in the `User` row, not memory.
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
+| User create/update per staff member (D55) | 30 / hour |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
 Node ports must not be exposed directly. Set `TRUST_PROXY` to the exact number of proxies in

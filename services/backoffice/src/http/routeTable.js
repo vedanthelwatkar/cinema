@@ -1,7 +1,8 @@
 'use strict';
 // One table per resource → the Express router AND its OpenAPI paths, from the same Joi schemas,
 // so the spec can't drift from the validator (like the master configs). Each route is:
-//   authenticate → tenantContext → authorize(module, action) → validate(schema) → handler.
+//   authenticate → tenantContext → authorize(module, action) → [limit] → validate(schema) → handler.
+// limit: true on a route puts the table's `limiter` (passed to mount) in front of it.
 //
 //   routeTable({ base: '/api/admin/users', tag: 'Users', routes: [
 //     { method: 'get', path: '/:id', perm: [MODULES.Users, ACTIONS.read], schema: { params },
@@ -35,14 +36,16 @@ function parameters(schema = {}) {
 }
 
 function routeTable({ base, tag, routes }) {
-  function mount(app, { authenticate, tenantContext }) {
+  function mount(app, { authenticate, tenantContext, limiter }) {
     const router = createRouter();
+    const pass = (req, res, next) => next();
     for (const r of routes) {
       router[r.method](
         r.path,
         authenticate,
         tenantContext,
         authorize(r.perm[0], r.perm[1]),
+        r.limit && limiter ? limiter : pass,
         validate(r.schema || {}),
         async (req, res) => {
           const result = await r.handler(req);
@@ -72,6 +75,7 @@ function routeTable({ base, tag, routes }) {
         404: err('NotFound'),
       };
       if (r.conflict) responses[409] = { description: r.conflict, ...json(ref('ErrorBody')) };
+      if (r.limit) responses[429] = err('TooManyRequests');
       if (r.unprocessable) responses[422] = { description: r.unprocessable, ...json(ref('ErrorBody')) };
       const op = {
         tags: [tag],

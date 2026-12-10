@@ -23,7 +23,7 @@ const {
 } = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
-const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
+const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken } = require('@cbp/common/auth/tokens');
 const { seal } = require('@cbp/common/secretBox');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
@@ -191,7 +191,10 @@ function createUsersService({ env }) {
   async function detail(ctx, id) {
     const row = await findVisible(ctx, id);
     const roles = await rolesOf(ctx, [id]);
-    return toDto(row, roles.get(id), await cinemasOf(ctx, id));
+    // A4: a cinema-restricted caller sees only the cinemas they share with the user; the others
+    // would name cinemas that are 404 to them.
+    const all = await cinemasOf(ctx, id);
+    return toDto(row, roles.get(id), restricted(ctx) ? all.filter((c) => ctx.cinemaIds.includes(c)) : all);
   }
 
   function get(ctx, id) {
@@ -213,6 +216,14 @@ function createUsersService({ env }) {
   async function writableTarget(ctx, id) {
     const row = await findVisible(ctx, id);
     const roles = (await rolesOf(ctx, [id])).get(id);
+    // A31: hold the target's roles until commit, so a concurrent role edit that adds a
+    // permission either finished before the permission check below or waits for this change.
+    if (roles.length)
+      await m().Role.findAll({
+        where: withTenant(ctx, { Id: { [Op.in]: roles.map((r) => r.id) } }),
+        attributes: ['Id'],
+        ...LOCK.HOLD,
+      });
     const cinemaIds = await cinemasOf(ctx, id);
     if (restricted(ctx)) {
       const outside = cinemaIds.some((c) => !ctx.cinemaIds.includes(c));
@@ -439,14 +450,43 @@ function createUsersService({ env }) {
     }
   }
 
+  /**
+   * A2.1: changing your own email needs your current password. Checked before (and outside) the
+   * update's transaction, so a wrong guess stays counted (system.beginLoginAttempt: the same
+   * counter and lock as the login) even though the update is refused.
+   */
+  async function assertCurrentPassword(ctx, id, input) {
+    if (id !== ctx.userId) return;
+    const me = await withTransaction(ctx, () => findVisible(ctx, id, ['Id', 'Email', 'PasswordHash']));
+    if (input.email.toLowerCase() === String(me.Email).toLowerCase()) return;
+    const refuse = (message) =>
+      new ValidationError('Request validation failed.', [
+        { path: 'body.currentPassword', message, type: 'password.current' },
+      ]);
+    if (!input.currentPassword) throw refuse('is required to change your own email');
+    const attempt = await system.beginLoginAttempt({ userId: id, tenantId: ctx.tenantId });
+    const ok = await verifyPassword(
+      input.currentPassword,
+      attempt.allowed ? me.PasswordHash : INVITED_SENTINEL,
+      env.BCRYPT_COST,
+    );
+    if (!ok || !attempt.allowed) throw refuse('is not your current password');
+  }
+
   async function update(ctx, id, input) {
+    await assertCurrentPassword(ctx, id, input);
     try {
       return await withTransaction(ctx, async () => {
-        const { row } =
-          id === ctx.userId ? { row: await findVisible(ctx, id) } : await writableTarget(ctx, id);
+        const target =
+          id === ctx.userId ? { row: await findVisible(ctx, id), roles: [] } : await writableTarget(ctx, id);
+        const { row } = target;
         assertRowVersion(row, input.rowVersion);
         const before = await detail(ctx, id);
         const emailChanged = input.email.toLowerCase() !== String(row.Email).toLowerCase();
+        // A2.1: a tenant admin's address is theirs to change: a peer re-emailing it and then
+        // sending a reset would take the account over.
+        if (emailChanged && target.roles.some((r) => r.isSystem && r.name === 'tenant_admin'))
+          throw new ForbiddenError('Only a tenant admin changes their own email.');
         await casUser(ctx, id, input.rowVersion, {
           Email: input.email,
           Name: input.name,
@@ -455,6 +495,17 @@ function createUsersService({ env }) {
           ...(emailChanged ? { TokenVersion: literal('TokenVersion + 1') } : {}),
         });
         if (emailChanged) {
+          // A2.1: the old address hears about it (if this wasn't them, they can act).
+          const notice = {
+            TenantId: ctx.tenantId,
+            To: row.Email,
+            TemplateKey: 'EMAIL_CHANGED',
+            PayloadJson: JSON.stringify({
+              name: input.name,
+              changedBy: ctx.userId === id ? 'self' : 'admin',
+            }),
+          };
+          await m().EmailOutbox.create(notice, { fields: Object.keys(notice) });
           // Links and sessions issued for the old address die with it (a mistyped invite must
           // not set the password of the corrected account). Send a new reset if needed.
           const now = new Date();

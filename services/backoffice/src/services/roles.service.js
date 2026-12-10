@@ -194,6 +194,15 @@ function createRolesService() {
         const before = await detail(ctx, id);
         assertWithinCaller(ctx, before.permissions);
         await casRole(ctx, id, input.rowVersion, { Name: input.name });
+        // A31: after the CAS (X lock on the role), with a locking read: an assignment of this
+        // role to the caller that committed meanwhile is seen here, and a later one waits on
+        // our lock (it reads the role with HOLD) and then sees the new permissions.
+        const mine = await m().UserRole.findOne({
+          where: withTenant(ctx, { UserId: ctx.userId, RoleId: id }),
+          attributes: ['Id'],
+          ...LOCK.COMMITTED,
+        });
+        if (mine) throw new ForbiddenError("You can't change a role you hold.");
         await m().RolePermission.destroy({ where: withTenant(ctx, { RoleId: id }) });
         await writePerms(ctx, id, input.permissions);
         const after = await detail(ctx, id);
