@@ -184,7 +184,9 @@ async function main() {
     'SET QUOTED_IDENTIFIER ON;',
   );
   go();
-  out.push(`-- Database options (database collation when exported: ${db.collation})`);
+  // The collation of the database the export ran on is not written: it differs between the CI
+  // container and a local database and would make the file drift. The one to use is fixed (A4.3).
+  out.push('-- Database options (create the database with COLLATE Latin1_General_100_CI_AS: docs/database.md)');
   if (db.rcsi) out.push('ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON;');
   if (db.si) out.push('ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;');
   go();

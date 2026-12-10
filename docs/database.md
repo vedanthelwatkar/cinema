@@ -52,14 +52,29 @@ pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHel
 | Money | `<Name>Paise BIGINT` | `TotalPaise` |
 | UTC time | `<Name>AtUtc DATETIME2(3)` | `CreatedAtUtc` |
 | Local date | `DATE` | `BusinessDate` |
-| Status/enum | `VARCHAR(20)` + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
+| Status/enum | `VARCHAR(n)`, n sized to the values (4–20 today; new columns use 20) + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
 `createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
 `@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a
 `defaultScope` excluding `PasswordHash`, `TokenHash` and `*Encrypted`.
 Tenant-owned child tables reference their parent with a composite
-`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Soft delete only where
+`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Pre-tenant identity tables with a
+nullable `TenantId` (User, RefreshToken, PasswordResetToken) also carry a persisted
+`TenantKey = ISNULL(TenantId, 0)`; token FKs use `(TenantKey, UserId)`, so a NULL tenant is
+checked too (R16).
+
+Known exceptions to the conventions, kept on purpose (renaming would rebuild keys for no gain):
+- Time columns not named `*AtUtc`: `SeatBlock.FromUtc/ToUtc`, `User.FailedWindowStartUtc`,
+  `User.LockedUntilUtc` (all UTC, DATETIME2(3)).
+- `UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId` abbreviates `ComponentType`.
+- Indexes that don't start with `TenantId`, because the lookup happens before the tenant is
+  known (D13): `UQ_User_Email`, `UQ_TenantDomain_Host`, the token-hash keys and token
+  `UserId`/`FamilyId`/`ExpiresAtUtc` indexes.
+- Server-generated file paths are `VARCHAR` (ASCII by construction), except
+  `MovieMedia.FilePath`, which is `NVARCHAR` (it is in a unique key; values are ASCII).
+- Open sets with no CHECK, validated in code: `EmailOutbox.TemplateKey` (templates are code)
+  and `TenantSetting.[Key]` (settings arrive feature by feature). Soft delete only where
 listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 
 **Constants mirror CHECK constraints.** Changing an enum = migration +
