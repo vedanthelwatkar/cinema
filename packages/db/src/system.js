@@ -1,4 +1,6 @@
 'use strict';
+// R18/A46: string parameters compared with VARCHAR/CHAR key columns are CAST to that type, so the
+// lookup is an index seek whatever the database collation (see idempotency.js).
 // D13: every lookup that runs BEFORE the tenant is known (or for platform rows with NULL
 // TenantId) lives here, as named functions.
 //  - Lookups run through withSystemContext(reason, …), which sets the RLS Bypass key and logs
@@ -127,7 +129,7 @@ function findRefreshToken(tokenHash) {
          JOIN dbo.[User] u ON u.Id = r.UserId
           AND (u.TenantId = r.TenantId OR (u.TenantId IS NULL AND r.TenantId IS NULL))
          LEFT JOIN dbo.Tenant t ON t.Id = u.TenantId
-        WHERE r.TokenHash = :tokenHash`,
+        WHERE r.TokenHash = CAST(:tokenHash AS CHAR(64))`,
       { tokenHash },
     );
     return row || null;
@@ -203,7 +205,7 @@ function revokeRefreshFamily({ familyId, tenantId, reason = 'REUSE' }) {
 async function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
   const token = await withSystemContext('auth:refresh-revoke-lookup', async () => {
     const [row] = await select(
-      'SELECT FamilyId, TenantId FROM dbo.RefreshToken WHERE TokenHash = :tokenHash',
+      'SELECT FamilyId, TenantId FROM dbo.RefreshToken WHERE TokenHash = CAST(:tokenHash AS CHAR(64))',
       {
         tokenHash,
       },
@@ -228,7 +230,7 @@ function findPasswordResetUser(tokenHash) {
     const [row] = await select(
       `SELECT u.Email, p.TenantId FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
           AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
-        WHERE p.TokenHash = :tokenHash AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()
+        WHERE p.TokenHash = CAST(:tokenHash AS CHAR(64)) AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()
           AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
             OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,
       { tokenHash },
@@ -307,7 +309,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
        OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
          FROM dbo.PasswordResetToken p JOIN dbo.[User] u WITH (UPDLOCK) ON u.Id = p.UserId
           AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
-        WHERE p.TokenHash = :tokenHash AND (p.TenantId = :tenantId OR (p.TenantId IS NULL AND :tenantId IS NULL))
+        WHERE p.TokenHash = CAST(:tokenHash AS CHAR(64)) AND (p.TenantId = :tenantId OR (p.TenantId IS NULL AND :tenantId IS NULL))
           AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME() AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
             OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,
       { tokenHash, tenantId: t },
@@ -355,7 +357,7 @@ function resolveTenantByHost(host) {
   return withSystemContext('tenant:resolve-host', async () => {
     const [row] = await select(
       `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
-        WHERE d.Host = :host AND t.Status = 'ACTIVE'`,
+        WHERE d.Host = CAST(:host AS VARCHAR(254)) AND t.Status = 'ACTIVE'`,
       { host },
     );
     return row ? row.TenantId : null;

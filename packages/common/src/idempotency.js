@@ -74,12 +74,19 @@ INSERT INTO dbo.IdempotencyKey (TenantId, PrincipalKey, Scope, [Key], RequestHas
 OUTPUT INSERTED.Id AS id
 VALUES (:tenantId, :principalKey, :scope, :key, :hash, 'IN_PROGRESS', DATEADD(HOUR, :ttlHours, SYSUTCDATETIME()));`;
 
+// R18/A46: JS strings bind as NVARCHAR; against these VARCHAR key columns that forces a
+// CONVERT_IMPLICIT scan under SQL_* collations. Each parameter is cast to VARCHAR one character
+// wider than its column, so the seek stays a seek and an over-long value can never be truncated
+// into a match (it simply finds nothing).
 const SELECT_SQL = `
 SELECT Id, RequestHash, Status, ResponseCode, ResponseBody,
        CASE WHEN ExpiresAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS Expired,
        CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
 FROM dbo.IdempotencyKey
-WHERE TenantId = :tenantId AND PrincipalKey = :principalKey AND Scope = :scope AND [Key] = :key;`;
+WHERE TenantId = :tenantId
+  AND PrincipalKey = CAST(:principalKey AS VARCHAR(41))
+  AND Scope = CAST(:scope AS VARCHAR(151))
+  AND [Key] = CAST(:key AS VARCHAR(65));`;
 
 // Compare-and-set reclaim: deletes only if the row is STILL expired or abandoned at the time of
 // the delete. READCOMMITTEDLOCK makes it wait for a business transaction holding the row.

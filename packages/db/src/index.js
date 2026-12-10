@@ -12,6 +12,7 @@ const {
 } = require('./context');
 const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./tenantGuard');
 const { LOCK } = require('./locks');
+const { assertCollation, collationProblem } = require('./collation');
 
 let models = null;
 
@@ -71,6 +72,8 @@ module.exports = {
   afterCommit,
   TenantGuardError,
   LOCK,
+  assertCollation,
+  collationProblem,
   QueryTypes,
   Op,
   UniqueConstraintError,

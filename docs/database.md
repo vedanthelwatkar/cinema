@@ -240,11 +240,21 @@ files with it. CI fails if they drift from the migrations.
   look-alike characters under a non-binary database collation.
 - Collation (Q22): use a Windows collation such as `Latin1_General_100_CI_AS`. Sequelize binds
   strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
-  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans.
+  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans. Enforced (A4.3): services check the
+  collation at boot (`assertCollation`); a `SQL_*` collation stops a production start and is a
+  warning elsewhere. `make pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
+  lookups also `CAST` their string parameters to the column type (one character wider for
+  VARCHAR, so an over-long value finds nothing instead of a truncated match): idempotency keys,
+  token hashes, `TenantDomain.Host`.
 
 - File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
+- **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
+  origin/master (static test, A4.2).
+- **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from
+  the migrator sees no tenant rows. Replacing a constraint drops and re-adds it in one
+  transaction, so a failure leaves the old one in place (A4.4).
 - **down()** must throw instead of dropping a table/column that holds rows. Never
   run `down()` against production. Row counts come from `sys.partitions` (D23) —
   `COUNT(*)` under RLS would see zero rows.
