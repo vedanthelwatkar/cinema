@@ -81,7 +81,12 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {} }) {
   app.use(requestDeadline({ timeoutMs: env.HTTP_REQUEST_TIMEOUT_MS || 30000 }));
   if (webhooks) webhooks(app);
   // A16: a rate-limited client is refused before its body is read and parsed.
-  app.use(globalLimiter(limits.global));
+  app.use(
+    globalLimiter({
+      ...(env.RATE_LIMIT_PER_IP_PER_MIN ? { limit: env.RATE_LIMIT_PER_IP_PER_MIN } : {}),
+      ...limits.global,
+    }),
+  );
   // A body parsed by a path-specific parser is not parsed again by the default one.
   for (const [path, limit] of Object.entries(jsonLimits)) app.use(path, express.json({ limit }));
   app.use(express.json({ limit: '100kb' }));

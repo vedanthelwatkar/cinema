@@ -11,7 +11,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
 | Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts on a tenant only through `/platform/tenants/:id/*` |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
-| Anonymous visitor (customer app) | none | request host → `TenantDomain` |
+| Anonymous visitor (customer app) | none | request host → `TenantDomain` (cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
 
 **Never** accept a tenant id from the request body, query string or a custom
@@ -293,14 +293,16 @@ check via idempotency, optional IP allow-list, per-key rate limit.
 
 ## Rate limiting (no Redis)
 
-`express-rate-limit` with the in-memory store per process. Limits are per
-instance, which is acceptable for the first deployment (document it). If the
-client runs several instances, the per-account login lockout still holds
-because it's stored in the `User` row, not memory.
+`express-rate-limit` with our bounded in-memory store per process (A44, D60): fixed windows,
+at most 50 000 keys per limiter; past that the oldest windows are dropped, so a flood from
+many addresses can't grow the heap (a flood that wide is the proxy/firewall's job). Limits are
+per instance, which is acceptable for the first deployment (document it). If the client runs
+several instances, the per-account login lockout still holds because it's stored in the `User`
+row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
 
 | Scope | Limit (default, configurable) |
 | --- | --- |
-| Global per IP | 300 req / min |
+| Global per IP | `RATE_LIMIT_PER_IP_PER_MIN`: 300 / min (booking 1200, partner 6000: POS terminals and channel partners sit behind a few NAT addresses) |
 | Login per IP | 30 / 15 min |
 | Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
 | Reset-password per IP | 30 / 15 min |

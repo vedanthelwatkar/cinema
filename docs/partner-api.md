@@ -21,13 +21,34 @@ Idempotency-Key: <uuid>          (all POST/DELETE)
 - Tenant = the key's partner's tenant. Partners can only see shows/cinemas whose
   sales channel is open for them (`ShowSalesChannel` / `MovieSalesChannel` with the
   partner's `SalesChannel`).
-- Per-key rate limit (`RateLimitPerMin`), 429 with `Retry-After`.
+- Per-key rate limit (`RateLimitPerMin`), 429 with `Retry-After`; design below.
 - Every request logged to `PartnerRequestLog` (no bodies; ids + status + latency).
 
 If BookMyShow/District require their own spec (they usually push their own
 contract), we write a thin adapter in `services/partner/adapters/<partner>/`
 that maps their calls onto `booking-core`. That work depends on the client
 getting us their docs + sandbox; until then we build our generic API below.
+
+## Rate limits (design; built in Week 5, A44/D60)
+
+Two layers, both in memory per process (no Redis):
+
+1. **Per IP, before anything else** (built): the shared global limiter, mounted before body
+   parsing, with `RATE_LIMIT_PER_IP_PER_MIN` = 6000 for this service. It only stops floods:
+   partners and POS sit behind NAT, so the real limit is per key.
+2. **Per API key, right after signature verification** (Week 5):
+   - Key: `partner:<PartnerApiKey.Id>`. Counted only once the signature has verified, so an
+     unsigned flood can't burn a partner's budget, and a bad signature never reveals whether
+     the key exists (it gets the uniform 401 first).
+   - Limit: `PartnerApiKey.RateLimitPerMin` (default 600, bounds 10–6000), read with the key in
+     the authentication lookup; no extra query.
+   - Store: the same bounded fixed-window store (`BoundedMemoryStore`, keys bounded by the number
+     of keys); the limit per request comes from the key row (`limit: (req) => req.partnerKey.rateLimitPerMin`).
+   - Refusal: 429 `RATE_LIMITED` with `Retry-After` (seconds to the window's end) and the
+     `RateLimit` header; logged to `PartnerRequestLog` with status 429.
+   - Retried writes: a replay served from the idempotency store still counts (it costs a lookup).
+   - Several instances: each enforces the full limit, so the effective limit is N × the setting;
+     the admin screen says so, and the client sets it with their instance count in mind.
 
 ## Endpoints (generic)
 

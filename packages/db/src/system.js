@@ -513,16 +513,43 @@ function loadPlatformAdmin(userId) {
   });
 }
 
+// A5.5: every anonymous customer-app request resolves its host, so the answer is kept in a small
+// LRU for HOST_CACHE_TTL_MS. A domain or tenant-status change reaches the customer app within
+// that TTL (booking and backoffice are separate processes; nothing to invalidate across them).
+const HOST_CACHE_TTL_MS = 45 * 1000;
+const HOST_CACHE_MAX = 1000;
+let hostCache = { entries: new Map(), max: HOST_CACHE_MAX, now: Date.now };
+
+/** Tests and shutdown: empty the host cache (optionally with another size or clock). */
+function clearHostCache({ max = HOST_CACHE_MAX, now = Date.now } = {}) {
+  hostCache = { entries: new Map(), max, now };
+}
+
 /** Customer app: request host → tenant (Week 5). null if the host is unknown or suspended. */
-function resolveTenantByHost(host) {
-  return withSystemContext('tenant:resolve-host', async () => {
-    const [row] = await select(
-      `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
+async function resolveTenantByHost(host) {
+  const c = hostCache;
+  const hit = c.entries.get(host);
+  if (hit && hit.expiresAt > c.now()) {
+    c.entries.delete(host); // re-insert: Map order is the LRU order
+    c.entries.set(host, hit);
+    return hit.tenantId;
+  }
+  const tenantId = await withSystemContext(
+    'tenant:resolve-host',
+    async () => {
+      const [row] = await select(
+        `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
         WHERE d.Host = CAST(:host AS VARCHAR(254)) AND t.Status = 'ACTIVE'`,
-      { host },
-    );
-    return row ? row.TenantId : null;
-  });
+        { host },
+      );
+      return row ? row.TenantId : null;
+    },
+    { level: 'debug' }, // one per uncached host: routine, not an audit event
+  );
+  c.entries.delete(host);
+  c.entries.set(host, { tenantId, expiresAt: c.now() + HOST_CACHE_TTL_MS });
+  while (c.entries.size > c.max) c.entries.delete(c.entries.keys().next().value);
+  return tenantId;
 }
 
 /** The AuditLog insert, inside whatever transaction is open (A35 folds it into the write). */
@@ -577,5 +604,7 @@ module.exports = {
   consumePasswordReset,
   loadPlatformAdmin,
   resolveTenantByHost,
+  clearHostCache,
+  HOST_CACHE_TTL_MS,
   recordAuthAudit,
 };

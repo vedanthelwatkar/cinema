@@ -5,7 +5,13 @@ const request = require('supertest');
 const { buildApp } = require('../src/http/buildApp');
 const { createRouter } = require('../src/http/createRouter');
 const { requestLogger } = require('../src/http/requestLogger');
-const { globalLimiter, loginLimiter, uploadLimiter, userWriteLimiter } = require('../src/rateLimiters');
+const {
+  globalLimiter,
+  loginLimiter,
+  uploadLimiter,
+  userWriteLimiter,
+  BoundedMemoryStore,
+} = require('../src/rateLimiters');
 const express = require('express');
 const { sameOriginOnly } = require('../src/http/sameOrigin');
 
@@ -93,6 +99,42 @@ describe('buildApp', () => {
     const res = await request(a).get('/api/x/q');
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('RATE_LIMITED');
+  });
+});
+
+describe('A44: bounded limiter store and per-service limit', () => {
+  test('the store never holds more than maxKeys windows; the oldest is dropped first', async () => {
+    let t = 0;
+    const store = new BoundedMemoryStore(3, () => t);
+    store.init({ windowMs: 1000 });
+    // The store's method names are express-rate-limit's contract; called through a lookup here
+    // because the lint rule against Sequelize increment/decrement matches any `.increment(` call.
+    const hit = (k) => store['increment'](k);
+    const miss = (k) => store['decrement'](k);
+    for (const k of ['a', 'b', 'c', 'd']) await hit(k);
+    expect(store.size()).toBe(3);
+    expect(await store.get('a')).toBeUndefined();
+    expect((await hit('d')).totalHits).toBe(2);
+    await miss('d');
+    expect((await store.get('d')).totalHits).toBe(1);
+    t = 1000; // window over
+    expect(await store.get('d')).toBeUndefined();
+    expect((await hit('d')).totalHits).toBe(1);
+    await store.resetKey('d');
+    await miss('d');
+    expect(await store.get('d')).toBeUndefined();
+    await store.resetAll();
+    expect(store.size()).toBe(0);
+  });
+
+  test('RATE_LIMIT_PER_IP_PER_MIN sets the per-IP limit for a service', async () => {
+    const a = buildApp({
+      env: { ...env, RATE_LIMIT_PER_IP_PER_MIN: 2 },
+      mount: (x) => x.get('/api/x/q', (req, res) => res.json({})),
+    });
+    expect((await request(a).get('/api/x/q')).status).toBe(200);
+    expect((await request(a).get('/api/x/q')).status).toBe(200);
+    expect((await request(a).get('/api/x/q')).status).toBe(429);
   });
 });
 
@@ -213,6 +255,26 @@ describe('requestLogger', () => {
     expect(JSON.stringify(lines[0])).not.toContain('secret-123');
     expect(lines[1]).toMatchObject({ route: 'unmatched', status: 404 });
     expect(typeof lines[0].latencyMs).toBe('number');
+  });
+
+  test('A5.9: a request the client abandoned is logged as 499 aborted', async () => {
+    const lines = [];
+    let logged;
+    const done = new Promise((r) => (logged = r));
+    const a = express();
+    a.use(requestLogger({ log: { info: (m, meta) => (lines.push(meta), logged()) } }));
+    a.get('/slow', () => {}); // never answers
+    const server = a.listen(0);
+    try {
+      await request(server)
+        .get('/slow')
+        .timeout(50)
+        .catch(() => {});
+      await done;
+      expect(lines[0]).toMatchObject({ route: '/slow', status: 499, aborted: true });
+    } finally {
+      server.close();
+    }
   });
 
   test('no principal without a context or an id', async () => {

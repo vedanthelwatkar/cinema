@@ -68,6 +68,9 @@ const parts = {
     // A5.2: requests handled at once per process; more get 503 + Retry-After before their body
     // is read. Size it to roughly 2-5 times DB_POOL_MAX (docs/architecture.md → Capacity).
     MAX_IN_FLIGHT_REQUESTS: Joi.number().integer().min(1).max(10000).default(200),
+    // A44: the per-IP limit in front of every route (booking and partner raise it: NAT'd POS
+    // terminals and channel partners).
+    RATE_LIMIT_PER_IP_PER_MIN: Joi.number().integer().min(10).max(100000).default(300),
   },
   db: {
     DB_HOST: Joi.string().required(),

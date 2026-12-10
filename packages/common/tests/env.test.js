@@ -190,6 +190,7 @@ describe('env', () => {
       DB_POOL_IDLE_MS: 60000,
       DB_CONNECT_TIMEOUT_MS: 10000,
       MAX_IN_FLIGHT_REQUESTS: 200,
+      RATE_LIMIT_PER_IP_PER_MIN: 300,
     });
     const booking = loadEnv(
       [parts.base, parts.db],

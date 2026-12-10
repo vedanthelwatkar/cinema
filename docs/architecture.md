@@ -100,6 +100,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
 | `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
 | `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |
+| `RATE_LIMIT_PER_IP_PER_MIN` | per process, 300 (booking 1200, partner 6000); see tenancy-and-security.md → Rate limiting (A44) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |
 | `JWT_STAFF_PUBLIC_KEY_PATH` | every service (verify staff tokens) |

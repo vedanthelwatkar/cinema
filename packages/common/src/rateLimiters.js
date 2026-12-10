@@ -4,10 +4,81 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { RateLimitedError } = require('./errors');
 
-function limiter({ windowMs, limit, keyGenerator, skipSuccessfulRequests = false }) {
+const MAX_KEYS = 50000;
+
+/**
+ * A44: express-rate-limit's MemoryStore keeps every key seen in a window, so a flood from many
+ * addresses grows the heap without bound. This fixed-window store holds at most maxKeys; past it
+ * the oldest windows are dropped (those clients start a fresh window: a flood from more than
+ * maxKeys addresses is a distributed attack, which belongs to the proxy/firewall in front).
+ */
+class BoundedMemoryStore {
+  constructor(maxKeys = MAX_KEYS, now = Date.now) {
+    this.maxKeys = maxKeys;
+    this.now = now;
+    this.windows = new Map();
+    this.localKeys = true;
+  }
+
+  init(options) {
+    this.windowMs = options.windowMs;
+  }
+
+  live(key) {
+    const w = this.windows.get(key);
+    if (w && w.resetAt <= this.now()) {
+      this.windows.delete(key);
+      return undefined;
+    }
+    return w;
+  }
+
+  async get(key) {
+    const w = this.live(key);
+    return w ? { totalHits: w.hits, resetTime: new Date(w.resetAt) } : undefined;
+  }
+
+  async increment(key) {
+    let w = this.live(key);
+    if (!w) {
+      w = { hits: 0, resetAt: this.now() + this.windowMs };
+      this.windows.set(key, w);
+      while (this.windows.size > this.maxKeys) this.windows.delete(this.windows.keys().next().value);
+    }
+    w.hits += 1;
+    return { totalHits: w.hits, resetTime: new Date(w.resetAt) };
+  }
+
+  async decrement(key) {
+    const w = this.live(key);
+    if (w && w.hits > 0) w.hits -= 1;
+  }
+
+  async resetKey(key) {
+    this.windows.delete(key);
+  }
+
+  async resetAll() {
+    this.windows.clear();
+  }
+
+  size() {
+    return this.windows.size;
+  }
+}
+
+function limiter({
+  windowMs,
+  limit,
+  keyGenerator,
+  skipSuccessfulRequests = false,
+  maxKeys = MAX_KEYS,
+  store,
+}) {
   return rateLimit({
     windowMs,
     limit,
+    store: store || new BoundedMemoryStore(maxKeys),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skipSuccessfulRequests,
@@ -18,7 +89,11 @@ function limiter({ windowMs, limit, keyGenerator, skipSuccessfulRequests = false
 
 const MIN = 60 * 1000;
 
-/** 300 requests / minute per IP. */
+/**
+ * Requests / minute per IP (A44): RATE_LIMIT_PER_IP_PER_MIN, 300 by default; booking and partner
+ * raise it because POS terminals and channel partners share a few NAT addresses. Partner traffic
+ * gets its real limit per API key in Week 5 (docs/partner-api.md → Rate limits).
+ */
 const globalLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
 /** 30 login attempts / 15 minutes per IP (account lockout lives in the User row). */
 const loginLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
@@ -55,4 +130,11 @@ const userWriteLimiter = (opts = {}) =>
     ...opts,
   });
 
-module.exports = { globalLimiter, loginLimiter, uploadLimiter, userWriteLimiter };
+module.exports = {
+  globalLimiter,
+  loginLimiter,
+  uploadLimiter,
+  userWriteLimiter,
+  BoundedMemoryStore,
+  MAX_KEYS,
+};

@@ -130,12 +130,13 @@ function withTransaction(ctx, fn) {
 /**
  * Run fn with the RLS Bypass key set. Every call is logged with its reason.
  * @param {string} reason short, grep-able reason, e.g. 'auth:login-lookup'
+ * @param {{ level?: 'info'|'debug' }} [opts] A56: hot, routine lookups (host → tenant) log at debug
  */
-function withSystemContext(reason, fn) {
+function withSystemContext(reason, fn, { level = 'info' } = {}) {
   if (typeof reason !== 'string' || !reason.trim()) {
     return Promise.reject(new Error('withSystemContext requires a reason'));
   }
-  state.logger().info('rls bypass', { reason });
+  state.logger()[level === 'debug' ? 'debug' : 'info']('rls bypass', { reason });
   return run({ tenantId: null, system: true, reason }, fn);
 }
 
