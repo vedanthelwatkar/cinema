@@ -295,14 +295,30 @@ describe('staff auth', () => {
     expect((await login(email, newPassword)).status).toBe(200);
   });
 
-  test('10 failures lock the account; the right password is refused while locked', async () => {
+  test('one IP is slowed down after a few failures; a concurrent burst from many IPs locks the account (A2.2, A9)', async () => {
     const lockEmail = `lock-${suffix()}@example.test`;
     await request(app)
       .post('/api/admin/platform/tenants')
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`k-${suffix()}`, lockEmail));
-    for (let i = 0; i < 10; i += 1) expect((await login(lockEmail, 'wrong password!!')).status).toBe(401);
-    expect((await login(lockEmail, password)).status).toBe(401);
+    const from = (ip, pw) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send({ email: lockEmail, password: pw });
+    for (let i = 0; i < 5; i += 1) expect((await from('10.9.0.1', 'wrong password!!')).status).toBe(401);
+    expect((await from('10.9.0.1', password)).status).toBe(401); // throttled, even with the right password
+    expect((await from('10.9.0.2', password)).status).toBe(200); // another IP: fine, and it resets the count
+    // A9: every attempt is counted before its password check, so a burst can't overshoot the lock.
+    const burst = Array.from({ length: 60 }, (_, i) =>
+      from(`10.8.${Math.floor(i / 200)}.${i % 200}`, 'wrong password!!'),
+    );
+    for (const res of await Promise.all(burst)) expect(res.status).toBe(401);
+    const [{ FailedLoginCount: n }] = await withSystemContext('test:lock-count', () =>
+      sql('SELECT FailedLoginCount FROM dbo.[User] WHERE Email = :e', { e: lockEmail }),
+    );
+    expect(n).toBe(60);
+    expect((await from('10.7.0.1', password)).status).toBe(401); // locked account-wide
   });
 });
 

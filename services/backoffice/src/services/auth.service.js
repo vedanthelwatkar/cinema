@@ -13,6 +13,7 @@ const {
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
 const { seal } = require('@cbp/common/secretBox');
+const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
 const {
   UnauthenticatedError,
   ForbiddenError,
@@ -29,10 +30,11 @@ const INVALID_LOGIN = 'Invalid email or password.';
 /**
  * @param {object} deps
  * @param {{ signAccess: Function }} deps.tokens
+ * @param {object} [deps.throttle] per (account, IP) login delay (A2.2); tests pass their own
  * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS,
  *   REFRESH_FAMILY_MAX_AGE_SECONDS, ADMIN_APP_URL, NODE_ENV)
  */
-function createAuthService({ tokens, env }) {
+function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
   const familyMaxAge = env.REFRESH_FAMILY_MAX_AGE_SECONDS;
 
@@ -47,13 +49,25 @@ function createAuthService({ tokens, env }) {
   }
 
   async function login({ email, password }, meta) {
+    // A2.2: one IP gets a few free failures per account, then a doubling delay (in memory).
+    const throttleKey = throttle.keyOf(email, meta.ip);
+    const gate = throttle.check(throttleKey);
     const user = await system.findStaffForLogin(email);
+    // A9: the attempt is counted before the password is checked (unknown accounts run the same
+    // kind of transaction, A2.10). A throttled IP doesn't count against the account.
+    const attempt = gate.allowed
+      ? await system.beginLoginAttempt({
+          userId: user ? user.Id : null,
+          tenantId: user ? user.TenantId : null,
+        })
+      : { allowed: false, lockedNow: false, repeated: false };
     // bcrypt ignores bytes past 72: such a password can never be the stored one, so refuse it
-    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown
-    // accounts and over-long passwords take as long as wrong passwords.
+    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown,
+    // locked and throttled accounts and over-long passwords take as long as wrong passwords.
     const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
-    const hash = user && !tooLong ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
-    const ok = (await verifyPassword(password, hash, env.BCRYPT_COST)) && !tooLong;
+    const usable = user && !tooLong && gate.allowed && attempt.allowed;
+    const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
+    const ok = (await verifyPassword(password, hash, env.BCRYPT_COST)) && usable;
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,
@@ -63,20 +77,26 @@ function createAuthService({ tokens, env }) {
         ip: meta.ip,
         requestId: meta.requestId,
       });
+    const refuse = async (reason) => {
+      throttle.fail(throttleKey);
+      await audit('LOGIN_FAILED', { reason });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    };
 
-    if (!user) {
-      await audit('LOGIN_FAILED', { reason: 'unknown_account' });
-      throw new UnauthenticatedError(INVALID_LOGIN);
+    if (attempt.lockedNow) {
+      // An account lock is either a real user forgetting or an attack from many addresses.
+      const log = attempt.repeated ? logger.error : logger.warn;
+      log.call(logger, attempt.repeated ? 'account locked again within 24 h' : 'account locked', {
+        userId: user.Id,
+        tenantId: user.TenantId,
+        requestId: meta.requestId,
+      });
+      await audit('ACCOUNT_LOCKED', { repeated: attempt.repeated });
     }
-    if (user.IsLocked) {
-      await audit('LOGIN_FAILED', { reason: 'locked' });
-      throw new UnauthenticatedError(INVALID_LOGIN);
-    }
-    if (!ok) {
-      const { locked } = await system.recordLoginFailure({ userId: user.Id, tenantId: user.TenantId });
-      await audit('LOGIN_FAILED', { reason: 'bad_password', locked });
-      throw new UnauthenticatedError(INVALID_LOGIN);
-    }
+    if (!gate.allowed) await refuse('throttled');
+    if (!user) await refuse('unknown_account');
+    if (!attempt.allowed) await refuse('locked');
+    if (!ok) await refuse('bad_password');
     if (user.Status !== 'ACTIVE' || (!user.IsPlatformAdmin && user.TenantStatus !== 'ACTIVE')) {
       // Same 401 as a wrong password: a distinct answer would confirm the password is right.
       await audit('LOGIN_FAILED', { reason: 'inactive' });
@@ -105,6 +125,7 @@ function createAuthService({ tokens, env }) {
       await audit('LOGIN_FAILED', { reason: 'changed_concurrently' });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
+    throttle.succeed(throttleKey);
     const access = issueAccess(user, completed.tokenVersion);
     return {
       refreshToken: refresh.raw,

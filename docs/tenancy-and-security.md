@@ -159,8 +159,14 @@ WITH (STATE = ON);
   logout, reuse and reset write their audit row in the same transaction as the change (A35).
 - `authenticate` reloads the user/customer each request (status, roles, cinemas)
   so deactivation and permission changes are immediate.
-- Login throttling: per IP (flood guard) and per account (10 failures / 15 min →
-  temporary lock). Unknown account and wrong password return the same 401 and
+- Login throttling (A2.2, A9): per IP (flood guard, 30 / 15 min); per (account, IP) in
+  memory (5 free failures, then each attempt waits 1 s, 2 s, 4 s … up to 15 min after the
+  previous failure, so one address can't lock a real user out); per account in the DB (more
+  than 50 attempts in 15 min → locked 15 min). The DB counts each attempt *before* the password
+  is checked, in one UPDATE, so a concurrent burst can't overshoot the lock; a successful login
+  resets it. The attempt that locks an account is audited (`ACCOUNT_LOCKED`) and logged as a
+  warning, or as an error when the account was already locked in the last 24 hours (alert on
+  it). Unknown account and wrong password return the same 401 and
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
@@ -288,13 +294,18 @@ because it's stored in the `User` row, not memory.
 | Login per IP | 30 / 15 min |
 | Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
 | Reset-password per IP | 30 / 15 min |
-| Login per account | 10 failures → lock 15 min (DB) |
+| Login per account and IP | 5 failures, then a doubling delay up to 15 min (memory) |
+| Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
-Node ports must not be exposed directly.
+Node ports must not be exposed directly. Set `TRUST_PROXY` to the exact number of proxies in
+front of the services (e.g. 2 for a load balancer plus IIS ARR) (A2.15): one too few and every
+client shares the proxy's address, so one bucket (and one login throttle) serves everybody; one
+too many and a client can pick its own address with `X-Forwarded-For`. Check it at deploy by
+logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 
 ## Uploads (local shared folder)
 

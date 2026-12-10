@@ -217,8 +217,8 @@ describe('D13 / F3: pre-tenant auth writes for tenant users run under RLS', () =
       ),
     );
     expect(n[1]).toBe(0);
-    const failure = await system.recordLoginFailure({ userId: user.Id, tenantId: B.id });
-    expect(failure).toEqual({ locked: false });
+    const failure = await system.beginLoginAttempt({ userId: user.Id, tenantId: B.id });
+    expect(failure).toEqual({ allowed: false, lockedNow: false, repeated: false }); // no row in B
     const [after] = await withSystemContext('test:f3', () =>
       select('SELECT FailedLoginCount FROM dbo.[User] WHERE Id = :id', { id: user.Id }),
     );

@@ -39,7 +39,7 @@ const tenantWrites = [
         ttlSeconds: 60,
       }),
   ],
-  ['recordLoginFailure', () => system.recordLoginFailure({ userId: 1, tenantId: 10 })],
+  ['beginLoginAttempt', () => system.beginLoginAttempt({ userId: 1, tenantId: 10 })],
   [
     'rotateRefreshToken',
     () =>

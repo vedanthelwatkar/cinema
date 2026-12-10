@@ -14,7 +14,9 @@ const { QueryTypes } = require('sequelize');
 const { withSystemContext, withTransaction } = require('./context');
 const state = require('./state');
 
-const LOCKOUT_THRESHOLD = 10;
+// Account-wide lock (A2.2): above what one IP can reach through the per-(account, IP) delay
+// (@cbp/common/auth/loginThrottle), so only a distributed attack locks a real user out.
+const LOCKOUT_THRESHOLD = 50;
 const LOCKOUT_WINDOW_MINUTES = 15;
 const LOCKOUT_MINUTES = 15;
 
@@ -53,25 +55,36 @@ function findStaffForLogin(email) {
 }
 
 /**
- * One conditional UPDATE (no read-then-write): count the failure inside a rolling 15-minute
- * window and lock for 15 minutes on the 10th. Returns { locked }.
+ * A9: count the attempt BEFORE the password is checked, in one conditional UPDATE, so a burst of
+ * concurrent requests can't all pass a lock check made before any of them fails. Successful
+ * logins reset the count (completeLogin). More than LOCKOUT_THRESHOLD attempts in the rolling
+ * window lock the account for LOCKOUT_MINUTES.
+ * With userId null (unknown account) the same kind of transaction runs and changes nothing, so
+ * known and unknown accounts cost the same round trips (A2.10).
+ * Returns { allowed, lockedNow, repeated }: lockedNow when this attempt set the lock, repeated
+ * when the account was already locked within the last 24 hours (an alert, A2.2).
  */
-function recordLoginFailure({ userId, tenantId }) {
-  return writeFor(tenantId, 'auth:login-failure', async () => {
+function beginLoginAttempt({ userId, tenantId }) {
+  if (userId === null || userId === undefined)
+    return withSystemContext('auth:login-attempt', async () => {
+      await update('UPDATE dbo.[User] SET FailedLoginCount = FailedLoginCount WHERE Id = -1', {});
+      return { allowed: false, lockedNow: false, repeated: false };
+    });
+  return writeFor(tenantId, 'auth:login-attempt', async () => {
     const [row] = await select(
       `UPDATE dbo.[User]
-          SET FailedLoginCount = CASE WHEN FailedWindowStartUtc IS NULL
-                                        OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
-                                      THEN 1 ELSE FailedLoginCount + 1 END,
-              FailedWindowStartUtc = CASE WHEN FailedWindowStartUtc IS NULL
-                                            OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
-                                          THEN SYSUTCDATETIME() ELSE FailedWindowStartUtc END,
-              LockedUntilUtc = CASE WHEN (CASE WHEN FailedWindowStartUtc IS NULL
-                                                 OR FailedWindowStartUtc <= DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
-                                               THEN 1 ELSE FailedLoginCount + 1 END) >= :threshold
+          SET FailedLoginCount = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
+                                      THEN FailedLoginCount + 1 ELSE 1 END,
+              FailedWindowStartUtc = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
+                                          THEN FailedWindowStartUtc ELSE SYSUTCDATETIME() END,
+              LockedUntilUtc = CASE WHEN LockedUntilUtc > SYSUTCDATETIME() THEN LockedUntilUtc
+                                    WHEN (CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
+                                               THEN FailedLoginCount + 1 ELSE 1 END) > :threshold
                                     THEN DATEADD(MINUTE, :lockMinutes, SYSUTCDATETIME())
                                     ELSE LockedUntilUtc END
-       OUTPUT CASE WHEN INSERTED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS locked
+       OUTPUT CASE WHEN INSERTED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS locked,
+              CASE WHEN DELETED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS wasLocked,
+              CASE WHEN DELETED.LockedUntilUtc > DATEADD(HOUR, -24, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS lockedLately
         WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
       {
         userId,
@@ -81,7 +94,9 @@ function recordLoginFailure({ userId, tenantId }) {
         lockMinutes: LOCKOUT_MINUTES,
       },
     );
-    return { locked: Boolean(row && row.locked) };
+    if (!row) return { allowed: false, lockedNow: false, repeated: false };
+    const lockedNow = Boolean(row.locked) && !row.wasLocked;
+    return { allowed: !row.locked, lockedNow, repeated: lockedNow && Boolean(row.lockedLately) };
   });
 }
 
@@ -524,7 +539,7 @@ module.exports = {
   LOCKOUT_WINDOW_MINUTES,
   LOCKOUT_MINUTES,
   findStaffForLogin,
-  recordLoginFailure,
+  beginLoginAttempt,
   completeLogin,
   findRefreshToken,
   rotateRefreshToken,

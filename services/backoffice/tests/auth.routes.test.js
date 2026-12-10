@@ -28,7 +28,7 @@ beforeEach(() => {
   app = makeApp();
   system.recordAuthAudit.mockResolvedValue();
   system.completeLogin.mockResolvedValue({ tokenVersion: 3 });
-  system.recordLoginFailure.mockResolvedValue({ locked: false });
+  system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
   system.findPasswordResetUser.mockResolvedValue({ email: 'admin@a.test', tenantId: 10 });
 });
 
@@ -98,19 +98,65 @@ describe('POST /api/admin/auth/login', () => {
     const strip = (b) => ({ ...b.error, requestId: undefined });
     expect(strip(unknown.body)).toEqual(strip(wrong.body));
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(system.recordLoginFailure).toHaveBeenCalledWith({ userId: 1, tenantId: 10 });
+    // A9 / A2.10: both count the attempt first, in the same kind of transaction.
+    expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: 1, tenantId: 10 });
+    expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: null, tenantId: null });
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'LOGIN_FAILED', tenantId: null }),
     );
   });
 
   test('401 while locked, even with the right password; no refresh token issued', async () => {
-    system.findStaffForLogin.mockResolvedValue(userRow({ IsLocked: 1 }));
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    system.beginLoginAttempt.mockResolvedValue({ allowed: false, lockedNow: false, repeated: false });
     const res = await request(app)
       .post('/api/admin/auth/login')
       .send({ email: 'admin@a.test', password: PASSWORD });
     expect(res.status).toBe(401);
     expect(system.completeLogin).not.toHaveBeenCalled();
+  });
+
+  test('A2.2: the attempt that locks the account is audited, and a repeat lock is logged as an error', async () => {
+    const { logger } = require('@cbp/common/logger');
+    const error = jest.spyOn(logger, 'error');
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    system.beginLoginAttempt.mockResolvedValue({ allowed: false, lockedNow: true, repeated: true });
+    const res = await request(app)
+      .post('/api/admin/auth/login')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(res.status).toBe(401);
+    expect(system.recordAuthAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ACCOUNT_LOCKED', details: { repeated: true } }),
+    );
+    expect(error).toHaveBeenCalledWith(
+      'account locked again within 24 h',
+      expect.objectContaining({ userId: 1 }),
+    );
+  });
+
+  test('A2.2: after a few failures one IP must wait; another IP is not affected; the DB counter is untouched', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const from = (ip) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send({ email: 'admin@a.test', password: 'not the password' });
+    for (let i = 0; i < 5; i += 1) expect((await from('10.0.0.1')).status).toBe(401);
+    const calls = system.beginLoginAttempt.mock.calls.length;
+    const throttled = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.0.1')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(throttled.status).toBe(401); // even the right password waits
+    expect(system.beginLoginAttempt.mock.calls.length).toBe(calls);
+    expect(system.recordAuthAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { reason: 'throttled' } }),
+    );
+    const other = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.0.2')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(other.status).toBe(200);
   });
 
   test('session only via the compare-and-set on the verified hash; losing it (reset/lock in between) → 401', async () => {
