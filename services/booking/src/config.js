@@ -8,7 +8,16 @@ function loadConfig(source) {
     loadDotEnv(path.resolve(__dirname, '..', '.env'));
   }
   return loadEnv(
-    [parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.credentials, parts.smtp, parts.booking],
+    [
+      parts.base,
+      parts.db,
+      parts.jwtVerify,
+      parts.customerKeys,
+      parts.sessions,
+      parts.credentials,
+      parts.smtp,
+      parts.booking,
+    ],
     source || process.env,
   );
 }

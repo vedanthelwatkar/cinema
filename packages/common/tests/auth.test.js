@@ -1,5 +1,5 @@
 'use strict';
-const { generateKeyPairSync } = require('node:crypto');
+const { generateKeyPairSync, createPublicKey } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const {
   passwordProblems,
@@ -11,7 +11,7 @@ const {
   MAX_BYTES,
 } = require('../src/auth/passwords');
 const { configureHashPool, poolStats } = require('../src/auth/hashPool');
-const { createTokenService, newOpaqueToken, sha256 } = require('../src/auth/tokens');
+const { createTokenService, kidOf, newOpaqueToken, sha256 } = require('../src/auth/tokens');
 
 describe('password policy', () => {
   test.each([
@@ -77,7 +77,12 @@ describe('tokens', () => {
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
     });
   const { privateKey, publicKey } = pair();
-  const svc = createTokenService({ privateKey, publicKey, issuer: 'cbp', accessTtlSeconds: 900 });
+  const svc = createTokenService({
+    audiences: { staff: { privateKey, publicKey } },
+    issuer: 'cbp',
+    accessTtlSeconds: 900,
+  });
+  const kid = kidOf('staff', createPublicKey(publicKey));
 
   test('RS256 round trip with claims; wrong audience rejected', () => {
     const { token, expiresIn } = svc.signAccess({
@@ -97,6 +102,7 @@ describe('tokens', () => {
     for (const tid of [0, -3]) {
       const bad = jwt.sign({ typ: 'staff', tid }, privateKey, {
         algorithm: 'RS256',
+        keyid: kid,
         subject: '5',
         audience: 'staff',
         issuer: 'cbp',
@@ -109,6 +115,7 @@ describe('tokens', () => {
     const sign = (claims, opts = {}) =>
       jwt.sign({ typ: 'staff', tid: 10, ...claims }, privateKey, {
         algorithm: 'RS256',
+        keyid: kid,
         subject: '5',
         audience: 'staff',
         issuer: 'cbp',
@@ -128,8 +135,7 @@ describe('tokens', () => {
   test('token signed by another key, HS256 with the public key as secret, or expired → rejected', () => {
     const other = pair();
     const foreign = createTokenService({
-      privateKey: other.privateKey,
-      publicKey: other.publicKey,
+      audiences: { staff: { privateKey: other.privateKey, publicKey: other.publicKey } },
       issuer: 'cbp',
       accessTtlSeconds: 900,
     });
@@ -153,6 +159,88 @@ describe('tokens', () => {
       issuer: 'cbp',
     });
     expect(() => svc.verifyAccess(expired, 'staff')).toThrow();
+  });
+
+  test('A2.3: one key pair per audience; a token signed with the customer key never passes as staff', () => {
+    const cust = pair();
+    const both = createTokenService({
+      audiences: {
+        staff: { publicKey },
+        customer: { privateKey: cust.privateKey, publicKey: cust.publicKey },
+      },
+      issuer: 'cbp',
+      accessTtlSeconds: 900,
+    });
+    const c = both.signAccess({ userId: 5, tenantId: 10, typ: 'customer', aud: 'customer', tokenVersion: 0 });
+    expect(jwt.decode(c.token, { complete: true }).header.kid).toMatch(/^customer-/);
+    expect(both.verifyAccess(c.token, 'customer').userId).toBe(5);
+    // A leaked customer key forging a staff token: right claims, wrong key set → 401.
+    const forged = jwt.sign({ typ: 'staff', tid: null, ver: 0 }, cust.privateKey, {
+      algorithm: 'RS256',
+      keyid: kidOf('customer', createPublicKey(cust.publicKey)),
+      subject: '1',
+      audience: 'staff',
+      issuer: 'cbp',
+      expiresIn: 60,
+    });
+    expect(() => both.verifyAccess(forged, 'staff')).toThrow();
+    // No staff private key here: this service can't mint staff tokens.
+    expect(() =>
+      both.signAccess({ userId: 1, tenantId: null, typ: 'staff', aud: 'staff', tokenVersion: 0 }),
+    ).toThrow(/cannot mint staff/);
+    // A token without a kid is refused.
+    const bare = jwt.sign({ typ: 'staff', tid: 10, ver: 0 }, privateKey, {
+      algorithm: 'RS256',
+      subject: '5',
+      audience: 'staff',
+      issuer: 'cbp',
+      expiresIn: 60,
+    });
+    expect(() => svc.verifyAccess(bare, 'staff')).toThrow();
+  });
+
+  test('A17: rotation keeps the previous key verifying; bad or mismatched keys fail at boot', () => {
+    const next = pair();
+    const rotated = createTokenService({
+      audiences: {
+        staff: { privateKey: next.privateKey, publicKey: next.publicKey, previousPublicKey: publicKey },
+      },
+      issuer: 'cbp',
+      accessTtlSeconds: 900,
+    });
+    const old = svc.signAccess({
+      userId: 5,
+      tenantId: 10,
+      typ: 'staff',
+      aud: 'staff',
+      tokenVersion: 0,
+    }).token;
+    expect(rotated.verifyAccess(old, 'staff').userId).toBe(5);
+    const fresh = rotated.signAccess({
+      userId: 5,
+      tenantId: 10,
+      typ: 'staff',
+      aud: 'staff',
+      tokenVersion: 0,
+    });
+    expect(rotated.verifyAccess(fresh.token, 'staff').userId).toBe(5);
+    expect(() => svc.verifyAccess(fresh.token, 'staff')).toThrow();
+    const make = (pems) => () =>
+      createTokenService({ audiences: { staff: pems }, issuer: 'cbp', accessTtlSeconds: 900 });
+    expect(make({ privateKey: next.privateKey, publicKey })).toThrow(/does not match/);
+    expect(make({ publicKey: 'not a key' })).toThrow(/not a public key/);
+    const small = generateKeyPairSync('rsa', {
+      modulusLength: 1024,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    expect(make({ publicKey: small.publicKey })).toThrow(/shorter than 2048/);
+    const ec = generateKeyPairSync('ec', {
+      namedCurve: 'P-256',
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    expect(make({ publicKey: ec.publicKey })).toThrow(/not an RSA key/);
   });
 
   test('opaque tokens are 256-bit hex and hashed with sha256', () => {

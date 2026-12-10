@@ -16,7 +16,11 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
 });
 
-const tokens = createTokenService({ privateKey, publicKey, issuer: 'cbp', accessTtlSeconds: 900 });
+const tokens = createTokenService({
+  audiences: { staff: { privateKey, publicKey } },
+  issuer: 'cbp',
+  accessTtlSeconds: 900,
+});
 
 const ADMIN_ORIGIN = 'http://admin.test';
 /** What the admin app sends on the cookie-only routes (A7). */
@@ -24,21 +28,32 @@ const SAME_ORIGIN = { Origin: ADMIN_ORIGIN, 'Content-Type': 'application/json' }
 
 function makeEnv(extra = {}) {
   const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-uploads-'));
-  return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.upload, parts.credentials], {
-    NODE_ENV: 'test',
-    PORT: '1',
-    CORS_ALLOWED_ORIGINS: ADMIN_ORIGIN,
-    DB_HOST: 'unused',
-    DB_NAME: 'unused',
-    DB_USER: 'unused',
-    DB_PASSWORD: 'unused',
-    JWT_PUBLIC_KEY_PATH: '/unused',
-    JWT_PRIVATE_KEY_PATH: '/unused',
-    BCRYPT_COST: '4',
-    UPLOAD_ROOT: uploadRoot,
-    MAX_UPLOAD_MB: '1',
-    ...extra,
-  });
+  return loadEnv(
+    [
+      parts.base,
+      parts.db,
+      parts.jwtVerify,
+      parts.staffSigning,
+      parts.sessions,
+      parts.upload,
+      parts.credentials,
+    ],
+    {
+      NODE_ENV: 'test',
+      PORT: '1',
+      CORS_ALLOWED_ORIGINS: ADMIN_ORIGIN,
+      DB_HOST: 'unused',
+      DB_NAME: 'unused',
+      DB_USER: 'unused',
+      DB_PASSWORD: 'unused',
+      JWT_STAFF_PUBLIC_KEY_PATH: '/unused',
+      JWT_STAFF_PRIVATE_KEY_PATH: '/unused',
+      BCRYPT_COST: '4',
+      UPLOAD_ROOT: uploadRoot,
+      MAX_UPLOAD_MB: '1',
+      ...extra,
+    },
+  );
 }
 
 const all = ['delete', 'edit', 'read'];

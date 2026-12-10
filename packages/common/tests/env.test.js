@@ -72,12 +72,12 @@ describe('env', () => {
   });
 
   test('bcrypt cost must be at least 12 outside tests', () => {
-    const sign = { JWT_PRIVATE_KEY_PATH: '/k' };
-    expect(() => loadEnv([parts.base, parts.jwtSign], { ...base, ...sign, BCRYPT_COST: '10' })).toThrow(
+    const sign = {};
+    expect(() => loadEnv([parts.base, parts.sessions], { ...base, ...sign, BCRYPT_COST: '10' })).toThrow(
       /BCRYPT_COST/,
     );
     expect(
-      loadEnv([parts.base, parts.jwtSign], { ...base, ...sign, NODE_ENV: 'test', BCRYPT_COST: '4' })
+      loadEnv([parts.base, parts.sessions], { ...base, ...sign, NODE_ENV: 'test', BCRYPT_COST: '4' })
         .BCRYPT_COST,
     ).toBe(4);
   });
@@ -106,23 +106,22 @@ describe('env', () => {
       ...base,
       NODE_ENV: 'production',
       CORS_ALLOWED_ORIGINS: 'https://admin.example.test',
-      JWT_PRIVATE_KEY_PATH: '/k',
     };
-    expect(() => loadEnv([parts.base, parts.jwtSign], prod)).toThrow(/ADMIN_APP_URL/);
+    expect(() => loadEnv([parts.base, parts.sessions], prod)).toThrow(/ADMIN_APP_URL/);
     expect(() =>
-      loadEnv([parts.base, parts.jwtSign], { ...prod, ADMIN_APP_URL: 'http://admin.example.test' }),
+      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'http://admin.example.test' }),
     ).toThrow(/ADMIN_APP_URL/);
     expect(
-      loadEnv([parts.base, parts.jwtSign], { ...prod, ADMIN_APP_URL: 'https://admin.example.test' })
+      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'https://admin.example.test' })
         .ADMIN_APP_URL,
     ).toBe('https://admin.example.test');
-    const dev = loadEnv([parts.base, parts.jwtSign], { ...base, JWT_PRIVATE_KEY_PATH: '/k' });
+    const dev = loadEnv([parts.base, parts.sessions], { ...base });
     expect(dev.ADMIN_APP_URL).toBe('http://localhost:5174');
   });
 
   test('A2.8: token lifetimes are bounded; a refresh family has an absolute lifetime', () => {
-    const sign = { ...base, JWT_PRIVATE_KEY_PATH: '/k', JWT_PUBLIC_KEY_PATH: '/p' };
-    const load = (extra) => loadEnv([parts.base, parts.jwtVerify, parts.jwtSign], { ...sign, ...extra });
+    const sign = { ...base, JWT_STAFF_PUBLIC_KEY_PATH: '/p' };
+    const load = (extra) => loadEnv([parts.base, parts.jwtVerify, parts.sessions], { ...sign, ...extra });
     expect(() => load({ ACCESS_TOKEN_TTL: '0s' })).toThrow(/ACCESS_TOKEN_TTL/);
     expect(() => load({ ACCESS_TOKEN_TTL: '30d' })).toThrow(/ACCESS_TOKEN_TTL/);
     expect(() => load({ REFRESH_TOKEN_TTL: '400d' })).toThrow(/REFRESH_TOKEN_TTL/);
@@ -152,5 +151,32 @@ describe('env', () => {
       process.env.NODE_ENV = saved;
       delete process.env.CBP_DOTENV_PROBE;
     }
+  });
+  test('A2.3: per-audience keys; the old single-key names are refused at boot', () => {
+    const staff = { ...base, JWT_STAFF_PUBLIC_KEY_PATH: '/sp', JWT_STAFF_PRIVATE_KEY_PATH: '/sk' };
+    expect(loadEnv([parts.base, parts.jwtVerify, parts.staffSigning], staff)).toMatchObject({
+      JWT_STAFF_PRIVATE_KEY_PATH: '/sk',
+    });
+    expect(() =>
+      loadEnv([parts.base, parts.jwtVerify, parts.staffSigning], { ...staff, JWT_PRIVATE_KEY_PATH: '/k' }),
+    ).toThrow(/JWT_PRIVATE_KEY_PATH" was renamed/);
+    expect(() => loadEnv([parts.base, parts.jwtVerify], { ...base, JWT_PUBLIC_KEY_PATH: '/p' })).toThrow(
+      /JWT_STAFF_PUBLIC_KEY_PATH/,
+    );
+    // booking: the customer pair, and no staff private key in its schema at all
+    const booking = loadEnv([parts.base, parts.jwtVerify, parts.customerKeys], {
+      ...base,
+      JWT_STAFF_PUBLIC_KEY_PATH: '/sp',
+      JWT_STAFF_PRIVATE_KEY_PATH: '/sk',
+      JWT_CUSTOMER_PUBLIC_KEY_PATH: '/cp',
+      JWT_CUSTOMER_PRIVATE_KEY_PATH: '/ck',
+    });
+    expect(booking).not.toHaveProperty('JWT_STAFF_PRIVATE_KEY_PATH');
+    expect(() =>
+      loadEnv([parts.base, parts.jwtVerify, parts.customerKeys], {
+        ...base,
+        JWT_STAFF_PUBLIC_KEY_PATH: '/sp',
+      }),
+    ).toThrow(/JWT_CUSTOMER_PRIVATE_KEY_PATH/);
   });
 });

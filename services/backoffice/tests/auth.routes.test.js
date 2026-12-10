@@ -534,8 +534,20 @@ describe('GET /api/admin/auth/me', () => {
     );
   });
 
-  test('a customer-audience token cannot call staff routes', async () => {
-    const t = tokens.signAccess({
+  test('a customer-audience token cannot call staff routes (A2.3: its own key pair)', async () => {
+    const { generateKeyPairSync } = require('node:crypto');
+    const { createTokenService } = require('@cbp/common/auth/tokens');
+    const cust = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const booking = createTokenService({
+      audiences: { customer: { privateKey: cust.privateKey, publicKey: cust.publicKey } },
+      issuer: 'cbp',
+      accessTtlSeconds: 900,
+    });
+    const t = booking.signAccess({
       userId: 1,
       tenantId: 10,
       typ: 'customer',

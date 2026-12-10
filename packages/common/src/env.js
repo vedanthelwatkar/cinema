@@ -31,6 +31,12 @@ const underStale = () =>
     .min(1000)
     .max(Joi.ref('IDEMPOTENCY_STALE_SECONDS', { adjust: (s) => Math.floor((s * 1000) / 3) }));
 
+/** A variable that was renamed: refuse it at boot so a stale config doesn't half-work. */
+const renamed = (to) =>
+  Joi.any()
+    .forbidden()
+    .messages({ 'any.unknown': `{#label} was renamed to ${to} (A2.3)` });
+
 const parts = {
   base: {
     // No default (A2.5): a production deploy that forgot it must not run with development rules
@@ -78,13 +84,28 @@ const parts = {
     DB_ENCRYPT: Joi.boolean().default(true),
     DB_TRUST_SERVER_CERTIFICATE: Joi.boolean().default(false),
   },
+  // A2.3: one key pair per audience. Every service verifies staff tokens; only backoffice holds
+  // the staff private key; only booking holds the customer pair. *_PREVIOUS_PUBLIC_KEY_PATH keeps
+  // tokens signed by the old key valid during a rotation (remove it after ACCESS_TOKEN_TTL).
   jwtVerify: {
-    JWT_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_STAFF_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_STAFF_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
+    JWT_PUBLIC_KEY_PATH: renamed('JWT_STAFF_PUBLIC_KEY_PATH'),
     JWT_ISSUER: Joi.string().max(100).default('cbp'),
     ACCESS_TOKEN_TTL: boundedDuration(60, 3600).default('15m'),
   },
-  jwtSign: {
-    JWT_PRIVATE_KEY_PATH: Joi.string().required(),
+  staffSigning: {
+    JWT_STAFF_PRIVATE_KEY_PATH: Joi.string().required(),
+    JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
+  },
+  customerKeys: {
+    JWT_CUSTOMER_PRIVATE_KEY_PATH: Joi.string().required(),
+    JWT_CUSTOMER_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
+    JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
+  },
+  // Services that log people in: refresh sessions, password hashing, emailed links.
+  sessions: {
     REFRESH_TOKEN_TTL: boundedDuration(3600, 90 * 86400).default('30d'),
     // A refresh family (one login) ends this long after the login, however often it rotates.
     REFRESH_FAMILY_MAX_AGE: boundedDuration(86400, 365 * 86400).default('90d'),

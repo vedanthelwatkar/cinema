@@ -99,8 +99,10 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
 | `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
-| `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
-| `JWT_PUBLIC_KEY_PATH` | every service (verify) |
+| `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |
+| `JWT_STAFF_PUBLIC_KEY_PATH` | every service (verify staff tokens) |
+| `JWT_CUSTOMER_PRIVATE_KEY_PATH`, `JWT_CUSTOMER_PUBLIC_KEY_PATH` | booking only (customer tokens): a leak from the internet-facing service can't mint staff or platform-admin tokens |
+| `JWT_STAFF_PREVIOUS_PUBLIC_KEY_PATH`, `JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH` | optional, during a key rotation: tokens name their key in `kid`, so tokens signed with the previous key keep verifying; remove after `ACCESS_TOKEN_TTL`. Keys are checked at boot: RSA ≥ 2048 bits and the private key matches the public key (A17). The old `JWT_PRIVATE_KEY_PATH` / `JWT_PUBLIC_KEY_PATH` are refused at boot |
 | `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m, 1m–60m), `REFRESH_TOKEN_TTL` (30d, 1h–90d) | bounded at boot (A2.8) |
 | `REFRESH_FAMILY_MAX_AGE` | default 90d (1d–365d, ≥ `REFRESH_TOKEN_TTL`): a login's refresh family ends this long after the login, however often it rotates |
 | `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |

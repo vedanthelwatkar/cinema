@@ -39,7 +39,7 @@ async function main() {
   const env = loadEnv([
     { NODE_ENV: parts.base.NODE_ENV, LOG_LEVEL: parts.base.LOG_LEVEL },
     parts.db,
-    { BCRYPT_COST: parts.jwtSign.BCRYPT_COST },
+    { BCRYPT_COST: parts.sessions.BCRYPT_COST },
   ]);
   const logger = configureLogger(env, 'create-platform-admin');
 
@@ -49,7 +49,7 @@ async function main() {
     process.env.PLATFORM_ADMIN_PASSWORD || (await ask('Password (not shown): ', { hidden: true }));
 
   const { error } = Joi.object({
-    email: Joi.string().email({ tlds: false }).max(254).required(),
+    email: Joi.string().email({ tlds: false, allowUnicode: false }).max(254).required(), // same rule as login (A17)
     name: Joi.string().min(2).max(150).required(),
   }).validate({ email, name });
   if (error) throw new Error(error.message);

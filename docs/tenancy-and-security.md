@@ -143,6 +143,11 @@ WITH (STATE = ON);
   stores the sentinel `!INVITED`, which no password matches (the compare still does the same
   work).
 - Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, ver, aud, iss, jti`.
+  One key pair per audience (A2.3, D56): the staff private key lives only on backoffice, the
+  customer pair only on booking; every service verifies staff tokens with the staff public key.
+  The header's `kid` (audience + key thumbprint) picks the key from **that audience's** set, so a
+  token signed with the customer key is refused as staff whatever its claims. Keys are
+  validated at boot (RSA ≥ 2048 bits, private matches public, A17).
   `ver` is the user's `TokenVersion` when the token was minted; the per-request principal reload
   refuses a token whose `ver` isn't current (D52). Logout, refresh-token reuse, email change,
   deactivation and password reset bump `TokenVersion`, so every access token already issued
