@@ -28,7 +28,9 @@ function listQuery(sortMap, defaultSort) {
 /** Validated query → Sequelize { limit, offset, order }. The column always comes from the allow-list. */
 function toFindOptions({ page, pageSize, sort }, sortMap, tieBreaker = 'Id') {
   const desc = sort.startsWith('-');
-  const column = sortMap[desc ? sort.slice(1) : sort];
+  const key = desc ? sort.slice(1) : sort;
+  // own keys only: 'constructor' or '__proto__' must not reach the prototype (A27)
+  const column = Object.hasOwn(sortMap, key) ? sortMap[key] : undefined;
   if (!column) throw new Error(`toFindOptions: sort "${sort}" not in allow-list`);
   const order = [[column, desc ? 'DESC' : 'ASC']];
   if (column !== tieBreaker) order.push([tieBreaker, 'ASC']);

@@ -44,14 +44,15 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+const { makeApp, makeEnv, plantUpload, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
 
 const BASE = '/api/admin/movies';
 const M = db.__models;
 const as = (p, req) => req.set('Authorization', bearer(p));
 const HEX = 'ab'.repeat(16);
+// a stored image path, with the file planted so the record may name it (A3.6)
 const img = (entity, tenant = 10, n = 0) =>
-  `${tenant}/${entity}/${HEX.slice(0, 30)}${String(n).padStart(2, '0')}-md.webp`;
+  plantUpload(env, `${tenant}/${entity}/${HEX.slice(0, 30)}${String(n).padStart(2, '0')}-md.webp`);
 let rvN = 1;
 const rvBuf = () => {
   const b = Buffer.alloc(8);
@@ -70,6 +71,7 @@ const seed = (r) => ({
 const READER = BOX_A;
 
 let app;
+let env;
 beforeEach(() => {
   for (const mdl of Object.values(M)) mdl.rows.length = 0;
   db.__setSql((sql, { replacements: p }, models) => {
@@ -113,7 +115,8 @@ beforeEach(() => {
     seed({ Id: 200, TenantId: 10, Name: 'Pune' }),
     seed({ Id: 300, TenantId: 20, Name: 'Other' }),
   );
-  app = makeApp();
+  env = makeEnv();
+  app = makeApp(env);
 });
 
 const movieBody = (extra = {}) => ({
@@ -250,6 +253,65 @@ describe('movie master', () => {
   });
 
   test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
+});
+
+describe('movie timings and share weeks (A26, A3.9)', () => {
+  test('interval and end credits must fit inside the film, on the movie and per cinema', async () => {
+    for (const [extra, path] of [
+      [{ durationMinutes: 5, intervalMinutes: 5 }, 'body.intervalMinutes'],
+      [{ durationMinutes: 30, intervalMinutes: 0, endCreditMinutes: 45 }, 'body.endCreditMinutes'],
+    ]) {
+      const r = await as(ADMIN_A, request(app).post(BASE)).send(movieBody(extra));
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain(path);
+    }
+    const m = await movie(ADMIN_A, { durationMinutes: 40, intervalMinutes: 10 });
+    const r = await put(ADMIN_A, m.id, 'cinema-intervals', {
+      rowVersion: m.rowVersion,
+      items: [{ cinemaId: 100, intervalMinutes: 40 }],
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.intervalMinutes');
+    // shortening the film below a saved per-cinema interval is refused too
+    const ok = await put(ADMIN_A, m.id, 'cinema-intervals', {
+      rowVersion: m.rowVersion,
+      items: [{ cinemaId: 100, intervalMinutes: 30 }],
+    });
+    expect(ok.status).toBe(200);
+    const shorter = await as(ADMIN_A, request(app).put(`${BASE}/${m.id}`)).send({
+      ...movieBody({ durationMinutes: 25, intervalMinutes: 10 }),
+      rowVersion: ok.body.rowVersion,
+    });
+    expect(shorter.status).toBe(400);
+    expect(shorter.body.error.details.map((x) => x.path)).toContain('body.durationMinutes');
+  });
+
+  test('shares: week 0 stands alone; otherwise weeks 1..n with no gap', async () => {
+    const m = await movie();
+    const d = await distributor('Dist');
+    const send = (shares) =>
+      put(ADMIN_A, m.id, 'distributors', {
+        rowVersion: m.rowVersion,
+        items: [{ distributorId: d.id, filmTerritoryId: 1, fromDate: '2026-12-25', toDate: null, shares }],
+      });
+    for (const weeks of [
+      [0, 1],
+      [2, 3],
+      [1, 3],
+    ]) {
+      const r = await send(weeks.map((weekNo) => ({ weekNo, shareBp: 4000 })));
+      expect({ weeks, status: r.status }).toEqual({ weeks, status: 400 });
+      expect(r.body.error.details.map((x) => x.path)).toContain('body.items.0.shares');
+    }
+    expect(
+      (
+        await send([
+          { weekNo: 2, shareBp: 4000 },
+          { weekNo: 1, shareBp: 5000 },
+        ])
+      ).status,
+    ).toBe(200);
+  });
 });
 
 describe('distributors and people', () => {
@@ -500,11 +562,38 @@ describe('movie tabs', () => {
     expect(M.MovieShareTerm.rows).toHaveLength(0);
   });
 
+  test('A22, A3.6: a replaced poster loses all its variants after commit; a new one must be on disk', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const m = await movie();
+    const base = (n) => `10/movie-poster/${'c'.repeat(30)}${n}`;
+    const files = (n) => ['thumb', 'md', 'lg'].map((v) => `${base(n)}-${v}.webp`);
+    const exists = (rel) => fs.existsSync(path.join(env.UPLOAD_ROOT, ...rel.split('/')));
+    files('01').forEach((r) => plantUpload(env, r));
+    files('02').forEach((r) => plantUpload(env, r));
+    const poster = (n) => [{ mediaType: 'POSTER', filePath: `${base(n)}-md.webp` }];
+    const first = await put(ADMIN_A, m.id, 'media', { rowVersion: m.rowVersion, items: poster('01') });
+    expect(first.status).toBe(200);
+    const missing = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: first.body.rowVersion,
+      items: poster('03'),
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.details.map((d) => d.path)).toContain('body.items.0.filePath');
+    const second = await put(ADMIN_A, m.id, 'media', {
+      rowVersion: first.body.rowVersion,
+      items: poster('02'),
+    });
+    expect(second.status).toBe(200);
+    expect(files('01').map(exists)).toEqual([false, false, false]);
+    expect(files('02').map(exists)).toEqual([true, true, true]);
+  });
+
   test('media: own-tenant images of the right entity; one poster, one banner; https trailer', async () => {
     const m = await movie();
     const r = await put(ADMIN_A, m.id, 'media', {
       rowVersion: m.rowVersion,
-      trailerUrl: 'https://videos.example.com/t.mp4',
+      trailerUrl: 'https://www.youtube.com/watch?v=abc123',
       items: [
         { mediaType: 'POSTER', filePath: img('movie-poster', 10, 1) },
         { mediaType: 'BANNER', filePath: img('movie-poster', 10, 2) },
@@ -512,10 +601,10 @@ describe('movie tabs', () => {
       ],
     });
     expect(r.status).toBe(200);
-    expect(r.body.trailerUrl).toBe('https://videos.example.com/t.mp4');
+    expect(r.body.trailerUrl).toBe('https://www.youtube.com/watch?v=abc123');
     expect(r.body.items).toHaveLength(3);
     expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).body.trailerUrl).toBe(
-      'https://videos.example.com/t.mp4',
+      'https://www.youtube.com/watch?v=abc123',
     );
     const rv = r.body.rowVersion;
     for (const filePath of [img('movie-poster', 20, 1), img('movie-still', 10, 1), 'x/../../etc'])
@@ -531,7 +620,13 @@ describe('movie tabs', () => {
       ],
     });
     expect(twoPosters.status).toBe(400);
-    for (const trailerUrl of ['http://videos.example.com/t.mp4', 'javascript:alert(1)', 'ftp://x.test/a'])
+    for (const trailerUrl of [
+      'https://x@www.youtube.com/watch?v=abc123',
+      'https://videos.example.com/t.mp4',
+      'http://www.youtube.com/watch?v=abc123',
+      'javascript:alert(1)',
+      'ftp://x.test/a',
+    ])
       expect((await put(ADMIN_A, m.id, 'media', { rowVersion: rv, trailerUrl, items: [] })).status).toBe(400);
     const stills = Array.from({ length: 21 }, (_, i) => ({
       mediaType: 'STILL',

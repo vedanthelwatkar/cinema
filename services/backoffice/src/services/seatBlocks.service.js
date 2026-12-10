@@ -218,18 +218,29 @@ function createSeatBlocks(screens) {
       });
       if (!block) throw new NotFoundError();
       const now = new Date();
-      if (block.ToUtc && new Date(block.ToUtc) <= now && !block.ReleasedAtUtc)
-        throw new ConflictError(CODES.CONFLICT, 'This block has already ended.', { reason: 'ENDED' });
-      // Compare-and-set: only an unreleased block is released, once.
+      // Compare-and-set: only an unreleased block that has not ended is released, once. The end
+      // is checked in the same UPDATE, so a block ending between the read and here stays (A40).
       const [n] = await m().SeatBlock.update(
         { ReleasedAtUtc: now, ReleasedBy: ctx.userId },
         {
-          where: withTenant(ctx, { Id: blockId, ScreenId: screenId, ReleasedAtUtc: null }),
+          where: withTenant(ctx, {
+            Id: blockId,
+            ScreenId: screenId,
+            ReleasedAtUtc: null,
+            [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: now } }],
+          }),
           fields: ['ReleasedAtUtc', 'ReleasedBy'],
         },
       );
-      if (n !== 1)
-        throw new ConflictError(CODES.CONFLICT, 'This block was already released.', { reason: 'RELEASED' });
+      if (n !== 1) {
+        const after = await m().SeatBlock.findOne({
+          where: withTenant(ctx, { Id: blockId }),
+          attributes: ['ReleasedAtUtc'],
+        });
+        if (after && after.ReleasedAtUtc)
+          throw new ConflictError(CODES.CONFLICT, 'This block was already released.', { reason: 'RELEASED' });
+        throw new ConflictError(CODES.CONFLICT, 'This block has already ended.', { reason: 'ENDED' });
+      }
       await m().SeatStatusHistory.create(
         {
           TenantId: ctx.tenantId,

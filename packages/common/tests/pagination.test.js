@@ -47,3 +47,9 @@ describe('pagination', () => {
     });
   });
 });
+
+test('A27: a sort key that only exists on Object.prototype is not in the allow-list', () => {
+  const { toFindOptions } = require('../src/pagination');
+  for (const sort of ['constructor', '-toString', '__proto__'])
+    expect(() => toFindOptions({ page: 1, pageSize: 25, sort }, { name: 'Name' })).toThrow(/allow-list/);
+});

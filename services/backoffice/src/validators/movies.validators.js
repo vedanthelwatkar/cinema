@@ -49,6 +49,21 @@ const credits = {
   },
 };
 
+/** Video hosts the customer app embeds (A3.8, D49). */
+const TRAILER_HOSTS = new Set([
+  'www.youtube.com',
+  'youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'www.youtube-nocookie.com',
+  'vimeo.com',
+  'player.vimeo.com',
+]);
+const trailerOk = (v) => {
+  const u = new URL(v);
+  return TRAILER_HOSTS.has(u.hostname.toLowerCase()) && !u.username && !u.password; // no user-info
+};
+
 const share = Joi.object({
   weekNo: Joi.number().integer().min(0).max(52).required(),
   shareBp: Joi.number().integer().min(0).max(10000).required(),
@@ -58,7 +73,23 @@ const distributorItem = Joi.object({
   filmTerritoryId: f.id().required(),
   fromDate: f.isoDate().required(),
   toDate: f.isoDate().allow(null).default(null),
-  shares: Joi.array().items(share).min(1).max(53).unique('weekNo').required(),
+  // Week 0 alone is a flat rate; otherwise weeks 1, 2, … n with no gap, the last applying to
+  // every later week (A3.9, D49). Anything else has no defined meaning for settlement.
+  shares: Joi.array()
+    .items(share)
+    .min(1)
+    .max(53)
+    .unique('weekNo')
+    .custom((v, h) => {
+      const weeks = v.map((x) => x.weekNo).sort((a, b) => a - b);
+      if (weeks[0] === 0) return weeks.length === 1 ? v : h.error('shares.flat');
+      return weeks.every((w, i) => w === i + 1) ? v : h.error('shares.weeks');
+    }, 'share weeks')
+    .messages({
+      'shares.flat': '{{#label}}: week 0 is a flat rate and stands alone',
+      'shares.weeks': '{{#label}} must cover weeks 1, 2, … with no gap',
+    })
+    .required(),
 })
   .custom((v, h) => (v.toDate && v.toDate < v.fromDate ? h.error('date.order') : v), 'period order')
   .messages({ 'date.order': '"toDate" must be on or after "fromDate"' });
@@ -80,11 +111,14 @@ const media = {
     params,
     body: {
       rowVersion: f.rowVersion(),
-      // https only: the customer app embeds it (CK_Movie_TrailerUrl enforces it too).
+      // https only: the customer app embeds it (CK_Movie_TrailerUrl enforces it too), and only
+      // from a video host it knows how to embed, so a tenant page never frames an arbitrary site.
       trailerUrl: Joi.string()
         .trim()
         .max(500)
         .uri({ scheme: ['https'] })
+        .custom((v, h) => (trailerOk(v) ? v : h.error('trailer.host')))
+        .messages({ 'trailer.host': `{{#label}} must be a ${[...TRAILER_HOSTS].join(', ')} link` })
         .allow(null)
         .empty('')
         .default(null),

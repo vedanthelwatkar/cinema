@@ -327,3 +327,80 @@ describe('toOpenApi states the same constraints as the validator (A3.5, A77)', (
     expect(spec(Joi.number().integer().greater(0))).toMatchObject({ minimum: 1 });
   });
 });
+
+describe('dates SQL Server can store and that are on the calendar (A20, A3.2)', () => {
+  const ok = (schema, v) => schema.validate(v);
+  test('utc(): year 1900 or later, real calendar day and time, any offset', () => {
+    for (const bad of [
+      '0000-01-01T00:00:00Z',
+      '1899-12-31T23:59:59Z',
+      '2026-02-31T10:00:00Z',
+      '2026-04-31T00:00:00Z',
+      '2026-01-01T24:00:00Z',
+      '2026-01-01T10:60:00Z',
+      '2026-01-01T10:00:00+15:00',
+    ])
+      expect({ bad, error: Boolean(ok(f.utc(), bad).error) }).toEqual({ bad, error: true });
+    expect(ok(f.utc(), '2028-02-29T10:00:00Z').value).toBe('2028-02-29T10:00:00.000Z');
+    expect(ok(f.utc(), '2026-03-01T00:30:00+05:30').value).toBe('2026-02-28T19:00:00.000Z');
+    expect(ok(f.utc(), '1900-01-01T00:00:00Z').error).toBeUndefined();
+  });
+  test('isoDate(): year 1900 or later', () => {
+    expect(ok(f.isoDate(), '0000-01-01').error).toBeDefined();
+    expect(ok(f.isoDate(), '1899-12-31').error).toBeDefined();
+    expect(ok(f.isoDate(), '1900-01-01').error).toBeUndefined();
+  });
+});
+
+describe('visible text and safe file names (A28, A3.7)', () => {
+  const { contentDisposition } = require('../src/services/company.service');
+  const platform = require('../src/validators/platform.validators');
+  test('text() refuses control characters but keeps line breaks and tabs', () => {
+    expect(f.text().validate('a\u0000b').error).toBeDefined();
+    expect(f.text().validate('a\u001bb').error).toBeDefined();
+    expect(f.text().validate('line one\nline two\tend').error).toBeUndefined();
+  });
+  test('tenant and admin names are visible text', () => {
+    const body = require('joi').object(platform.create.body);
+    const base = { code: 'acme', name: 'Acme', admin: { email: 'a@a.test', name: 'Boss', password: 'x' } };
+    expect(body.validate({ ...base, name: 'Ac‮me' }).error).toBeDefined();
+    expect(body.validate({ ...base, admin: { ...base.admin, name: 'Bo\u0000ss' } }).error).toBeDefined();
+    expect(body.validate(base).error).toBeUndefined();
+  });
+  test('a download name that is only an extension still has a name', () => {
+    expect(contentDisposition('.pdf')).toBe(
+      `attachment; filename="document.pdf"; filename*=UTF-8''document.pdf`,
+    );
+    expect(contentDisposition('..hidden')).toContain('filename="hidden.pdf"');
+  });
+});
+
+test('A27: canonicalZone ignores names inherited from Object.prototype', () => {
+  const { canonicalZone } = require('../src/masters/globalMasters');
+  expect(canonicalZone('constructor')).toEqual({ ok: false });
+  expect(canonicalZone('Asia/Kolkata')).toEqual({ ok: true });
+});
+
+describe('adversarial review follow-ups (A28, A20)', () => {
+  test('names and text keep joiners Indic and Urdu scripts need; refuse lone surrogates and bidi controls', () => {
+    for (const ok of ['क्‍ष', 'ന്‍', 'می‌خواهم', '👨‍💻 Film'])
+      expect({ ok, name: f.name(50).validate(ok).error, text: f.text().validate(ok).error }).toEqual({
+        ok,
+        name: undefined,
+        text: undefined,
+      });
+    for (const bad of ['\uD800PAN', 'PAN\u202Egpj', 'a\u200Bb', 'x\uFEFFy'])
+      expect({
+        bad,
+        name: Boolean(f.name(50).validate(bad).error),
+        text: Boolean(f.text().validate(bad).error),
+      }).toEqual({
+        bad,
+        name: true,
+        text: true,
+      });
+  });
+  test('utc() treats a lowercase t like T', () => {
+    expect(f.utc().validate('2026-12-10t10:00:00Z').value).toBe('2026-12-10T10:00:00.000Z');
+  });
+});

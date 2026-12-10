@@ -115,6 +115,7 @@ const PERSON = defineMaster({
     bio: { column: 'Bio', schema: f.text(1000) },
   },
   unique: { UQ_Person_TenantId_Code: 'code' },
+  files: { photoPath: 'person' },
   beforeWrite: personRules,
   lockedChecks: usedByActiveMovie('MovieCredit', 'PersonId', 'person'),
 });
@@ -214,10 +215,34 @@ const MOVIE = defineMaster({
     trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string', nullable: true },
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
+  beforeWrite: movieTimings,
   lockedChecks: movieRefsActive,
   // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
   // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
 });
+
+/** The interval and the end credits fit inside the film (A26); scheduling adds them up. */
+async function movieTimings(ctx, input, { op, existing }) {
+  if (op !== 'create' && op !== 'update') return;
+  const details = ['intervalMinutes', 'endCreditMinutes']
+    .filter((k) => Number.isInteger(input[k]) && input[k] >= input.durationMinutes)
+    .map((k) => ({ path: `body.${k}`, message: 'must be less than durationMinutes', type: 'number.less' }));
+  if (op === 'update' && input.durationMinutes < existing.DurationMinutes) {
+    // a shorter film must still be longer than every saved per-cinema interval
+    const { getModels, withTenant, Op } = require('@cbp/db');
+    const longer = await getModels().MovieCinemaSetting.findOne({
+      where: withTenant(ctx, { MovieId: existing.Id, IntervalMinutes: { [Op.gte]: input.durationMinutes } }),
+      attributes: ['CinemaId'],
+    });
+    if (longer)
+      details.push({
+        path: 'body.durationMinutes',
+        message: 'must be longer than every cinema interval of this movie',
+        type: 'number.min',
+      });
+  }
+  if (details.length) throw new ValidationError('Request validation failed.', details);
+}
 
 const territoryInUse = usedByActiveMovie('MovieDistributor', 'FilmTerritoryId', 'film territory');
 

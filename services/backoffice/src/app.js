@@ -25,12 +25,14 @@ const { mountUsersAndRoles } = require('./routes/users.routes');
 const { mountScreens } = require('./routes/screens.routes');
 const { mountMovies } = require('./routes/movies.routes');
 const { mountTax } = require('./routes/tax.routes');
+const { configureFiles } = require('./files');
 
 /**
  * @param {object} env validated config (src/config.js)
  * @param {object} [deps] test seams: tokens, loadPrincipal, limits
  */
 function createApp(env, deps = {}) {
+  configureFiles({ uploadRoot: env.UPLOAD_ROOT });
   const tokens =
     deps.tokens ||
     createTokenService({

@@ -146,6 +146,14 @@ const bearer = (p) =>
   `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff' }).token}`;
 
 const generous = { limit: 100000 };
+/** Write a placeholder file at a stored path under env.UPLOAD_ROOT (records must name real files). */
+function plantUpload(env, rel, data = 'stored') {
+  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, data);
+  return rel;
+}
+
 function makeApp(env = makeEnv(), limits = {}) {
   return createApp(env, {
     tokens,
@@ -163,6 +171,7 @@ function makeApp(env = makeEnv(), limits = {}) {
 }
 
 module.exports = {
+  plantUpload,
   tokens,
   makeEnv,
   makeApp,

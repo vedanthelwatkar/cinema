@@ -128,7 +128,7 @@ test('distributors: share terms land on the right period; distributor on an acti
 test('media: https trailer saved on the movie; sales channels and cinema intervals round-trip', async () => {
   const m = await put(A.auth, 'media', {
     rowVersion: movie.rowVersion,
-    trailerUrl: 'https://videos.example.com/t',
+    trailerUrl: 'https://www.youtube.com/watch?v=abc123',
     items: [],
   });
   expect(m.status).toBe(200);

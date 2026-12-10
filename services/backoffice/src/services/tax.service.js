@@ -25,7 +25,7 @@ const {
   UnprocessableError,
   CODES,
 } = require('@cbp/common/errors');
-const { TAX_SCOPES, TAX_POLICY_STATUS } = require('@cbp/common/constants');
+const { TAX_SCOPES, TAX_POLICY_STATUS, LBET_RATE_MODES } = require('@cbp/common/constants');
 const tax = require('@cbp/tax');
 
 const m = () => getModels();
@@ -33,6 +33,30 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 const rv = (row) => (row.RowVersion ? Buffer.from(row.RowVersion).toString('base64') : null);
 const invalid = (details) => new ValidationError('Request validation failed.', details);
+/**
+ * A unique-index refusal on policy writes, mapped by constraint name (A37, A4.24): the draft
+ * index means the scope has a draft; a version collision means another publish/create won the
+ * race (reload); a child row repeats a key Joi should have refused (409 DUPLICATE on that list).
+ */
+const POLICY_CHILD_UNIQUE = {
+  UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise: 'slabs',
+  UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId: 'components',
+  UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType: 'lbet.rates',
+};
+function policyUniqueError(err) {
+  const text = String((err.parent && err.parent.message) || err.message || '');
+  if (text.includes('UQ_TaxPolicy_TenantId_Scope_StateId_Draft'))
+    return new ConflictError(CODES.CONFLICT, 'This scope already has a draft. Edit or discard it first.', {
+      reason: 'DRAFT_EXISTS',
+    });
+  const child = Object.keys(POLICY_CHILD_UNIQUE).find((n) => text.includes(n));
+  if (child) {
+    const field = POLICY_CHILD_UNIQUE[child];
+    return new ConflictError(CODES.DUPLICATE, `Two ${field} entries have the same key.`, { field });
+  }
+  return stale();
+}
+
 const stale = () =>
   new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload and try again.');
 // A published version may not take effect before this (no retroactive tax changes).
@@ -285,12 +309,38 @@ function createTaxService() {
     if (scope === TAX_SCOPES.INDIA) {
       if (body.components.length)
         d('body.components', 'only state policies carry fixed components', 'array.max');
-      if (body.lbet.enabled) d('body.lbet.enabled', 'only state policies carry LBET');
-    } else if (body.slabs.length) d('body.slabs', 'only the India policy carries GST slabs', 'array.max');
+      // no LBET setting at all, not only `enabled` (A23)
+      for (const [k, v] of Object.entries(body.lbet))
+        if (k === 'rates' ? v.length : v !== null && v !== false)
+          d(`body.lbet.${k}`, 'only state policies carry LBET', k === 'rates' ? 'array.max' : 'any.invalid');
+    } else {
+      if (body.slabs.length) d('body.slabs', 'only the India policy carries GST slabs', 'array.max');
+      body.lbet = applicableLbet(body.lbet);
+    }
     (await inactiveLanguages(body.components)).forEach((i) =>
       d(`body.components.${i}.languageId`, 'does not exist or is inactive', 'ref.invalid'),
     );
     if (details.length) throw invalid(details);
+  }
+
+  /**
+   * Only the LBET settings that take effect are stored (A23): none when LBET is off, film-type
+   * rates only in BY_FILM_TYPE mode, a fixed rate only in FIXED mode. A switched-off LBET then
+   * can't come back half-configured, and reports never see rates the calculator ignored.
+   */
+  function applicableLbet(lbet) {
+    if (!lbet.enabled)
+      return {
+        ...Object.fromEntries(
+          Object.entries(lbet).map(([k, v]) => [k, typeof v === 'boolean' ? false : null]),
+        ),
+        rates: [],
+      };
+    return {
+      ...lbet,
+      fixedRateBp: lbet.rateMode === LBET_RATE_MODES.FIXED ? lbet.fixedRateBp : null,
+      rates: lbet.rateMode === LBET_RATE_MODES.BY_FILM_TYPE ? lbet.rates : [],
+    };
   }
 
   /** Indexes of components whose language is missing or inactive (a global ref, D40: no lock). */
@@ -359,11 +409,6 @@ function createTaxService() {
       );
   }
 
-  const draftExists = () =>
-    new ConflictError(CODES.CONFLICT, 'This scope already has a draft. Edit or discard it first.', {
-      reason: 'DRAFT_EXISTS',
-    });
-
   async function insertDraft(ctx, scope, stateId, body) {
     const last = await m().TaxPolicy.findOne({
       where: withTenant(ctx, { Scope: scope, StateId: stateId }),
@@ -384,7 +429,7 @@ function createTaxService() {
       await replaceChildren(ctx, row.Id, body);
       return row.Id;
     } catch (err) {
-      if (err instanceof UniqueConstraintError) throw draftExists();
+      if (err instanceof UniqueConstraintError) throw policyUniqueError(err);
       throw err;
     }
   }
@@ -434,7 +479,12 @@ function createTaxService() {
       const before = await detail(ctx, await findPolicy(ctx, id));
       if (before.status === TAX_POLICY_STATUS.DRAFT) await checkContent(ctx, before.scope, body);
       await casDraft(ctx, id, body.rowVersion, columns(body));
-      await replaceChildren(ctx, id, body);
+      try {
+        await replaceChildren(ctx, id, body);
+      } catch (err) {
+        if (err instanceof UniqueConstraintError) throw policyUniqueError(err);
+        throw err;
+      }
       const after = await detail(ctx, await findPolicy(ctx, id));
       await audit(ctx, { action: 'TAX_POLICY_UPDATED', entity: 'TaxPolicy', entityId: id, before, after });
       return after;
@@ -784,4 +834,4 @@ function createTaxService() {
   };
 }
 
-module.exports = { createTaxService, displayStatus };
+module.exports = { createTaxService, displayStatus, policyUniqueError };

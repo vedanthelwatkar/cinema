@@ -40,7 +40,7 @@ export interface Area {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -48,7 +48,7 @@ export interface Area {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -76,13 +76,13 @@ export interface AreaInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -114,13 +114,13 @@ export interface AreaUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -154,7 +154,7 @@ export interface Brand {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -165,7 +165,7 @@ export interface Brand {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -178,7 +178,7 @@ export interface Brand {
   /**
      * @maxLength 50
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   shortName: string | null;
   /**
@@ -195,7 +195,7 @@ export interface Brand {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine: string | null;
   /**
@@ -230,7 +230,7 @@ export interface BrandInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -241,7 +241,7 @@ export interface BrandInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
@@ -252,7 +252,7 @@ export interface BrandInput {
   /**
      * @maxLength 50
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   shortName?: string | null;
   /**
@@ -269,7 +269,7 @@ export interface BrandInput {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine?: string | null;
   /**
@@ -310,7 +310,7 @@ export interface BrandUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -321,7 +321,7 @@ export interface BrandUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -334,7 +334,7 @@ export interface BrandUpdate {
   /**
      * @maxLength 50
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   shortName?: string | null;
   /**
@@ -351,7 +351,7 @@ export interface BrandUpdate {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine?: string | null;
   /**
@@ -381,7 +381,7 @@ export interface CensorRating {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -395,7 +395,7 @@ export interface CensorRating {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -423,7 +423,7 @@ export interface CensorRatingInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -435,7 +435,7 @@ export interface CensorRatingInput {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -466,7 +466,7 @@ export interface CensorRatingUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -478,7 +478,7 @@ export interface CensorRatingUpdate {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -494,13 +494,13 @@ export interface Cinema {
   /**
      * @minLength 1
      * @maxLength 250
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine1: string;
   /**
      * @maxLength 250
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine2: string | null;
   /**
@@ -564,7 +564,7 @@ export interface Cinema {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   displayName: string | null;
   /**
@@ -598,7 +598,7 @@ export interface Cinema {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   landmark: string | null;
   /**
@@ -616,7 +616,7 @@ export interface Cinema {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -639,7 +639,7 @@ export interface Cinema {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -672,13 +672,13 @@ export interface CinemaInput {
   /**
      * @minLength 1
      * @maxLength 250
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine1: string;
   /**
      * @maxLength 250
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine2?: string | null;
   /**
@@ -741,7 +741,7 @@ export interface CinemaInput {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   displayName?: string | null;
   /**
@@ -773,7 +773,7 @@ export interface CinemaInput {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   landmark?: string | null;
   /**
@@ -791,7 +791,7 @@ export interface CinemaInput {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -814,7 +814,7 @@ export interface CinemaInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
@@ -911,7 +911,7 @@ export interface CinemaTier {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -919,7 +919,7 @@ export interface CinemaTier {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -936,13 +936,13 @@ export interface CinemaTierInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
 }
@@ -963,13 +963,13 @@ export interface CinemaTierUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -986,7 +986,7 @@ export interface CinemaType {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -994,7 +994,7 @@ export interface CinemaType {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -1011,13 +1011,13 @@ export interface CinemaTypeInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
 }
@@ -1038,13 +1038,13 @@ export interface CinemaTypeUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -1055,13 +1055,13 @@ export interface CinemaUpdate {
   /**
      * @minLength 1
      * @maxLength 250
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine1: string;
   /**
      * @maxLength 250
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine2?: string | null;
   /**
@@ -1124,7 +1124,7 @@ export interface CinemaUpdate {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   displayName?: string | null;
   /**
@@ -1156,7 +1156,7 @@ export interface CinemaUpdate {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   landmark?: string | null;
   /**
@@ -1174,7 +1174,7 @@ export interface CinemaUpdate {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1197,7 +1197,7 @@ export interface CinemaUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -1252,7 +1252,7 @@ export interface City {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1263,7 +1263,7 @@ export interface City {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -1304,7 +1304,7 @@ export interface CityInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1315,7 +1315,7 @@ export interface CityInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
@@ -1360,7 +1360,7 @@ export interface CityUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1371,7 +1371,7 @@ export interface CityUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -1405,7 +1405,7 @@ export interface Company {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   businessGroup: string | null;
   /**
@@ -1416,13 +1416,13 @@ export interface Company {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine1: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine2: string | null;
   /**
@@ -1472,7 +1472,7 @@ export interface Company {
   /**
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   industryType: string | null;
   isActive: boolean;
@@ -1484,7 +1484,7 @@ export interface Company {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1495,19 +1495,19 @@ export interface Company {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   primaryActivity: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine1: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine2: string | null;
   /**
@@ -1530,7 +1530,7 @@ export interface Company {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -1538,7 +1538,7 @@ export interface Company {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   shortName: string;
   /**
@@ -1570,7 +1570,7 @@ export interface Company {
 export type CompanyContactsItemsItem = {
   /**
      * @maxLength 100
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   designation?: string;
   /**
@@ -1589,7 +1589,7 @@ export type CompanyContactsItemsItem = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1608,7 +1608,7 @@ export interface CompanyContacts {
 export type CompanyContactsInputItemsItem = {
   /**
      * @maxLength 100
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   designation?: string;
   /**
@@ -1626,7 +1626,7 @@ export type CompanyContactsInputItemsItem = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1669,6 +1669,7 @@ export type CompanyDocumentsItemsItem = {
   /**
      * @minLength 1
      * @maxLength 150
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   fileName: string;
   /** @maxLength 200 */
@@ -1707,6 +1708,7 @@ export type CompanyDocumentsInputItemsItem = {
   /**
      * @minLength 1
      * @maxLength 150
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   fileName: string;
   /** @maxLength 200 */
@@ -1806,7 +1808,7 @@ export interface CompanyInput {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   businessGroup?: string | null;
   /**
@@ -1817,13 +1819,13 @@ export interface CompanyInput {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine1?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine2?: string | null;
   /**
@@ -1870,7 +1872,7 @@ export interface CompanyInput {
   /**
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   industryType?: string | null;
   /**
@@ -1881,7 +1883,7 @@ export interface CompanyInput {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -1892,19 +1894,19 @@ export interface CompanyInput {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   primaryActivity?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine1?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine2?: string | null;
   /**
@@ -1927,13 +1929,13 @@ export interface CompanyInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   shortName: string;
   /**
@@ -1984,7 +1986,7 @@ export interface CompanyUpdate {
   /**
      * @maxLength 150
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   businessGroup?: string | null;
   /**
@@ -1995,13 +1997,13 @@ export interface CompanyUpdate {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine1?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   commAddressLine2?: string | null;
   /**
@@ -2048,7 +2050,7 @@ export interface CompanyUpdate {
   /**
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   industryType?: string | null;
   /**
@@ -2059,7 +2061,7 @@ export interface CompanyUpdate {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -2070,19 +2072,19 @@ export interface CompanyUpdate {
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   primaryActivity?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine1?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   regAddressLine2?: string | null;
   /**
@@ -2105,7 +2107,7 @@ export interface CompanyUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2113,7 +2115,7 @@ export interface CompanyUpdate {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   shortName: string;
   /**
@@ -2205,13 +2207,13 @@ export interface Country {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nationality: string | null;
   /**
@@ -2222,7 +2224,7 @@ export interface Country {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2292,13 +2294,13 @@ export interface CountryInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nationality?: string | null;
   /**
@@ -2309,7 +2311,7 @@ export interface CountryInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   timeFormat?: CountryInputTimeFormat;
@@ -2382,13 +2384,13 @@ export interface CountryUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nationality?: string | null;
   /**
@@ -2399,7 +2401,7 @@ export interface CountryUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2475,7 +2477,7 @@ export interface Currency {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2502,7 +2504,7 @@ export interface CurrencyInput {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -2533,7 +2535,7 @@ export interface CurrencyUpdate {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2549,7 +2551,7 @@ export interface Distributor {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine: string | null;
   /**
@@ -2566,7 +2568,7 @@ export interface Distributor {
      * @minLength 1
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   contactName: string | null;
   /**
@@ -2587,13 +2589,13 @@ export interface Distributor {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2611,7 +2613,7 @@ export interface DistributorInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine?: string | null;
   /**
@@ -2628,7 +2630,7 @@ export interface DistributorInput {
      * @minLength 1
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   contactName?: string | null;
   /**
@@ -2646,13 +2648,13 @@ export interface DistributorInput {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
@@ -2674,7 +2676,7 @@ export interface DistributorUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   addressLine?: string | null;
   /**
@@ -2691,7 +2693,7 @@ export interface DistributorUpdate {
      * @minLength 1
      * @maxLength 100
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   contactName?: string | null;
   /**
@@ -2709,13 +2711,13 @@ export interface DistributorUpdate {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2749,7 +2751,7 @@ export interface FilmTerritory {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -2757,7 +2759,7 @@ export interface FilmTerritory {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2774,13 +2776,13 @@ export interface FilmTerritoryInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
 }
@@ -2817,13 +2819,13 @@ export interface FilmTerritoryUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2842,7 +2844,7 @@ export interface Genre {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2860,7 +2862,7 @@ export interface GenreInput {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -2881,7 +2883,7 @@ export interface GenreUpdate {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -2905,13 +2907,13 @@ export interface Language {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nativeName: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -2928,13 +2930,13 @@ export interface LanguageInput {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nativeName?: string | null;
 }
@@ -2955,13 +2957,13 @@ export interface LanguageUpdate {
   /**
      * @minLength 1
      * @maxLength 60
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 60
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   nativeName?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -3086,7 +3088,7 @@ export interface Movie {
      * @minLength 1
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   originalTitle: string | null;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
@@ -3096,19 +3098,19 @@ export interface Movie {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   synopsis: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine: string | null;
   /**
      * @minLength 1
      * @maxLength 200
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   title: string;
   /** @nullable */
@@ -3204,7 +3206,7 @@ export interface MovieFormat {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -3228,7 +3230,7 @@ export interface MovieFormatInput {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -3255,7 +3257,7 @@ export interface MovieFormatUpdate {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -3313,7 +3315,7 @@ export interface MovieInput {
      * @minLength 1
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   originalTitle?: string | null;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
@@ -3321,19 +3323,19 @@ export interface MovieInput {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   synopsis?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine?: string | null;
   /**
      * @minLength 1
      * @maxLength 200
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   title: string;
 }
@@ -3426,7 +3428,7 @@ export interface MovieUpdate {
      * @minLength 1
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   originalTitle?: string | null;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
@@ -3436,19 +3438,19 @@ export interface MovieUpdate {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   synopsis?: string | null;
   /**
      * @maxLength 200
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   tagLine?: string | null;
   /**
      * @minLength 1
      * @maxLength 200
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   title: string;
 }
@@ -3485,7 +3487,7 @@ export interface PaymentMode {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -3494,7 +3496,7 @@ export interface PaymentMode {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @nullable */
@@ -3521,14 +3523,14 @@ export interface PaymentModeInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   modeType: PaymentModeInputModeType;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   requiresGateway?: boolean;
@@ -3558,14 +3560,14 @@ export interface PaymentModeUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   modeType: PaymentModeUpdateModeType;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   requiresGateway?: boolean;
@@ -3577,7 +3579,7 @@ export interface Person {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   bio: string | null;
   /**
@@ -3591,7 +3593,7 @@ export interface Person {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -3608,7 +3610,7 @@ export interface PersonInput {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   bio?: string | null;
   /**
@@ -3619,7 +3621,7 @@ export interface PersonInput {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -3640,7 +3642,7 @@ export interface PersonUpdate {
   /**
      * @maxLength 1000
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   bio?: string | null;
   /**
@@ -3651,7 +3653,7 @@ export interface PersonUpdate {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -3673,7 +3675,7 @@ export interface Region {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -3681,7 +3683,7 @@ export interface Region {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -3698,13 +3700,13 @@ export interface RegionInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
 }
@@ -3725,13 +3727,13 @@ export interface RegionUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -3811,7 +3813,7 @@ export interface SalesChannel {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -3820,7 +3822,7 @@ export interface SalesChannel {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -3846,13 +3848,13 @@ export interface SalesChannelInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
 }
@@ -3882,13 +3884,13 @@ export interface SalesChannelUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -3929,7 +3931,7 @@ export interface Screen {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   /**
@@ -3943,7 +3945,7 @@ export interface Screen {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -3994,7 +3996,7 @@ export interface ScreenInput {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -4006,7 +4008,7 @@ export interface ScreenInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   screenType: ScreenInputScreenType;
@@ -4143,7 +4145,7 @@ export interface ScreenUpdate {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -4155,7 +4157,7 @@ export interface ScreenUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -4218,7 +4220,7 @@ export interface SeatCategory {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -4226,7 +4228,7 @@ export interface SeatCategory {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -4251,13 +4253,13 @@ export interface SeatCategoryInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -4285,13 +4287,13 @@ export interface SeatCategoryUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -4361,7 +4363,7 @@ export interface SoundFormat {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -4384,7 +4386,7 @@ export interface SoundFormatInput {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -4410,7 +4412,7 @@ export interface SoundFormatUpdate {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -4473,13 +4475,13 @@ export interface State {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
@@ -4538,13 +4540,13 @@ export interface StateInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /**
@@ -4607,13 +4609,13 @@ export interface StateUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -4788,7 +4790,6 @@ export type TaxPolicyDetailSlabsItem = {
      */
   sgstBp: number;
   /**
-     * @minimum 0
      * @maximum 10000000
      * @nullable
      */
@@ -4981,7 +4982,7 @@ export interface Territory {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
   id: number;
@@ -4989,7 +4990,7 @@ export interface Territory {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -5012,13 +5013,13 @@ export interface TerritoryInput {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -5045,13 +5046,13 @@ export interface TerritoryUpdate {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -5069,7 +5070,7 @@ export interface TimeZone {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
   /**
@@ -5093,7 +5094,7 @@ export interface TimeZoneInput {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
   /**
@@ -5119,7 +5120,7 @@ export interface TimeZoneUpdate {
   /**
      * @minLength 1
      * @maxLength 100
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
   /**
@@ -5160,7 +5161,7 @@ export interface UnitOfMeasure {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
@@ -5194,7 +5195,7 @@ export interface UnitOfMeasureInput {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -5231,7 +5232,7 @@ export interface UnitOfMeasureUpdate {
   /**
      * @minLength 1
      * @maxLength 50
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -7642,7 +7643,7 @@ export type CreateSeatBlocksBody = {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   note?: string | null;
   reason: CreateSeatBlocksBodyReason;
@@ -7875,7 +7876,6 @@ export type CreateTaxPolicyBodySlabsItem = {
      */
   sgstBp: number;
   /**
-     * @minimum 0
      * @maximum 10000000
      * @nullable
      */
@@ -7889,7 +7889,7 @@ export type CreateTaxPolicyBody = {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -7901,7 +7901,7 @@ export type CreateTaxPolicyBody = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   roundingMode?: CreateTaxPolicyBodyRoundingMode;
@@ -8045,7 +8045,6 @@ export type UpdateTaxPolicyBodySlabsItem = {
      */
   sgstBp: number;
   /**
-     * @minimum 0
      * @maximum 10000000
      * @nullable
      */
@@ -8059,7 +8058,7 @@ export type UpdateTaxPolicyBody = {
   /**
      * @maxLength 500
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
@@ -8071,7 +8070,7 @@ export type UpdateTaxPolicyBody = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   roundingMode?: UpdateTaxPolicyBodyRoundingMode;
@@ -8085,7 +8084,7 @@ export type CopyTaxPolicyBody = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name?: string;
 };
@@ -8143,7 +8142,7 @@ export type CreateShowTaxRuleBody = {
   /**
      * @maxLength 300
      * @nullable
-     * @pattern ^[^\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
 };
@@ -8271,7 +8270,7 @@ export type CreateUserBody = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
@@ -8294,7 +8293,7 @@ export type UpdateUserBody = {
   /**
      * @minLength 1
      * @maxLength 150
-     * @pattern ^[^\p{Cc}\p{Cf}]*$
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */

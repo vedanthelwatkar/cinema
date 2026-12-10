@@ -180,6 +180,80 @@ describe('tax policies', () => {
     ).toEqual([3]);
   });
 
+  test('A18: a slab that ends before it starts is a 400 on its toPaise, not a database 500', async () => {
+    const r = await create(
+      ADMIN_A,
+      india({ slabs: [{ fromPaise: 500, toPaise: 100, cgstBp: 900, sgstBp: 900 }] }),
+    );
+    expect(r.status).toBe(400);
+    expect(r.body.error.details.map((x) => x.path)).toContain('body.slabs.0.toPaise');
+    const one = india({ slabs: [{ fromPaise: 500, toPaise: 500, cgstBp: 900, sgstBp: 900 }] });
+    expect((await create(ADMIN_A, one)).status).toBe(201);
+  });
+
+  test('A19: a start more than two years ahead is refused, for policies and show tax rules', async () => {
+    const far = await create(ADMIN_A, india({ effectiveFromUtc: future(800) }));
+    expect(far.status).toBe(400);
+    expect(far.body.error.details.map((x) => x.path)).toContain('body.effectiveFromUtc');
+    expect((await create(ADMIN_A, india({ effectiveFromUtc: future(700) }))).status).toBe(201);
+    const rule = await as(ADMIN_A, request(app).post(`${BASE}/show-tax-rules`)).send({
+      cinemaId: 100,
+      amountPaise: 300,
+      effectiveFromUtc: future(800),
+    });
+    expect(rule.status).toBe(400);
+    expect(rule.body.error.details.map((x) => x.path)).toContain('body.effectiveFromUtc');
+  });
+
+  test('A23: India carries no LBET settings; a state policy stores only the LBET that applies', async () => {
+    const off = { ...kerala().lbet, enabled: false };
+    for (const [lbet, path] of [
+      [
+        {
+          ...off,
+          rateMode: null,
+          fixedRateBp: null,
+          method: null,
+          deductCgst: false,
+          deductSgst: false,
+          deductServiceCharge: false,
+          deductTmc: false,
+          deductCess: false,
+          rates: [{ filmType: 'REGIONAL', rateBp: 500 }],
+        },
+        'body.lbet.rates',
+      ],
+      [{ enabled: false, rateMode: 'FIXED', fixedRateBp: 500 }, 'body.lbet.rateMode'],
+      [{ enabled: false, deductCgst: true }, 'body.lbet.deductCgst'],
+    ]) {
+      const r = await create(ADMIN_A, india({ lbet }));
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.map((x) => x.path)).toContain(path);
+    }
+    // LBET switched off: nothing of it is kept, so it can't come back half-configured
+    const d = await create(
+      ADMIN_A,
+      kerala({ stateId: 33, lbet: { ...off, rates: [{ filmType: 'REGIONAL', rateBp: 500 }] } }),
+    );
+    expect(d.status).toBe(201);
+    expect(d.body.lbet).toMatchObject({
+      enabled: false,
+      rateMode: null,
+      fixedRateBp: null,
+      method: null,
+      deductCgst: false,
+    });
+    expect(d.body.lbetRates).toEqual([]);
+    // a fixed rate keeps no film-type rates
+    const fixed = await update(ADMIN_A, d.body, {
+      ...content(kerala({ stateId: 33 })),
+      lbet: { ...kerala().lbet, rates: [{ filmType: 'REGIONAL', rateBp: 500 }] },
+    });
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.lbetRates).toEqual([]);
+    expect(fixed.body.lbet.fixedRateBp).toBe(850);
+  });
+
   test('state policy: LBET by film type needs every film type; India carries no components; inactive refs → 400', async () => {
     const tn = kerala({
       stateId: 33,
@@ -226,6 +300,9 @@ describe('tax policies', () => {
       india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 900, sgstBp: 0 }] }),
       india({ slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 2001, sgstBp: 2001 }] }),
       india({ effectiveFromUtc: '2026-04-01T00:00:00' }),
+      // A20/A3.2: a year SQL Server refuses, or a day that is not on the calendar
+      india({ effectiveFromUtc: '0000-01-01T00:00:00Z' }),
+      india({ effectiveFromUtc: '2026-02-31T10:00:00Z' }),
       kerala({ components: [{ componentType: 'GST', amountPaise: 1, amountBasis: 'NET' }] }),
     ])
       expect((await create(ADMIN_A, body)).status).toBe(400);
@@ -526,5 +603,21 @@ describe('simulator', () => {
     } finally {
       ADMIN_A.cinemaIds = null;
     }
+  });
+});
+
+describe('unique refusals on policy writes are told apart by constraint (A37, A4.24)', () => {
+  const { UniqueConstraintError } = require('sequelize');
+  const { policyUniqueError } = require('../src/services/tax.service');
+  const refused = (name) =>
+    policyUniqueError(
+      new UniqueConstraintError({ parent: { message: `Violation of UNIQUE KEY constraint '${name}'.` } }),
+    );
+  test('draft, version race and child rows map to different answers', () => {
+    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
+    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
+    const slab = refused('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
+    expect([slab.code, slab.details.field]).toEqual(['DUPLICATE', 'slabs']);
+    expect(refused('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
   });
 });

@@ -155,7 +155,7 @@ function MediaTab({ id, rowVersion, onSaved }: TabProps) {
     >
       {() => (
         <>
-          <Form.Item name="trailerUrl" label="Trailer URL (https)" style={{ maxWidth: 640 }}>
+          <Form.Item name="trailerUrl" label="Trailer URL (YouTube or Vimeo)" style={{ maxWidth: 640 }}>
             <Input placeholder="https://" />
           </Form.Item>
           <Form.Item name="poster" label="Poster">

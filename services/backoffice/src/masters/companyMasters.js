@@ -143,6 +143,7 @@ const COMPANY = defineMaster({
     remarks: { column: 'Remarks', schema: f.text(500) },
   },
   unique: { UQ_Company_TenantId_Name: 'name', UQ_Company_TenantId_Pan: 'pan' },
+  files: { logoPath: 'company-logo' },
   usedBy: [
     { model: 'Brand', column: 'CompanyId', label: 'brand' },
     { model: 'Cinema', column: 'CompanyId', label: 'cinema' },
@@ -205,6 +206,7 @@ const BRAND = defineMaster({
     remarks: { column: 'Remarks', schema: f.text(500) },
   },
   unique: { UQ_Brand_TenantId_Code: 'code', UQ_Brand_TenantId_Name: 'name' },
+  files: { logoPath: 'brand' },
   usedBy: [{ model: 'Cinema', column: 'BrandId', label: 'cinema' }],
   beforeWrite: brandRules,
   lockedChecks: brandLocks,

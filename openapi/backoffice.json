@@ -83,7 +83,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -95,7 +95,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -144,13 +144,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -210,13 +210,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -267,7 +267,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "primaryColor": {
@@ -278,7 +278,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -293,7 +293,7 @@
           "shortName": {
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -311,7 +311,7 @@
           "tagLine": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -373,7 +373,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "primaryColor": {
@@ -386,7 +386,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "secondaryColor": {
@@ -399,7 +399,7 @@
             "default": null,
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -420,7 +420,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -491,7 +491,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "primaryColor": {
@@ -504,7 +504,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -521,7 +521,7 @@
             "default": null,
             "maxLength": 50,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "supportEmail": {
@@ -542,7 +542,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "textColor": {
@@ -586,7 +586,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -604,7 +604,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -653,7 +653,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "minAge": {
@@ -666,7 +666,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "sortOrder": {
@@ -725,7 +725,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "minAge": {
@@ -738,7 +738,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -765,13 +765,13 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -838,7 +838,7 @@
           "displayName": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -877,7 +877,7 @@
           "landmark": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -895,7 +895,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "phone": {
@@ -918,7 +918,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -996,14 +996,14 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "default": null,
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -1074,7 +1074,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -1113,7 +1113,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -1133,7 +1133,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "phone": {
@@ -1160,7 +1160,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -1330,7 +1330,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -1342,7 +1342,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1377,13 +1377,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -1430,13 +1430,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1465,7 +1465,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -1477,7 +1477,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1512,13 +1512,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -1565,13 +1565,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1591,14 +1591,14 @@
           "addressLine1": {
             "maxLength": 250,
             "minLength": 1,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "addressLine2": {
             "default": null,
             "maxLength": 250,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "alternatePhone": {
@@ -1669,7 +1669,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "email": {
@@ -1708,7 +1708,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "latitude": {
@@ -1728,7 +1728,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "phone": {
@@ -1755,7 +1755,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1838,7 +1838,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -1849,7 +1849,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -1923,7 +1923,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -1936,7 +1936,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -2016,7 +2016,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pincode": {
@@ -2029,7 +2029,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -2061,7 +2061,7 @@
           "businessGroup": {
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2072,13 +2072,13 @@
           "commAddressLine1": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2145,7 +2145,7 @@
           "industryType": {
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "isActive": {
@@ -2159,7 +2159,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pan": {
@@ -2170,19 +2170,19 @@
           "primaryActivity": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -2205,7 +2205,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -2215,7 +2215,7 @@
           "shortName": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "tan": {
@@ -2292,7 +2292,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
-                  "pattern": "^[^\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                   "type": "string"
                 },
                 "email": {
@@ -2317,7 +2317,7 @@
                 "name": {
                   "maxLength": 150,
                   "minLength": 1,
-                  "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                   "type": "string"
                 },
                 "phone": {
@@ -2352,7 +2352,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
-                  "pattern": "^[^\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                   "type": "string"
                 },
                 "email": {
@@ -2374,7 +2374,7 @@
                 "name": {
                   "maxLength": 150,
                   "minLength": 1,
-                  "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                   "type": "string"
                 },
                 "phone": {
@@ -2431,6 +2431,7 @@
                 "fileName": {
                   "maxLength": 150,
                   "minLength": 1,
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                   "type": "string"
                 },
                 "filePath": {
@@ -2492,6 +2493,7 @@
                 "fileName": {
                   "maxLength": 150,
                   "minLength": 1,
+                  "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                   "type": "string"
                 },
                 "filePath": {
@@ -2644,7 +2646,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2657,14 +2659,14 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2732,7 +2734,7 @@
             "default": null,
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "logoPath": {
@@ -2744,7 +2746,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pan": {
@@ -2756,21 +2758,21 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -2797,13 +2799,13 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "shortName": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "tan": {
@@ -2875,7 +2877,7 @@
             "default": null,
             "maxLength": 150,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "cin": {
@@ -2888,14 +2890,14 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "commCityId": {
@@ -2963,7 +2965,7 @@
             "default": null,
             "maxLength": 100,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "logoPath": {
@@ -2975,7 +2977,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "pan": {
@@ -2987,21 +2989,21 @@
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine1": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regAddressLine2": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "regCityId": {
@@ -3028,7 +3030,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3038,7 +3040,7 @@
           "shortName": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "tan": {
@@ -3135,13 +3137,13 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nationality": {
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3152,7 +3154,7 @@
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3250,14 +3252,14 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nationality": {
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3269,7 +3271,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "timeFormat": {
@@ -3372,14 +3374,14 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nationality": {
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "phoneCode": {
@@ -3391,7 +3393,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3524,7 +3526,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3570,7 +3572,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "symbol": {
@@ -3628,7 +3630,7 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3654,7 +3656,7 @@
           "addressLine": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3672,7 +3674,7 @@
             "maxLength": 100,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "contactPhone": {
@@ -3700,13 +3702,13 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3748,7 +3750,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3768,7 +3770,7 @@
             "maxLength": 100,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "contactPhone": {
@@ -3788,14 +3790,14 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "stateId": {
@@ -3844,7 +3846,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -3864,7 +3866,7 @@
             "maxLength": 100,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "contactPhone": {
@@ -3884,14 +3886,14 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -3955,7 +3957,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -3967,7 +3969,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4002,13 +4004,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -4096,13 +4098,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4145,7 +4147,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4179,7 +4181,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "sortOrder": {
@@ -4225,7 +4227,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4265,13 +4267,13 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nativeName": {
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4305,14 +4307,14 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nativeName": {
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           }
         },
@@ -4358,14 +4360,14 @@
           "name": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "nativeName": {
             "default": null,
             "maxLength": 60,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4561,7 +4563,7 @@
             "maxLength": 200,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "releaseDate": {
@@ -4575,19 +4577,19 @@
           "synopsis": {
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "trailerUrl": {
@@ -4848,7 +4850,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -4893,7 +4895,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "sortOrder": {
@@ -4949,7 +4951,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -5019,7 +5021,7 @@
             "maxLength": 200,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "releaseDate": {
@@ -5030,20 +5032,20 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -5218,7 +5220,7 @@
             "maxLength": 200,
             "minLength": 1,
             "nullable": true,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "releaseDate": {
@@ -5233,20 +5235,20 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "tagLine": {
             "default": null,
             "maxLength": 200,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "title": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -5318,7 +5320,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5337,7 +5339,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "requiresGateway": {
@@ -5378,7 +5380,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "modeType": {
@@ -5391,7 +5393,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "requiresGateway": {
@@ -5443,7 +5445,7 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "modeType": {
@@ -5456,7 +5458,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "requiresGateway": {
@@ -5481,7 +5483,7 @@
           "bio": {
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5502,7 +5504,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "photoPath": {
@@ -5538,7 +5540,7 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5549,7 +5551,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "photoPath": {
@@ -5597,7 +5599,7 @@
             "default": null,
             "maxLength": 1000,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "code": {
@@ -5608,7 +5610,7 @@
           "name": {
             "maxLength": 150,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "photoPath": {
@@ -5643,7 +5645,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5655,7 +5657,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -5690,13 +5692,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -5743,13 +5745,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -5923,7 +5925,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -5938,7 +5940,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -5982,13 +5984,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -6043,13 +6045,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -6093,7 +6095,7 @@
           "description": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6112,7 +6114,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -6200,7 +6202,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6214,7 +6216,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "screenType": {
@@ -6468,7 +6470,7 @@
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "heightMeters": {
@@ -6482,7 +6484,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -6686,7 +6688,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -6698,7 +6700,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -6745,13 +6747,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "sortOrder": {
@@ -6809,13 +6811,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7010,7 +7012,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7050,7 +7052,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "sortOrder": {
@@ -7102,7 +7104,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7188,13 +7190,13 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7294,14 +7296,14 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "timeZoneId": {
@@ -7405,14 +7407,14 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "remarks": {
             "default": null,
             "maxLength": 500,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "rowVersion": {
@@ -7785,7 +7787,6 @@
                 "toPaise": {
                   "default": null,
                   "maximum": 10000000,
-                  "minimum": 0,
                   "nullable": true,
                   "type": "integer"
                 }
@@ -8229,7 +8230,7 @@
           "description": {
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "id": {
@@ -8241,7 +8242,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -8283,13 +8284,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "stateId": {
@@ -8343,13 +8344,13 @@
             "default": null,
             "maxLength": 300,
             "nullable": true,
-            "pattern": "^[^\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -8380,7 +8381,7 @@
           "displayName": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "ianaName": {
@@ -8425,7 +8426,7 @@
           "displayName": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "ianaName": {
@@ -8477,7 +8478,7 @@
           "displayName": {
             "maxLength": 100,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "ianaName": {
@@ -8558,7 +8559,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -8612,7 +8613,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "toBaseFactor": {
@@ -8677,7 +8678,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "rowVersion": {
@@ -24243,7 +24244,7 @@
                     "default": null,
                     "maxLength": 300,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "reason": {
@@ -24655,7 +24656,7 @@
                     "default": null,
                     "maxLength": 500,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "effectiveFromUtc": {
@@ -24751,7 +24752,7 @@
                   "name": {
                     "maxLength": 150,
                     "minLength": 1,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   },
                   "roundingMode": {
@@ -24793,7 +24794,6 @@
                         "toPaise": {
                           "default": null,
                           "maximum": 10000000,
-                          "minimum": 0,
                           "nullable": true,
                           "type": "integer"
                         }
@@ -25035,7 +25035,7 @@
                     "default": null,
                     "maxLength": 500,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                     "type": "string"
                   },
                   "effectiveFromUtc": {
@@ -25131,7 +25131,7 @@
                   "name": {
                     "maxLength": 150,
                     "minLength": 1,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   },
                   "roundingMode": {
@@ -25170,7 +25170,6 @@
                         "toPaise": {
                           "default": null,
                           "maximum": 10000000,
-                          "minimum": 0,
                           "nullable": true,
                           "type": "integer"
                         }
@@ -25261,7 +25260,7 @@
                   "name": {
                     "maxLength": 150,
                     "minLength": 1,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   }
                 },
@@ -25493,7 +25492,7 @@
                     "default": null,
                     "maxLength": 300,
                     "nullable": true,
-                    "pattern": "^[^\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                     "type": "string"
                   }
                 },
@@ -25883,7 +25882,7 @@
                   "name": {
                     "maxLength": 150,
                     "minLength": 1,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   },
                   "roleIds": {
@@ -26060,7 +26059,7 @@
                   "name": {
                     "maxLength": 150,
                     "minLength": 1,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   },
                   "rowVersion": {

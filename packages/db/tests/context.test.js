@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { withTransaction, withSystemContext } = require('../src/context');
+const { withTransaction, withSystemContext, afterCommit, activeScope } = require('../src/context');
 const { namespace } = require('../src/cls');
 
 describe('context guards (no database)', () => {
@@ -70,7 +70,12 @@ describe('clearing the context after fn (R1)', () => {
     const t = { connection: { close: () => (closed += 1) }, finished: undefined };
     state.set(
       {
-        transaction: (cb) => namespace.run(() => cb(t)),
+        // like Sequelize with CLS: the transaction is on the namespace while cb runs
+        transaction: (cb) =>
+          namespace.run(() => {
+            namespace.set('transaction', t);
+            return cb(t);
+          }),
         // 1st call sets the context, the 2nd clears it.
         query: async () => {
           calls += 1;
@@ -104,5 +109,31 @@ describe('clearing the context after fn (R1)', () => {
     failClear = false;
     await expect(withTransaction({ tenantId: 1 }, async () => 'ok')).resolves.toBe('ok');
     expect(closed).toBe(0);
+  });
+
+  test('afterCommit: runs after the outermost commit, outside its context; never after a rollback', async () => {
+    failClear = false;
+    const ran = [];
+    await withTransaction({ tenantId: 1 }, async () => {
+      await withTransaction({ tenantId: 1 }, async () => {
+        await afterCommit(() => ran.push(['inner', Boolean(activeScope())]));
+      });
+      ran.push(['body done']);
+    });
+    expect(ran).toEqual([['body done'], ['inner', false]]);
+    const lost = [];
+    await expect(
+      withTransaction({ tenantId: 1 }, async () => {
+        await afterCommit(() => lost.push(1));
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(lost).toEqual([]);
+    const now = [];
+    await afterCommit(() => now.push(1));
+    expect(now).toEqual([1]);
+    logger.warn = jest.fn();
+    await withTransaction({ tenantId: 1 }, async () => afterCommit(() => Promise.reject(new Error('gone'))));
+    expect(logger.warn).toHaveBeenCalled();
   });
 });

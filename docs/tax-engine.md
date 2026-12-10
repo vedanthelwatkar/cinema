@@ -38,12 +38,16 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
 - Percentages are stored as **basis points** (9% = 900) — integers, no floats.
 - Scope CINEMA from the first sketch is not a policy: the only cinema-level item is show tax,
   which is its own append-only table (D46).
-- LBET settings are columns on the policy (exactly one per policy), not a 1:1 table.
+- LBET settings are columns on the policy (exactly one per policy), not a 1:1 table. Only
+  the settings that take effect are stored: none when LBET is off, film-type rates only in
+  `BY_FILM_TYPE` mode, the fixed rate only in `FIXED` mode. The India policy carries no LBET
+  setting at all (400 on the field).
 - Status shown in the UI (Draft / Scheduled / Active / Expired) is **derived**:
   DRAFT stays DRAFT; a PUBLISHED policy is Scheduled/Active/Expired by comparing
   its dates with now. No job needed to "activate" a policy.
 - **One draft per scope** (filtered unique index on (TenantId, Scope, StateId) WHERE DRAFT; a
-  second → 409 `DRAFT_EXISTS`). Published policies are **immutable** (409 `PUBLISHED`). A change
+  second → 409 `DRAFT_EXISTS`; unique refusals are told apart by constraint name, so a version
+  number taken by a concurrent create is 409 `STALE_WRITE`). Published policies are **immutable** (409 `PUBLISHED`). A change
   = copy as the next version → edit the draft → publish.
 - **Publish** compare-and-sets the draft's RowVersion first (two publishes of one scope can't
   both win), then refuses (409, nothing written):
@@ -59,6 +63,11 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
     the basis stays fixed per scope until Q5 is settled.
   - `OVERLAP` if the new version doesn't start after the latest published one of its scope;
     `BACKDATED` if it starts in the past (5-minute grace) while an earlier version exists.
+    The **first** version of a scope may start in the past on purpose: it is the baseline the
+    tenant onboards with (the rates already in force), and only later versions are change
+    records. A start more than 731 days ahead is refused when the draft is saved (400 on
+    `effectiveFromUtc`): published versions are immutable and each next one must start later,
+    so a typo like 2099 would block the scope for good (D48).
   - Otherwise the previous version's `EffectiveToUtc` becomes the new one's `EffectiveFromUtc`.
 - A draft has **no end date of its own** (it is always open-ended; an `effectiveToUtc` sent
   in the body is ignored): only the next version's publish closes a version, so published
@@ -132,7 +141,8 @@ LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
 ## Show tax
 - `ShowTaxRule` per cinema, **append-only** (the spec: "the old record should never be
   overwritten"): a new rule must start after the cinema's latest rule (409 `OVERLAP`) and not in
-  the past once a rule exists (409 `BACKDATED`); the latest rule's `EffectiveToUtc` becomes the
+  the past once a rule exists (409 `BACKDATED`; the first rule is the baseline and may be
+  older) and not more than 731 days ahead (400, D48); the latest rule's `EffectiveToUtc` becomes the
   new rule's start. Version = previous + 1. The cinema row is read with an update lock, so two
   adds for one cinema run one after the other (the second then sees the first: `OVERLAP` or
   `BACKDATED`); the unique (cinema, version) is the backstop (409 `STALE_WRITE`). Cinema-restricted staff list and add only their cinemas' rules.
