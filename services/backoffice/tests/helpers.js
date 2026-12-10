@@ -148,7 +148,7 @@ async function loadPrincipal(claims) {
 }
 
 const bearer = (p) =>
-  `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff' }).token}`;
+  `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token}`;
 
 const generous = { limit: 100000 };
 /** Write a placeholder file at a stored path under env.UPLOAD_ROOT (records must name real files). */

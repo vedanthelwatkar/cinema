@@ -49,7 +49,7 @@ const principals = {
 };
 const [ADMIN_A, VIEWER_A, BOX_A, ADMIN_B] = [1, 2, 3, 4].map((i) => principals[i]);
 const bearer = (p) =>
-  `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff' }).token}`;
+  `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token}`;
 
 function makeTestApp() {
   const auth = authenticate({

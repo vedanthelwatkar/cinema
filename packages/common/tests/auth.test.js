@@ -80,7 +80,13 @@ describe('tokens', () => {
   const svc = createTokenService({ privateKey, publicKey, issuer: 'cbp', accessTtlSeconds: 900 });
 
   test('RS256 round trip with claims; wrong audience rejected', () => {
-    const { token, expiresIn } = svc.signAccess({ userId: 5, tenantId: 10, typ: 'staff', aud: 'staff' });
+    const { token, expiresIn } = svc.signAccess({
+      userId: 5,
+      tenantId: 10,
+      typ: 'staff',
+      aud: 'staff',
+      tokenVersion: 0,
+    });
     expect(expiresIn).toBe(900);
     expect(jwt.decode(token, { complete: true }).header.alg).toBe('RS256');
     expect(svc.verifyAccess(token, 'staff')).toMatchObject({ userId: 5, tenantId: 10, typ: 'staff' });
@@ -99,6 +105,26 @@ describe('tokens', () => {
     }
   });
 
+  test('A6/A17: a token without an integer version, iat or exp is rejected; signing needs a version', () => {
+    const sign = (claims, opts = {}) =>
+      jwt.sign({ typ: 'staff', tid: 10, ...claims }, privateKey, {
+        algorithm: 'RS256',
+        subject: '5',
+        audience: 'staff',
+        issuer: 'cbp',
+        ...opts,
+      });
+    expect(svc.verifyAccess(sign({ ver: 4 }, { expiresIn: 60 }), 'staff').tokenVersion).toBe(4);
+    expect(() => svc.verifyAccess(sign({}, { expiresIn: 60 }), 'staff')).toThrow(); // pre-A6 token
+    expect(() => svc.verifyAccess(sign({ ver: '4' }, { expiresIn: 60 }), 'staff')).toThrow();
+    expect(() => svc.verifyAccess(sign({ ver: 4 }), 'staff')).toThrow(); // no exp
+    const now = Math.floor(Date.now() / 1000);
+    expect(() => svc.verifyAccess(sign({ ver: 4, iat: now + 0.5, exp: now + 60 }), 'staff')).toThrow();
+    expect(() => svc.signAccess({ userId: 5, tenantId: 10, typ: 'staff', aud: 'staff' })).toThrow(
+      /tokenVersion/,
+    );
+  });
+
   test('token signed by another key, HS256 with the public key as secret, or expired → rejected', () => {
     const other = pair();
     const foreign = createTokenService({
@@ -109,7 +135,7 @@ describe('tokens', () => {
     });
     expect(() =>
       svc.verifyAccess(
-        foreign.signAccess({ userId: 5, tenantId: 10, typ: 'staff', aud: 'staff' }).token,
+        foreign.signAccess({ userId: 5, tenantId: 10, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token,
         'staff',
       ),
     ).toThrow();

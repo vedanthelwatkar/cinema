@@ -1,5 +1,7 @@
 'use strict';
-// RS256 access tokens (claims sub, typ, tid, aud, iss, jti) and opaque refresh/reset tokens.
+// RS256 access tokens (claims sub, typ, tid, ver, aud, iss, jti) and opaque refresh/reset tokens.
+// `ver` is the user's TokenVersion when the token was minted; the principal reload refuses a
+// token whose version is no longer current (A6).
 const fs = require('node:fs');
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const jwt = require('jsonwebtoken');
@@ -35,10 +37,12 @@ function createTokenService({
   const priv = privateKey || (privateKeyPath ? fs.readFileSync(privateKeyPath, 'utf8') : null);
   const pub = publicKey || fs.readFileSync(publicKeyPath, 'utf8');
 
-  function signAccess({ userId, tenantId, typ, aud }) {
+  function signAccess({ userId, tenantId, typ, aud, tokenVersion }) {
     if (!priv) throw new Error('This service cannot mint tokens (no private key)');
+    if (!Number.isSafeInteger(tokenVersion) || tokenVersion < 0)
+      throw new Error('signAccess needs a tokenVersion');
     const jti = randomUUID();
-    const token = jwt.sign({ typ, tid: tenantId === undefined ? null : tenantId }, priv, {
+    const token = jwt.sign({ typ, tid: tenantId === undefined ? null : tenantId, ver: tokenVersion }, priv, {
       algorithm: ALG,
       subject: String(userId),
       audience: aud,
@@ -57,11 +61,17 @@ function createTokenService({
       if (!Number.isSafeInteger(userId) || userId <= 0 || claims.typ !== aud) throw new Error('bad claims');
       if (claims.tid !== null && (!Number.isSafeInteger(claims.tid) || claims.tid <= 0))
         throw new Error('bad tid');
+      // A17: whole-second integers, as jsonwebtoken writes them; a token without a version
+      // (minted before A6) is refused, and the client refreshes once.
+      if (!Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp))
+        throw new Error('bad times');
+      if (!Number.isSafeInteger(claims.ver) || claims.ver < 0) throw new Error('bad ver');
       return {
         userId,
         tenantId: claims.tid,
         typ: claims.typ,
         jti: claims.jti,
+        tokenVersion: claims.ver,
         iat: claims.iat,
         exp: claims.exp,
       };

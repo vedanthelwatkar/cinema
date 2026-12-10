@@ -36,7 +36,7 @@ function createAuthController(service, env) {
       }
     },
     async logout(req, res) {
-      await service.logout(req.cookies[REFRESH_COOKIE]);
+      await service.logout(req.cookies[REFRESH_COOKIE], meta(req));
       clearRefresh(res);
       res.status(204).end();
     },

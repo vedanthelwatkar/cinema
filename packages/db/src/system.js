@@ -40,7 +40,7 @@ function writeFor(tenantId, reason, fn) {
 function findStaffForLogin(email) {
   return withSystemContext('auth:login-lookup', async () => {
     const [row] = await select(
-      `SELECT u.Id, u.TenantId, u.Email, u.Name, u.PasswordHash, u.Status, u.IsPlatformAdmin,
+      `SELECT u.Id, u.TenantId, u.Email, u.Name, u.PasswordHash, u.Status, u.IsPlatformAdmin, u.TokenVersion,
               u.LockedUntilUtc, CASE WHEN u.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS IsLocked,
               t.Status AS TenantStatus
          FROM dbo.[User] u
@@ -87,30 +87,56 @@ function recordLoginFailure({ userId, tenantId }) {
 
 /**
  * Finish a successful password check in ONE transaction:
- *   1. compare-and-set the User row: still the password hash we verified, still active, not
- *      locked → reset counters, stamp the login. This takes the User row lock.
- *   2. only then insert the refresh token.
+ *   1. compare-and-set the User row: still the password hash we verified, still active, its
+ *      tenant still active (A15), not locked → reset counters, stamp the login, and store
+ *      newPasswordHash when the hash is being upgraded to the configured cost (A2.10). This takes
+ *      the User row lock.
+ *   2. only then insert the refresh token, which starts a family that ends familyMaxAgeSeconds
+ *      from now however often it rotates (A2.8);
+ *   3. and the LOGIN_SUCCEEDED audit row (A35): no session without its audit, or the reverse.
  * A password reset that committed first changes the hash → 0 rows → login refused. A reset that
- * comes second waits on the row lock, and its revoke then sees this token. Returns true/false.
+ * comes second waits on the row lock, and its revoke then sees this token.
+ * Returns { tokenVersion } for the access token, or null.
  */
-function completeLogin({ userId, tenantId, passwordHashRead, tokenHash, familyId, ttlSeconds }) {
+function completeLogin({
+  userId,
+  tenantId,
+  passwordHashRead,
+  newPasswordHash = null,
+  tokenHash,
+  familyId,
+  ttlSeconds,
+  familyMaxAgeSeconds,
+  audit,
+}) {
   return writeFor(tenantId, 'auth:login-success', async () => {
-    const n = await update(
+    const [user] = await select(
       `UPDATE dbo.[User]
           SET FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
-              LastLoginAtUtc = SYSUTCDATETIME()
+              LastLoginAtUtc = SYSUTCDATETIME(), PasswordHash = COALESCE(:newHash, PasswordHash)
+       OUTPUT INSERTED.TokenVersion AS tokenVersion
         WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
-          AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())`,
-      { userId, tenantId: tenantIdOf(tenantId), passwordHashRead },
+          AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())
+          AND (TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = TenantId AND t.Status = 'ACTIVE'))`,
+      { userId, tenantId: tenantIdOf(tenantId), passwordHashRead, newHash: newPasswordHash },
     );
-    if (n !== 1) return false;
+    if (!user) return null;
     await select(
-      `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc)
+      `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
        OUTPUT INSERTED.Id AS id
-       VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()))`,
-      { tenantId: tenantIdOf(tenantId), userId, tokenHash, familyId, ttl: ttlSeconds },
+       VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()),
+               DATEADD(SECOND, :familyMaxAge, SYSUTCDATETIME()))`,
+      {
+        tenantId: tenantIdOf(tenantId),
+        userId,
+        tokenHash,
+        familyId,
+        ttl: Math.min(ttlSeconds, familyMaxAgeSeconds),
+        familyMaxAge: familyMaxAgeSeconds,
+      },
     );
-    return true;
+    await insertAudit({ ...audit, tenantId: tenantIdOf(tenantId), userId, action: 'LOGIN_SUCCEEDED' });
+    return { tokenVersion: user.tokenVersion };
   });
 }
 
@@ -122,8 +148,9 @@ function findRefreshToken(tokenHash) {
     const [row] = await select(
       `SELECT r.Id, r.TenantId, r.UserId, r.FamilyId, r.RevokedReason,
               CASE WHEN r.RevokedAtUtc IS NULL THEN 0 ELSE 1 END AS IsRevoked,
-              CASE WHEN r.ExpiresAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS IsExpired,
-              u.Status AS UserStatus, u.TenantId AS UserTenantId, u.IsPlatformAdmin,
+              CASE WHEN r.ExpiresAtUtc <= SYSUTCDATETIME() OR r.FamilyExpiresAtUtc <= SYSUTCDATETIME()
+                   THEN 1 ELSE 0 END AS IsExpired,
+              u.Status AS UserStatus, u.TenantId AS UserTenantId, u.IsPlatformAdmin, u.TokenVersion,
               t.Status AS TenantStatus
          FROM dbo.RefreshToken r
          JOIN dbo.[User] u ON u.Id = r.UserId
@@ -136,40 +163,81 @@ function findRefreshToken(tokenHash) {
   });
 }
 
-class RotationRaceError extends Error {}
+class RotationAbort extends Error {
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 /**
  * Rotate in one transaction:
- *   1. UPDLOCK the User row, so rotation and password reset (which updates that row) serialise
- *      and a reset's revoke can never miss the successor.
+ *   1. UPDLOCK the User row, and require it ACTIVE with an ACTIVE tenant (A15/A1.1), so rotation
+ *      and password reset or deactivation (which update that row) serialise: a reset's revoke
+ *      can never miss the successor, and a deactivated user gets no new token.
  *   2. compare-and-set the old token to ROTATED (a concurrent use of the same token blocks here
- *      and then finds 0 rows → reuse).
- *   3. insert the successor and link it.
- * Returns the new id, or null when the old token was already used/revoked/expired (reuse).
+ *      and then finds 0 rows).
+ *   3. insert the successor, which inherits the family's end (A2.8; families from before it was
+ *      recorded end familyMaxAgeSeconds after the presented token was created), and link it.
+ * Returns { id, tokenVersion }, or { failed: 'INACTIVE' } (user or tenant not active),
+ * { failed: 'REUSE' } (the old token was already rotated: someone else used it) or
+ * { failed: 'GONE' } (revoked by logout/reset, or expired, meanwhile: not theft).
  */
-async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenHash, ttlSeconds }) {
+async function rotateRefreshToken({
+  oldId,
+  tenantId,
+  userId,
+  familyId,
+  newTokenHash,
+  ttlSeconds,
+  familyMaxAgeSeconds,
+}) {
   try {
     return await writeFor(tenantId, 'auth:refresh-rotate', async () => {
       const t = tenantIdOf(tenantId);
-      await select(
-        `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
-        {
-          userId,
-          tenantId: t,
-        },
+      const [user] = await select(
+        `SELECT u.Id, u.TokenVersion FROM dbo.[User] u WITH (UPDLOCK, ROWLOCK)
+          WHERE u.Id = :userId AND (u.TenantId = :tenantId OR (u.TenantId IS NULL AND :tenantId IS NULL))
+            AND u.Status = 'ACTIVE'
+            AND (u.TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant x WHERE x.Id = u.TenantId AND x.Status = 'ACTIVE'))`,
+        { userId, tenantId: t },
       );
+      if (!user) throw new RotationAbort('INACTIVE');
       const n = await update(
         `UPDATE dbo.RefreshToken
             SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
-          WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL AND ExpiresAtUtc > SYSUTCDATETIME()`,
+          WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL
+            AND ExpiresAtUtc > SYSUTCDATETIME()
+            AND (FamilyExpiresAtUtc IS NULL OR FamilyExpiresAtUtc > SYSUTCDATETIME())`,
         { oldId, tenantId: t },
       );
-      if (n !== 1) throw new RotationRaceError();
+      if (n !== 1) {
+        const [old] = await select(
+          `SELECT RevokedReason FROM dbo.RefreshToken
+            WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+          { oldId, tenantId: t },
+        );
+        throw new RotationAbort(old && old.RevokedReason === 'ROTATED' ? 'REUSE' : 'GONE');
+      }
       const [row] = await select(
-        `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc)
+        `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
          OUTPUT INSERTED.Id AS id
-         VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()))`,
-        { tenantId: t, userId, tokenHash: newTokenHash, familyId, ttl: ttlSeconds },
+         SELECT :tenantId, :userId, :tokenHash, :familyId,
+                CASE WHEN f.EndsAt < DATEADD(SECOND, :ttl, SYSUTCDATETIME()) THEN f.EndsAt
+                     ELSE DATEADD(SECOND, :ttl, SYSUTCDATETIME()) END,
+                f.EndsAt
+           FROM dbo.RefreshToken o
+          CROSS APPLY (SELECT COALESCE(o.FamilyExpiresAtUtc, DATEADD(SECOND, :familyMaxAge, o.CreatedAtUtc)) AS EndsAt) f
+          WHERE o.Id = :oldId AND (o.TenantId = :tenantId OR (o.TenantId IS NULL AND :tenantId IS NULL))`,
+        {
+          tenantId: t,
+          userId,
+          tokenHash: newTokenHash,
+          familyId,
+          ttl: ttlSeconds,
+          familyMaxAge: familyMaxAgeSeconds,
+          oldId,
+        },
       );
       await update(
         `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
@@ -179,33 +247,42 @@ async function rotateRefreshToken({ oldId, tenantId, userId, familyId, newTokenH
           tenantId: t,
         },
       );
-      return row.id;
+      return { id: row.id, tokenVersion: user.TokenVersion };
     });
   } catch (err) {
-    if (err instanceof RotationRaceError) return null;
+    if (err instanceof RotationAbort) return { failed: err.reason };
     throw err;
   }
 }
 
-/** Reuse detected: revoke every live token in the family. Returns how many were revoked. */
-function revokeRefreshFamily({ familyId, tenantId, reason = 'REUSE' }) {
-  return writeFor(tenantId, 'auth:refresh-revoke-family', () =>
-    update(
+/**
+ * Revoke every live token in the family and bump the user's TokenVersion (A6), so the access
+ * tokens already issued die with it; with `audit`, its row is written in the same transaction
+ * (A35). Used for reuse detection and logout. Returns how many tokens were revoked.
+ */
+function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', audit = null }) {
+  return writeFor(tenantId, 'auth:refresh-revoke-family', async () => {
+    const t = tenantIdOf(tenantId);
+    const n = await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
         WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
-      { familyId, tenantId: tenantIdOf(tenantId), reason },
-    ),
-  );
+      { familyId, tenantId: t, reason },
+    );
+    await bumpTokenVersion({ userId, tenantId: t });
+    if (audit) await insertAudit({ ...audit, tenantId: t, userId });
+    return n;
+  });
 }
 
 /**
  * Logout: revoke the presented token's whole family (even if the presented token was already
- * rotated, e.g. by a thief, the live successor dies too).
+ * rotated, e.g. by a thief, the live successor dies too), end the user's access tokens and
+ * audit it (A35).
  */
-async function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
+async function revokeRefreshToken(tokenHash, reason = 'LOGOUT', audit = null) {
   const token = await withSystemContext('auth:refresh-revoke-lookup', async () => {
     const [row] = await select(
-      'SELECT FamilyId, TenantId FROM dbo.RefreshToken WHERE TokenHash = CAST(:tokenHash AS CHAR(64))',
+      'SELECT FamilyId, TenantId, UserId FROM dbo.RefreshToken WHERE TokenHash = CAST(:tokenHash AS CHAR(64))',
       {
         tokenHash,
       },
@@ -213,7 +290,22 @@ async function revokeRefreshToken(tokenHash, reason = 'LOGOUT') {
     return row || null;
   });
   if (!token) return 0;
-  return revokeRefreshFamily({ familyId: token.FamilyId, tenantId: token.TenantId, reason });
+  return revokeRefreshFamily({
+    familyId: token.FamilyId,
+    tenantId: token.TenantId,
+    userId: token.UserId,
+    reason,
+    audit,
+  });
+}
+
+/** TokenVersion + 1: every access token the user holds stops working on its next request. */
+function bumpTokenVersion({ userId, tenantId }) {
+  return update(
+    `UPDATE dbo.[User] SET TokenVersion = TokenVersion + 1
+      WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+    { userId, tenantId: tenantIdOf(tenantId) },
+  );
 }
 
 // A reset or invite link works only for an ACTIVE user of an ACTIVE tenant (platform admins
@@ -298,10 +390,11 @@ function createPasswordReset({
 
 /**
  * Consume a reset token (compare-and-set: unused + unexpired), set the new password hash,
- * clear lockout and revoke every refresh token of the user — one transaction.
+ * clear lockout, revoke every refresh token and access token (TokenVersion) of the user, and
+ * write the audit row (A35) — one transaction.
  * Returns { userId, tenantId } or null when the token is invalid/used/expired.
  */
-function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
+function consumePasswordReset({ tokenHash, tenantId, newPasswordHash, audit = null }) {
   const t = tenantIdOf(tenantId);
   return writeFor(t, 'auth:reset-consume', async () => {
     const [tok] = await select(
@@ -319,6 +412,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
     await update(
       `UPDATE dbo.[User]
           SET PasswordHash = :hash, PasswordChangedAtUtc = SYSUTCDATETIME(), FailedLoginCount = 0,
+              TokenVersion = TokenVersion + 1,
               FailedWindowStartUtc = NULL, LockedUntilUtc = NULL, UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
         WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
       { ...scoped, hash: newPasswordHash },
@@ -334,6 +428,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
         WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL`,
       scoped,
     );
+    if (audit) await insertAudit({ ...audit, tenantId: t, userId: tok.userId, action: 'PASSWORD_RESET' });
     return { userId: tok.userId, tenantId: tok.tenantId };
   });
 }
@@ -344,7 +439,7 @@ function consumePasswordReset({ tokenHash, tenantId, newPasswordHash }) {
 function loadPlatformAdmin(userId) {
   return withSystemContext('auth:platform-principal', async () => {
     const [row] = await select(
-      `SELECT Id, Email, Name, Status, PasswordChangedAtUtc
+      `SELECT Id, Email, Name, Status, TokenVersion
          FROM dbo.[User] WHERE Id = :userId AND TenantId IS NULL AND IsPlatformAdmin = 1`,
       { userId },
     );
@@ -364,8 +459,8 @@ function resolveTenantByHost(host) {
   });
 }
 
-/** Audit row for pre-tenant auth events (login success/failure, token reuse). */
-function recordAuthAudit({
+/** The AuditLog insert, inside whatever transaction is open (A35 folds it into the write). */
+async function insertAudit({
   tenantId = null,
   userId = null,
   action,
@@ -374,22 +469,27 @@ function recordAuthAudit({
   ip,
   requestId,
 }) {
-  return writeFor(tenantId, 'auth:audit', async () => {
-    await select(
-      `INSERT INTO dbo.AuditLog (TenantId, UserId, Action, Entity, EntityId, AfterJson, Ip, RequestId)
-       OUTPUT INSERTED.Id AS id
-       VALUES (:tenantId, :userId, :action, 'Auth', :entityId, :details, :ip, :requestId)`,
-      {
-        tenantId,
-        userId,
-        action,
-        entityId: entityId === null ? null : String(entityId),
-        details: details ? JSON.stringify(details) : null,
-        ip: ip ? String(ip).slice(0, 45) : null,
-        requestId: requestId ? String(requestId).slice(0, 64) : null,
-      },
-    );
-  });
+  await select(
+    `INSERT INTO dbo.AuditLog (TenantId, UserId, Action, Entity, EntityId, AfterJson, Ip, RequestId)
+     OUTPUT INSERTED.Id AS id
+     VALUES (:tenantId, :userId, :action, 'Auth', :entityId, :details, :ip, :requestId)`,
+    {
+      tenantId,
+      userId,
+      action,
+      entityId: entityId === null ? null : String(entityId),
+      details: details ? JSON.stringify(details) : null,
+      ip: ip ? String(ip).slice(0, 45) : null,
+      requestId: requestId ? String(requestId).slice(0, 64) : null,
+    },
+  );
+}
+
+/** Audit row for pre-tenant auth events that write nothing else (failed logins). */
+function recordAuthAudit(entry) {
+  return writeFor(entry.tenantId === undefined ? null : entry.tenantId, 'auth:audit', () =>
+    insertAudit({ ...entry, tenantId: tenantIdOf(entry.tenantId) }),
+  );
 }
 
 module.exports = {

@@ -258,6 +258,8 @@ describe('users: update, status, reset', () => {
     });
     expect(same.status).toBe(200);
     expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeNull();
+    const version = () => M.User.rows.find((r) => r.Id === 7).TokenVersion || 0;
+    const sameVersion = version();
     const moved = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
       email: 'ravi.k@a.test',
       name: 'Ravi K',
@@ -267,6 +269,7 @@ describe('users: update, status, reset', () => {
     expect(moved.status).toBe(200);
     expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date);
     expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
+    expect(version()).toBe(sameVersion + 1); // A6: issued access tokens die too
   });
 
   test('tenant B → 404 on every user write', async () => {
@@ -287,6 +290,7 @@ describe('users: update, status, reset', () => {
     expect(off.status).toBe(200);
     expect(off.body.status).toBe('INACTIVE');
     expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
+    expect(M.User.rows.find((r) => r.Id === 7).TokenVersion).toBe(1); // A6
     expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date); // R10
     const on = await as(ADMIN_A, request(app).post(`${U}/7/activate`)).send({
       rowVersion: off.body.rowVersion,

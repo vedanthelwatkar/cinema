@@ -8,6 +8,7 @@ const {
   hashPassword,
   verifyPassword,
   dummyHash,
+  hashCost,
   MAX_BYTES,
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
@@ -27,17 +28,20 @@ const INVALID_LOGIN = 'Invalid email or password.';
 /**
  * @param {object} deps
  * @param {{ signAccess: Function }} deps.tokens
- * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS, ADMIN_APP_URL, NODE_ENV)
+ * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS,
+ *   REFRESH_FAMILY_MAX_AGE_SECONDS, ADMIN_APP_URL, NODE_ENV)
  */
 function createAuthService({ tokens, env }) {
   const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
+  const familyMaxAge = env.REFRESH_FAMILY_MAX_AGE_SECONDS;
 
-  function issueAccess(user) {
+  function issueAccess(user, tokenVersion) {
     return tokens.signAccess({
       userId: user.Id,
       tenantId: user.TenantId === undefined ? null : user.TenantId,
       typ: PRINCIPAL_TYPES.STAFF,
       aud: PRINCIPAL_TYPES.STAFF,
+      tokenVersion,
     });
   }
 
@@ -79,22 +83,28 @@ function createAuthService({ tokens, env }) {
     }
 
     const refresh = newOpaqueToken();
+    // A2.10: a hash made at another cost is replaced by one at the configured cost, in the same
+    // compare-and-set that starts the session.
+    const newPasswordHash =
+      hashCost(user.PasswordHash) === env.BCRYPT_COST ? null : await hashPassword(password, env.BCRYPT_COST);
     const completed = await system.completeLogin({
       userId: user.Id,
       tenantId: user.TenantId,
       passwordHashRead: user.PasswordHash,
+      newPasswordHash,
       tokenHash: refresh.hash,
       familyId: randomUUID(),
       ttlSeconds: refreshTtl,
+      familyMaxAgeSeconds: familyMaxAge,
+      audit: { ip: meta.ip, requestId: meta.requestId },
     });
     if (!completed) {
-      // Between our read and now: locked by concurrent failures, deactivated, or the password
-      // was reset. No session is created.
+      // Between our read and now: locked by concurrent failures, deactivated (user or tenant),
+      // or the password was reset. No session is created.
       await audit('LOGIN_FAILED', { reason: 'changed_concurrently' });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
-    await audit('LOGIN_SUCCEEDED');
-    const access = issueAccess(user);
+    const access = issueAccess(user, completed.tokenVersion);
     return {
       refreshToken: refresh.raw,
       body: {
@@ -117,17 +127,8 @@ function createAuthService({ tokens, env }) {
     const row = await system.findRefreshToken(sha256(rawToken));
     if (!row) throw new UnauthenticatedError();
     if (row.IsRevoked) {
-      if (row.RevokedReason === 'ROTATED') {
-        // An already-rotated token came back: assume theft, kill the whole family.
-        await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
-        await system.recordAuthAudit({
-          tenantId: row.TenantId,
-          userId: row.UserId,
-          action: 'REFRESH_REUSE_DETECTED',
-          ip: meta.ip,
-          requestId: meta.requestId,
-        });
-      }
+      // An already-rotated token came back: assume theft, kill the whole family.
+      if (row.RevokedReason === 'ROTATED') await revokeForReuse(row, meta);
       throw new UnauthenticatedError();
     }
     if (row.IsExpired) throw new UnauthenticatedError();
@@ -142,36 +143,46 @@ function createAuthService({ tokens, env }) {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
     const next = newOpaqueToken();
-    const newId = await system.rotateRefreshToken({
+    const rotated = await system.rotateRefreshToken({
       oldId: row.Id,
       tenantId: row.TenantId,
       userId: row.UserId,
       familyId: row.FamilyId,
       newTokenHash: next.hash,
       ttlSeconds: refreshTtl,
+      familyMaxAgeSeconds: familyMaxAge,
     });
-    if (!newId) {
-      // Lost a compare-and-set race: the same token was used twice concurrently → reuse.
-      await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
-      await system.recordAuthAudit({
-        tenantId: row.TenantId,
-        userId: row.UserId,
-        action: 'REFRESH_REUSE_DETECTED',
-        ip: meta.ip,
-        requestId: meta.requestId,
-      });
-      throw new UnauthenticatedError();
-    }
-    const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId });
+    // A15: deactivated meanwhile is not theft; neither is a logout or reset that got there
+    // first. Only a token that was already rotated (used twice) revokes the family.
+    if (rotated.failed === 'INACTIVE')
+      throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
+    if (rotated.failed === 'REUSE') await revokeForReuse(row, meta);
+    if (rotated.failed) throw new UnauthenticatedError();
+    const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId }, rotated.tokenVersion);
     return {
       refreshToken: next.raw,
       body: { accessToken: access.token, tokenType: 'Bearer', expiresIn: access.expiresIn },
     };
   }
 
-  async function logout(rawToken) {
+  function revokeForReuse(row, meta) {
+    return system.revokeRefreshFamily({
+      familyId: row.FamilyId,
+      tenantId: row.TenantId,
+      userId: row.UserId,
+      reason: 'REUSE',
+      audit: { action: 'REFRESH_REUSE_DETECTED', ip: meta.ip, requestId: meta.requestId },
+    });
+  }
+
+  /** Revokes the cookie's family and the user's access tokens; audited (A35). */
+  async function logout(rawToken, meta = {}) {
     if (rawToken && /^[0-9a-f]{64}$/.test(rawToken))
-      await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT');
+      await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT', {
+        action: 'LOGOUT',
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
   }
 
   async function issueReset(email, meta) {
@@ -222,16 +233,10 @@ function createAuthService({ tokens, env }) {
       tokenHash,
       tenantId: holder.tenantId,
       newPasswordHash: hash,
+      audit: { ip: meta.ip, requestId: meta.requestId },
     });
     if (!result)
       throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
-    await system.recordAuthAudit({
-      tenantId: result.tenantId,
-      userId: result.userId,
-      action: 'PASSWORD_RESET',
-      ip: meta.ip,
-      requestId: meta.requestId,
-    });
     return { message: 'Password updated. Sign in again on every device.' };
   }
 

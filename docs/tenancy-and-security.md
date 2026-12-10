@@ -142,12 +142,21 @@ WITH (STATE = ON);
   unknown-account stand-in hash is made at boot. An invited user who hasn't set a password
   stores the sentinel `!INVITED`, which no password matches (the compare still does the same
   work).
-- Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, aud, iss, jti`.
+- Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, ver, aud, iss, jti`.
+  `ver` is the user's `TokenVersion` when the token was minted; the per-request principal reload
+  refuses a token whose `ver` isn't current (D52). Logout, refresh-token reuse, email change,
+  deactivation and password reset bump `TokenVersion`, so every access token already issued
+  stops working on its next request, not when it expires (A6). An integer comparison: no Node
+  and SQL Server clocks to agree (A8).
   Private key only on backoffice (staff) and booking (customers); other services
   verify with the public key.
 - Refresh token: random 256-bit, stored **hashed**, httpOnly + Secure + SameSite=Strict
   cookie on web/admin; **rotated** on every use. Reuse of an old refresh token
-  revokes the whole token family (stolen-token detection).
+  revokes the whole token family (stolen-token detection). A family (one login) ends
+  `REFRESH_FAMILY_MAX_AGE` (90 days) after the login however often it rotates (A2.8). Rotation
+  requires the user and tenant to be ACTIVE under the user-row lock; a token that was logged
+  out, reset or deactivated meanwhile is refused without being treated as theft (A15). Login,
+  logout, reuse and reset write their audit row in the same transaction as the change (A35).
 - `authenticate` reloads the user/customer each request (status, roles, cinemas)
   so deactivation and permission changes are immediate.
 - Login throttling: per IP (flood guard) and per account (10 failures / 15 min →
@@ -156,8 +165,8 @@ WITH (STATE = ON);
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
   revoked after reset. A reset or invite link works only for an ACTIVE user of an ACTIVE
-  tenant (checked on lookup and again, under an update lock, when it is consumed). Access tokens issued before `User.PasswordChangedAtUtc`
-  are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
+  tenant (checked on lookup and again, under an update lock, when it is consumed). The reset
+  bumps `TokenVersion`, so it also kills live access tokens.
 
 Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 `POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated

@@ -1,5 +1,5 @@
 'use strict';
-const { QueryTypes, Op, UniqueConstraintError } = require('sequelize');
+const { QueryTypes, Op, UniqueConstraintError, literal } = require('sequelize');
 const state = require('./state');
 const { createSequelize } = require('./sequelize');
 const { defineModels } = require('./models');
@@ -80,6 +80,7 @@ module.exports = {
   collationProblem,
   QueryTypes,
   Op,
+  literal,
   UniqueConstraintError,
   _setForTests,
 };

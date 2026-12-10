@@ -186,6 +186,10 @@ describe('staff auth', () => {
     const c1 = cookieOf(first);
     const r2 = await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c1);
     expect(r2.status).toBe(200);
+    expect(
+      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${r2.body.accessToken}`))
+        .status,
+    ).toBe(200);
     const c2 = cookieOf(r2);
     expect(c2).not.toBe(c1);
     expect(
@@ -194,12 +198,55 @@ describe('staff auth', () => {
     expect(
       (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c2)).status,
     ).toBe(401);
+    // A6: the access token the thief (or the owner) got from the family dies with it.
+    expect(
+      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${r2.body.accessToken}`))
+        .status,
+    ).toBe(401);
   });
 
-  test('logout revokes the refresh token', async () => {
-    const c = cookieOf(await login(email, password));
+  test('logout revokes the refresh token and the access tokens already issued, audited (A6, A35)', async () => {
+    const signedIn = await login(email, password);
+    const c = cookieOf(signedIn);
+    expect(
+      (
+        await request(app)
+          .get('/api/admin/auth/me')
+          .set('Authorization', `Bearer ${signedIn.body.accessToken}`)
+      ).status,
+    ).toBe(200);
     expect((await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN).set('Cookie', c)).status).toBe(
       204,
+    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .get('/api/admin/auth/me')
+          .set('Authorization', `Bearer ${signedIn.body.accessToken}`)
+      ).status,
+    ).toBe(401);
+    const [{ n }] = await withSystemContext('test:read-audit', () =>
+      sql(
+        `SELECT COUNT(*) AS n FROM dbo.AuditLog a JOIN dbo.[User] u ON u.Id = a.UserId
+          WHERE u.Email = :email AND a.Action = 'LOGOUT'`,
+        { email },
+      ),
+    );
+    expect(n).toBeGreaterThanOrEqual(1);
+  });
+
+  test('A2.8: a refresh family ends at its absolute expiry, however recently it rotated', async () => {
+    const c = cookieOf(await login(email, password));
+    await withSystemContext('test:age-family', () =>
+      sql(
+        `UPDATE r SET FamilyExpiresAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())
+           FROM dbo.RefreshToken r JOIN dbo.[User] u ON u.Id = r.UserId
+          WHERE u.Email = :email AND r.RevokedAtUtc IS NULL`,
+        { email },
+      ),
     );
     expect(
       (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c)).status,
@@ -208,7 +255,6 @@ describe('staff auth', () => {
 
   test('forgot → reset via the emailed token; token single-use; old sessions and access tokens die', async () => {
     const before = await login(email, password);
-    await new Promise((r) => setTimeout(r, 1100)); // iat has 1 s resolution
     expect((await request(app).post('/api/admin/auth/forgot-password').send({ email })).status).toBe(202);
     // Forgot-password works after responding: poll the outbox briefly.
     let mail;

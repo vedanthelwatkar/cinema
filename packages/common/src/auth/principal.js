@@ -9,13 +9,12 @@ const { PLATFORM_ADMIN_ROLE, TENANT_WIDE_ROLES, ACTIONS } = require('../constant
 const select = (sql, replacements) => getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
 
 /**
- * Token issued before (or in the same second as) the last password change → sessions were
- * revoked. iat has 1 s resolution, so the same second counts as "before": a token minted just
- * before a reset must not survive it. A login in that same second simply refreshes once.
+ * A6/A8: the token's version must be the user's current TokenVersion. Logout, refresh reuse,
+ * email change, deactivation and password reset bump it, so every token minted before them is
+ * refused at once. An integer comparison: no clocks on two hosts to agree.
  */
-function issuedBeforePasswordChange(claims, changedAt) {
-  if (!changedAt) return false;
-  return claims.iat <= Math.floor(new Date(changedAt).getTime() / 1000);
+function staleToken(claims, tokenVersion) {
+  return claims.tokenVersion !== tokenVersion;
 }
 
 function toPermissions(rows) {
@@ -39,7 +38,7 @@ function toPermissions(rows) {
 async function loadStaffPrincipal(claims) {
   if (claims.tenantId === null) {
     const u = await system.loadPlatformAdmin(claims.userId);
-    if (!u || issuedBeforePasswordChange(claims, u.PasswordChangedAtUtc)) throw new UnauthenticatedError();
+    if (!u || staleToken(claims, u.TokenVersion)) throw new UnauthenticatedError();
     if (u.Status !== 'ACTIVE') throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     return Object.freeze({
       userId: u.Id,
@@ -56,12 +55,12 @@ async function loadStaffPrincipal(claims) {
   const ctx = { tenantId: claims.tenantId };
   return withTransaction(ctx, async () => {
     const [u] = await select(
-      `SELECT u.Id, u.Email, u.Name, u.Status, u.PasswordChangedAtUtc, t.Status AS TenantStatus
+      `SELECT u.Id, u.Email, u.Name, u.Status, u.TokenVersion, t.Status AS TenantStatus
          FROM dbo.[User] u JOIN dbo.Tenant t ON t.Id = u.TenantId
         WHERE u.TenantId = :tenantId AND u.Id = :userId AND u.IsPlatformAdmin = 0`,
       { tenantId: claims.tenantId, userId: claims.userId },
     );
-    if (!u || issuedBeforePasswordChange(claims, u.PasswordChangedAtUtc)) throw new UnauthenticatedError();
+    if (!u || staleToken(claims, u.TokenVersion)) throw new UnauthenticatedError();
     if (u.Status !== 'ACTIVE' || u.TenantStatus !== 'ACTIVE') {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
@@ -106,4 +105,4 @@ async function loadStaffPrincipal(claims) {
   });
 }
 
-module.exports = { loadStaffPrincipal, toPermissions, issuedBeforePasswordChange };
+module.exports = { loadStaffPrincipal, toPermissions, staleToken };

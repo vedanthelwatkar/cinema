@@ -12,7 +12,15 @@
 //   - the tenant keeps at least one active tenant_admin: the system role row is the mutex
 //     (LOCK.UPDATE), the count after the change uses locking reads (D40 pattern);
 //   - email is unique platform-wide (D13): 409 DUPLICATE without saying where it is used.
-const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
+const {
+  withTransaction,
+  withTenant,
+  getModels,
+  Op,
+  LOCK,
+  literal,
+  UniqueConstraintError,
+} = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
@@ -433,12 +441,15 @@ function createUsersService({ env }) {
           id === ctx.userId ? { row: await findVisible(ctx, id) } : await writableTarget(ctx, id);
         assertRowVersion(row, input.rowVersion);
         const before = await detail(ctx, id);
+        const emailChanged = input.email.toLowerCase() !== String(row.Email).toLowerCase();
         await casUser(ctx, id, input.rowVersion, {
           Email: input.email,
           Name: input.name,
           Mobile: input.mobile,
+          // A6: access tokens issued to the old address stop working at once.
+          ...(emailChanged ? { TokenVersion: literal('TokenVersion + 1') } : {}),
         });
-        if (input.email.toLowerCase() !== String(row.Email).toLowerCase()) {
+        if (emailChanged) {
           // Links and sessions issued for the old address die with it (a mistyped invite must
           // not set the password of the corrected account). Send a new reset if needed.
           const now = new Date();
@@ -471,7 +482,11 @@ function createUsersService({ env }) {
       const { row, existing } = await writableTarget(ctx, id);
       assertRowVersion(row, rowVersion);
       const status = active ? 'ACTIVE' : 'INACTIVE';
-      await casUser(ctx, id, rowVersion, { Status: status });
+      // A6: deactivation ends the access tokens already issued, not only the refresh tokens.
+      await casUser(ctx, id, rowVersion, {
+        Status: status,
+        ...(active ? {} : { TokenVersion: literal('TokenVersion + 1') }),
+      });
       if (!active) {
         // Open reset and invite links die with the account (R10); the reset itself also
         // refuses an inactive user, so a later reactivation needs a fresh link.
