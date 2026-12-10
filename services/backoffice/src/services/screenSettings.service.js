@@ -151,20 +151,21 @@ function createScreenSettings(screens) {
       const before = await loadRules(ctx, screenId);
       if (items.length) await assertRuleRefs(ctx, items);
       await m().OnlineSeatRule.destroy({ where: withTenant(ctx, { ScreenId: screenId }) });
-      if (items.length)
-        await m().OnlineSeatRule.bulkCreate(
-          items.map((it) => ({
-            TenantId: ctx.tenantId,
-            ScreenId: screenId,
-            SeatCategoryId: it.seatCategoryId,
-            SalesChannelId: it.salesChannelId,
-            ReleaseMinutesBeforeShow: it.releaseMinutesBeforeShow,
-            MaxOnlinePercent: it.maxOnlinePercent,
-            CreatedBy: ctx.userId,
-            UpdatedBy: ctx.userId,
-          })),
-        );
-      const after = await loadRules(ctx, screenId);
+      const rows = items.map((it) => ({
+        TenantId: ctx.tenantId,
+        ScreenId: screenId,
+        SeatCategoryId: it.seatCategoryId,
+        SalesChannelId: it.salesChannelId,
+        ReleaseMinutesBeforeShow: it.releaseMinutesBeforeShow,
+        MaxOnlinePercent: it.maxOnlinePercent,
+        CreatedBy: ctx.userId,
+        UpdatedBy: ctx.userId,
+      }));
+      if (rows.length) await m().OnlineSeatRule.bulkCreate(rows);
+      // A57: the rules as written, in loadRules()'s order: no re-read of the rows just inserted.
+      const after = rows
+        .map(ruleDto)
+        .sort((a, b) => a.seatCategoryId - b.seatCategoryId || a.salesChannelId - b.salesChannelId);
       await audit(ctx, {
         action: 'ONLINE_SEAT_RULES_REPLACED',
         entity: 'Screen',

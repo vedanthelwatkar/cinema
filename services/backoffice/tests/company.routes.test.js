@@ -365,6 +365,29 @@ describe('company documents tab and download', () => {
     expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
   });
 
+  test('R21/A54: the files are checked on disk before the write transaction opens', async () => {
+    const c = await createCompany();
+    plant(rel(10, 'e'));
+    const real = fs.promises.access.bind(fs.promises);
+    const seen = [];
+    const access = jest.spyOn(fs.promises, 'access').mockImplementation(async (...args) => {
+      seen.push(db.__txns.length);
+      return real(...args);
+    });
+    try {
+      const put = await as(ADMIN_A, request(app).put(`${C}/${c.id}/documents`)).send({
+        rowVersion: c.rowVersion,
+        items: [doc(rel(10, 'e'))],
+      });
+      expect(put.status).toBe(200);
+      expect(seen).toHaveLength(1);
+      // The company's write transaction opened after the disk check, not around it.
+      expect(db.__txns.length).toBeGreaterThan(seen[0]);
+    } finally {
+      access.mockRestore();
+    }
+  });
+
   test('A3.7: a document name with invisible or control characters → 400', async () => {
     const c = await createCompany();
     plant(rel(10));

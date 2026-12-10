@@ -153,7 +153,7 @@ function createFakeDb(specs, opts = {}) {
         rows.push(row);
         return wrap(row);
       },
-      async update(values, { where }) {
+      async update(values, { where, returning }) {
         calls.n += 1;
         note(name, 'update');
         const hit = rows.filter((r) => matches(r, where));
@@ -168,7 +168,8 @@ function createFakeDb(specs, opts = {}) {
           clash({ ...r, ...applied }, r);
           Object.assign(r, applied, { RowVersion: nextRv(), UpdatedAtUtc: new Date() });
         }
-        return [hit.length];
+        // returning (OUTPUT INSERTED): [count, rows] as Sequelize gives it on SQL Server.
+        return returning ? [hit.length, hit.map(wrap)] : [hit.length];
       },
     };
   }

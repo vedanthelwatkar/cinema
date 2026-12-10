@@ -62,3 +62,19 @@ test('platform actions have no tenant; oversized JSON is truncated; long strings
   await audit(null, { action: 'a', entity: 'E' });
   expect(mockCreate.mock.calls[1][0]).toMatchObject({ TenantId: null, Ip: null });
 });
+
+test('A57: arrays over 100 entries keep the first 100 and the total; dates, buffers and short arrays are untouched', async () => {
+  const seats = Array.from({ length: 1000 }, (_, i) => `A${i + 1}`);
+  const at = new Date('2026-12-10T00:00:00Z');
+  await audit(
+    { tenantId: 1 },
+    { action: 'a', entity: 'E', after: { seats, few: [1, 2], at, nested: { seats } } },
+  );
+  const after = JSON.parse(mockCreate.mock.calls[0][0].AfterJson);
+  expect(after.seats.total).toBe(1000);
+  expect(after.seats.first).toHaveLength(100);
+  expect(after.seats.first[99]).toBe('A100');
+  expect(after.nested.seats.total).toBe(1000);
+  expect(after.few).toEqual([1, 2]);
+  expect(after.at).toBe('2026-12-10T00:00:00.000Z');
+});

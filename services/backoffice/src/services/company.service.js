@@ -200,21 +200,44 @@ function createCompanyService(master, { uploadRoot }) {
       );
   }
 
+  /**
+   * R21/A54: the filesystem is checked BEFORE the transaction (in parallel), so no row lock is
+   * held while the disk answers. path → { pdf: own uploaded PDF on disk } or { err } (not ours).
+   * A file deleted between this check and the commit is the same race as before: the upload
+   * cleanup never deletes a file a row references.
+   */
+  async function probeDocuments(ctx, items) {
+    const paths = [...new Set(items.map((i) => i.filePath))];
+    const results = await Promise.allSettled(
+      paths.map(async (filePath) => {
+        const parsed = assertOwnUploadPath(ctx, filePath, 'company-document');
+        const abs = resolveStoredPath(uploadRoot, filePath);
+        const onDisk = abs
+          ? await fs.access(abs).then(
+              () => true,
+              () => false,
+            )
+          : false;
+        return parsed.ext === 'pdf' && onDisk;
+      }),
+    );
+    return new Map(
+      paths.map((p, n) => [
+        p,
+        results[n].status === 'fulfilled' ? { pdf: results[n].value } : { err: results[n].reason },
+      ]),
+    );
+  }
+
   /** New document paths: this tenant's own company-document PDFs, not attached to another company. */
-  async function checkDocuments(ctx, companyId, items, before) {
+  async function checkDocuments(ctx, companyId, items, before, probed) {
     const known = new Set(before.map((d) => d.filePath));
     const errors = [];
     for (const [n, i] of items.entries()) {
       if (known.has(i.filePath)) continue;
-      const parsed = assertOwnUploadPath(ctx, i.filePath, 'company-document');
-      const abs = resolveStoredPath(uploadRoot, i.filePath);
-      const onDisk = abs
-        ? await fs.access(abs).then(
-            () => true,
-            () => false,
-          )
-        : false;
-      if (parsed.ext !== 'pdf' || !onDisk)
+      const probe = probed.get(i.filePath);
+      if (probe.err) throw probe.err;
+      if (!probe.pdf)
         errors.push({
           path: `body.items.${n}.filePath`,
           message: 'must be an uploaded PDF',
@@ -245,6 +268,7 @@ function createCompanyService(master, { uploadRoot }) {
 
   async function replace(ctx, tab, companyId, { rowVersion, items }) {
     const t = TABS[tab];
+    const probed = tab === 'documents' ? await probeDocuments(ctx, items) : null;
     const result = await master.write(ctx, tab, async () => {
       const newRowVersion = await master.touch(ctx, companyId, rowVersion);
       const before = await load(ctx, tab, companyId);
@@ -254,7 +278,7 @@ function createCompanyService(master, { uploadRoot }) {
       } else if (tab === 'contacts') {
         checkContacts(items);
       } else {
-        await checkDocuments(ctx, companyId, items, before);
+        await checkDocuments(ctx, companyId, items, before, probed);
       }
       const Model = getModels()[t.model];
       await Model.destroy({ where: withTenant(ctx, { CompanyId: companyId }) });

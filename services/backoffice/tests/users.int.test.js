@@ -103,3 +103,44 @@ test('create: email already used in another tenant → 409 DUPLICATE; the invite
   );
   expect(row.TemplateKey).toBe('USER_INVITE');
 });
+
+test('A54/R20: user and role writes answer from the loaded row plus OUTPUT INSERTED, matching a fresh read', async () => {
+  const target = await staff(A, 'box_office', 'r20');
+  const read = async (path) => (await as(A.auth, request(app).get(path))).body;
+  const U = `/api/admin/users/${target.id}`;
+
+  const put = await as(A.auth, request(app).put(U)).send({
+    email: `r20-${A.code}@example.test`,
+    name: 'Renamed',
+    mobile: null,
+    rowVersion: await rowVersion(A.auth, target.id),
+  });
+  expect(put.status).toBe(200);
+  expect(put.body).toEqual(await read(U));
+
+  const [manager] = await withSystemContext('test:role', () =>
+    sql(`SELECT Id FROM dbo.Role WHERE TenantId = :t AND Name = 'cinema_manager' AND IsSystem = 1`, {
+      t: A.id,
+    }),
+  );
+  const roles = await as(A.auth, request(app).put(`${U}/roles`)).send({
+    roleIds: [manager.Id],
+    rowVersion: put.body.rowVersion,
+  });
+  expect(roles.status).toBe(200);
+  expect(roles.body).toEqual(await read(U));
+
+  const created = await as(A.auth, request(app).post('/api/admin/roles')).send({
+    name: `r20_${A.code.replace(/-/g, '_')}`,
+    permissions: { Masters: ['read'] },
+  });
+  expect(created.status).toBe(201);
+  const R = `/api/admin/roles/${created.body.id}`;
+  const updated = await as(A.auth, request(app).put(R)).send({
+    name: `r20b_${A.code.replace(/-/g, '_')}`,
+    permissions: { Masters: ['read', 'edit'] },
+    rowVersion: created.body.rowVersion,
+  });
+  expect(updated.status).toBe(200);
+  expect(updated.body).toEqual(await read(R));
+});
