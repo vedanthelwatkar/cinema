@@ -36,10 +36,10 @@ describe('D16: session context is set in exactly one file', () => {
 
   function walk(dir, out = []) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === 'node_modules' || e.name === 'tests') continue;
+      if (['node_modules', 'tests', 'dist', 'generated'].includes(e.name)) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p, out);
-      else if (/\.(js|sql)$/.test(e.name)) out.push(p);
+      else if (/\.(js|sql|ts|tsx)$/.test(e.name)) out.push(p);
     }
     return out;
   }
@@ -55,6 +55,12 @@ describe('D16: session context is set in exactly one file', () => {
   test('no root script calls it (A1.4)', () => {
     const scripts = path.resolve(packagesDir, '..', 'scripts');
     const hits = walk(scripts).filter((f) => fs.readFileSync(f, 'utf8').toLowerCase().includes(NEEDLE));
+    expect(hits).toEqual([]);
+  });
+
+  test('no frontend contains it', () => {
+    const apps = path.resolve(packagesDir, '..', 'apps');
+    const hits = walk(apps).filter((f) => fs.readFileSync(f, 'utf8').toLowerCase().includes(NEEDLE));
     expect(hits).toEqual([]);
   });
 

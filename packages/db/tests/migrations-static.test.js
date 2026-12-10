@@ -138,6 +138,15 @@ describe('migrations: conventions', () => {
     }
   });
 
+  // D51: a migration that impersonated another principal could run as a bypass-capable user
+  // from code nobody reviews as security code; migrations run as cbp_migrator and nothing else.
+  test('no migration impersonates another principal (EXECUTE AS)', () => {
+    for (const f of files) {
+      const sql = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect([f, /\bEXEC(?:UTE)?\s+AS\b|\bSETUSER\b/i.test(sql)]).toEqual([f, false]);
+    }
+  });
+
   test('every constraint is explicitly named', () => {
     for (const f of files) {
       const sql = fs.readFileSync(path.join(dir, f), 'utf8');
