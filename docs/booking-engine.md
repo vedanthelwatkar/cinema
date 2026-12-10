@@ -70,7 +70,10 @@ UPDATE ShowSeat
 
 - One UPDATE statement takes row locks in key order, so two holds racing for
   overlapping seats serialise; the loser updates fewer rows and rolls back.
-- Deadlock (error 1205) → retry the whole transaction up to 3 times with jitter.
+- Deadlock (error 1205) → retry the whole transaction up to 3 times with jitter:
+  `withDeadlockRetry(() => withTransaction(ctx, fn))` from `@cbp/db`. It wraps the outermost
+  transaction only (it refuses to run inside one) and waits after the failed attempt has rolled
+  back and released its connection.
 - Response: `holdId` (public), `expiresAtUtc`, price + tax breakup (computed now,
   stored on the hold so the price shown is the price charged).
 - Never `SELECT` status and then `UPDATE` — that is the race we are preventing.
