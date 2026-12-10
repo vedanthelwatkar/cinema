@@ -97,7 +97,9 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
-| `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |
+| `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
+| `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
+| `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |
 | `JWT_STAFF_PUBLIC_KEY_PATH` | every service (verify staff tokens) |
@@ -117,10 +119,28 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
 | `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
-| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS` or boot fails |
+| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |
 
 Gateway credentials are **per tenant, in the database, encrypted** — never env vars.
+
+## Capacity (A5.2, A5.8, D59)
+
+- **Connections:** Σ over processes of `DB_POOL_MAX` (plus each process's system pool, which only
+  login lookups, platform routes and jobs use) must stay below what SQL Server serves comfortably:
+  keep it under about half of `max worker threads` (default 576 on an 8-core box) so the server
+  keeps workers for itself and the reporting login. Example: 2 × booking (40) + 1 × partner (40)
+  + backoffice, inventory, reporting (15 each) = 165 app connections.
+- **In flight:** `MAX_IN_FLIGHT_REQUESTS` ≈ 5–10 × `DB_POOL_MAX`: a request holds a connection
+  only while a transaction runs, so more requests than connections can be in flight; past the
+  limit they are shed at once instead of queuing until the client gives up and retries.
+- **Round trips:** every transaction costs BEGIN + context set + context clear + COMMIT around
+  its statements. A staff request reloads its principal in one statement (5 round trips in
+  all); `roundTrips.int.test.js` pins the budgets.
+- **Shedding:** 503 `SERVICE_BUSY` with `Retry-After` and `details.reason` `IN_FLIGHT`,
+  `DB_POOL` or `DEADLINE`; the client retries with the same `Idempotency-Key`.
+- Pool statistics for the Week 8 load test are read from the load-test harness (SQL Server DMVs),
+  not exposed by the services.
 
 ## Deployment handover (client deploys)
 

@@ -14,6 +14,7 @@ const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./
 const { LOCK } = require('./locks');
 const { withDeadlockRetry, isDeadlock } = require('./retry');
 const { assertCollation, assertDatabase, collationProblem } = require('./collation');
+const { withRequestSignal, checkRequestSignal, withoutRequestSignal } = require('./requestSignal');
 
 let models = null;
 
@@ -71,6 +72,9 @@ module.exports = {
   currentTransaction,
   activeScope,
   afterCommit,
+  withRequestSignal,
+  checkRequestSignal,
+  withoutRequestSignal,
   TenantGuardError,
   LOCK,
   withDeadlockRetry,

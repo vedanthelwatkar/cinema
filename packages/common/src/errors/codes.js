@@ -27,5 +27,7 @@ module.exports = Object.freeze({
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
   SERVICE_BUSY: 'SERVICE_BUSY',
+  // The client closed the connection before the answer: logged, never delivered (A5.2).
+  CLIENT_CLOSED: 'CLIENT_CLOSED',
   INTERNAL: 'INTERNAL',
 });

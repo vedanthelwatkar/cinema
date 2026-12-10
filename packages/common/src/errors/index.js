@@ -53,8 +53,21 @@ class RateLimitedError extends AppError {
   }
 }
 
+/**
+ * 503 with Retry-After (A5.2): the process or the database pool is saturated, or the request ran
+ * out of time before it could start its next unit of work. Safe to retry; nothing was written
+ * by the step that refused.
+ */
+class ServiceBusyError extends AppError {
+  constructor(message = 'The service is busy. Try again shortly.', details, retryAfterSeconds = 1) {
+    super(503, CODES.SERVICE_BUSY, message, details);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 module.exports = {
   CODES,
+  ServiceBusyError,
   AppError,
   ValidationError,
   UnauthenticatedError,

@@ -54,8 +54,20 @@ async function loadStaffPrincipal(claims) {
 
   const ctx = { tenantId: claims.tenantId };
   return withTransaction(ctx, async () => {
+    // A5.1/A43: one statement for user, tenant status, roles with permissions and cinemas
+    // (roles and cinemas as JSON), instead of three round trips on every request.
     const [u] = await select(
-      `SELECT u.Id, u.Email, u.Name, u.Status, u.TokenVersion, t.Status AS TenantStatus
+      `SELECT u.Id, u.Email, u.Name, u.Status, u.TokenVersion, t.Status AS TenantStatus,
+              (SELECT r.Name AS RoleName, r.IsSystem, p.Module, p.CanRead, p.CanEdit, p.CanDelete
+                 FROM dbo.UserRole ur
+                 JOIN dbo.Role r ON r.TenantId = ur.TenantId AND r.Id = ur.RoleId
+                 LEFT JOIN dbo.RolePermission p ON p.TenantId = r.TenantId AND p.RoleId = r.Id
+                WHERE ur.TenantId = u.TenantId AND ur.UserId = u.Id
+                  FOR JSON PATH) AS RolesJson,
+              (SELECT uc.CinemaId FROM dbo.UserCinema uc
+                WHERE uc.TenantId = u.TenantId AND uc.UserId = u.Id
+                ORDER BY uc.CinemaId
+                  FOR JSON PATH) AS CinemasJson
          FROM dbo.[User] u JOIN dbo.Tenant t ON t.Id = u.TenantId
         WHERE u.TenantId = :tenantId AND u.Id = :userId AND u.IsPlatformAdmin = 0`,
       { tenantId: claims.tenantId, userId: claims.userId },
@@ -64,14 +76,7 @@ async function loadStaffPrincipal(claims) {
     if (u.Status !== 'ACTIVE' || u.TenantStatus !== 'ACTIVE') {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
-    const rows = await select(
-      `SELECT r.Name AS RoleName, r.IsSystem, p.Module, p.CanRead, p.CanEdit, p.CanDelete
-         FROM dbo.UserRole ur
-         JOIN dbo.Role r ON r.TenantId = ur.TenantId AND r.Id = ur.RoleId
-         LEFT JOIN dbo.RolePermission p ON p.TenantId = r.TenantId AND p.RoleId = r.Id
-        WHERE ur.TenantId = :tenantId AND ur.UserId = :userId`,
-      { tenantId: claims.tenantId, userId: claims.userId },
-    );
+    const rows = u.RolesJson ? JSON.parse(u.RolesJson) : [];
     // Only the seeded system roles are tenant-wide: a custom role that copies the name can't
     // widen the scope (names are unique per tenant, so this can't collide anyway).
     // Permissions are the union of the user's roles, so one restricted role keeps the user
@@ -82,16 +87,9 @@ async function loadStaffPrincipal(claims) {
     const tenantWide =
       roleRows.some((r) => r.IsSystem && r.RoleName === 'tenant_admin') ||
       (roleRows.length > 0 && roleRows.every(wide));
-    let cinemaIds = null;
-    if (!tenantWide) {
-      const cinemas = await select(
-        `SELECT uc.CinemaId FROM dbo.UserCinema uc
-          WHERE uc.TenantId = :tenantId AND uc.UserId = :userId
-          ORDER BY uc.CinemaId`,
-        { tenantId: claims.tenantId, userId: claims.userId },
-      );
-      cinemaIds = Object.freeze(cinemas.map((c) => c.CinemaId));
-    }
+    const cinemaIds = tenantWide
+      ? null
+      : Object.freeze((u.CinemasJson ? JSON.parse(u.CinemasJson) : []).map((c) => c.CinemaId));
     return Object.freeze({
       userId: u.Id,
       tenantId: claims.tenantId,

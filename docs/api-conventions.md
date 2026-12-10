@@ -18,12 +18,19 @@
 
 ## Middleware order (every service)
 ```
-requestId → helmet → cors → Cache-Control: no-store → (raw body for webhooks) → /health
+requestId → helmet → cors → Cache-Control: no-store → /health
+→ concurrency gate (503 past MAX_IN_FLIGHT_REQUESTS) → request deadline signal → (raw body for webhooks)
 → rateLimit (before any body is parsed) → express.json(limit) → hpp → authenticate → tenantContext → authorize(module, action)
 → validate({ params, query, body }) → idempotency (where required)
 → controller → service (inside withTransaction for tenant data)
 → errorHandler
 ```
+Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
+(the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
+`DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
+transaction). Nothing was written by the step that refused, so the request can be retried with
+the same `Idempotency-Key` (D59).
+
 JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for named paths only
 (backoffice: the seat layout draft, 300 KB).
 

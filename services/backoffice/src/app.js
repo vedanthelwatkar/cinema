@@ -68,6 +68,8 @@ function createApp(env, deps = {}) {
     jsonLimits: { '/api/admin/screens/:id/layouts/draft': '300kb' },
     mount(app) {
       const authService = createAuthService({ tokens, env });
+      // A55: server.js waits for these before closing the pool.
+      app.locals.drain = () => authService.drain();
       app.use(
         '/api/admin/auth',
         createAuthRouter({

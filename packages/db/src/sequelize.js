@@ -29,6 +29,8 @@ function createSequelize(cfg, override = {}) {
         useUTC: true,
         enableArithAbort: true,
         requestTimeout: cfg.DB_REQUEST_TIMEOUT_MS || 30000,
+        // A48: a login that can't complete fails fast instead of holding a pool slot.
+        connectTimeout: cfg.DB_CONNECT_TIMEOUT_MS || 10000,
       },
     },
     define: { freezeTableName: true },

@@ -11,6 +11,7 @@
 const { QueryTypes } = require('sequelize');
 const { namespace, als } = require('./cls');
 const state = require('./state');
+const { checkRequestSignal } = require('./requestSignal');
 
 const SET_SQL =
   "EXEC sp_set_session_context @key = N'TenantId', @value = :tenantId; " +
@@ -62,6 +63,8 @@ async function run(scope, fn) {
     if (!same) throw new Error('Nested transaction with a different tenant/system scope is not allowed');
     return fn(currentTransaction());
   }
+  // A5.2: no new transaction for a request past its deadline or whose client has gone.
+  checkRequestSignal();
   const hooks = [];
   // D51: system scopes run on the system login's pool (the only service login whose Bypass counts).
   const db = scope.system ? state.systemSequelize() : state.sequelize();

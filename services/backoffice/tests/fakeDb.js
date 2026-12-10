@@ -230,6 +230,15 @@ function createFakeDb(specs, opts = {}) {
       return { cinemaScope, inCinemaScope };
     })(),
     LOCK: require('../../../packages/db/src/locks').LOCK,
+    // The real request-signal helpers (A5.2): pure AsyncLocalStorage, no database.
+    ...(() => {
+      const {
+        withRequestSignal,
+        checkRequestSignal,
+        withoutRequestSignal,
+      } = require('../../../packages/db/src/requestSignal');
+      return { withRequestSignal, checkRequestSignal, withoutRequestSignal };
+    })(),
     withTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
       return inTxn(fn);
