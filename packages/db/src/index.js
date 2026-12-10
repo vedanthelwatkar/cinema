@@ -24,7 +24,14 @@ function initDb(cfg, opts = {}) {
   if (state.isInitialised()) return { sequelize: state.sequelize(), models };
   const sequelize = createSequelize(cfg, opts.override);
   models = defineModels(sequelize);
-  state.set(sequelize, opts.logger);
+  // D51: RLS Bypass counts only for the system login, so system transactions get their own pool.
+  // Models stay on the app instance; a query inside a system transaction runs on that
+  // transaction's connection (Sequelize uses options.transaction.connection, set from CLS).
+  const system =
+    cfg.DB_SYSTEM_USER && !opts.override
+      ? createSequelize(cfg, { user: cfg.DB_SYSTEM_USER, password: cfg.DB_SYSTEM_PASSWORD })
+      : null;
+  state.set(sequelize, opts.logger, system);
   return { sequelize, models };
 }
 
@@ -40,7 +47,11 @@ function getModels() {
 }
 
 async function closeDb() {
-  if (state.isInitialised()) await state.sequelize().close();
+  if (state.isInitialised()) {
+    const system = state.systemSequelize();
+    await state.sequelize().close();
+    if (system !== state.sequelize()) await system.close();
+  }
   state.set(null, null);
   models = null;
 }

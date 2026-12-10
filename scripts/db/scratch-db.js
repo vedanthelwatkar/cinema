@@ -54,6 +54,7 @@ function loginBatches(db) {
     app: env.DB_PASSWORD,
     migrator: env.DB_MIGRATION_PASSWORD,
     reporting: env.DB_REPORTING_PASSWORD || env.DB_PASSWORD,
+    system: env.DB_SYSTEM_PASSWORD || env.DB_PASSWORD,
   };
   const sql = fs
     .readFileSync(file, 'utf8')
@@ -61,7 +62,9 @@ function loginBatches(db) {
     .filter((l) => !l.startsWith(':setvar'))
     .join('\n')
     .replaceAll('$(DbName)', db)
-    .replace(/<strong-password-(app|migrator|reporting)>/g, (_, k) => (pw[k] || '').replaceAll("'", "''"));
+    .replace(/<strong-password-(app|migrator|reporting|system)>/g, (_, k) =>
+      (pw[k] || '').replaceAll("'", "''"),
+    );
   return sql
     .split(/^\s*GO\s*$/im)
     .map((b) => b.trim())

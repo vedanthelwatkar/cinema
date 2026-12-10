@@ -57,6 +57,11 @@ const parts = {
     DB_NAME: Joi.string().required(),
     DB_USER: Joi.string().required(),
     DB_PASSWORD: Joi.string().required(),
+    // The system login (cbp_system, D51): the only service login whose RLS Bypass counts. Used by
+    // withSystemContext for pre-tenant lookups, platform routes and jobs. Required in production;
+    // elsewhere, without it, system transactions use DB_USER (fine for a db_owner dev login).
+    DB_SYSTEM_USER: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required() }),
+    DB_SYSTEM_PASSWORD: Joi.string().when('DB_SYSTEM_USER', { is: Joi.exist(), then: Joi.required() }),
     DB_POOL_MAX: Joi.number().integer().min(1).max(200).default(20),
     DB_POOL_MIN: Joi.number().integer().min(0).max(50).default(0),
     DB_POOL_ACQUIRE_MS: Joi.number().integer().min(1000).max(120000).default(30000),

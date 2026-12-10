@@ -13,7 +13,7 @@ const migration = {
   DB_MIGRATION_USER: Joi.string().required(),
   DB_MIGRATION_PASSWORD: Joi.string().required(),
 };
-const { DB_USER, DB_PASSWORD, ...dbParts } = parts.db; // eslint-disable-line no-unused-vars
+const { DB_USER, DB_PASSWORD, DB_SYSTEM_USER, DB_SYSTEM_PASSWORD, ...dbParts } = parts.db; // eslint-disable-line no-unused-vars
 const env = loadEnv([{ NODE_ENV: parts.base.NODE_ENV }, dbParts, migration]);
 
 const config = {

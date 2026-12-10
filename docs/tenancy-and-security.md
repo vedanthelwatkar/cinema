@@ -58,7 +58,9 @@ CREATE FUNCTION sec.fn_tenant_predicate(@TenantId INT)
 RETURNS TABLE WITH SCHEMABINDING AS
 RETURN SELECT 1 AS ok
 WHERE @TenantId = CAST(SESSION_CONTEXT(N'TenantId') AS INT)
-   OR CAST(SESSION_CONTEXT(N'Bypass') AS BIT) = 1;   -- jobs/platform only
+   OR (CAST(SESSION_CONTEXT(N'Bypass') AS BIT) = 1          -- jobs/platform only, and only
+       AND (USER_NAME() IN (N'cbp_system', N'cbp_migrator')  -- for these users (D51)
+            OR IS_MEMBER(N'db_owner') = 1));
 
 CREATE SECURITY POLICY sec.TenantPolicy
   ADD FILTER PREDICATE sec.fn_tenant_predicate(TenantId) ON dbo.Cinema,
@@ -83,6 +85,16 @@ WITH (STATE = ON);
 - `@cbp/db.withSystemContext(reason, fn)` is the same with `TenantId = NULL`,
   `Bypass = 1`, and logs `reason`. Pre-tenant lookups (D13) use it through one
   module of named functions (`@cbp/db/system`).
+- **Bypass is tied to a login (D51).** Session keys can be set by any statement on a
+  connection, so a Bypass the predicate trusted from anyone would turn one stacked SQL
+  injection through the app login into a read of every tenant. The predicate honours Bypass
+  only for the database users `cbp_system` (the services' system pool, `DB_SYSTEM_USER`),
+  `cbp_migrator` (migration pre-checks, `runBypassed`) and `db_owner` members (who can switch the
+  policy off anyway). `withSystemContext` runs on its own pool logged in as `cbp_system`; the
+  app login `cbp_app` setting the key sees nothing (`rls.int.test.js`). A key it can still set
+  is `TenantId`: an injection could switch to another tenant's rows, which only the no-SQL-from-
+  strings rule prevents. Append-only tables (`AuditLog`, `SeatStatusHistory`, `ShowTaxRule`
+  apart from closing a version) refuse UPDATE/DELETE through triggers, for every login.
 - There is **no per-request transaction middleware**. The DB work of a request runs in
   explicit `withTransaction(ctx, fn)` calls:
   - the principal loader (`loadStaffPrincipal`) runs its user/roles/permissions query in

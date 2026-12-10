@@ -26,12 +26,17 @@ need this, because the guard skips the ALTER once RCSI is on. `ALLOW_SNAPSHOT_IS
 transactions (idle sessions don't block it) and is bounded the same way. Covered by
 `packages/db/tests/migrations.int.test.js`.
 
-Two logins:
+Service logins (`packages/db/scripts/create-logins.sql`; the user names are fixed, the RLS
+predicate checks them):
 - `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
-  `db_datawriter` + EXECUTE. **Not** `db_owner`. Subject to RLS.
+  `db_datawriter` + EXECUTE on `dbo`. **Not** `db_owner`. Subject to RLS; the Bypass key
+  does nothing for it (D51).
+- `cbp_system` — the same services' system pool (`withSystemContext`: pre-tenant lookups,
+  platform routes, jobs). Same rights as `cbp_app`; RLS honours Bypass for it (D51).
 - `cbp_reporting` — used by reporting. SELECT on the `rpt` schema views only.
 
-Migrations run with a separate DDL-capable login, never at app boot.
+Migrations run with a separate DDL-capable login (`cbp_migrator`), never at app boot. Its data
+pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHelpers).
 
 ## Naming
 
