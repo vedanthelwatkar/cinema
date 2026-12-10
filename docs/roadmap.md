@@ -53,7 +53,7 @@ OpenAPI + (where relevant) admin screen.
 - [ ] Seat blocks × ShowSeat: publish copies active SeatBlocks into ShowSeat as BLOCKED; block/release flips future ShowSeat rows in one UPDATE; block refused (409 with bookings) when a booked seat falls in range (see Week 2–3 note)
 - [ ] Copy-paste day, bulk copy (result list)
 - [ ] Day/week schedule UI
-- [ ] booking-core: availability, seat map query, hold, release, expiry sweeper
+- [ ] booking-core: availability, seat map query, hold, release, expiry sweeper; with the seat map query, a covering index for its Seat columns once the ShowSeat join is known (A51, deferred from PR-3); wrap hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), applyPaid, reconciliation job
 - [ ] Confirm, booking code + QR, seats-lost auto refund
@@ -83,6 +83,7 @@ OpenAPI + (where relevant) admin screen.
 - [ ] Partner endpoints (generic v1), POS-only endpoints (confirm offline payment, ticket, check-in)
 - [ ] BMS/District adapters if their docs are available
 - [ ] `rpt` views + reporting login; report endpoints + CSV export
+- [ ] Reporting runs on `cbp_reporting`; any cross-tenant report job uses `withSystemContext`, so the service needs `DB_SYSTEM_USER` like the others (D51; boot check `assertDatabase`)
 - [ ] Close-show job + show tax charge
 
 ## Week 8 — hardening & handover
@@ -94,4 +95,4 @@ OpenAPI + (where relevant) admin screen.
 - [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, proxy configs (IIS + nginx), process manager, backups note
 - [ ] Seed/demo data script for client testing
 - [ ] Handover; client testing begins; bug-fix loop
-- [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12); typed parameters on hot raw lookups so CHAR/VARCHAR columns seek, after a plan check (R18); a concurrency cap for image processing (R19); fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21); NOT NULL tenant keys for token FKs (R16); deadlock (1205) retry for admin writes that lock two masters, e.g. movie reactivation vs distributor deactivation
+- [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12; EXECUTE narrowed, `cbp_system`, append-only triggers done in PR-3); check query plans for the R18 casts on the client's server; fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21). Done in the audit PRs: R16 (TenantKey FKs), R18 casts + collation check, R19, the movie reactivation lock order (A4.19) and `withDeadlockRetry` (A34)

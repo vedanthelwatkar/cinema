@@ -26,12 +26,17 @@ need this, because the guard skips the ALTER once RCSI is on. `ALLOW_SNAPSHOT_IS
 transactions (idle sessions don't block it) and is bounded the same way. Covered by
 `packages/db/tests/migrations.int.test.js`.
 
-Two logins:
+Service logins (`packages/db/scripts/create-logins.sql`; the user names are fixed, the RLS
+predicate checks them):
 - `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
-  `db_datawriter` + EXECUTE. **Not** `db_owner`. Subject to RLS.
+  `db_datawriter` + EXECUTE on `dbo`. **Not** `db_owner`. Subject to RLS; the Bypass key
+  does nothing for it (D51).
+- `cbp_system` — the same services' system pool (`withSystemContext`: pre-tenant lookups,
+  platform routes, jobs). Same rights as `cbp_app`; RLS honours Bypass for it (D51).
 - `cbp_reporting` — used by reporting. SELECT on the `rpt` schema views only.
 
-Migrations run with a separate DDL-capable login, never at app boot.
+Migrations run with a separate DDL-capable login (`cbp_migrator`), never at app boot. Its data
+pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHelpers).
 
 ## Naming
 
@@ -44,17 +49,34 @@ Migrations run with a separate DDL-capable login, never at app boot.
 | Index | `IX_<Table>_<Cols>` | `IX_Show_TenantId_CinemaId_BusinessDate` |
 | Unique | `UQ_<Table>_<Cols>` | `UQ_Cinema_TenantId_Code` |
 | Check | `CK_<Table>_<Col>` | `CK_Booking_Status` |
+| Trigger | `TR_<Table>_<Purpose>` | `TR_AuditLog_AppendOnly` |
+| Filtered index | `IX_`/`UQ_` name + a suffix naming the filter: `_Open`, `_Live`, `_Active`, `_Primary` | `UQ_TaxPolicy_TenantId_Scope_StateId_Open` |
 | Money | `<Name>Paise BIGINT` | `TotalPaise` |
 | UTC time | `<Name>AtUtc DATETIME2(3)` | `CreatedAtUtc` |
 | Local date | `DATE` | `BusinessDate` |
-| Status/enum | `VARCHAR(20)` + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
+| Status/enum | `VARCHAR(n)`, n sized to the values (4–20 today; new columns use 20) + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
 `createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
 `@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a
 `defaultScope` excluding `PasswordHash`, `TokenHash` and `*Encrypted`.
 Tenant-owned child tables reference their parent with a composite
-`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Soft delete only where
+`(TenantId, ParentId)` FK to `UQ_<Parent>_TenantId_Id` (D20). Pre-tenant identity tables with a
+nullable `TenantId` (User, RefreshToken, PasswordResetToken) also carry a persisted
+`TenantKey = ISNULL(TenantId, 0)`; token FKs use `(TenantKey, UserId)`, so a NULL tenant is
+checked too (R16).
+
+Known exceptions to the conventions, kept on purpose (renaming would rebuild keys for no gain):
+- Time columns not named `*AtUtc`: `SeatBlock.FromUtc/ToUtc`, `User.FailedWindowStartUtc`,
+  `User.LockedUntilUtc` (all UTC, DATETIME2(3)).
+- `UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId` abbreviates `ComponentType`.
+- Indexes that don't start with `TenantId`, because the lookup happens before the tenant is
+  known (D13): `UQ_User_Email`, `UQ_TenantDomain_Host`, the token-hash keys and token
+  `UserId`/`FamilyId`/`ExpiresAtUtc` indexes.
+- Server-generated file paths are `VARCHAR` (ASCII by construction), except
+  `MovieMedia.FilePath`, which is `NVARCHAR` (it is in a unique key; values are ASCII).
+- Open sets with no CHECK, validated in code: `EmailOutbox.TemplateKey` (templates are code)
+  and `TenantSetting.[Key]` (settings arrive feature by feature). Soft delete only where
 listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
 
 **Constants mirror CHECK constraints.** Changing an enum = migration +
@@ -235,11 +257,21 @@ files with it. CI fails if they drift from the migrations.
   look-alike characters under a non-binary database collation.
 - Collation (Q22): use a Windows collation such as `Latin1_General_100_CI_AS`. Sequelize binds
   strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
-  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans.
+  (`Code`, `Pan`, `Gstin`, `FilePath`) into scans. Enforced (A4.3): services check the
+  collation at boot (`assertDatabase`, which also checks the logins); a `SQL_*` collation stops a production start and is a
+  warning elsewhere. `make pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
+  lookups also `CAST` their string parameters to the column type (one character wider for
+  VARCHAR, so an over-long value finds nothing instead of a truncated match): idempotency keys,
+  token hashes, `TenantDomain.Host`.
 
 - File: `packages/db/migrations/YYYYMMDDHHMM-<kebab-description>.js`.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
+- **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
+  origin/master (static test, A4.2).
+- **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from
+  the migrator sees no tenant rows. Replacing a constraint drops and re-adds it in one
+  transaction, so a failure leaves the old one in place (A4.4).
 - **down()** must throw instead of dropping a table/column that holds rows. Never
   run `down()` against production. Row counts come from `sys.partitions` (D23) —
   `COUNT(*)` under RLS would see zero rows.
@@ -255,6 +287,18 @@ files with it. CI fails if they drift from the migrations.
 - A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it
   (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
+
+### Audit migrations that need a maintenance window
+
+- `202612091210-rls-bypass-users` drops and re-creates the security policy in one transaction
+  (`LOCK_TIMEOUT` 30 s): for that moment every tenant table is locked. Run it with the services
+  stopped, after `cbp_system` exists (`create-logins.sql`) and `DB_SYSTEM_USER` is set.
+- `202612091230-integrity-indexes` adds persisted `TenantKey` columns, which rewrite every `User`,
+  `RefreshToken` and `PasswordResetToken` row, and builds FKs that scan the token tables (purge
+  expired tokens first on a large database). Afterwards DML on those tables needs the default
+  `ANSI_NULLS`, `ANSI_PADDING`, `ANSI_WARNINGS`, `ARITHABORT`, `CONCAT_NULL_YIELDS_NULL` and
+  `QUOTED_IDENTIFIER` ON (indexed computed columns, filtered indexes). The `tedious` driver sets
+  them; `sqlcmd` needs `-I`.
 
 ## Querying rules (anti-N+1, anti-injection)
 

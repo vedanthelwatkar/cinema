@@ -17,6 +17,7 @@ const SET_SQL =
   "EXEC sp_set_session_context @key = N'Bypass', @value = :bypass;";
 
 async function setContext(transaction, tenantId, bypass) {
+  // Runs on transaction.connection, whichever pool the transaction came from.
   await state.sequelize().query(SET_SQL, {
     transaction,
     replacements: { tenantId, bypass },
@@ -62,7 +63,9 @@ async function run(scope, fn) {
     return fn(currentTransaction());
   }
   const hooks = [];
-  const result = await state.sequelize().transaction(async (t) => {
+  // D51: system scopes run on the system login's pool (the only service login whose Bypass counts).
+  const db = scope.system ? state.systemSequelize() : state.sequelize();
+  const result = await db.transaction(async (t) => {
     namespace.set('dbScope', Object.freeze({ ...scope, transaction: t, hooks }));
     let result;
     try {

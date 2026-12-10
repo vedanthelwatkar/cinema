@@ -4,7 +4,7 @@
 // simulator computes from published rows, show tax rules append per cinema, another tenant sees
 // nothing, the list query count does not grow with page size.
 const request = require('supertest');
-const { closeDb, getSequelize } = require('@cbp/db');
+const { closeDb, getSequelize, withTransaction } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql } = require('./intSetup');
 
@@ -139,6 +139,26 @@ test('state policy + show tax rule feed the simulator', async () => {
     r.body.netTicketPaise;
   expect(parts).toBe(20000);
   expect((await as(B.auth, request(app).get(`${BASE}/show-tax-rules`))).body.items).toEqual([]);
+
+  // R12: a version can be closed (or closed earlier), never re-opened or extended.
+  const inA = (q) =>
+    withTransaction({ tenantId: A.id }, () =>
+      getSequelize().query(q, { replacements: { id: rule.body.id, t: A.id } }),
+    );
+  await inA(
+    "UPDATE dbo.ShowTaxRule SET EffectiveToUtc = '2027-01-01T00:00:00' WHERE TenantId = :t AND Id = :id;",
+  );
+  await inA(
+    "UPDATE dbo.ShowTaxRule SET EffectiveToUtc = '2026-12-31T00:00:00' WHERE TenantId = :t AND Id = :id;",
+  );
+  await expect(
+    inA('UPDATE dbo.ShowTaxRule SET EffectiveToUtc = NULL WHERE TenantId = :t AND Id = :id;'),
+  ).rejects.toThrow(/re-opened or extended/);
+  await expect(
+    inA(
+      "UPDATE dbo.ShowTaxRule SET EffectiveToUtc = '2027-06-01T00:00:00' WHERE TenantId = :t AND Id = :id;",
+    ),
+  ).rejects.toThrow(/re-opened or extended/);
 });
 
 test('list query count does not grow with page size', async () => {

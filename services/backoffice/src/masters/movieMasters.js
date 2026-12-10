@@ -123,9 +123,10 @@ const PERSON = defineMaster({
 /**
  * Reactivating a movie (L5): its distributors, film territories and credited people must still
  * be active, the same "an active movie uses only active masters" rule that blocks deactivating
- * them. After the movie's CAS (X lock): a master deactivated concurrently either committed
- * first (READCOMMITTEDLOCK waits and sees it) or runs its own in-use check after us and sees
- * this movie active. Three batched reads, no loop.
+ * them. Runs BEFORE the movie's CAS (beforeActivate) and reads them with HOLDLOCK, the order a
+ * master's own deactivation uses (CAS on the master, then read movies), so the two never wait on
+ * each other in a cycle (A4.19, no 1205): a deactivation that committed first is seen here; one
+ * that comes later waits for our shared lock, then sees this movie active. Batched reads, no loop.
  */
 async function movieRefsActive(ctx, input, { op, existing }) {
   if (op !== 'activate') return;
@@ -135,14 +136,16 @@ async function movieRefsActive(ctx, input, { op, existing }) {
   // Sequential: one connection per transaction (tedious runs one request at a time).
   const links = await m.MovieDistributor.findAll({ where, attributes: ['DistributorId', 'FilmTerritoryId'] });
   const credits = await m.MovieCredit.findAll({ where, attributes: ['PersonId'] });
-  const inactive = async (model, ids) =>
-    ids.length
-      ? m[model].findOne({
-          where: withTenant(ctx, { Id: { [Op.in]: [...new Set(ids)] }, IsActive: false }),
-          attributes: ['Id'],
-          ...LOCK.COMMITTED,
-        })
-      : null;
+  // Every referenced row is read (and share-locked to commit), active or not.
+  const inactive = async (model, ids) => {
+    if (!ids.length) return false;
+    const rows = await m[model].findAll({
+      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(ids)] } }),
+      attributes: ['Id', 'IsActive'],
+      ...LOCK.HOLD,
+    });
+    return rows.some((r) => !r.IsActive);
+  };
   const refuse = (field, label) =>
     new ConflictError(
       CODES.CONFLICT,
@@ -216,7 +219,7 @@ const MOVIE = defineMaster({
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
   beforeWrite: movieTimings,
-  lockedChecks: movieRefsActive,
+  beforeActivate: movieRefsActive,
   // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
   // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
 });

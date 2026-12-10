@@ -64,6 +64,34 @@ function assertInstanceTenant(model, op, instance, column) {
 }
 
 /**
+ * A3 / A1.2: Sequelize runs find hooks on the root model only. Under the system context (Bypass)
+ * RLS no longer filters an included tenant model, so each one must carry its own tenant filter
+ * (include.where[column]), or the root query must give a skipTenantCheck reason. In a tenant
+ * transaction RLS still filters includes, so nothing more is required there. count(), sum() and
+ * the other aggregates never reach that find hook, so they are checked too.
+ */
+function assertIncludes(model, options, op = 'find') {
+  const s = scope();
+  if (!s || !s.system || (options && options[SKIP] !== undefined)) return;
+  const walk = (includes) => {
+    for (const raw of [].concat(includes || [])) {
+      // count() and aggregate() see includes before Sequelize expands them: a bare model, or
+      // { all: true }, which can't carry a tenant filter.
+      if (raw && raw.all)
+        throw new TenantGuardError(`${model.name}.${op}: include { all: true } under the system context`);
+      const inc = typeof raw === 'function' ? { model: raw } : raw || {};
+      const col = inc.model && inc.model.tenantColumn;
+      if (col && !(inc.where && typeof inc.where === 'object' && Object.hasOwn(inc.where, col)))
+        throw new TenantGuardError(
+          `${model.name}.${op}: included ${inc.model.name} lacks ${col} under the system context`,
+        );
+      walk(inc.include);
+    }
+  };
+  walk(options && options.include);
+}
+
+/**
  * @param {import('sequelize').ModelStatic<any>} model
  * @param {string} column 'TenantId' for tenant tables, 'Id' for Tenant itself
  */
@@ -78,7 +106,26 @@ function applyTenantGuard(model, column = 'TenantId') {
     model.addHook(hook, 'tenantGuard', (options) => {
       assertTransaction(model, op, options);
       assertWhere(model, op, options, column);
+      if (op === 'count') assertIncludes(model, options, op);
     });
+  }
+  model.addHook('beforeFindAfterExpandIncludeAll', 'tenantGuardIncludes', (options) =>
+    assertIncludes(model, options),
+  );
+  // sum/min/max (and count) go through aggregate(); increment/decrement (static, and the instance
+  // methods, which call the static one) run an UPDATE with no hooks at all. Same rules (A3). The
+  // instance form builds its where from the primary key only, so under a tenant transaction
+  // RLS scopes it; under the system context pass { where: { TenantId } } explicitly.
+  for (const name of ['aggregate', 'increment']) {
+    const original = model[name];
+    const optionsAt = name === 'aggregate' ? 2 : 1;
+    model[name] = async function guarded(...args) {
+      const options = args[optionsAt] || {};
+      assertTransaction(model, name, options);
+      assertWhere(model, name, options, column);
+      if (name === 'aggregate') assertIncludes(model, options, name);
+      return original.apply(this, args);
+    };
   }
   // A bulk update never moves rows to another tenant (R15). RLS blocks it in a tenant
   // transaction; under the system context (Bypass) nothing else would, so it is refused here

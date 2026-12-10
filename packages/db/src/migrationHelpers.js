@@ -35,8 +35,11 @@ const oid = (name) => qualified(name).quoted;
 
 const tableExists = (qi, name) =>
   exists(qi, "SELECT CASE WHEN OBJECT_ID(:name, N'U') IS NULL THEN 0 ELSE 1 END AS e", { name: oid(name) });
+/** A bare name (no schema) means dbo, whatever the login's default schema is (A41). */
 const objectExists = (qi, name) =>
-  exists(qi, 'SELECT CASE WHEN OBJECT_ID(:name) IS NULL THEN 0 ELSE 1 END AS e', { name });
+  exists(qi, 'SELECT CASE WHEN OBJECT_ID(:name) IS NULL THEN 0 ELSE 1 END AS e', {
+    name: name.includes('.') ? name : `dbo.${name}`,
+  });
 const schemaExists = (qi, name) =>
   exists(qi, 'SELECT COUNT(*) AS e FROM sys.schemas WHERE name = :name', { name });
 const indexExists = (qi, table, index) =>
@@ -69,6 +72,71 @@ async function createIndex(qi, table, index, ddl) {
 /** Add a named constraint (FK/CK/UQ/DF) if no object with that name exists. */
 async function addConstraint(qi, name, ddl) {
   if (!(await objectExists(qi, name))) await run(qi, ddl);
+}
+
+/**
+ * Run static T-SQL `body` in one XACT_ABORT transaction with the RLS Bypass key set, so a
+ * COUNT(*) sees every tenant's rows (without it RLS hides them all and a data pre-check passes
+ * on anything). Any error rolls everything back. Migrations only: the migration login is one of
+ * the users the predicate lets bypass (D51); it refuses to run for anyone else, since the checks
+ * would then count nothing.
+ *
+ * The key is cleared in CATCH (the body runs one scope down, via EXEC, so compile errors such as
+ * a missing table are caught too). A batch cancelled from the client (timeout) never reaches
+ * CATCH, so on any error every pooled connection is discarded as well: none can keep Bypass.
+ */
+async function runBypassed(qi, body) {
+  const escaped = body.replace(/'/g, "''");
+  try {
+    await run(
+      qi,
+      // tenancy-check: allow static migration DDL; body is migration code, never request input
+      `SET XACT_ABORT ON;
+BEGIN TRY
+  BEGIN TRANSACTION;
+  EXEC sp_set_session_context @key = N'Bypass', @value = 1;
+  IF NOT EXISTS (SELECT 1 FROM sec.fn_tenant_predicate(-1))
+    THROW 50003, N'RLS Bypass is not honoured for this database user; run migrations as cbp_migrator (D51).', 1;
+  EXEC(N'${escaped}');
+  EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
+  COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+  IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+  EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
+  THROW;
+END CATCH;`,
+    );
+  } catch (err) {
+    const pool = qi.sequelize.connectionManager && qi.sequelize.connectionManager.pool;
+    if (pool && pool.destroyAllNow) await pool.destroyAllNow().catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Replace CHECK `name` on `table` (or add it if missing) atomically: under Bypass, refuse with a
+ * clear message if any row breaks the new rule (`badWhere`, a static predicate), then DROP and ADD
+ * in the same transaction. A failure leaves the old rule exactly as it was.
+ * @param {{ table: string, name: string, check: string, badWhere: string }} spec
+ *   check = the CHECK body, e.g. "(Col IS NULL OR Col LIKE '...')"
+ */
+async function replaceCheck(qi, { table, name, check, badWhere }) {
+  const q = qualified(table);
+  const t = q.quoted;
+  const n = ident(name);
+  await runBypassed(
+    qi,
+    // tenancy-check: allow static migration DDL; names pass ident(), badWhere/check are migration code
+    `DECLARE @bad INT = (SELECT COUNT(*) FROM ${t} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' row(s) in ${table} break the new rule ${name}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  IF OBJECT_ID(N'${ident(q.schema)}.${n}') IS NOT NULL ALTER TABLE ${t} DROP CONSTRAINT ${n};
+  ALTER TABLE ${t} ADD CONSTRAINT ${n} CHECK ${check};`,
+  );
 }
 
 /**
@@ -111,9 +179,17 @@ async function dropTablesIfEmpty(qi, names) {
   for (const name of names) {
     if (!(await tableExists(qi, name))) continue;
     const rls = await rlsDropSql(qi, name);
+    const q = qualified(name).quoted;
+    // A4.17: the row check is repeated inside the DROP's transaction under an exclusive table
+    // lock, so a row inserted after the check above still stops the drop.
     await run(
       qi,
-      `SET XACT_ABORT ON; BEGIN TRANSACTION; ${rls || ''} DROP TABLE ${qualified(name).quoted}; COMMIT TRANSACTION;`,
+      // tenancy-check: allow static DDL; the table name passes ident() via qualified()
+      `SET XACT_ABORT ON; BEGIN TRANSACTION;
+DECLARE @locked BIGINT; SELECT @locked = COUNT_BIG(*) FROM ${q} WITH (TABLOCKX, HOLDLOCK);
+IF EXISTS (SELECT 1 FROM sys.partitions WHERE object_id = OBJECT_ID(N'${q}') AND index_id IN (0, 1) AND rows > 0)
+  THROW 50002, N'Refusing to drop ${name}: it holds rows. down() never drops data.', 1;
+${rls || ''} DROP TABLE ${q}; COMMIT TRANSACTION;`,
     );
   }
 }
@@ -136,6 +212,12 @@ WHERE ps.name = N'sec' AND p.name = N'TenantPolicy'
  * @param {string} [column] tenant column; 'Id' for dbo.Tenant
  */
 async function addTenantRls(qi, table, column = 'TenantId') {
+  const sql = await tenantRlsSql(qi, table, column);
+  if (sql) await run(qi, sql);
+}
+
+/** The statement adding `table`'s missing RLS predicates, or null when it has them all. */
+async function tenantRlsSql(qi, table, column = 'TenantId') {
   const t = qualified(table).quoted;
   const fn = `sec.fn_tenant_predicate(${ident(column)})`;
   const wanted = [
@@ -149,11 +231,45 @@ async function addTenantRls(qi, table, column = 'TenantId') {
     if (!policy || !(await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: w.type, op: w.op })))
       missing.push(w.clause);
   }
-  if (!missing.length) return;
-  const sql = policy
+  if (!missing.length) return null;
+  return policy
     ? 'ALTER SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ';'
     : 'CREATE SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ' WITH (STATE = ON);';
-  await run(qi, sql);
+}
+
+/**
+ * A4.5: create a tenant table and add its RLS predicates in ONE transaction, so no moment exists
+ * where the table is there without RLS. `ddl` is the static CREATE TABLE statement. If the table
+ * already exists (a re-run), only missing predicates are added. Use this for every new tenant
+ * table; indexes can follow with createIndex.
+ */
+async function createTenantTable(qi, name, ddl, column = 'TenantId') {
+  if (await tableExists(qi, name)) return addTenantRls(qi, name, column);
+  const rls = await tenantRlsSql(qi, name, column);
+  // The policy statement is compiled after the CREATE has run (EXEC), so it can name the table.
+  await run(
+    qi,
+    `SET XACT_ABORT ON; BEGIN TRANSACTION; ${ddl} EXEC(N'${rls.replace(/'/g, "''")}'); COMMIT TRANSACTION;`,
+  );
+}
+
+/**
+ * A4.16: rename an index, re-runnably. An earlier migration re-run after this one recreates the old
+ * name, so when both exist the old copy is dropped instead of keeping a duplicate. Names pass ident().
+ */
+async function renameIndex(qi, table, from, to) {
+  const q = qualified(table);
+  if (!(await indexExists(qi, table, from))) return;
+  // tenancy-check: allow static DDL; names pass ident()
+  if (await indexExists(qi, table, to)) await run(qi, `DROP INDEX ${ident(from)} ON ${q.quoted};`);
+  else {
+    ident(from);
+    ident(to);
+    await qi.sequelize.query("EXEC sp_rename @objname = :obj, @newname = :to, @objtype = N'INDEX';", {
+      replacements: { obj: `${q.schema}.${q.table}.${from}`, to },
+      type: QueryTypes.RAW,
+    });
+  }
 }
 
 /**
@@ -189,6 +305,48 @@ async function removeTenantRls(qi, table) {
   if (sql) await run(qi, sql);
 }
 
+/**
+ * Add constraint `name` on `table` with static DDL `sql` if it is missing, first refusing with
+ * a clear message (counted under Bypass) when rows break it (`badWhere`, a static predicate).
+ */
+async function addCheckedConstraint(qi, { table, name, badWhere, sql }) {
+  const q = qualified(table);
+  const n = ident(name);
+  if (await objectExists(qi, `${q.schema}.${name}`)) return;
+  await runBypassed(
+    qi,
+    // tenancy-check: allow static migration DDL; names pass ident(), badWhere/sql are migration code
+    `DECLARE @bad INT = (SELECT COUNT(*) FROM ${q.quoted} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' row(s) in ${table} break the new rule ${name}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  IF OBJECT_ID(N'${ident(q.schema)}.${n}') IS NULL ${sql}`,
+  );
+}
+
+/**
+ * Create a (filtered) unique index if missing, first refusing with a clear message (counted under
+ * Bypass) when existing rows would break it. `duplicates` is a static query returning the number
+ * of offending groups, e.g. SELECT COUNT(*) FROM (SELECT 1 AS x FROM t WHERE … GROUP BY … HAVING
+ * COUNT(*) > 1) d. Without it, a duplicate stops the migration with a bare "duplicate key" error.
+ */
+async function createIndexChecked(qi, { table, name, duplicates, sql }) {
+  if (await indexExists(qi, table, name)) return;
+  await runBypassed(
+    qi,
+    // tenancy-check: allow static migration DDL; duplicates/sql are migration code
+    `DECLARE @bad INT = (${duplicates});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' group(s) in ${table} break the new unique index ${ident(name)}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  ${sql}`,
+  );
+}
+
 module.exports = {
   ident,
   oid,
@@ -204,8 +362,14 @@ module.exports = {
   createTable,
   createIndex,
   addConstraint,
+  runBypassed,
+  replaceCheck,
+  addCheckedConstraint,
+  createIndexChecked,
   rowCount,
   dropTablesIfEmpty,
   addTenantRls,
+  createTenantTable,
+  renameIndex,
   removeTenantRls,
 };

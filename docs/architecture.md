@@ -93,6 +93,7 @@ the client sets real environment variables; no `.env` file is read.
 | `NODE_ENV` | `development` / `test` / `production` |
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
+| `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
 | `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |

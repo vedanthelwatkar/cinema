@@ -7,7 +7,7 @@ and [docs/tenancy-and-security.md](../docs/tenancy-and-security.md).
 
 | File | What it is | Edit it? |
 | --- | --- | --- |
-| `schema.dbml` | Every table, column, index and relationship in [DBML](https://dbml.dbdiagram.io/docs/). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the diagram. | No: generated |
+| `schema.dbml` | Every table, column, index and relationship in [DBML](https://dbml.dbdiagram.io/docs/). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the diagram. DBML has no sort order for index columns, so `DESC` columns appear without it (`backup/schema.sql` keeps them). | No: generated |
 | `backup/schema.sql` | Full schema backup as T-SQL: schemas, the RLS function, tables, keys, indexes, CHECKs, foreign keys, the RLS policy and the list of applied migrations. | No: generated |
 | `README.md` | This explanation. | Yes |
 
@@ -39,7 +39,10 @@ vouchers, partners and inventory. Each arrives as a migration, and these files u
 
 - **Tenant isolation, twice.**
   - Every tenant table has `TenantId INT NOT NULL`, and its lookup indexes start with `TenantId`.
-  - On top of that, **56 tables** carry SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
+    The exceptions are the identity tables that also hold platform rows (User, RefreshToken,
+    PasswordResetToken, AuditLog, EmailOutbox): `TenantId` is NULL there for platform admins and
+    platform events (D15).
+  - On top of that, **every tenant table** (55 today) carries SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
     `schema.dbml`). A filter predicate hides other tenants' rows, and block predicates stop inserting or
     moving a row into another tenant.
   - If the request hasn't set `SESSION_CONTEXT('TenantId')`, RLS returns **nothing** (fail closed).

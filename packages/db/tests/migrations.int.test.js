@@ -112,3 +112,103 @@ test('db-settings fails fast, changing nothing, while another session is connect
   expect(await rcsi(s)).toBe(true);
   await s.close();
 });
+
+describe('A1/A4.4: colour rules are replaced atomically, checked under Bypass', () => {
+  const colour = list('migrations').find((m) => m.name.includes('tenant-colour-checks')).mod;
+  const { runBypassed } = require('../src/migrationHelpers');
+  let db; // own pool: the db-settings test above closes the shared one
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const def = async () =>
+    (
+      await db.query(
+        "SELECT definition AS d FROM sys.check_constraints WHERE name = 'CK_Tenant_PrimaryColor'",
+        {
+          type: QueryTypes.SELECT,
+        },
+      )
+    )[0]?.d;
+
+  test('a bad row stops it before anything is dropped; once fixed, the binary rule is back', async () => {
+    const qi = db.getQueryInterface();
+    // An old, looser rule plus a row the binary rule refuses (as on a database that predates R26).
+    await runBypassed(
+      qi,
+      `ALTER TABLE dbo.Tenant DROP CONSTRAINT CK_Tenant_PrimaryColor;
+  ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_PrimaryColor CHECK (PrimaryColor IS NULL OR LEN(PrimaryColor) = 7);
+  INSERT INTO dbo.Tenant (Code, Name, PrimaryColor) VALUES (N't-colour-check', N'Colour test', '#GGGGGG');`,
+    );
+    try {
+      await expect(colour.up(qi)).rejects.toThrow(
+        /1 row\(s\) in dbo\.Tenant break the new rule CK_Tenant_PrimaryColor/,
+      );
+      expect(await def()).toMatch(/len\(\[PrimaryColor\]\)=\(7\)/i); // old rule untouched
+      // The Bypass key never outlives the helper: the hidden row stays hidden afterwards.
+      const [seen] = await db.query("SELECT COUNT(*) AS n FROM dbo.Tenant WHERE Code = N't-colour-check'", {
+        type: QueryTypes.SELECT,
+      });
+      expect(seen.n).toBe(0);
+    } finally {
+      await runBypassed(qi, "DELETE FROM dbo.Tenant WHERE Code = N't-colour-check';");
+    }
+    await colour.up(qi);
+    expect(await def()).toMatch(/Latin1_General_BIN2/);
+  });
+});
+
+describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
+  const h = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const PROBE = `CREATE TABLE dbo.ZzRlsProbe (
+    Id INT IDENTITY(1,1) NOT NULL,
+    TenantId INT NOT NULL,
+    CONSTRAINT PK_ZzRlsProbe PRIMARY KEY (Id),
+    CONSTRAINT FK_ZzRlsProbe_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id)
+  );`;
+  const predicates = async () =>
+    (
+      await db.query(
+        "SELECT COUNT(*) AS n FROM sys.security_predicates WHERE target_object_id = OBJECT_ID(N'dbo.ZzRlsProbe')",
+        { type: QueryTypes.SELECT },
+      )
+    )[0].n;
+
+  test('createTenantTable: the table arrives with its filter and both block predicates; down refuses rows', async () => {
+    const qi = db.getQueryInterface();
+    await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE);
+    await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE); // re-run: nothing to do
+    expect(await predicates()).toBe(3);
+    // Its own tenant, so the probe row exists on a fresh database too.
+    await h.runBypassed(
+      qi,
+      "IF NOT EXISTS (SELECT 1 FROM dbo.Tenant WHERE Code = 'zz-rls-probe') INSERT INTO dbo.Tenant (Code, Name) VALUES ('zz-rls-probe', N'Probe'); INSERT INTO dbo.ZzRlsProbe (TenantId) SELECT Id FROM dbo.Tenant WHERE Code = 'zz-rls-probe';",
+    );
+    await expect(h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe'])).rejects.toThrow(
+      /Refusing to drop dbo\.ZzRlsProbe/,
+    );
+    await h.runBypassed(qi, 'DELETE FROM dbo.ZzRlsProbe;');
+    await h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe']);
+    expect(await h.tableExists(qi, 'dbo.ZzRlsProbe')).toBe(false);
+    await h.runBypassed(qi, "DELETE FROM dbo.Tenant WHERE Code = 'zz-rls-probe';");
+  });
+
+  test('every migration re-runs cleanly on a database holding tenant data', async () => {
+    const { createTenant } = require('../../../scripts/integration/fixtures');
+    const { initDb, closeDb } = require('@cbp/db');
+    const { testEnv } = require('../../../scripts/integration/migrator');
+    initDb(testEnv(), { logger: { info() {}, warn() {}, error() {}, debug() {} } });
+    try {
+      await createTenant('rerun');
+    } finally {
+      await closeDb();
+    }
+    const qi = db.getQueryInterface();
+    for (const m of list('migrations')) await m.mod.up(qi, Sequelize);
+  });
+});

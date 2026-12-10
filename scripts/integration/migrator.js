@@ -10,7 +10,15 @@ const { createSequelize } = require('@cbp/db/sequelize');
 const dbDir = path.resolve(__dirname, '..', '..', 'packages', 'db');
 
 function testEnv(overrides = {}) {
-  return loadEnv([parts.db], { ...process.env, ...overrides });
+  // Without a cbp_system login in .env.integration (CI creates none yet), system transactions use
+  // the migration login, which the RLS predicate also lets bypass (D51). Tests only.
+  const system = process.env.DB_SYSTEM_USER
+    ? {}
+    : {
+        DB_SYSTEM_USER: process.env.DB_MIGRATION_USER,
+        DB_SYSTEM_PASSWORD: process.env.DB_MIGRATION_PASSWORD,
+      };
+  return loadEnv([parts.db], { ...process.env, ...system, ...overrides });
 }
 
 function migratorSequelize() {

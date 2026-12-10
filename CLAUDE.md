@@ -116,7 +116,9 @@ however small. Detail and the "why" live in the linked docs.
 
 ### 1. Tenant isolation — [docs/tenancy-and-security.md](docs/tenancy-and-security.md)
 - Every tenant-owned table has `TenantId INT NOT NULL` (FK to `Tenant`) and every
-  index used for lookups **starts with `TenantId`**.
+  index used for lookups **starts with `TenantId`**. Exceptions: the identity tables that also
+  hold platform rows (User, tokens, AuditLog, EmailOutbox) have a nullable `TenantId` (D15),
+  and pre-tenant lookups (D13) use indexes on email/host/token hash.
 - The tenant comes **only** from the authenticated principal (staff JWT, customer
   JWT, partner API key) or, for anonymous customer-app reads, from the
   **request host → TenantDomain** mapping. Never from a body, query or header

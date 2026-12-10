@@ -19,5 +19,5 @@ paths:
   `amountPaise` only so we can reject a mismatch).
 - Webhook route needs the raw body, mounted before `express.json()`.
 - Side effects (emails, gateway refunds) happen after commit, via outbox/jobs; they never fail the booking.
-- Deadlock 1205 → retry the whole transaction (max 3, jitter).
+- Deadlock 1205 → retry the whole transaction (max 3, jitter): `withDeadlockRetry(() => withTransaction(...))`, outermost only.
 - Run the `booking-invariant-auditor` agent before finishing changes here.

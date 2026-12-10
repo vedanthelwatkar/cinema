@@ -1,10 +1,10 @@
 'use strict';
 // Tax policies, show tax rules and the simulator (docs/tax-engine.md). Policies are versions of
 // a scope (INDIA, or STATE + StateId): one DRAFT at a time per scope (filtered unique index),
-// edited as a whole with its RowVersion; PUBLISHED is immutable. Publishing compare-and-sets the
-// draft (so two publishes of the same scope serialize on it), refuses while the GST slabs leave
-// a gap (Q3: the rate is never guessed) or LBET is incomplete, and closes the previous version
-// at the new one's EffectiveFrom. Show tax rules are append-only per cinema. The calculator is
+// edited as a whole with its RowVersion; PUBLISHED is immutable. Publishing refuses while the GST
+// slabs leave a gap (Q3: the rate is never guessed) or LBET is incomplete, locks and closes the
+// previous version at the new one's EffectiveFrom (two publishes of a scope serialise on that
+// lock), then compare-and-sets the draft: one open-ended published version per scope (A36). Show tax rules are append-only per cinema. The calculator is
 // @cbp/tax; this module only loads data and maps errors.
 const {
   withTransaction,
@@ -182,23 +182,22 @@ async function loadChildren(ctx, ids) {
   const byPolicy = new Map(ids.map((id) => [id, { slabs: [], components: [], lbetRates: [] }]));
   if (!ids.length) return byPolicy;
   const where = withTenant(ctx, { TaxPolicyId: { [Op.in]: ids } });
-  const [slabs, comps, rates] = await Promise.all([
-    m().TaxPolicyGstSlab.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'FromPaise', 'ToPaise', 'CgstBp', 'SgstBp'],
-      order: [['FromPaise', 'ASC']],
-    }),
-    m().TaxPolicyComponent.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'ComponentType', 'AmountPaise', 'AmountBasis', 'LanguageId'],
-      order: [['ComponentType', 'ASC']],
-    }),
-    m().TaxPolicyLbetRate.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'FilmType', 'RateBp'],
-      order: [['FilmType', 'ASC']],
-    }),
-  ]);
+  // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+  const slabs = await m().TaxPolicyGstSlab.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'FromPaise', 'ToPaise', 'CgstBp', 'SgstBp'],
+    order: [['FromPaise', 'ASC']],
+  });
+  const comps = await m().TaxPolicyComponent.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'ComponentType', 'AmountPaise', 'AmountBasis', 'LanguageId'],
+    order: [['ComponentType', 'ASC']],
+  });
+  const rates = await m().TaxPolicyLbetRate.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'FilmType', 'RateBp'],
+    order: [['FilmType', 'ASC']],
+  });
   for (const s of slabs)
     byPolicy.get(s.TaxPolicyId).slabs.push({
       fromPaise: num(s.FromPaise),
@@ -560,13 +559,12 @@ function createTaxService() {
           reason: 'REF_INACTIVE',
           field: 'components',
         });
-      // Claim the draft first: a concurrent publish or edit of it now fails (stale).
+      // The previous version is locked (UPDLOCK, held to commit) and closed BEFORE the draft is
+      // claimed: the database allows one open-ended published version per scope (A36), so the
+      // draft can only become published once its predecessor has an end. Two publishes of one
+      // scope queue on that lock; the second then fails the draft's compare-and-set (stale), and
+      // everything it did rolls back with it.
       const now = new Date();
-      await casDraft(ctx, id, rowVersion, {
-        Status: TAX_POLICY_STATUS.PUBLISHED,
-        PublishedAtUtc: now,
-        PublishedBy: ctx.userId,
-      });
       const from = new Date(row.EffectiveFromUtc);
       const prev = await m().TaxPolicy.findOne({
         where: withTenant(ctx, {
@@ -577,7 +575,7 @@ function createTaxService() {
         }),
         attributes: ['Id', 'Version', 'DateBasis', 'EffectiveFromUtc', 'EffectiveToUtc'],
         order: [['EffectiveFromUtc', 'DESC']],
-        ...LOCK.HOLD,
+        ...LOCK.UPDATE,
       });
       if (prev) {
         // Show-date → sale-date at the switch leaves advance sales matching neither version
@@ -604,6 +602,11 @@ function createTaxService() {
             { where: withTenant(ctx, { Id: prev.Id }) },
           );
       }
+      await casDraft(ctx, id, rowVersion, {
+        Status: TAX_POLICY_STATUS.PUBLISHED,
+        PublishedAtUtc: now,
+        PublishedBy: ctx.userId,
+      });
       const out = await detail(ctx, await findPolicy(ctx, id));
       await audit(ctx, {
         action: 'TAX_POLICY_PUBLISHED',
@@ -740,10 +743,9 @@ function createTaxService() {
       const saleAt = input.saleAtUtc ? new Date(input.saleAtUtc) : showAt;
       const lo = showAt < saleAt ? showAt : saleAt;
       const hi = showAt < saleAt ? saleAt : showAt;
-      const [indiaRows, stateRows] = await Promise.all([
-        candidates(ctx, TAX_SCOPES.INDIA, null, lo, hi),
-        candidates(ctx, TAX_SCOPES.STATE, cinema.StateId, lo, hi),
-      ]);
+      // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+      const indiaRows = await candidates(ctx, TAX_SCOPES.INDIA, null, lo, hi);
+      const stateRows = await candidates(ctx, TAX_SCOPES.STATE, cinema.StateId, lo, hi);
       const pick = (rows) => {
         const chosen = tax.selectPolicy(
           rows.map((r) => ({

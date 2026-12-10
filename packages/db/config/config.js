@@ -13,7 +13,7 @@ const migration = {
   DB_MIGRATION_USER: Joi.string().required(),
   DB_MIGRATION_PASSWORD: Joi.string().required(),
 };
-const { DB_USER, DB_PASSWORD, ...dbParts } = parts.db; // eslint-disable-line no-unused-vars
+const { DB_USER, DB_PASSWORD, DB_SYSTEM_USER, DB_SYSTEM_PASSWORD, ...dbParts } = parts.db; // eslint-disable-line no-unused-vars
 const env = loadEnv([{ NODE_ENV: parts.base.NODE_ENV }, dbParts, migration]);
 
 const config = {
@@ -24,11 +24,15 @@ const config = {
   username: env.DB_MIGRATION_USER,
   password: env.DB_MIGRATION_PASSWORD,
   logging: false,
+  // A4.23 / R31: one migration runs at a time; a small pool, and a statement timeout long enough
+  // for index builds on populated tables but never unbounded.
+  pool: { max: 2, min: 0, acquire: 60000, idle: 10000 },
   dialectOptions: {
     options: {
       encrypt: env.DB_ENCRYPT,
       trustServerCertificate: env.DB_TRUST_SERVER_CERTIFICATE,
       useUTC: true,
+      requestTimeout: 10 * 60 * 1000,
     },
   },
   migrationStorageTableName: 'SequelizeMeta',

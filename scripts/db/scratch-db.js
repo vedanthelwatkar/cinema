@@ -1,5 +1,6 @@
 'use strict';
-// Creates or drops a throwaway database for `make pipe`, so the migration and schema-drift checks run
+// Creates or drops a throwaway database for `make pipe` (collation Latin1_General_100_CI_AS, the one
+// we recommend: docs/database.md, A4.3), so the migration and schema-drift checks run
 // on a fresh database exactly as CI does (a long-lived test database can hold leftovers).
 //   node scripts/db/scratch-db.js create <name>   CREATE DATABASE + packages/db/scripts/create-logins.sql
 //   node scripts/db/scratch-db.js drop <name>
@@ -24,7 +25,7 @@ for (const k of ['DB_HOST', 'DB_ADMIN_USER', 'DB_ADMIN_PASSWORD']) {
 
 // The name is a bound parameter quoted by SQL Server itself (QUOTENAME); no SQL is built in JS.
 const CREATE_SQL = `DECLARE @n sysname = :name;
-IF DB_ID(@n) IS NULL BEGIN DECLARE @s nvarchar(400) = N'CREATE DATABASE ' + QUOTENAME(@n); EXEC (@s); END`;
+IF DB_ID(@n) IS NULL BEGIN DECLARE @s nvarchar(400) = N'CREATE DATABASE ' + QUOTENAME(@n) + N' COLLATE Latin1_General_100_CI_AS'; EXEC (@s); END`;
 const DROP_SQL = `DECLARE @n sysname = :name;
 IF DB_ID(@n) IS NOT NULL BEGIN
   DECLARE @s nvarchar(400) = N'ALTER DATABASE ' + QUOTENAME(@n) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + QUOTENAME(@n);
@@ -54,6 +55,9 @@ function loginBatches(db) {
     app: env.DB_PASSWORD,
     migrator: env.DB_MIGRATION_PASSWORD,
     reporting: env.DB_REPORTING_PASSWORD || env.DB_PASSWORD,
+    // Never the app password: a login that can set Bypass must have its own secret. Unset,
+    // the placeholder stays and create-logins.sql skips the cbp_system login.
+    system: env.DB_SYSTEM_PASSWORD,
   };
   const sql = fs
     .readFileSync(file, 'utf8')
@@ -61,7 +65,9 @@ function loginBatches(db) {
     .filter((l) => !l.startsWith(':setvar'))
     .join('\n')
     .replaceAll('$(DbName)', db)
-    .replace(/<strong-password-(app|migrator|reporting)>/g, (_, k) => (pw[k] || '').replaceAll("'", "''"));
+    .replace(/<strong-password-(app|migrator|reporting|system)>/g, (m, k) =>
+      k === 'system' && !pw[k] ? m : (pw[k] || '').replaceAll("'", "''"),
+    );
   return sql
     .split(/^\s*GO\s*$/im)
     .map((b) => b.trim())

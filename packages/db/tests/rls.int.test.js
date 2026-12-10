@@ -241,3 +241,60 @@ describe('D13 / F3: pre-tenant auth writes for tenant users run under RLS', () =
     ).rejects.toThrow();
   });
 });
+
+describe('A4.1 / D51: Bypass counts only for the system login', () => {
+  test('the app login setting Bypass itself sees no tenant rows (as an injected statement would)', async () => {
+    // Straight on the app pool, outside withTransaction: what a stacked injection could run.
+    const n = await getSequelize().transaction(async (t) => {
+      const [row] = await getSequelize().query(
+        `EXEC sp_set_session_context @key = N'Bypass', @value = 1;
+         SELECT COUNT(*) AS n FROM dbo.Tenant WHERE Id IN (:a, :b);`,
+        { replacements: { a: A.id, b: B.id }, transaction: t, type: QueryTypes.SELECT },
+      );
+      await getSequelize().query("EXEC sp_set_session_context @key = N'Bypass', @value = NULL;", {
+        transaction: t,
+      });
+      return row.n;
+    });
+    expect(n).toBe(0);
+  });
+
+  test('withSystemContext runs on the system pool and sees both tenants', async () => {
+    const who = await withSystemContext('test:who', async () => {
+      const [row] = await select(
+        'SELECT USER_NAME() AS u, COUNT(*) AS n FROM dbo.Tenant WHERE Id IN (:a, :b)',
+        {
+          a: A.id,
+          b: B.id,
+        },
+      );
+      return row;
+    });
+    expect(who.n).toBe(2);
+    expect(who.u).not.toBe('cbp_app');
+  });
+});
+
+describe('R12 / D51: append-only tables', () => {
+  const inA = (sql) => withTransaction({ tenantId: A.id }, () => getSequelize().query(sql));
+  test.each([
+    ['AuditLog UPDATE', 'UPDATE dbo.AuditLog SET Action = Action WHERE 1 = 0;', /append-only/],
+    ['AuditLog DELETE', 'DELETE FROM dbo.AuditLog WHERE 1 = 0;', /append-only/],
+    ['SeatStatusHistory DELETE', 'DELETE FROM dbo.SeatStatusHistory WHERE 1 = 0;', /append-only/],
+    ['ShowTaxRule DELETE', 'DELETE FROM dbo.ShowTaxRule WHERE 1 = 0;', /never deleted/],
+    [
+      'ShowTaxRule amount change',
+      'UPDATE dbo.ShowTaxRule SET AmountPaise = 0 WHERE 1 = 0;',
+      /only be closed/,
+    ],
+  ])('%s is refused', async (_label, sql, message) => {
+    await expect(inA(sql)).rejects.toThrow(message);
+  });
+  test('closing a ShowTaxRule version is allowed', async () => {
+    await expect(
+      inA(
+        'UPDATE dbo.ShowTaxRule SET EffectiveToUtc = SYSUTCDATETIME(), UpdatedAtUtc = SYSUTCDATETIME() WHERE 1 = 0;',
+      ),
+    ).resolves.toBeDefined();
+  });
+});
