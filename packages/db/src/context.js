@@ -11,7 +11,7 @@
 const { QueryTypes } = require('sequelize');
 const { namespace, als } = require('./cls');
 const state = require('./state');
-const { checkRequestSignal } = require('./requestSignal');
+const { checkRequestSignal, withoutRequestSignal } = require('./requestSignal');
 
 const SET_SQL =
   "EXEC sp_set_session_context @key = N'TenantId', @value = :tenantId; " +
@@ -140,4 +140,21 @@ function withSystemContext(reason, fn, { level = 'info' } = {}) {
   return run({ tenantId: null, system: true, reason }, fn);
 }
 
-module.exports = { withTransaction, withSystemContext, currentTransaction, activeScope, afterCommit };
+/**
+ * A4.20: a NEW tenant transaction even when one is open around the caller, and outside the
+ * request signal (it runs after the client has gone or the deadline has passed). For bookkeeping
+ * that must commit on its own, such as finalising or releasing an idempotency key from res.end:
+ * joining the handler's transaction would tie the key to a commit or rollback it can't see.
+ */
+function withDetachedTransaction(ctx, fn) {
+  return als.exit(() => withoutRequestSignal(() => withTransaction(ctx, fn)));
+}
+
+module.exports = {
+  withTransaction,
+  withSystemContext,
+  withDetachedTransaction,
+  currentTransaction,
+  activeScope,
+  afterCommit,
+};

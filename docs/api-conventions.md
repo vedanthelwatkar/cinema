@@ -95,17 +95,28 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    **Every write route uses `respondIdempotent`.** The finish-handler fallback below is for
    optional-key routes only. On a required-key route, a 2xx that did not go through
    `respondIdempotent` is logged at error level with the route; under `NODE_ENV=test`
-   the request fails with 500 `IDEMPOTENCY_NOT_FINALISED`, so the route's own tests catch it.
+   the request fails with 500 `IDEMPOTENCY_NOT_FINALISED` (standard error body with
+   `requestId`), whether it answered with `res.json`, `res.send` or `res.end` (A33), so the
+   route's own tests catch it.
    Fallback (optional-key routes, and errors on any route): the response is finalised when
    the handler ends it and **before** it is sent (a wrapped `res.end`), so an immediate retry
-   never races the write and a client that disconnects doesn't leave the key IN_PROGRESS. A
-   2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
-   client can retry. A 204 replays as an empty 204. The first answer wins: if the handler
-   answers again or throws after answering, the later response is dropped (the error handler
-   sees `res.locals.responseEnding`), so the client gets exactly what was stored.
-   Bodies over 64 KB are not stored: the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE`
-   (`details.originalStatus`; the request did succeed, read the resource), never the original
-   2xx with a different body.
+   never races the write. It runs in a transaction of its own, never one the handler still
+   has open (A4.20: that one may roll back after the answer), and outside the request deadline.
+   A 2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
+   client can retry, and is sent after at most 2 s even if the delete is slow (A52; the delete
+   goes on, and stale reclaim covers it if it never lands). A 204 replays as an empty 204. The
+   first answer wins: if the handler answers again or throws after answering, the later
+   response is dropped (the error handler sees `res.locals.responseEnding`), so the client gets
+   exactly what was stored. A replay sends the stored JSON text as is.
+   Bodies over 64 KB of UTF-8, and bodies not sent as JSON (text, CSV, files), are not stored:
+   the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE` (`details.originalStatus`; the request
+   did succeed, read the resource), never the original 2xx with a different body.
+   Client gone before any answer (A33): on a required-key route the key is released at once.
+   That is safe because those routes write through `respondIdempotent`: if its transaction is
+   running, the release waits on the row lock and then finds DONE; if it hasn't started, it
+   finds no row and refuses to run. On optional-key routes the key waits for the abandon
+   threshold (their writes may not hold the lock).
+   The scope is `METHOD + mount path + route pattern` (`routerBase`, else `baseUrl`).
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and
 `respondIdempotent`'s lock (validation, outbound calls such as a payment gateway or SMTP)

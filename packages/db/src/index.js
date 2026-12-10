@@ -6,6 +6,7 @@ const { defineModels } = require('./models');
 const {
   withTransaction,
   withSystemContext,
+  withDetachedTransaction,
   currentTransaction,
   activeScope,
   afterCommit,
@@ -66,6 +67,7 @@ module.exports = {
   getSequelize: () => state.sequelize(),
   withTransaction,
   withSystemContext,
+  withDetachedTransaction,
   withTenant,
   cinemaScope,
   inCinemaScope,

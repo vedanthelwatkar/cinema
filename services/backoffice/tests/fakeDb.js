@@ -243,6 +243,11 @@ function createFakeDb(specs, opts = {}) {
       txns.push(ctx.tenantId);
       return inTxn(fn);
     },
+    // A4.20: the fake has no CLS to leave; a detached transaction is just another transaction.
+    withDetachedTransaction: async (ctx, fn) => {
+      txns.push(ctx.tenantId);
+      return inTxn(fn);
+    },
     withSystemContext: async (reason, fn) => inTxn(fn),
     afterCommit: async (fn) => {
       if (depth > 0) hooks.push(fn);
