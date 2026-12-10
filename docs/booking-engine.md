@@ -39,6 +39,22 @@ CREATE INDEX IX_ShowSeat_HoldExpiry ON ShowSeat (HoldExpiresAtUtc) WHERE Status 
   Seats whose hold has expired are reported as AVAILABLE even before the
   sweeper runs (`CASE WHEN Status='HELD' AND HoldExpiresAtUtc < SYSUTCDATETIME() THEN 'AVAILABLE' …`).
 
+### Customer seat-map payload (design, A58; built in Week 4)
+The backoffice layout read repeats the layout's columns on every seat row (one query, fine for
+an admin screen). The customer seat map is the hottest read in the system, so it is shaped
+for size from the start:
+- **Two parts, one round trip:** one batch returns two result sets: (1) show + layout metadata
+  once (grid size, categories with colours and prices, legend); (2) the seats as compact rows
+  (`SeatId, GridX, GridY, CategoryId, Status`, plus `Label` only where it isn't derivable from
+  row + number). Nothing from the layout is repeated per seat.
+- **Compact JSON:** `{ show, layout, categories: [...], seats: [[id, x, y, categoryIdx, s], …] }`
+  with `s` a one-letter status; a 400-seat map is ~10 KB before compression.
+- **Status-only refresh:** the client polls `GET …/seat-status` (same seat order, status letters
+  only) instead of the whole map; the layout part is static for a published show and cacheable
+  by the browser for the show's life (`ETag` = show id + layout version).
+- **Compression:** gzip/brotli is the reverse proxy's job (IIS/ARR or nginx in front); the
+  services don't compress. The Week 8 deploy checklist confirms it is on.
+
 ## Hold
 
 Input: `showId`, `seatIds[]` (1..10), channel, principal. Server checks first
@@ -91,6 +107,20 @@ UPDATE ShowSeat
   minute 7:59 isn't cut off.
 - The hold UPDATE above already treats expired holds as free, so the sweeper is
   housekeeping, not correctness.
+
+### Worker guardrails (design, A60; built with the Week 4 jobs)
+- **Locks never queue:** periodic jobs take `sp_getapplock` with `@LockTimeout = 0` and
+  `@LockOwner = 'Transaction'`; an instance that doesn't get it skips the run (the purge jobs
+  already work this way, D62). Show-level locks taken by request paths (schedule changes) use
+  `@LockTimeout = 5000` and answer 503 `SERVICE_BUSY` past it.
+- **Small batches that skip what's busy:** the sweeper picks expired holds with
+  `UPDATE TOP (500) … WITH (READPAST, ROWLOCK)` so it never waits on a hold being confirmed
+  right now (the confirm wins; the sweeper comes back in 30 s). One short transaction per batch,
+  at most 20 batches a run.
+- **1205 retry:** `withDeadlockRetry` sleeps only after the failed attempt has rolled back and
+  returned its connection, with jitter, at most 3 attempts (already the case in `@cbp/db`).
+- **Shutdown:** the runner stops scheduling and waits for the batch in flight
+  (`services/booking/src/jobs/runner.js`).
 
 ## Confirm
 

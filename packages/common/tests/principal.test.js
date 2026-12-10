@@ -132,3 +132,7 @@ describe('session checks on every request (A6)', () => {
     await expect(loadStaffPrincipal(pa)).rejects.toMatchObject({ status: 403 });
   });
 });
+
+test.todo(
+  'Week 5 (customer auth): a customer token whose ver is behind Customer.TokenVersion is refused (TODO in src/auth/principal.js)',
+);

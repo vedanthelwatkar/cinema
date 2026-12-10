@@ -151,6 +151,12 @@ Gateway credentials are **per tenant, in the database, encrypted** — never env
 - **Round trips:** every transaction costs BEGIN + context set + context clear + COMMIT around
   its statements. A staff request reloads its principal in one statement (5 round trips in
   all); `roundTrips.int.test.js` pins the budgets.
+- **Thread pool (A5.11):** libuv's pool (default 4 threads) serves file system calls, `crypto`
+  and `sharp`. bcrypt runs on its own worker threads (`BCRYPT_THREADS`), and sharp is capped at
+  2 concurrent encodes (`sharp.concurrency(2)`, D50). Set `UV_THREADPOOL_SIZE=8` in the
+  backoffice service's environment (it handles uploads and document checks), so two encodes
+  never starve file reads; it must be set in the environment before the process starts. Other
+  services keep the default.
 - **Shedding:** 503 `SERVICE_BUSY` with `Retry-After` and `details.reason` `IN_FLIGHT`,
   `DB_POOL` or `DEADLINE`; the client retries with the same `Idempotency-Key`.
 - Pool statistics for the Week 8 load test are read from the load-test harness (SQL Server DMVs),

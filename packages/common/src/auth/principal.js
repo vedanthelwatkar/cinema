@@ -35,6 +35,8 @@ function toPermissions(rows) {
   );
 }
 
+// TODO(Week 5, customer auth): the customer principal loader must compare the token's `ver`
+// claim with Customer.TokenVersion on every request, as the staff loader does with User's (A6).
 async function loadStaffPrincipal(claims) {
   if (claims.tenantId === null) {
     const u = await system.loadPlatformAdmin(claims.userId);
