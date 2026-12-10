@@ -31,6 +31,8 @@ function presence(field) {
  * @param {Function} [config.scopeWhere]  (ctx) → extra where for every read/write (cinema scope)
  * @param {Array<{model: string, column: string, label: string}>} [config.usedBy] tenant tables
  *   whose active rows block deactivation (409 CONFLICT, reason IN_USE)
+ * @param {Function} [config.beforeActivate] async (ctx, input, { op, existing }) → throws to refuse.
+ *   Runs on activate, BEFORE the compare-and-set: read the rows it depends on with LOCK.HOLD.
  * @param {Function} [config.lockedChecks] async (ctx, input, { op, existing }) → throws to refuse.
  *   Runs AFTER the RowVersion compare-and-set (update, activate, deactivate), for "no child may
  *   depend on the old value" rules; read children with LOCK.COMMITTED (docs/database.md).

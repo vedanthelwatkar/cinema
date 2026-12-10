@@ -252,6 +252,45 @@ describe('movie master', () => {
     expect(ok.status).toBe(200);
   });
 
+  test('A4.19: reactivation reads its distributors, territories and people with HOLDLOCK before the movie CAS', async () => {
+    // Same order as deactivating one of them (CAS on it, then read movies): no lock cycle, no 1205.
+    const d = await distributor('Order Co');
+    const pp = await person('Order Actor');
+    const m = await movie();
+    const t1 = await put(ADMIN_A, m.id, 'distributors', {
+      rowVersion: m.rowVersion,
+      items: [
+        {
+          distributorId: d.id,
+          filmTerritoryId: 1,
+          fromDate: '2026-12-25',
+          shares: [{ weekNo: 1, shareBp: 5000 }],
+        },
+      ],
+    });
+    const t2 = await put(ADMIN_A, m.id, 'credits', {
+      rowVersion: t1.body.rowVersion,
+      items: [{ personId: pp.id, creditType: 'ACTOR' }],
+    });
+    const off = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/deactivate`)).send({
+      rowVersion: t2.body.rowVersion,
+    });
+    db.__log.length = 0;
+    const on = await as(ADMIN_A, request(app).post(`${BASE}/${m.id}/activate`)).send({
+      rowVersion: off.body.rowVersion,
+    });
+    expect(on.status).toBe(200);
+    const ops = db.__log.map((l) => `${l.model}.${l.op}${l.hint ? `:${l.hint}` : ''}`);
+    const cas = ops.indexOf('Movie.update');
+    expect(cas).toBeGreaterThan(-1);
+    for (const model of ['Distributor', 'FilmTerritory', 'Person']) {
+      const read = ops.findIndex((o) => o.startsWith(`${model}.`) && o.endsWith(':HOLDLOCK'));
+      expect({ model, readBeforeCas: read > -1 && read < cas }).toEqual({ model, readBeforeCas: true });
+      // and nothing reads it again after the CAS
+      expect(ops.slice(cas).some((o) => o.startsWith(`${model}.`))).toBe(false);
+    }
+  });
+
   test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
 });
 
