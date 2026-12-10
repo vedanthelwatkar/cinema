@@ -69,6 +69,21 @@ module.exports = [
     },
   },
   {
+    // A32: a transaction owns one connection, which runs one query at a time. Promise.all over
+    // queries gains nothing and races the rollback when one of them fails. Await in sequence.
+    files: ['services/*/src/**/*.js', 'packages/*/src/**/*.js'],
+    rules: {
+      'no-restricted-syntax': [
+        ...noStringSql,
+        {
+          selector: "CallExpression[callee.object.name='Promise'][callee.property.name='all']",
+          message:
+            'No Promise.all in service code: queries in a transaction share one connection; await them in sequence (A32).',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/tests/**/*.js', '**/*.test.js', 'jest.*.js', '**/jest.config.js'],
     languageOptions: { globals: { ...globals.jest } },
   },

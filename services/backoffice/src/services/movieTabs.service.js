@@ -211,21 +211,20 @@ function createMovieTabs(movies) {
     });
     if (!rows.length) return [];
     const ids = rows.map((r) => r.Id);
-    const [terms, dists, territories] = await Promise.all([
-      m().MovieShareTerm.findAll({
-        where: withTenant(ctx, { MovieDistributorId: { [Op.in]: ids } }),
-        attributes: ['MovieDistributorId', 'WeekNo', 'ShareBp'],
-        order: [['WeekNo', 'ASC']],
-      }),
-      m().Distributor.findAll({
-        where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r.DistributorId))] } }),
-        attributes: ['Id', 'Name'],
-      }),
-      m().FilmTerritory.findAll({
-        where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r.FilmTerritoryId))] } }),
-        attributes: ['Id', 'Name'],
-      }),
-    ]);
+    // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+    const terms = await m().MovieShareTerm.findAll({
+      where: withTenant(ctx, { MovieDistributorId: { [Op.in]: ids } }),
+      attributes: ['MovieDistributorId', 'WeekNo', 'ShareBp'],
+      order: [['WeekNo', 'ASC']],
+    });
+    const dists = await m().Distributor.findAll({
+      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r.DistributorId))] } }),
+      attributes: ['Id', 'Name'],
+    });
+    const territories = await m().FilmTerritory.findAll({
+      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r.FilmTerritoryId))] } }),
+      attributes: ['Id', 'Name'],
+    });
     const name = (list) => new Map(list.map((x) => [x.Id, x.Name]));
     const dName = name(dists);
     const tName = name(territories);
@@ -447,17 +446,16 @@ function createMovieTabs(movies) {
 
   /** Every active channel (no row = allowed), plus inactive ones the movie still has a row for. */
   async function loadSalesChannels(ctx, movieId) {
-    const [rows, channels] = await Promise.all([
-      m().MovieSalesChannel.findAll({
-        where: withTenant(ctx, { MovieId: movieId }),
-        attributes: ['SalesChannelId', 'IsAllowed'],
-      }),
-      m().SalesChannel.findAll({
-        where: withTenant(ctx, {}),
-        attributes: ['Id', 'Name', 'Code', 'ChannelType', 'IsActive'],
-        order: [['Name', 'ASC']],
-      }),
-    ]);
+    // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+    const rows = await m().MovieSalesChannel.findAll({
+      where: withTenant(ctx, { MovieId: movieId }),
+      attributes: ['SalesChannelId', 'IsAllowed'],
+    });
+    const channels = await m().SalesChannel.findAll({
+      where: withTenant(ctx, {}),
+      attributes: ['Id', 'Name', 'Code', 'ChannelType', 'IsActive'],
+      order: [['Name', 'ASC']],
+    });
     const stored = new Map(rows.map((r) => [r.SalesChannelId, Boolean(r.IsAllowed)]));
     return channels
       .filter((c) => c.IsActive || stored.has(c.Id))

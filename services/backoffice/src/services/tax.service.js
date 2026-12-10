@@ -182,23 +182,22 @@ async function loadChildren(ctx, ids) {
   const byPolicy = new Map(ids.map((id) => [id, { slabs: [], components: [], lbetRates: [] }]));
   if (!ids.length) return byPolicy;
   const where = withTenant(ctx, { TaxPolicyId: { [Op.in]: ids } });
-  const [slabs, comps, rates] = await Promise.all([
-    m().TaxPolicyGstSlab.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'FromPaise', 'ToPaise', 'CgstBp', 'SgstBp'],
-      order: [['FromPaise', 'ASC']],
-    }),
-    m().TaxPolicyComponent.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'ComponentType', 'AmountPaise', 'AmountBasis', 'LanguageId'],
-      order: [['ComponentType', 'ASC']],
-    }),
-    m().TaxPolicyLbetRate.findAll({
-      where,
-      attributes: ['TaxPolicyId', 'FilmType', 'RateBp'],
-      order: [['FilmType', 'ASC']],
-    }),
-  ]);
+  // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+  const slabs = await m().TaxPolicyGstSlab.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'FromPaise', 'ToPaise', 'CgstBp', 'SgstBp'],
+    order: [['FromPaise', 'ASC']],
+  });
+  const comps = await m().TaxPolicyComponent.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'ComponentType', 'AmountPaise', 'AmountBasis', 'LanguageId'],
+    order: [['ComponentType', 'ASC']],
+  });
+  const rates = await m().TaxPolicyLbetRate.findAll({
+    where,
+    attributes: ['TaxPolicyId', 'FilmType', 'RateBp'],
+    order: [['FilmType', 'ASC']],
+  });
   for (const s of slabs)
     byPolicy.get(s.TaxPolicyId).slabs.push({
       fromPaise: num(s.FromPaise),
@@ -740,10 +739,9 @@ function createTaxService() {
       const saleAt = input.saleAtUtc ? new Date(input.saleAtUtc) : showAt;
       const lo = showAt < saleAt ? showAt : saleAt;
       const hi = showAt < saleAt ? saleAt : showAt;
-      const [indiaRows, stateRows] = await Promise.all([
-        candidates(ctx, TAX_SCOPES.INDIA, null, lo, hi),
-        candidates(ctx, TAX_SCOPES.STATE, cinema.StateId, lo, hi),
-      ]);
+      // Sequential: a transaction owns one connection, which runs one query at a time (A32).
+      const indiaRows = await candidates(ctx, TAX_SCOPES.INDIA, null, lo, hi);
+      const stateRows = await candidates(ctx, TAX_SCOPES.STATE, cinema.StateId, lo, hi);
       const pick = (rows) => {
         const chosen = tax.selectPolicy(
           rows.map((r) => ({
