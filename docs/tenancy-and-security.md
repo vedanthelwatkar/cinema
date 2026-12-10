@@ -324,8 +324,11 @@ partner key changes, logins (success/failure), and every platform bypass.
 Sensitive fields are redacted from `before/after` and from every log line (`@cbp/common/logger`
 `redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
 a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
-(word-start match: `pincode` stays readable). Dates are kept as ISO strings and buffers (e.g.
-RowVersion) as base64.
+(word-start match: `pincode` stays readable), a reset/invite URL or link, or a bearer value
+(hyphenated forms such as `x-api-key` included). Text is scrubbed too (A13): every string value,
+the log message, and an error's message and stack lose `Bearer …` values, JWTs, `token=`/`key=`/
+`code=`/`sig=` query values, 64+-character hex strings and the value SQL Server quotes in a
+truncation error. Dates are kept as ISO strings and buffers (e.g. RowVersion) as base64.
 
 ## Security checklist before each release
 - [ ] Every new route has authenticate + authorize + validate

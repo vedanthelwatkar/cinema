@@ -116,4 +116,48 @@ describe('logger redaction', () => {
       expect([k, out[k]]).toEqual([k, '[REDACTED]']);
     expect(out).toMatchObject({ pincode: '400001', PinCode: '400001', footprint: 'ok', spin: 'ok' });
   });
+
+  test('A13/A2.12: secrets inside error messages, stacks and strings are scrubbed', () => {
+    const raw = 'ab'.repeat(32);
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
+    const err = new Error(
+      `String or binary data would be truncated in table 'dbo.EmailOutbox', column 'PayloadJson'. Truncated value: '{"resetUrl":"https://a.test/reset?token=${raw}'.`,
+    );
+    err.stack = `Error: Bearer ${jwt}\n    at x (y.js:1:1)`;
+    const out = redact({ err, note: `link https://a.test/reset?token=${raw}&x=1`, hdr: `Bearer ${jwt}` });
+    const text = JSON.stringify(out);
+    expect(text).not.toContain(raw);
+    expect(text).not.toContain(jwt);
+    expect(out.err.message).toMatch(/Truncated value: '\[REDACTED\]'/);
+    expect(out.note).toBe('link https://a.test/reset?token=[REDACTED]&x=1');
+    const { log, lines } = capture();
+    log.error(`failed for Bearer ${jwt}`);
+    expect(lines[0].message).not.toContain(jwt);
+  });
+
+  test('A13: hyphenated and mid-word key variants are redacted', () => {
+    const out = redact({
+      'x-api-key': '1',
+      'private-key': '2',
+      'encryption-key': '3',
+      resetUrl: '4',
+      inviteLink: '5',
+      link: '6',
+      bearer: '7',
+      staffJwt: '8',
+      issuer: 'cbp',
+    });
+    for (const k of [
+      'x-api-key',
+      'private-key',
+      'encryption-key',
+      'resetUrl',
+      'inviteLink',
+      'link',
+      'bearer',
+      'staffJwt',
+    ])
+      expect([k, out[k]]).toEqual([k, '[REDACTED]']);
+    expect(out.issuer).toBe('cbp');
+  });
 });
