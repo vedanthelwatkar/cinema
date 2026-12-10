@@ -66,7 +66,16 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
     const usable = user && !tooLong && gate.allowed && attempt.allowed;
     const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
-    const ok = (await verifyPassword(password, hash, env.BCRYPT_COST)) && usable;
+    let verified;
+    try {
+      verified = await verifyPassword(password, hash, env.BCRYPT_COST);
+    } catch (err) {
+      // e.g. 503 SERVICE_BUSY from a full hash pool: the attempt was counted, so it costs this
+      // IP a throttle failure too (otherwise a busy pool makes counted attempts free).
+      if (gate.allowed) throttle.fail(throttleKey);
+      throw err;
+    }
+    const ok = verified && usable;
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,
@@ -77,7 +86,9 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
         requestId: meta.requestId,
       });
     const refuse = async (reason) => {
-      throttle.fail(throttleKey);
+      // A retry while throttled isn't another failure: it would double the wait for everyone
+      // behind the same address (adversarial review).
+      if (reason !== 'throttled') throttle.fail(throttleKey);
       await audit('LOGIN_FAILED', { reason });
       throw new UnauthenticatedError(INVALID_LOGIN);
     };

@@ -181,7 +181,9 @@ WITH (STATE = ON);
 - A link is created only under an update lock on the `User` row, while the user is ACTIVE, of an
   ACTIVE tenant, and still has the address the email goes to (A30): an email correction or
   deactivation that commits first prevents it, one that commits second voids it. At most one
-  unused link per 60 s and 10 links per account per 24 hours (A2.14).
+  unused link per 60 s and 10 self-service links per account per 24 hours (A2.14). A link an
+  admin sends (and an invite) skips the daily cap, so a stranger who used up a user's
+  forgot-password links can't also block the admin's way back in (D58).
 - The queued email's `PayloadJson` (it holds the link) is sealed with AES-256-GCM under
   `CREDENTIALS_ENCRYPTION_KEY` (`@cbp/common/secretBox`, A10). Without a key (development) it
   stays plain; production requires the key. The Week 5 email worker opens it, sends, and blanks
@@ -302,7 +304,7 @@ because it's stored in the `User` row, not memory.
 | Login per IP | 30 / 15 min |
 | Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
 | Reset-password per IP | 30 / 15 min |
-| Login per account and IP | 5 failures, then a doubling delay up to 15 min (memory) |
+| Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting doesn't count (D58) |
 | Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |

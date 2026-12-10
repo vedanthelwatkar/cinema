@@ -12,5 +12,13 @@ module.exports = {
   // entrypoints and boot config (they listen or read the environment at start-up) and helpers
   // only tests use. .github/scripts/coverage.js runs jest in each workspace, so CI measures
   // the same thing.
-  collectCoverageFrom: ['src/**/*.js', '!src/server.js', '!src/worker.js', '!src/config.js', '!src/test/**'],
+  // src/auth/hashWorker.js runs in a worker thread, which coverage can't see; hashPool tests drive it.
+  collectCoverageFrom: [
+    'src/**/*.js',
+    '!src/server.js',
+    '!src/worker.js',
+    '!src/config.js',
+    '!src/test/**',
+    '!src/auth/hashWorker.js',
+  ],
 };

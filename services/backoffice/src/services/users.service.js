@@ -382,6 +382,7 @@ function createUsersService({ env }) {
       to: user.Email,
       templateKey,
       payloadJson: link.payloadJson, // A10: sealed; the link is a password until it expires
+      dailyCap: null, // an admin's link is never blocked by links strangers requested (cooldown still applies)
     });
   }
 
@@ -461,6 +462,8 @@ function createUsersService({ env }) {
       env.BCRYPT_COST,
     );
     if (!ok || !attempt.allowed) throw refuse('is not your current password');
+    // Right password: end the failure window, as a login would (the check counted an attempt).
+    await system.clearLoginFailures({ userId: id, tenantId: ctx.tenantId });
   }
 
   async function update(ctx, id, input) {

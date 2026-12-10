@@ -13,6 +13,9 @@ const keyOf = (keyHex) => {
   return key;
 };
 
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+
 /**
  * @param {string} text
  * @param {string|undefined} keyHex no key (development, tests) → the text unchanged; production
@@ -20,8 +23,8 @@ const keyOf = (keyHex) => {
  */
 function seal(text, keyHex) {
   if (!keyHex) return text;
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', keyOf(keyHex), iv);
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv('aes-256-gcm', keyOf(keyHex), iv, { authTagLength: TAG_BYTES });
   const body = Buffer.concat([cipher.update(String(text), 'utf8'), cipher.final()]);
   return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
 }
@@ -31,9 +34,15 @@ function open(text, keyHex) {
   if (typeof text !== 'string' || !text.startsWith(PREFIX)) return text;
   if (!keyHex) throw new Error('sealed value but no encryption key');
   const raw = Buffer.from(text.slice(PREFIX.length), 'base64');
-  const decipher = createDecipheriv('aes-256-gcm', keyOf(keyHex), raw.subarray(0, 12));
-  decipher.setAuthTag(raw.subarray(12, 28));
-  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  // The tag length is fixed (16 bytes): a truncated tag must never be accepted as a shorter one.
+  if (raw.length < IV_BYTES + TAG_BYTES) throw new Error('sealed value is truncated');
+  const decipher = createDecipheriv('aes-256-gcm', keyOf(keyHex), raw.subarray(0, IV_BYTES), {
+    authTagLength: TAG_BYTES,
+  });
+  decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
+  return Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString(
+    'utf8',
+  );
 }
 
 const isSealed = (text) => typeof text === 'string' && text.startsWith(PREFIX);

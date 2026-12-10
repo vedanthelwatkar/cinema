@@ -11,7 +11,7 @@ const {
   MAX_BYTES,
 } = require('../src/auth/passwords');
 const { configureHashPool, poolStats } = require('../src/auth/hashPool');
-const { createTokenService, kidOf, newOpaqueToken, sha256 } = require('../src/auth/tokens');
+const { createTokenService, readAudienceKeys, kidOf, newOpaqueToken, sha256 } = require('../src/auth/tokens');
 
 describe('password policy', () => {
   test.each([
@@ -241,6 +241,38 @@ describe('tokens', () => {
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
     });
     expect(make({ publicKey: ec.publicKey })).toThrow(/not an RSA key/);
+  });
+
+  test('A17: readAudienceKeys reads the PEM files; previous and private are optional', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const os = require('node:os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-keys-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'pub.pem'), publicKey);
+      fs.writeFileSync(path.join(dir, 'priv.pem'), privateKey);
+      const pems = readAudienceKeys({
+        privateKeyPath: path.join(dir, 'priv.pem'),
+        publicKeyPath: path.join(dir, 'pub.pem'),
+      });
+      expect(pems).toEqual({ privateKey, publicKey, previousPublicKey: undefined });
+      const fromFiles = createTokenService({
+        audiences: { staff: pems },
+        issuer: 'cbp',
+        accessTtlSeconds: 900,
+      });
+      const t = fromFiles.signAccess({
+        userId: 5,
+        tenantId: 10,
+        typ: 'staff',
+        aud: 'staff',
+        tokenVersion: 0,
+      });
+      expect(svc.verifyAccess(t.token, 'staff').userId).toBe(5);
+      expect(() => readAudienceKeys({ publicKeyPath: path.join(dir, 'missing.pem') })).toThrow();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('opaque tokens are 256-bit hex and hashed with sha256', () => {

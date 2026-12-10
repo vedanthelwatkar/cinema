@@ -39,4 +39,11 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     t.fail(k);
     expect(t.check(k).allowed).toBe(true); // counting from 1 again
   });
+
+  test('IPv6 addresses in one /56 share a key; another /56 and IPv4 do not (adversarial review)', () => {
+    const k = (ip) => t.keyOf('x@y.z', ip);
+    expect(k('2001:db8:aa:bb01::1')).toBe(k('2001:db8:aa:bbff:1234::9'));
+    expect(k('2001:db8:aa:cc00::1')).not.toBe(k('2001:db8:aa:bb01::1'));
+    expect(k('1.1.1.1')).not.toBe(k('1.1.1.2'));
+  });
 });

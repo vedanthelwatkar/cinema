@@ -23,4 +23,11 @@ describe('secretBox (A10)', () => {
     expect(() => open(sealed, undefined)).toThrow(/no encryption key/);
     expect(() => seal('x', 'abcd')).toThrow(/32 bytes/);
   });
+
+  test('a truncated value (short tag) is refused, never verified against a shorter tag', () => {
+    const raw = Buffer.from(seal('', KEY).slice('gcm1:'.length), 'base64'); // iv + 16-byte tag
+    expect(raw.length).toBe(28);
+    const short = 'gcm1:' + raw.subarray(0, 12 + 4).toString('base64');
+    expect(() => open(short, KEY)).toThrow(/truncated/);
+  });
 });

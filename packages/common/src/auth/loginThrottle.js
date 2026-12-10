@@ -6,6 +6,7 @@
 // lock (LOCKOUT_THRESHOLD in @cbp/db/system), so a single attacker can't keep a real user
 // locked out, while a distributed attack still hits the account lock.
 const { createHash } = require('node:crypto');
+const { ipKeyGenerator } = require('express-rate-limit');
 
 const FREE_FAILURES = 5;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -20,8 +21,10 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
   /** key → { failures, first, last } */
   const entries = new Map();
 
+  // An IPv6 client is keyed by its /56 like the rate limiters (ipKeyGenerator): rotating
+  // addresses inside one allocation doesn't buy fresh free failures.
   const keyOf = (email, ip) =>
-    `${createHash('sha256').update(String(email).toLowerCase()).digest('hex')}|${ip || '?'}`;
+    `${createHash('sha256').update(String(email).toLowerCase()).digest('hex')}|${ip ? ipKeyGenerator(ip) : '?'}`;
 
   function live(key) {
     const e = entries.get(key);

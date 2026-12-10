@@ -271,6 +271,21 @@ async function rotateRefreshToken({
 }
 
 /**
+ * A correct password outside login (the current-password check on an email change) ends the
+ * failure window like a successful login does; it leaves an active lock alone.
+ */
+function clearLoginFailures({ userId, tenantId }) {
+  return writeFor(tenantId, 'auth:login-failures-clear', () =>
+    update(
+      `UPDATE dbo.[User] SET FailedLoginCount = 0, FailedWindowStartUtc = NULL
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
+          AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())`,
+      { userId, tenantId: tenantIdOf(tenantId) },
+    ),
+  );
+}
+
+/**
  * Revoke every live token in the family and bump the user's TokenVersion (A6), so the access
  * tokens already issued die with it; with `audit`, its row is written in the same transaction
  * (A35). Used for reuse detection and logout. Returns how many tokens were revoked.
@@ -278,6 +293,14 @@ async function rotateRefreshToken({
 function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', audit = null }) {
   return writeFor(tenantId, 'auth:refresh-revoke-family', async () => {
     const t = tenantIdOf(tenantId);
+    // Lock the user first, in the same order as rotateRefreshToken (user, then tokens): a rotation
+    // in flight finishes before we read the family, so its new token is revoked too, and the two
+    // can't deadlock on opposite lock orders.
+    await select(
+      `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK)
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+      { userId, tenantId: t },
+    );
     const n = await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
         WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
@@ -376,7 +399,9 @@ const RESET_DAILY_CAP = 10;
  *     email correction or deactivation that commits first wins, and one that comes second waits
  *     and then voids this link;
  *   - no unused link is newer than the cooldown (no inbox flooding);
- *   - fewer than RESET_DAILY_CAP links were made in the last 24 hours (A2.14).
+ *   - fewer than RESET_DAILY_CAP links were made in the last 24 hours (A2.14). `dailyCap: null`
+ *     (an admin sending the link) skips the cap: a stranger who used up a user's self-service
+ *     links must not also block the admin's way to let them back in (adversarial review).
  * Returns true when a link was queued.
  */
 function createPasswordReset({
@@ -405,9 +430,9 @@ function createPasswordReset({
             SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
              WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
                AND CreatedAtUtc > DATEADD(SECOND, 0 - :cooldown, SYSUTCDATETIME()))
-          AND (SELECT COUNT(*) FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
+          AND (:dailyCap IS NULL OR (SELECT COUNT(*) FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
                 WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
-                  AND CreatedAtUtc > DATEADD(HOUR, -24, SYSUTCDATETIME())) < :dailyCap`,
+                  AND CreatedAtUtc > DATEADD(HOUR, -24, SYSUTCDATETIME())) < :dailyCap)`,
       {
         tenantId: tenantIdOf(tenantId),
         userId,
@@ -540,6 +565,7 @@ module.exports = {
   LOCKOUT_MINUTES,
   findStaffForLogin,
   beginLoginAttempt,
+  clearLoginFailures,
   completeLogin,
   findRefreshToken,
   rotateRefreshToken,

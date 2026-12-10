@@ -5,8 +5,9 @@ const request = require('supertest');
 const { buildApp } = require('../src/http/buildApp');
 const { createRouter } = require('../src/http/createRouter');
 const { requestLogger } = require('../src/http/requestLogger');
-const { globalLimiter, loginLimiter, uploadLimiter } = require('../src/rateLimiters');
+const { globalLimiter, loginLimiter, uploadLimiter, userWriteLimiter } = require('../src/rateLimiters');
 const express = require('express');
+const { sameOriginOnly } = require('../src/http/sameOrigin');
 
 const env = {
   NODE_ENV: 'test',
@@ -117,6 +118,11 @@ describe('rate limiters', () => {
     expect((await request(upload).post('/').set('x-user', '1')).status).toBe(429);
     expect((await request(upload).post('/').set('x-user', '2')).status).toBe(204);
     expect(typeof globalLimiter()).toBe('function');
+
+    const writes = tiny(userWriteLimiter({ limit: 1 })); // A2: per staff member
+    expect((await request(writes).post('/').set('x-user', '1')).status).toBe(204);
+    expect((await request(writes).post('/').set('x-user', '1')).status).toBe(429);
+    expect((await request(writes).post('/').set('x-user', '2')).status).toBe(204);
   });
 
   test('R13: the upload limiter keys by principal type and id; no principal falls back to the IP, never one shared bucket', async () => {
@@ -136,6 +142,49 @@ describe('rate limiters', () => {
     expect((await request(a).post('/').set('x-who', 'customer:1')).status).toBe(204);
     expect((await request(a).post('/').set('x-who', 'customer:2')).status).toBe(204);
     expect((await request(a).post('/').set('x-who', 'customer:2')).status).toBe(429);
+  });
+});
+
+describe('sameOriginOnly (A7)', () => {
+  const app = () => {
+    const a = express();
+    a.post('/', sameOriginOnly(['https://admin.a.test']), (req, res) => res.sendStatus(204));
+    a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    return a;
+  };
+  test('JSON from an allowed Origin passes; a form post, another or no Origin → 403', async () => {
+    const ok = await request(app())
+      .post('/')
+      .set('Origin', 'https://admin.a.test')
+      .set('Content-Type', 'application/json')
+      .send('{}');
+    expect(ok.status).toBe(204);
+    const form = await request(app())
+      .post('/')
+      .set('Origin', 'https://admin.a.test')
+      .type('form')
+      .send('a=1');
+    expect(form.status).toBe(403);
+    const other = await request(app())
+      .post('/')
+      .set('Origin', 'https://evil.a.test')
+      .set('Content-Type', 'application/json')
+      .send('{}');
+    expect(other.status).toBe(403);
+    const none = await request(app()).post('/').set('Content-Type', 'application/json').send('{}');
+    expect(none.status).toBe(403);
+    const noList = express();
+    noList.post('/', sameOriginOnly(undefined), (req, res) => res.sendStatus(204));
+    noList.use((err, req, res, next) => res.status(err.status).end()); // eslint-disable-line no-unused-vars
+    expect(
+      (
+        await request(noList)
+          .post('/')
+          .set('Origin', 'https://admin.a.test')
+          .set('Content-Type', 'application/json')
+          .send('{}')
+      ).status,
+    ).toBe(403);
   });
 });
 

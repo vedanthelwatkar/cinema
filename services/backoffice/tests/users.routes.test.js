@@ -21,6 +21,7 @@ jest.mock('@cbp/db', () =>
 jest.mock('@cbp/db/system', () => ({
   createPasswordReset: jest.fn(async () => true),
   beginLoginAttempt: jest.fn(async () => ({ allowed: true, lockedNow: false, repeated: false })),
+  clearLoginFailures: jest.fn(async () => 1),
 }));
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -71,6 +72,7 @@ beforeEach(() => {
   system.createPasswordReset.mockClear();
   system.createPasswordReset.mockResolvedValue(true);
   system.beginLoginAttempt.mockClear();
+  system.clearLoginFailures.mockClear();
   system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
   audit.mockClear();
   const all = Object.fromEntries(ALL.map((m) => [m, ['delete', 'edit', 'read']]));
@@ -302,12 +304,14 @@ describe('users: update, status, reset', () => {
       currentPassword: 'Right-Password-1',
     });
     expect(locked.status).toBe(400); // a locked account can't be re-emailed by guessing
+    expect(system.clearLoginFailures).not.toHaveBeenCalled();
     expect(M.User.rows.find((r) => r.Id === 1).Email).toBe('admin@a.test');
     const ok = await as(ADMIN_A, request(app).put(`${U}/1`)).send({
       ...body,
       currentPassword: 'Right-Password-1',
     });
     expect(ok.status).toBe(200);
+    expect(system.clearLoginFailures).toHaveBeenCalledWith({ userId: 1, tenantId: 10 }); // right password
     expect(M.EmailOutbox.rows).toEqual([
       expect.objectContaining({ TenantId: 10, To: 'admin@a.test', TemplateKey: 'EMAIL_CHANGED' }),
     ]);
@@ -424,7 +428,12 @@ describe('users: update, status, reset', () => {
     const res = await as(ADMIN_A, request(app).post(`${U}/7/reset-password`));
     expect(res.status).toBe(202);
     expect(system.createPasswordReset).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 7, templateKey: 'PASSWORD_RESET', to: 'ravi@a.test' }),
+      expect.objectContaining({
+        userId: 7,
+        templateKey: 'PASSWORD_RESET',
+        to: 'ravi@a.test',
+        dailyCap: null,
+      }),
     );
     system.createPasswordReset.mockResolvedValueOnce(false);
     const cool = await as(ADMIN_A, request(app).post(`${U}/7/reset-password`));

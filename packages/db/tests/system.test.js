@@ -40,6 +40,7 @@ const tenantWrites = [
       }),
   ],
   ['beginLoginAttempt', () => system.beginLoginAttempt({ userId: 1, tenantId: 10 })],
+  ['clearLoginFailures', () => system.clearLoginFailures({ userId: 1, tenantId: 10 })],
   [
     'rotateRefreshToken',
     () =>

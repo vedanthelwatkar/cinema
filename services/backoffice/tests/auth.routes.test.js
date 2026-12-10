@@ -159,6 +159,35 @@ describe('POST /api/admin/auth/login', () => {
     expect(other.status).toBe(200);
   });
 
+  test('a retry while throttled does not lengthen the wait (adversarial review)', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const from = (password) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.1.1')
+        .send({ email: 'admin@a.test', password });
+    for (let i = 0; i < 5; i += 1) expect((await from('not the password')).status).toBe(401);
+    for (let i = 0; i < 3; i += 1) expect((await from(PASSWORD)).status).toBe(401); // throttled
+    await new Promise((r) => setTimeout(r, 1100)); // the first delay is 1 s, still
+    expect((await from(PASSWORD)).status).toBe(200);
+  });
+
+  test('a busy hash pool still costs the IP a throttle failure (adversarial review)', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const pool = require('@cbp/common/auth/hashPool');
+    const busy = jest.spyOn(pool, 'compareOnPool').mockRejectedValue(new Error('pool full'));
+    const from = () =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.2.1')
+        .send({ email: 'admin@a.test', password: PASSWORD });
+    for (let i = 0; i < 5; i += 1) expect((await from()).status).toBe(500);
+    busy.mockRestore();
+    const counted = system.beginLoginAttempt.mock.calls.length;
+    expect((await from()).status).toBe(401); // throttled: the busy attempts counted
+    expect(system.beginLoginAttempt.mock.calls.length).toBe(counted);
+  });
+
   test('session only via the compare-and-set on the verified hash; losing it (reset/lock in between) → 401', async () => {
     system.findStaffForLogin.mockResolvedValue(userRow());
     system.completeLogin.mockResolvedValue(null);

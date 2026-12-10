@@ -3,7 +3,7 @@
 // tenant create/list/get, list query count independent of page size.
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
-const { initDb, closeDb, withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
+const { initDb, closeDb, withSystemContext, withTransaction, getSequelize, QueryTypes } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { testEnv } = require('../../../scripts/integration/migrator');
 const { suffix } = require('../../../scripts/integration/fixtures');
@@ -192,6 +192,64 @@ describe('staff auth', () => {
       .send(tenantBody(`a-${suffix()}`, email));
     expect(res.status).toBe(201);
     await acceptInvite(app, env, email);
+  });
+
+  // Regression guard for the review's logout/refresh race. It passed before the user lock was
+  // added too (SQL Server already revoked the successor here); the lock is kept for lock order.
+  test('logout waits for a refresh in flight and revokes its new token too', async () => {
+    const system = require('@cbp/db/system');
+    const { randomBytes, createHash } = require('node:crypto');
+    await login(email, password);
+    const [tok] = await withSystemContext('test:family', () =>
+      sql(
+        `SELECT TOP 1 r.Id, r.FamilyId, r.TenantId, r.UserId FROM dbo.RefreshToken r JOIN dbo.[User] u ON u.Id = r.UserId
+          WHERE u.Email = :email AND r.RevokedAtUtc IS NULL ORDER BY r.Id DESC`,
+        { email },
+      ),
+    );
+    let reach;
+    let release;
+    const reached = new Promise((r) => (reach = r));
+    const opened = new Promise((r) => (release = r));
+    const hash = createHash('sha256').update(randomBytes(32)).digest('hex');
+    // A rotation in flight (as rotateRefreshToken does it): user row locked, the presented token
+    // marked ROTATED, its successor inserted, not yet committed.
+    const rotation = withTransaction({ tenantId: tok.TenantId, userId: tok.UserId }, async () => {
+      await sql('SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK) WHERE Id = :u AND TenantId = :t', {
+        u: tok.UserId,
+        t: tok.TenantId,
+      });
+      await getSequelize().query(
+        `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
+          WHERE Id = :id AND TenantId = :t`,
+        { replacements: { id: tok.Id, t: tok.TenantId } },
+      );
+      await sql(
+        `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc)
+         OUTPUT INSERTED.Id AS id VALUES (:t, :u, :h, :f, DATEADD(DAY, 1, SYSUTCDATETIME()))`,
+        { t: tok.TenantId, u: tok.UserId, h: hash, f: tok.FamilyId },
+      );
+      reach();
+      await opened;
+    });
+    await reached;
+    const logout = system.revokeRefreshFamily({
+      familyId: tok.FamilyId,
+      tenantId: tok.TenantId,
+      userId: tok.UserId,
+      reason: 'LOGOUT',
+    });
+    let done = false;
+    logout.then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(done).toBe(false); // waits on the user row the rotation holds
+    release();
+    await rotation;
+    await logout;
+    const [successor] = await withSystemContext('test:successor', () =>
+      sql('SELECT RevokedReason FROM dbo.RefreshToken WHERE TokenHash = :h', { h: hash }),
+    );
+    expect(successor.RevokedReason).toBe('LOGOUT');
   });
 
   test('refresh rotates; reusing the old token revokes the family (the new one dies too)', async () => {
@@ -448,6 +506,20 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
     test('at most RESET_DAILY_CAP links per account per 24 hours', async () => {
       for (let i = 0; i < system.RESET_DAILY_CAP; i += 1) expect(await create()).toBe(true);
       expect(await create()).toBe(false);
+      // An admin's link (dailyCap null) still goes out: strangers can't lock a user out this way.
+      expect(await create({ dailyCap: null })).toBe(true);
+    });
+
+    test('a correct password outside login ends the failure window (clearLoginFailures)', async () => {
+      await system.beginLoginAttempt({ userId, tenantId });
+      await system.beginLoginAttempt({ userId, tenantId });
+      const count = () =>
+        withSystemContext('test:failures', () =>
+          sql('SELECT FailedLoginCount AS n FROM dbo.[User] WHERE Id = :u', { u: userId }),
+        ).then(([r]) => r.n);
+      expect(await count()).toBeGreaterThanOrEqual(2);
+      expect(await system.clearLoginFailures({ userId, tenantId })).toBe(1);
+      expect(await count()).toBe(0);
     });
   });
 });
