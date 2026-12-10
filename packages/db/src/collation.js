@@ -40,4 +40,50 @@ async function assertCollation({ strict }) {
   state.logger().warn(problem);
 }
 
-module.exports = { collationProblem, assertCollation };
+// A4.1 (D51): the app login must not be able to honour Bypass, and withSystemContext must run
+// as cbp_system. A wrong DB_USER / DB_SYSTEM_USER pairing would otherwise go unnoticed until a
+// cross-tenant read succeeded.
+const IDENTITY_SQL = "SELECT USER_NAME() AS u, CAST(ISNULL(IS_ROLEMEMBER('db_owner'), 0) AS INT) AS o";
+const BYPASS_USERS = new Set(['cbp_system', 'cbp_migrator', 'dbo']);
+
+/**
+ * @param {{u: string, o: number}} app identity of the app pool
+ * @param {{u: string, o: number}|null} system identity of the system pool (null: not configured)
+ * @returns {string[]} problems, empty when fine
+ */
+function identityProblems(app, system) {
+  const out = [];
+  if (app && (BYPASS_USERS.has(String(app.u).toLowerCase()) || Number(app.o) === 1))
+    out.push(
+      `the app pool runs as ${app.u}, which can honour the RLS Bypass flag: DB_USER must be the cbp_app login`,
+    );
+  if (system && String(system.u).toLowerCase() !== 'cbp_system')
+    out.push(`the system pool runs as ${system.u}: DB_SYSTEM_USER must be the cbp_system login (D51)`);
+  return out;
+}
+
+/**
+ * Boot checks: database collation, then the identity of each pool. In production any problem
+ * stops the boot; elsewhere it is logged. An unreachable database skips the checks.
+ * @param {{ strict: boolean }} opts strict = production
+ */
+async function assertDatabase({ strict }) {
+  await assertCollation({ strict });
+  let app;
+  let system = null;
+  try {
+    const db = state.sequelize();
+    [app] = await db.query(IDENTITY_SQL, { type: QueryTypes.SELECT });
+    const sys = state.systemSequelize();
+    if (sys !== db) [system] = await sys.query(IDENTITY_SQL, { type: QueryTypes.SELECT });
+  } catch (err) {
+    state.logger().warn('login check skipped: database not reachable', { err: err.message });
+    return;
+  }
+  const problems = identityProblems(app, system);
+  if (!problems.length) return;
+  if (strict) throw new Error(problems.join('; '));
+  for (const p of problems) state.logger().warn(p);
+}
+
+module.exports = { collationProblem, assertCollation, identityProblems, assertDatabase };

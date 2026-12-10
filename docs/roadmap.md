@@ -83,6 +83,7 @@ OpenAPI + (where relevant) admin screen.
 - [ ] Partner endpoints (generic v1), POS-only endpoints (confirm offline payment, ticket, check-in)
 - [ ] BMS/District adapters if their docs are available
 - [ ] `rpt` views + reporting login; report endpoints + CSV export
+- [ ] Reporting runs on `cbp_reporting`; any cross-tenant report job uses `withSystemContext`, so the service needs `DB_SYSTEM_USER` like the others (D51; boot check `assertDatabase`)
 - [ ] Close-show job + show tax charge
 
 ## Week 8 — hardening & handover

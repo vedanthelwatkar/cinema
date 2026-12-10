@@ -96,7 +96,12 @@ WITH (STATE = ON);
   only for the database users `cbp_system` (the services' system pool, `DB_SYSTEM_USER`),
   `cbp_migrator` (migration pre-checks, `runBypassed`) and `db_owner` members (who can switch the
   policy off anyway). `withSystemContext` runs on its own pool logged in as `cbp_system`; the
-  app login `cbp_app` setting the key sees nothing (`rls.int.test.js`). A key it can still set
+  app login `cbp_app` setting the key sees nothing (`rls.int.test.js`). At boot each service
+  checks both pools (`assertDatabase`): the app pool must not be `cbp_system`, `cbp_migrator`,
+  `dbo` or a `db_owner` member, and the system pool must be `cbp_system`. In production a wrong
+  pairing stops the boot; elsewhere it is logged. Each service holds two pools, so a server
+  sized for N connections per service now needs up to 2N (the system pool is idle except for
+  jobs and `/platform/*`). A key it can still set
   is `TenantId`: an injection could switch to another tenant's rows, which only the no-SQL-from-
   strings rule prevents. Append-only tables (`AuditLog`, `SeatStatusHistory`, `ShowTaxRule`
   apart from closing a version) refuse UPDATE/DELETE through triggers, for every login.

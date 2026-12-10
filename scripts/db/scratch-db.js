@@ -55,7 +55,9 @@ function loginBatches(db) {
     app: env.DB_PASSWORD,
     migrator: env.DB_MIGRATION_PASSWORD,
     reporting: env.DB_REPORTING_PASSWORD || env.DB_PASSWORD,
-    system: env.DB_SYSTEM_PASSWORD || env.DB_PASSWORD,
+    // Never the app password: a login that can set Bypass must have its own secret. Unset,
+    // the placeholder stays and create-logins.sql skips the cbp_system login.
+    system: env.DB_SYSTEM_PASSWORD,
   };
   const sql = fs
     .readFileSync(file, 'utf8')
@@ -63,8 +65,8 @@ function loginBatches(db) {
     .filter((l) => !l.startsWith(':setvar'))
     .join('\n')
     .replaceAll('$(DbName)', db)
-    .replace(/<strong-password-(app|migrator|reporting|system)>/g, (_, k) =>
-      (pw[k] || '').replaceAll("'", "''"),
+    .replace(/<strong-password-(app|migrator|reporting|system)>/g, (m, k) =>
+      k === 'system' && !pw[k] ? m : (pw[k] || '').replaceAll("'", "''"),
     );
   return sql
     .split(/^\s*GO\s*$/im)

@@ -13,7 +13,7 @@ const {
 const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./tenantGuard');
 const { LOCK } = require('./locks');
 const { withDeadlockRetry, isDeadlock } = require('./retry');
-const { assertCollation, collationProblem } = require('./collation');
+const { assertCollation, assertDatabase, collationProblem } = require('./collation');
 
 let models = null;
 
@@ -76,6 +76,7 @@ module.exports = {
   withDeadlockRetry,
   isDeadlock,
   assertCollation,
+  assertDatabase,
   collationProblem,
   QueryTypes,
   Op,
