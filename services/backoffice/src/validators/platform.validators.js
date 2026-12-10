@@ -46,7 +46,11 @@ module.exports = {
           .max(254)
           .required(),
         name: f.name(150).min(2).required(),
-        password: Joi.string().min(1).max(200).required(),
+        // A2.13: the first admin sets their own password through the invite; refuse one here
+        // rather than drop it, so an old client doesn't think it was set.
+        password: Joi.any()
+          .forbidden()
+          .messages({ 'any.unknown': '{#label} is not accepted: the admin is invited by email and sets it' }),
       }).required(),
     },
   },

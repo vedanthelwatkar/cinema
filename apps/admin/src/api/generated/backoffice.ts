@@ -2415,6 +2415,9 @@ export interface CountryUpdate {
   timeZoneId?: number | null;
 }
 
+/**
+ * the first tenant_admin; they get an invite email and set their own password (A2.13)
+ */
 export type CreateTenantRequestAdmin = {
   /** @maxLength 254 */
   email: string;
@@ -2423,15 +2426,10 @@ export type CreateTenantRequestAdmin = {
      * @maxLength 150
      */
   name: string;
-  /**
-     * policy: ≥ 10 chars, ≤ 72 bytes, not common
-     * @minLength 1
-     * @maxLength 200
-     */
-  password: string;
 };
 
 export interface CreateTenantRequest {
+  /** the first tenant_admin; they get an invite email and set their own password (A2.13) */
   admin: CreateTenantRequestAdmin;
   /** @pattern ^[a-z0-9][a-z0-9-]{1,29}$ */
   code: string;
@@ -4946,6 +4944,8 @@ export interface Tenant {
 export type TenantCreatedAdmin = {
   email: string;
   id: number;
+  /** always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13) */
+  invited: boolean;
   name: string;
 };
 
@@ -33595,7 +33595,7 @@ export const getPostApiAdminPlatformTenantsUrl = () => {
 }
 
 /**
- * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only).
+ * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).
  */
 export const postApiAdminPlatformTenants = async (createTenantRequest: CreateTenantRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminPlatformTenantsResponse> => {
 
@@ -33646,7 +33646,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminPlatformTenantsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse
     export type PostApiAdminPlatformTenantsMutationVariables = {data: CreateTenantRequest}
 
-    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only). */
+    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only). */
 export const usePostApiAdminPlatformTenants = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminPlatformTenants>>, TError,PostApiAdminPlatformTenantsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

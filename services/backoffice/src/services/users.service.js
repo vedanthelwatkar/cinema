@@ -24,8 +24,6 @@ const {
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
-const { newOpaqueToken } = require('@cbp/common/auth/tokens');
-const { seal } = require('@cbp/common/secretBox');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, ACTIONS } = require('@cbp/common/constants');
 const {
@@ -37,10 +35,9 @@ const {
 } = require('@cbp/common/errors');
 const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
-const { RESET_TTL_MINUTES } = require('./auth.service');
+const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
 
 const TENANT_ADMIN = 'tenant_admin';
-const INVITE_TTL_MINUTES = 24 * 60;
 const USER_ATTRS = [
   'Id',
   'Email',
@@ -376,22 +373,15 @@ function createUsersService({ env }) {
     new ConflictError(CODES.DUPLICATE, 'This email is already in use.', { field: 'email' });
 
   async function queueReset(ctx, user, templateKey) {
-    const ttl = templateKey === 'USER_INVITE' ? INVITE_TTL_MINUTES : RESET_TTL_MINUTES;
-    const token = newOpaqueToken();
-    const path = templateKey === 'USER_INVITE' ? 'set-password' : 'reset-password';
-    const url = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/${path}?token=${token.raw}`;
+    const link = buildResetLink(env, { name: user.Name, templateKey });
     return system.createPasswordReset({
       userId: user.Id,
       tenantId: ctx.tenantId,
-      tokenHash: token.hash,
-      ttlMinutes: ttl,
+      tokenHash: link.tokenHash,
+      ttlMinutes: link.ttlMinutes,
       to: user.Email,
       templateKey,
-      // A10: sealed; the link is a password until it expires.
-      payloadJson: seal(
-        JSON.stringify({ name: user.Name, resetUrl: url, expiresInMinutes: ttl }),
-        env.CREDENTIALS_ENCRYPTION_KEY,
-      ),
+      payloadJson: link.payloadJson, // A10: sealed; the link is a password until it expires
     });
   }
 

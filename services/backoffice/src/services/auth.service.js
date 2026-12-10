@@ -12,7 +12,7 @@ const {
   MAX_BYTES,
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
-const { seal } = require('@cbp/common/secretBox');
+const { buildResetLink, RESET_TTL_MINUTES } = require('./resetLinks');
 const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
 const {
   UnauthenticatedError,
@@ -24,7 +24,6 @@ const {
 const { logger } = require('@cbp/common/logger');
 const { PRINCIPAL_TYPES } = require('@cbp/common/constants');
 
-const RESET_TTL_MINUTES = 30;
 const INVALID_LOGIN = 'Invalid email or password.';
 
 /**
@@ -211,22 +210,18 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     const user = await system.findUserForPasswordReset(email);
     if (!user || user.Status !== 'ACTIVE' || (user.TenantId !== null && user.TenantStatus !== 'ACTIVE'))
       return;
-    const token = newOpaqueToken();
-    const resetUrl = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/reset-password?token=${token.raw}`;
+    const link = buildResetLink(env, { name: user.Name, templateKey: 'PASSWORD_RESET' });
     const queued = await system.createPasswordReset({
       userId: user.Id,
       tenantId: user.TenantId,
-      tokenHash: token.hash,
-      ttlMinutes: RESET_TTL_MINUTES,
+      tokenHash: link.tokenHash,
+      ttlMinutes: link.ttlMinutes,
       to: user.Email,
-      payloadJson: seal(
-        JSON.stringify({ name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES }),
-        env.CREDENTIALS_ENCRYPTION_KEY,
-      ),
+      payloadJson: link.payloadJson,
     });
     if (queued && env.NODE_ENV === 'development') {
       // D18: no email worker until Week 5. Development only.
-      logger.debug('password reset link (development only)', { link: resetUrl, requestId: meta.requestId });
+      logger.debug('password reset link (development only)', { link: link.url, requestId: meta.requestId });
     }
   }
 

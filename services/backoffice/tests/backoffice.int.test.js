@@ -9,11 +9,13 @@ const { testEnv } = require('../../../scripts/integration/migrator');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const { createApp } = require('../src/app');
 const { tokens, makeEnv, SAME_ORIGIN } = require('./helpers');
+const { acceptInvite } = require('./intSetup');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
 const PW = 'platform admin passphrase';
 const generous = { limit: 100000 };
 let app;
+let env;
 let platformEmail;
 let platformToken;
 
@@ -26,12 +28,13 @@ const tenantBody = (code, adminEmail) => ({
   code,
   name: `Cinema ${code}`,
   domains: [`${code}.example.test`],
-  admin: { email: adminEmail, name: 'Tenant Admin', password: 'tenant admin passphrase' },
+  admin: { email: adminEmail, name: 'Tenant Admin' },
 });
 
 beforeAll(async () => {
   initDb(testEnv(), { logger });
-  app = createApp(makeEnv(), {
+  env = makeEnv();
+  app = createApp(env, {
     tokens,
     limits: {
       global: generous,
@@ -72,6 +75,14 @@ describe('platform tenants', () => {
       .send(tenantBody(tenantCode, adminEmail));
     expect(res.status).toBe(201);
     tenantId = res.body.id;
+    // A2.13: invited, with no usable password until the invite is accepted.
+    expect(res.body.admin).toMatchObject({ email: adminEmail, invited: true });
+    expect((await login(adminEmail, 'tenant admin passphrase')).status).toBe(401);
+    const [stored] = await withSystemContext('test:check', () =>
+      sql('SELECT PasswordHash FROM dbo.[User] WHERE Email = :e', { e: adminEmail }),
+    );
+    expect(stored.PasswordHash).toBe('!INVITED');
+    await acceptInvite(app, env, adminEmail);
     expect(res.body.settings).toMatchObject({ HOLD_TTL_SECONDS: '480' });
     const roles = await withSystemContext('test:check', () =>
       sql('SELECT Name FROM dbo.Role WHERE TenantId = :t ORDER BY Name', { t: tenantId }),
@@ -180,6 +191,7 @@ describe('staff auth', () => {
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`a-${suffix()}`, email));
     expect(res.status).toBe(201);
+    await acceptInvite(app, env, email);
   });
 
   test('refresh rotates; reusing the old token revokes the family (the new one dies too)', async () => {
@@ -261,7 +273,10 @@ describe('staff auth', () => {
     let mail;
     for (let i = 0; i < 50 && !mail; i += 1) {
       [mail] = await withSystemContext('test:read-outbox', () =>
-        sql(`SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email ORDER BY Id DESC`, { email }),
+        sql(
+          `SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email AND TemplateKey = 'PASSWORD_RESET' ORDER BY Id DESC`,
+          { email },
+        ),
       );
       if (!mail) await new Promise((r) => setTimeout(r, 100));
     }
@@ -269,7 +284,12 @@ describe('staff auth', () => {
     await request(app).post('/api/admin/auth/forgot-password').send({ email });
     await new Promise((r) => setTimeout(r, 500));
     const [{ n }] = await withSystemContext('test:read-outbox', () =>
-      sql(`SELECT COUNT(*) AS n FROM dbo.EmailOutbox WHERE [To] = :email`, { email }),
+      sql(
+        `SELECT COUNT(*) AS n FROM dbo.EmailOutbox WHERE [To] = :email AND TemplateKey = 'PASSWORD_RESET'`,
+        {
+          email,
+        },
+      ),
     );
     expect(n).toBe(1);
     const token = new URL(JSON.parse(mail.PayloadJson).resetUrl).searchParams.get('token');
@@ -302,6 +322,7 @@ describe('staff auth', () => {
       .post('/api/admin/platform/tenants')
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`k-${suffix()}`, lockEmail));
+    await acceptInvite(app, env, lockEmail);
     const from = (ip, pw) =>
       request(app)
         .post('/api/admin/auth/login')
@@ -352,6 +373,7 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`r-${suffix()}`, email));
     expect(res.status).toBe(201);
+    await acceptInvite(app, env, email);
     [{ TenantId: tenantId, Id: userId }] = await withSystemContext('test:r10-user', () =>
       sql('SELECT Id, TenantId FROM dbo.[User] WHERE Email = :email', { email }),
     );

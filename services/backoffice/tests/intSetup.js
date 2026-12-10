@@ -7,6 +7,7 @@ const { initDb, withSystemContext, getSequelize, QueryTypes } = require('@cbp/db
 const { testEnv } = require('../../../scripts/integration/migrator');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const { createApp } = require('../src/app');
+const { open } = require('@cbp/common/secretBox');
 const { tokens, makeEnv } = require('./helpers');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
@@ -15,6 +16,27 @@ const PASSWORD = 'tenant admin passphrase';
 
 const sql = (text, replacements = {}) =>
   getSequelize().query(text, { replacements, type: QueryTypes.SELECT });
+
+/**
+ * A2.13: a tenant's first admin is invited. Take the link from the outbox and set the password
+ * through the public reset-password route, as the admin would.
+ */
+async function acceptInvite(app, env, email, password = PASSWORD) {
+  const [mail] = await withSystemContext('test:read-outbox', () =>
+    sql(
+      `SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email AND TemplateKey = 'USER_INVITE' ORDER BY Id DESC`,
+      { email },
+    ),
+  );
+  if (!mail) throw new Error(`no invite for ${email}`);
+  const payload = JSON.parse(open(mail.PayloadJson, env.CREDENTIALS_ENCRYPTION_KEY));
+  const token = new URL(payload.resetUrl).searchParams.get('token');
+  const res = await request(app)
+    .post('/api/admin/auth/reset-password')
+    .send({ token, newPassword: password });
+  if (res.status !== 200)
+    throw new Error(`accept invite ${email}: ${res.status} ${JSON.stringify(res.body)}`);
+}
 
 async function setup(tenantCount = 2) {
   initDb(testEnv(), { logger });
@@ -52,11 +74,12 @@ async function setup(tenantCount = 2) {
     const res = await request(app)
       .post('/api/admin/platform/tenants')
       .set('Authorization', platform)
-      .send({ code, name: `Cinema ${code}`, admin: { email, name: 'Tenant Admin', password: PASSWORD } });
+      .send({ code, name: `Cinema ${code}`, admin: { email, name: 'Tenant Admin' } });
     if (res.status !== 201) throw new Error(`tenant create: ${res.status} ${JSON.stringify(res.body)}`);
+    await acceptInvite(app, env, email);
     tenants.push({ id: res.body.id, code, adminId: res.body.admin.id, auth: await login(email, PASSWORD) });
   }
   return { app, env, platform, tenants, login, sql };
 }
 
-module.exports = { setup, sql, logger, PASSWORD };
+module.exports = { setup, acceptInvite, sql, logger, PASSWORD };

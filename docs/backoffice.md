@@ -9,7 +9,10 @@ and drop anything the scope excludes.
 
 ## Tenant & users
 - `POST /platform/tenants` — create tenant + first `tenant_admin` + seed system
-  roles, default settings, email templates. Platform admin only. Audited.
+  roles, default settings, email templates. Platform admin only. Audited. The first admin
+  is invited (A2.13, D57): the request carries their email and name only (`admin.password` →
+  400), a `USER_INVITE` link (24 h) is queued in the same transaction, and they set their own
+  password; the platform admin never knows it.
 - `TenantDomain` management (which hosts serve which tenant's customer app).
 - Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
 - Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation

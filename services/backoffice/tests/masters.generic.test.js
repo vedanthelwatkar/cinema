@@ -362,7 +362,7 @@ describe('visible text and safe file names (A28, A3.7)', () => {
   });
   test('tenant and admin names are visible text', () => {
     const body = require('joi').object(platform.create.body);
-    const base = { code: 'acme', name: 'Acme', admin: { email: 'a@a.test', name: 'Boss', password: 'x' } };
+    const base = { code: 'acme', name: 'Acme', admin: { email: 'a@a.test', name: 'Boss' } };
     expect(body.validate({ ...base, name: 'Ac‮me' }).error).toBeDefined();
     expect(body.validate({ ...base, admin: { ...base.admin, name: 'Bo\u0000ss' } }).error).toBeDefined();
     expect(body.validate(base).error).toBeUndefined();

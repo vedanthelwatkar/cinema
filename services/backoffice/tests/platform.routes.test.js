@@ -10,7 +10,7 @@ const body = () => ({
   code: 'Acme-Cinemas',
   name: 'Acme Cinemas',
   domains: ['tickets.acme.test'],
-  admin: { email: 'Boss@Acme.test', name: 'Boss', password: 'a long enough passphrase' },
+  admin: { email: 'Boss@Acme.test', name: 'Boss' },
 });
 
 let app;
@@ -19,17 +19,28 @@ beforeEach(() => {
 });
 
 describe('POST /platform/tenants', () => {
-  test('201 for a platform admin; input normalised; bcrypt cost passed from env', async () => {
+  test('201 for a platform admin; input normalised; env passed for the invite link (A2.13)', async () => {
     service.createTenant.mockResolvedValue({ id: 7, code: 'acme-cinemas' });
     const res = await request(app).post(BASE).set('Authorization', bearer(PLATFORM)).send(body());
     expect(res.status).toBe(201);
-    const [ctx, input] = service.createTenant.mock.calls[0];
-    expect(ctx).toMatchObject({ userId: 3, tenantId: null, isPlatformAdmin: true, bcryptCost: 4 });
+    const [ctx, input, deps] = service.createTenant.mock.calls[0];
+    expect(ctx).toMatchObject({ userId: 3, tenantId: null, isPlatformAdmin: true });
+    expect(deps.env.ADMIN_APP_URL).toBeDefined();
     expect(input).toMatchObject({
       code: 'acme-cinemas',
       defaultTimeZone: 'Asia/Kolkata',
       admin: { email: 'boss@acme.test' },
     });
+  });
+
+  test('A2.13: the platform admin no longer sets the first admin’s password → 400', async () => {
+    const res = await request(app)
+      .post(BASE)
+      .set('Authorization', bearer(PLATFORM))
+      .send({ ...body(), admin: { ...body().admin, password: 'a long enough passphrase' } });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('body.admin.password');
+    expect(service.createTenant).not.toHaveBeenCalled();
   });
 
   test('401 without a token', async () => {
@@ -47,10 +58,7 @@ describe('POST /platform/tenants', () => {
     ['lower-case zone', { defaultTimeZone: 'asia/kolkata' }],
     ['abbreviation as zone', { defaultTimeZone: 'IST' }],
     ['offset as zone', { defaultTimeZone: '+05:30' }],
-    [
-      'homoglyph admin email',
-      { admin: { email: '\u0430dmin@acme.test', name: 'Boss', password: 'a long enough passphrase' } },
-    ],
+    ['homoglyph admin email', { admin: { email: '\u0430dmin@acme.test', name: 'Boss' } }],
     ['bad colour', { primaryColor: 'red' }],
     ['bad host', { domains: ['http://x.test/'] }],
     ['duplicate hosts', { domains: ['a.test', 'A.test'] }],
@@ -141,7 +149,7 @@ describe('service-layer guard behind requirePlatformAdmin (A3.1, R14)', () => {
     for (const call of [
       () => svc.listTenants(staff, { page: 1, pageSize: 25, sort: 'code' }),
       () => svc.getTenant(staff, 1),
-      () => svc.createTenant(staff, { admin: { password: 'a long enough passphrase', email: 'a@a.test' } }),
+      () => svc.createTenant(staff, { admin: { email: 'a@a.test' } }, { env: {} }),
     ])
       await expect(call()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });

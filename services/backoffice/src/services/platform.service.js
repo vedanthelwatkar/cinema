@@ -3,7 +3,8 @@
 // Bypass, reason logged) and is audited. Callers must be platform admins (route middleware).
 const { withSystemContext, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { passwordProblems, hashPassword } = require('@cbp/common/auth/passwords');
+const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
+const { buildResetLink } = require('./resetLinks');
 const {
   ValidationError,
   NotFoundError,
@@ -69,16 +70,13 @@ function duplicateError(err) {
   return new ConflictError(CODES.DUPLICATE, 'A value that must be unique is already in use.', { field });
 }
 
-async function createTenant(ctx, input) {
+/**
+ * A2.13: the first tenant_admin is invited like every other user (D41): no password is set or
+ * known by the platform admin; a USER_INVITE link (24 h) is queued in the same transaction.
+ * @param {{ env: object }} deps ADMIN_APP_URL and CREDENTIALS_ENCRYPTION_KEY for the link
+ */
+async function createTenant(ctx, input, { env }) {
   assertPlatformAdmin(ctx);
-  const problems = passwordProblems(input.admin.password, { email: input.admin.email });
-  if (problems.length) {
-    throw new ValidationError(
-      'Password does not meet the policy.',
-      problems.map((message) => ({ path: 'body.admin.password', message, type: 'password.policy' })),
-    );
-  }
-  const passwordHash = await hashPassword(input.admin.password, ctx.bcryptCost);
   const zoneProblem = () =>
     new ValidationError('Unknown or inactive time zone.', [
       {
@@ -90,8 +88,18 @@ async function createTenant(ctx, input) {
 
   try {
     return await withSystemContext('platform:tenants:create', async () => {
-      const { Tenant, TenantDomain, Role, RolePermission, TenantSetting, User, UserRole, SalesChannel } =
-        getModels();
+      const {
+        Tenant,
+        TenantDomain,
+        Role,
+        RolePermission,
+        TenantSetting,
+        User,
+        UserRole,
+        SalesChannel,
+        PasswordResetToken,
+        EmailOutbox,
+      } = getModels();
       // Exact spelling: the database collation is case-insensitive, the zone name is not.
       const zone = await getModels().TimeZone.findOne({
         attributes: ['IanaName'],
@@ -183,7 +191,7 @@ async function createTenant(ctx, input) {
       const admin = await User.create({
         TenantId,
         Email: input.admin.email,
-        PasswordHash: passwordHash,
+        PasswordHash: INVITED_SENTINEL, // not a hash: nothing verifies until the invite is used
         Name: input.admin.name,
         Status: USER_STATUS.ACTIVE,
         IsPlatformAdmin: false,
@@ -193,6 +201,23 @@ async function createTenant(ctx, input) {
       const tenantAdmin = roles.find((r) => r.Name === 'tenant_admin');
       await UserRole.create({ TenantId, UserId: admin.Id, RoleId: tenantAdmin.Id, CreatedBy: by });
 
+      // A2.13: the invite, in this transaction (no cooldown or cap applies to a new user).
+      const link = buildResetLink(env, { name: input.admin.name, templateKey: 'USER_INVITE' });
+      const token = {
+        TenantId,
+        UserId: admin.Id,
+        TokenHash: link.tokenHash,
+        ExpiresAtUtc: new Date(Date.now() + link.ttlMinutes * 60000),
+      };
+      await PasswordResetToken.create(token, { fields: Object.keys(token) });
+      const mail = {
+        TenantId,
+        To: input.admin.email,
+        TemplateKey: 'USER_INVITE',
+        PayloadJson: link.payloadJson,
+      };
+      await EmailOutbox.create(mail, { fields: Object.keys(mail) });
+
       const dto = toTenantDto(tenant, domains, settings);
       await audit(
         { ...ctx, tenantId: TenantId },
@@ -200,10 +225,16 @@ async function createTenant(ctx, input) {
           action: 'TENANT_CREATED',
           entity: 'Tenant',
           entityId: TenantId,
-          after: { ...dto, admin: { id: admin.Id, email: input.admin.email, name: input.admin.name } },
+          after: {
+            ...dto,
+            admin: { id: admin.Id, email: input.admin.email, name: input.admin.name, invited: true },
+          },
         },
       );
-      return { ...dto, admin: { id: admin.Id, email: input.admin.email, name: input.admin.name } };
+      return {
+        ...dto,
+        admin: { id: admin.Id, email: input.admin.email, name: input.admin.name, invited: true },
+      };
     });
   } catch (err) {
     if (err instanceof UniqueConstraintError) throw duplicateError(err);

@@ -2,10 +2,9 @@
 const service = require('../services/platform.service');
 
 function createPlatformController(env) {
-  const withCost = (ctx) => ({ ...ctx, bcryptCost: env.BCRYPT_COST });
   return {
     async create(req, res) {
-      res.status(201).json(await service.createTenant(withCost(req.ctx), req.body));
+      res.status(201).json(await service.createTenant(req.ctx, req.body, { env }));
     },
     async list(req, res) {
       res.status(200).json(await service.listTenants(req.ctx, req.query));

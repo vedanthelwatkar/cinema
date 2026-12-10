@@ -3428,6 +3428,8 @@
       "CreateTenantRequest": {
         "properties": {
           "admin": {
+            "additionalProperties": false,
+            "description": "the first tenant_admin; they get an invite email and set their own password (A2.13)",
             "properties": {
               "email": {
                 "format": "email",
@@ -3438,18 +3440,11 @@
                 "maxLength": 150,
                 "minLength": 2,
                 "type": "string"
-              },
-              "password": {
-                "description": "policy: ≥ 10 chars, ≤ 72 bytes, not common",
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
               }
             },
             "required": [
               "email",
-              "name",
-              "password"
+              "name"
             ],
             "type": "object"
           },
@@ -8131,6 +8126,10 @@
                   "id": {
                     "type": "integer"
                   },
+                  "invited": {
+                    "description": "always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13)",
+                    "type": "boolean"
+                  },
                   "name": {
                     "type": "string"
                   }
@@ -8138,7 +8137,8 @@
                 "required": [
                   "id",
                   "email",
-                  "name"
+                  "name",
+                  "invited"
                 ],
                 "type": "object"
               }
@@ -22126,7 +22126,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only).",
+        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).",
         "tags": [
           "Platform"
         ]
