@@ -15,7 +15,7 @@ const FAMILY = {
   BIGINT: ['bigint'],
   SMALLINT: ['smallint'],
   TINYINT: ['tinyint'],
-  STRING: ['varchar', 'nvarchar'],
+  STRING: ['varchar', 'nvarchar', 'char', 'nchar'], // fixed-width codes bind as strings too; length checked
   CHAR: ['char', 'nchar'],
   TEXT: ['nvarchar', 'varchar'],
   BOOLEAN: ['bit'],
@@ -23,6 +23,7 @@ const FAMILY = {
   UUID: ['uniqueidentifier'],
   DATEONLY: ['date'],
   DATETIME2: ['datetime2'],
+  DATE: ['datetime2'], // Sequelize's own CreatedAtUtc/UpdatedAtUtc attributes (UTC Date values)
   DECIMAL: ['decimal'],
   TIME: ['time'],
 };
