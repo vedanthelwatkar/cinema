@@ -46,6 +46,11 @@ jest.mock('@cbp/db', () => {
       state.deletes.push(sql.includes('ExpiresAtUtc') ? 'reclaim' : 'release');
       if (!sql.includes('ExpiresAtUtc') && state.releaseDelayMs)
         await new Promise((res) => setTimeout(res, state.releaseDelayMs));
+      if (sql.includes('ExpiresAtUtc') && state.reclaimDeadlock) {
+        state.reclaimDeadlock = false;
+        if (byId) rows.delete(byId.key); // the other side (the purge job) deleted it
+        throw Object.assign(new Error('deadlock victim'), { parent: { number: 1205 } });
+      }
       if (sql.includes('ExpiresAtUtc')) {
         // Compare-and-set reclaim: the row may have moved on since the claim read it.
         if (state.beforeReclaim) state.beforeReclaim(byId);
@@ -67,6 +72,7 @@ jest.mock('@cbp/db', () => {
   const module = { exports: null };
   module.exports = {
     __tx: tx,
+    isDeadlock: (err) => Boolean(err && err.parent && err.parent.number === 1205),
     // A4.20: a fresh transaction, never the one open around the caller.
     withDetachedTransaction: (ctx, fn) => tx.exit(() => module.exports.withTransaction(ctx, fn)),
     __rows: rows,
@@ -604,4 +610,38 @@ describe('A33/A52/A4.20: fallback gaps', () => {
     expect(db.__state.doneTx).toHaveLength(1);
     expect(db.__state.doneTx[0]).not.toBe(handlerTx);
   });
+});
+
+describe('review: a 499 is never stored', () => {
+  test('a request refused because its client left (499 CLIENT_CLOSED) releases the key like a 5xx', async () => {
+    const { AppError } = require('../src/errors');
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.ctx = { tenantId: 10, principalType: 'staff', userId: 1 };
+      next();
+    });
+    app.post('/opt', idempotency({ required: false }), (req, res, next) =>
+      next(new AppError(499, 'CLIENT_CLOSED', 'The client closed the request.')),
+    );
+    app.use(errorHandler());
+    expect((await request(app).post('/opt').set('Idempotency-Key', KEY).send({})).status).toBe(499);
+    await flush();
+    expect(db.__rows.size).toBe(0);
+    expect(db.__state.deletes).toEqual(['release']);
+  });
+});
+
+test('review: a reclaim that deadlocks with the purge job retries the claim instead of failing', async () => {
+  const { app, calls } = makeApp();
+  expect((await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' })).status).toBe(
+    201,
+  );
+  const row = [...db.__rows.values()][0];
+  row.Expired = 1;
+  db.__state.reclaimDeadlock = true;
+  const again = await request(app).post('/things').set('Idempotency-Key', KEY).send({ name: 'a' });
+  expect(again.status).toBe(201);
+  expect(calls.n).toBe(2); // expired key: a fresh run
+  expect(db.__state.reclaimDeadlock).toBe(false);
 });

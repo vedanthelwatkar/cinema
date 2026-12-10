@@ -115,7 +115,18 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    That is safe because those routes write through `respondIdempotent`: if its transaction is
    running, the release waits on the row lock and then finds DONE; if it hasn't started, it
    finds no row and refuses to run. On optional-key routes the key waits for the abandon
-   threshold (their writes may not hold the lock).
+   threshold (their writes may not hold the lock). A 499 (the request was refused because its
+   client had already left) is released like a 5xx, never stored.
+   **Rules this depends on, for every required-key handler:**
+   - every database write happens inside `respondIdempotent`'s `fn` (one transaction); a write
+     in a transaction of its own before it is not protected by the row lock, and a disconnect
+     plus an immediate retry would run it again;
+   - work before `respondIdempotent` (validation, an outbound call such as creating a gateway
+     order) must be safe to repeat: a disconnect releases the key at once, not only after the
+     abandon threshold;
+   - optional-key handlers that write in more than one outermost transaction are not
+     protected between them: the deadline can refuse the second after the first committed, and
+     the retry runs the first again. Keep such writes in one transaction or require the key.
    The scope is `METHOD + mount path + route pattern` (`routerBase`, else `baseUrl`).
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and

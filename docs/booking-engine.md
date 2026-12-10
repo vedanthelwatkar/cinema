@@ -113,10 +113,14 @@ UPDATE ShowSeat
   `@LockOwner = 'Transaction'`; an instance that doesn't get it skips the run (the purge jobs
   already work this way, D62). Show-level locks taken by request paths (schedule changes) use
   `@LockTimeout = 5000` and answer 503 `SERVICE_BUSY` past it.
-- **Small batches that skip what's busy:** the sweeper picks expired holds with
-  `UPDATE TOP (500) … WITH (READPAST, ROWLOCK)` so it never waits on a hold being confirmed
-  right now (the confirm wins; the sweeper comes back in 30 s). One short transaction per batch,
-  at most 20 batches a run.
+- **Small batches that skip what's busy, per hold, never per seat:** each batch first
+  compare-and-sets the holds: `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status =
+  'EXPIRED' OUTPUT INSERTED.Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now` (grace-window
+  holds excluded), then frees their seats in the same transaction: `UPDATE ShowSeat … WHERE
+  HoldId IN (those) AND Status = 'HELD'`. A hold a confirm has locked is skipped whole (the
+  confirm wins; the sweeper comes back in 30 s); READPAST is never applied to `ShowSeat`
+  directly, where it could skip one seat of a hold and free another, failing the confirm's
+  count check and forcing a refund. One short transaction per batch, at most 20 batches a run.
 - **1205 retry:** `withDeadlockRetry` sleeps only after the failed attempt has rolled back and
   returned its connection, with jitter, at most 3 attempts (already the case in `@cbp/db`).
 - **Shutdown:** the runner stops scheduling and waits for the batch in flight

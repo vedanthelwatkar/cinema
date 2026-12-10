@@ -7,7 +7,9 @@
 // They run under withSystemContext: the rows belong to every tenant (and to platform users).
 const { withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
 
-const BATCH_SIZE = 5000;
+// Under 5000: SQL Server tries to escalate to a table lock at about 5000 locks on one object, and
+// a table lock on IdempotencyKey would stall every tenant's claims for the rest of the batch.
+const BATCH_SIZE = 4000;
 // One run deletes at most this many batches per table, so a large backlog after an outage is
 // worked off over several runs instead of one long one.
 const MAX_BATCHES = 200;

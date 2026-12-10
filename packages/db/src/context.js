@@ -96,7 +96,9 @@ async function run(scope, fn) {
 /** Run a hook outside any transaction context; a failure only logs (e.g. a file delete). */
 async function runHook(fn) {
   try {
-    await als.exit(() => fn());
+    // Outside the transaction's CLS AND the request signal: the hook's own transaction (e.g. a
+    // file cleanup) must run even if the client left or the deadline passed by commit time.
+    await als.exit(() => withoutRequestSignal(() => fn()));
   } catch (err) {
     state.logger().warn('after-commit hook failed', { err: err && err.message });
   }

@@ -120,6 +120,28 @@ describe('clearing the context after fn (R1)', () => {
     expect(closed).toBe(1);
   });
 
+  test('review: after-commit hooks run outside the request signal (a client gone at commit time still gets its cleanup)', async () => {
+    failClear = false;
+    const { withRequestSignal, checkRequestSignal } = require('../src/requestSignal');
+    let gone = false;
+    let ran = false;
+    const signal = {
+      check() {
+        if (gone) throw new Error('client closed');
+      },
+    };
+    await withRequestSignal(signal, () =>
+      withTransaction({ tenantId: 1 }, async () => {
+        await afterCommit(() => {
+          checkRequestSignal();
+          ran = true;
+        });
+        gone = true;
+      }),
+    );
+    expect(ran).toBe(true);
+  });
+
   test('A56: a routine bypass (host → tenant) logs at debug; others at info', async () => {
     failClear = false;
     logger.info = jest.fn();

@@ -34,6 +34,7 @@ const {
   getSequelize,
   QueryTypes,
   UniqueConstraintError,
+  isDeadlock,
 } = require('@cbp/db');
 const { ValidationError, ConflictError, CODES } = require('./errors');
 const { logger } = require('./logger');
@@ -150,13 +151,19 @@ async function claim(ctx, rec) {
     if (existing.Expired || existing.Stale) {
       // Whether it is reclaimed or not (0 rows: finalised or retried meanwhile), the next
       // attempt re-reads and decides again. Attempts are bounded.
-      await withTransaction(ctx, () =>
-        q(
-          RECLAIM_SQL,
-          { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
-          QueryTypes.DELETE,
-        ),
-      );
+      try {
+        await withTransaction(ctx, () =>
+          q(
+            RECLAIM_SQL,
+            { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
+            QueryTypes.DELETE,
+          ),
+        );
+      } catch (err) {
+        // A deadlock with the purge job deleting the same expired row (it walks the ExpiresAtUtc
+        // index first, we the clustered key): the next attempt re-reads and finds it gone.
+        if (!isDeadlock(err)) throw err;
+      }
       continue;
     }
     if (existing.RequestHash !== rec.hash) {
@@ -318,29 +325,30 @@ function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = REL
         const headers = res.getHeaders();
         handle.finalized = true;
         const code = res.statusCode;
+        // A 499 (the client left before an answer) is not an answer either: release like a 5xx, so
+        // the client's retry runs instead of replaying "you left" for 24 h.
+        const release = code >= 500 || code === 499;
         let stored = null; // an empty answer (204, res.end()) replays as an empty answer
         if (viaJson) stored = serialise(captured);
         else if (hasBody(args[0])) stored = NOT_JSON;
         // A4.20: a transaction of its own, never the handler's (which may still roll back), and
         // outside the request signal (the deadline may have passed; the client may be gone).
-        const work =
-          code >= 500
-            ? withDetachedTransaction(ctx, () =>
-                q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
-              )
-            : withDetachedTransaction(ctx, () =>
-                q(DONE_SQL, { tenantId: ctx.tenantId, id: handle.id, code, body: stored }, QueryTypes.UPDATE),
-              );
+        const work = release
+          ? withDetachedTransaction(ctx, () =>
+              q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
+            )
+          : withDetachedTransaction(ctx, () =>
+              q(DONE_SQL, { tenantId: ctx.tenantId, id: handle.id, code, body: stored }, QueryTypes.UPDATE),
+            );
         const logged = work.catch((err) =>
           logger.error('idempotency finalise failed', { err, requestId: req.id }),
         );
         // A52: a 5xx is not held hostage by a slow release (the pool is likely why it failed);
         // the release goes on behind it, and stale reclaim covers it if it never lands.
         let timer;
-        const bounded =
-          code >= 500
-            ? Promise.race([logged, new Promise((r) => (timer = setTimeout(r, releaseWaitMs)))])
-            : logged;
+        const bounded = release
+          ? Promise.race([logged, new Promise((r) => (timer = setTimeout(r, releaseWaitMs)))])
+          : logged;
         bounded.finally(() => {
           clearTimeout(timer);
           res.statusCode = code;

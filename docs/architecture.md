@@ -89,7 +89,8 @@ How jobs are built (A5.7, A59, A73, D62):
 - `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
   `src/jobs/*.js` with unit tests and integration tests; `src/jobs/runner.js` runs each on its
   interval, never overlapping itself in one process, and logs each run (`job done` / `job failed`).
-- Purges delete `TOP (5000)` per batch, one short `withSystemContext` transaction per batch, on an
+- Purges delete `TOP (4000)` per batch (under SQL Server's ~5000-lock escalation point, so a batch
+  never takes a table lock on IdempotencyKey), one short `withSystemContext` transaction per batch, on an
   index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email), at most 200 batches a
   run, so a backlog is worked off over several runs without long locks or log growth.
 - Every batch first takes `sp_getapplock` (`@LockOwner = 'Transaction'`, `@LockTimeout = 0`): if
