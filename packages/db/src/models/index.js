@@ -34,7 +34,7 @@ function defineModels(sequelize) {
     Code: { type: STRING(3), allowNull: false },
     Name: { type: STRING(60), allowNull: false },
     Symbol: { type: STRING(5), allowNull: false },
-    MinorUnits: { type: INTEGER, allowNull: false },
+    MinorUnits: { type: TINYINT, allowNull: false },
     ...master,
   });
   const TimeZone = defineModel(sequelize, 'TimeZone', {
@@ -110,7 +110,7 @@ function defineModels(sequelize) {
     CountryId: { type: INTEGER, allowNull: false },
     Code: { type: STRING(10), allowNull: false },
     Name: { type: STRING(60), allowNull: false },
-    MinAge: { type: INTEGER },
+    MinAge: { type: TINYINT },
     Description: { type: STRING(300) },
     ...sortable,
     ...master,
@@ -198,6 +198,7 @@ function defineModels(sequelize) {
     SecondaryColor: { type: STRING(7) },
     DefaultTimeZone: { type: STRING(64), allowNull: false },
     SupportEmail: { type: STRING(254) },
+    RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,
   });
@@ -218,6 +219,7 @@ function defineModels(sequelize) {
     TenantId: { type: INTEGER, allowNull: false },
     Key: { type: STRING(50), allowNull: false },
     Value: { type: STRING(500), allowNull: false },
+    RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,
   });
@@ -263,6 +265,7 @@ function defineModels(sequelize) {
     CanEdit: { type: BOOLEAN, allowNull: false, defaultValue: false },
     CanDelete: { type: BOOLEAN, allowNull: false, defaultValue: false },
     ...timestamps,
+    ...audited,
   });
   applyTenantGuard(RolePermission);
 
@@ -347,7 +350,7 @@ function defineModels(sequelize) {
       Key: { type: STRING(64), allowNull: false },
       RequestHash: { type: STRING(64), allowNull: false },
       Status: { type: STRING(20), allowNull: false },
-      ResponseCode: { type: INTEGER },
+      ResponseCode: { type: SMALLINT },
       ResponseBody: { type: TEXT },
       CreatedAtUtc: { type: DATETIME2(), allowNull: false },
       ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
