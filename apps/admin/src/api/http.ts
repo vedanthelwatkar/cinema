@@ -27,33 +27,75 @@ let accessToken: string | null = null;
 type RefreshResult = 'ok' | 'ended' | 'unreachable';
 let refreshing: Promise<RefreshResult> | null = null;
 let onSessionEnded: () => void = () => {};
+/** Bumped whenever the session ends here: a refresh started before can't revive it (A82). */
+let epoch = 0;
+/** Who this tab is signed in as; a refreshed token for anyone else ends the session (A7.3). */
+let identity: { sub: string; tid: number | null } | null = null;
+
+/** Refresh gives up after this; a hung request would hold the cross-tab lock forever (A7.7). */
+export const REFRESH_TIMEOUT_MS = 15_000;
 
 export const tokenStore = {
   get: (): string | null => accessToken,
   set: (t: string | null): void => {
     accessToken = t;
   },
+  /** The signed-in user, so a refreshed token for another user or tenant is refused. */
+  setIdentity: (id: { sub: string; tid: number | null } | null): void => {
+    identity = id;
+  },
+  /** Sign-out / session end in this tab: forget the token and outdate refreshes in flight. */
+  endSession: (): void => {
+    epoch += 1;
+    accessToken = null;
+    identity = null;
+  },
   onSessionEnded: (fn: () => void): void => {
     onSessionEnded = fn;
   },
 };
 
+/** The claims we compare (no verification: the server verifies, this only spots a switch). */
+function claimsOf(token: string): { sub?: unknown; tid?: unknown } | null {
+  try {
+    const part = token.split('.')[1] ?? '';
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    return JSON.parse(json) as { sub?: unknown; tid?: unknown };
+  } catch {
+    return null;
+  }
+}
+
 const NO_REFRESH = ['/api/admin/auth/login', '/api/admin/auth/refresh', '/api/admin/auth/logout'];
 
 async function doRefresh(): Promise<RefreshResult> {
+  const started = epoch;
   try {
-    const res = await fetch('/api/admin/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+    const res = await fetch('/api/admin/auth/refresh', {
+      method: 'POST',
+      credentials: 'same-origin',
+      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+    });
+    if (started !== epoch) return 'ended'; // signed out meanwhile: never revive the token
     if (res.status === 401 || res.status === 403) {
       accessToken = null;
       return 'ended';
     }
     // A proxy 5xx or an unreadable body is not the session ending (R30): keep the user signed in.
     if (!res.ok) return 'unreachable';
-    const body = (await res.json()) as { accessToken: string };
+    const body = (await res.json()) as { accessToken?: unknown };
+    if (started !== epoch) return 'ended';
+    if (typeof body?.accessToken !== 'string' || !body.accessToken) return 'unreachable';
+    // The refresh cookie is shared by all tabs: another tab may have signed in someone else.
+    const claims = claimsOf(body.accessToken);
+    if (identity && (!claims || claims.sub !== identity.sub || (claims.tid ?? null) !== identity.tid)) {
+      accessToken = null;
+      return 'ended';
+    }
     accessToken = body.accessToken;
     return 'ok';
   } catch {
-    return 'unreachable'; // offline / connection dropped
+    return 'unreachable'; // offline / connection dropped / timed out
   }
 }
 
@@ -81,8 +123,11 @@ export async function refreshAccessToken(): Promise<boolean> {
 
 /** 401 → one refresh, then the request again. Only a refused refresh ends the session. */
 async function withRefresh(url: string, init: RequestInit): Promise<Response> {
+  const used = accessToken;
   const res = await send(url, init);
   if (res.status !== 401 || NO_REFRESH.some((p) => url.startsWith(p))) return res;
+  // Another request already refreshed while this one was out: retry with that token (A85).
+  if (accessToken && accessToken !== used) return send(url, init);
   const r = await refresh();
   if (r === 'ok') return send(url, init);
   if (r === 'ended') onSessionEnded();

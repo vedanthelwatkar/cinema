@@ -10,6 +10,7 @@ import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { placeFieldErrors } from './useRecord';
 import type { FieldDef } from './fields';
 import { FieldItem } from './fields';
+import { validated } from '../lib/forms';
 
 export interface TabData<T> {
   items: T[];
@@ -76,7 +77,8 @@ export function TabListEditor<T>(p: TabListEditorProps<T>) {
   }, [reload]);
 
   const submit = async () => {
-    const values = (await form.validateFields()) as { items?: Record<string, unknown>[] };
+    const values = await validated<{ items?: Record<string, unknown>[] }>(form);
+    if (!values) return;
     const raw = values.items ?? [];
     const items = p.toItems ? p.toItems(raw) : (blankToNull(raw, p.fields) as T[]);
     setSaving(true);
@@ -99,7 +101,7 @@ export function TabListEditor<T>(p: TabListEditorProps<T>) {
         <Alert
           type="warning"
           showIcon
-          message={STALE_MESSAGE}
+          title={STALE_MESSAGE}
           action={<Button onClick={() => void reload()}>Reload</Button>}
           style={{ marginBottom: 16 }}
         />

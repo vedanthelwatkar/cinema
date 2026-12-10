@@ -2429,23 +2429,16 @@ export type CreateTenantRequestAdmin = {
   password: string;
 };
 
-/**
- * a name from the TimeZone master
- */
-export type CreateTenantRequestDefaultTimeZone = typeof CreateTenantRequestDefaultTimeZone[keyof typeof CreateTenantRequestDefaultTimeZone];
-
-
-export const CreateTenantRequestDefaultTimeZone = {
-  'Asia/Kolkata': 'Asia/Kolkata',
-  UTC: 'UTC',
-} as const;
-
 export interface CreateTenantRequest {
   admin: CreateTenantRequestAdmin;
   /** @pattern ^[a-z0-9][a-z0-9-]{1,29}$ */
   code: string;
-  /** a name from the TimeZone master */
-  defaultTimeZone?: CreateTenantRequestDefaultTimeZone;
+  /**
+     * IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones
+     * @maxLength 64
+     * @pattern ^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]*){1,2})$
+     */
+  defaultTimeZone?: string;
   /**
      * @maxItems 10
      * @items.maxLength 253
@@ -2583,7 +2576,11 @@ export interface Distributor {
      */
   contactPhone: string | null;
   createdAtUtc: string;
-  /** @nullable */
+  /**
+     * @minLength 15
+     * @maxLength 15
+     * @nullable
+     */
   gstin: string | null;
   id: number;
   isActive: boolean;
@@ -2640,7 +2637,11 @@ export interface DistributorInput {
      * @pattern ^\+?[0-9][0-9 -]{5,18}$
      */
   contactPhone?: string | null;
-  /** @nullable */
+  /**
+     * @minLength 15
+     * @maxLength 15
+     * @nullable
+     */
   gstin?: string | null;
   /**
      * @minLength 1
@@ -2699,7 +2700,11 @@ export interface DistributorUpdate {
      * @pattern ^\+?[0-9][0-9 -]{5,18}$
      */
   contactPhone?: string | null;
-  /** @nullable */
+  /**
+     * @minLength 15
+     * @maxLength 15
+     * @nullable
+     */
   gstin?: string | null;
   /**
      * @minLength 1
@@ -3106,7 +3111,8 @@ export interface Movie {
      * @pattern ^[^\p{Cc}\p{Cf}]*$
      */
   title: string;
-  trailerUrl: string;
+  /** @nullable */
+  trailerUrl: string | null;
   updatedAtUtc: string;
 }
 
@@ -3928,6 +3934,7 @@ export interface Screen {
   description: string | null;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   heightMeters: number | null;
@@ -3945,6 +3952,7 @@ export interface Screen {
   updatedAtUtc: string;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   widthMeters: number | null;
@@ -3991,6 +3999,7 @@ export interface ScreenInput {
   description?: string | null;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   heightMeters?: number | null;
@@ -4003,6 +4012,7 @@ export interface ScreenInput {
   screenType: ScreenInputScreenType;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   widthMeters?: number | null;
@@ -4138,6 +4148,7 @@ export interface ScreenUpdate {
   description?: string | null;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   heightMeters?: number | null;
@@ -4152,6 +4163,7 @@ export interface ScreenUpdate {
   screenType: ScreenUpdateScreenType;
   /**
      * @maximum 999.99
+     * @exclusiveMinimum 0
      * @nullable
      */
   widthMeters?: number | null;
@@ -6325,18 +6337,21 @@ export type ReplaceMovieCinemaIntervalsBody = {
 
 export type ReplaceMovieClassificationBody = {
   /**
+     * @minItems 1
      * @maxItems 20
      * @items.minimum 1
      * @items.maximum 2147483647
      */
   genreIds: number[];
   /**
+     * @minItems 1
      * @maxItems 20
      * @items.minimum 1
      * @items.maximum 2147483647
      */
   languageIds: number[];
   /**
+     * @minItems 1
      * @maxItems 20
      * @items.minimum 1
      * @items.maximum 2147483647
@@ -6345,6 +6360,7 @@ export type ReplaceMovieClassificationBody = {
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
   /**
+     * @minItems 0
      * @maxItems 20
      * @items.minimum 1
      * @items.maximum 2147483647
@@ -6414,7 +6430,10 @@ export type ReplaceMovieDistributorsBodyItemsItem = {
   filmTerritoryId: number;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   fromDate: string;
-  /** @maxItems 53 */
+  /**
+     * @minItems 1
+     * @maxItems 53
+     */
   shares: ReplaceMovieDistributorsBodyItemsItemSharesItem[];
   /**
      * @nullable
@@ -7529,7 +7548,10 @@ export type SaveScreenLayoutDraftBody = {
      * @pattern ^[A-Za-z0-9+/]{11}=$
      */
   rowVersion: string | null;
-  /** @maxItems 1000 */
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
   seats: SaveScreenLayoutDraftBodySeatsItem[];
 };
 
@@ -7625,6 +7647,7 @@ export type CreateSeatBlocksBody = {
   note?: string | null;
   reason: CreateSeatBlocksBodyReason;
   /**
+     * @minItems 1
      * @maxItems 1000
      * @items.minimum 1
      * @items.maximum 9007199254740991
@@ -37877,10 +37900,15 @@ export type simulateTaxResponse404 = {
   status: 404
 }
 
+export type simulateTaxResponse422 = {
+  data: ErrorBody
+  status: 422
+}
+
 export type simulateTaxResponseSuccess = (simulateTaxResponse200) & {
   headers: Headers;
 };
-export type simulateTaxResponseError = (simulateTaxResponse400 | simulateTaxResponse401 | simulateTaxResponse403 | simulateTaxResponse404) & {
+export type simulateTaxResponseError = (simulateTaxResponse400 | simulateTaxResponse401 | simulateTaxResponse403 | simulateTaxResponse404 | simulateTaxResponse422) & {
   headers: Headers;
 };
 
@@ -37914,7 +37942,7 @@ export const simulateTax = async (simulateTaxBody: SimulateTaxBody, options?: Pa
 
 export const getSimulateTaxMutationKey = () => ['simulateTax'] as const;
 
-export const getSimulateTaxMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+export const getSimulateTaxMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext> => {
 
@@ -37943,11 +37971,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type SimulateTaxMutationResult = NonNullable<Awaited<ReturnType<typeof simulateTax>>>
     export type SimulateTaxMutationBody = SimulateTaxBody
-    export type SimulateTaxMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type SimulateTaxMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type SimulateTaxMutationVariables = {data: SimulateTaxBody}
 
     /** @summary Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read) */
-export const useSimulateTax = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+export const useSimulateTax = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof simulateTax>>, TError,SimulateTaxMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof simulateTax>>,

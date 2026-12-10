@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App as AntApp } from 'antd';
 import { ApiError } from '../api/http';
@@ -33,7 +33,7 @@ describe('TabListEditor reload after a stale write', () => {
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Reload' }));
-    await vi.waitFor(() => expect(onSaved).toHaveBeenLastCalledWith('rv9'));
+    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith('rv9'));
     expect(load).toHaveBeenCalledTimes(2);
   });
 });

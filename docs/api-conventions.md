@@ -116,6 +116,17 @@ annotation must state the same constraints (reviewed together).
   `openapi/<service>.json` (committed).
 - Orval reads them to generate `apps/*/src/api/generated`.
 - Never hand-edit generated files. Regenerate once at the end of a change.
+- Backoffice builds most paths from the same Joi schemas the validator uses (route tables and
+  master configs; `toOpenApi` carries min/max, length, pattern, positive/greater/less, minItems,
+  uniqueItems). A route's `conflict` / `unprocessable` text lists the 409 / 422 codes and
+  `details.reason` values it can return.
+- A value the server checks against a master table (a tenant's time zone, a state) is a string
+  with its shape (length, pattern) in the contract, never an `enum`: the generated client would
+  otherwise refuse rows a platform admin adds later.
+- `services/backoffice/tests/openapi.test.js` checks the merged `openapi/backoffice.json` (what
+  the clients are built from): every protected operation documents 401/403 and is mounted, no
+  master-checked value is an enum, and every `reason` a service throws in a 409/422 appears in a
+  documented response.
 
 ## Versioning
 Internal APIs (booking/admin/inventory/reports) are versionless; the client's POS

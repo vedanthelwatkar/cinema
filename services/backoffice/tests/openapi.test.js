@@ -60,3 +60,89 @@ test('every documented operation is mounted and answers 401 without a token', as
   }
   expect(wrong).toEqual([]);
 });
+
+// ---- the merged spec (openapi/backoffice.json) is what the generated clients are built from:
+// route-table, master configs AND the jsdoc-annotated routes (auth, platform, uploads) (A6.10).
+const fs = require('node:fs');
+const path = require('node:path');
+
+const mergedOps = Object.entries(merged.paths).flatMap(([p, ops]) =>
+  METHODS.filter((m) => ops[m]).map((m) => [m.toUpperCase(), p, ops[m]]),
+);
+const isPublic = (op) => Array.isArray(op.security) && op.security.length === 0;
+
+test('A6.10: every protected operation in the merged spec documents 401/403 and answers 401', async () => {
+  const app = makeApp();
+  const wrong = [];
+  for (const [m, p, op] of mergedOps) {
+    if (isPublic(op) || !p.startsWith('/api/admin/')) continue;
+    if (!op.responses[401] || !op.responses[403]) wrong.push(`${m} ${p} lacks 401/403`);
+    const url = p.replace(/\{[^}]+\}/g, '1');
+    const res = await request(app)[m.toLowerCase()](url).set('Idempotency-Key', randomUUID());
+    if (res.status !== 401) wrong.push(`${m} ${p} → ${res.status}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+test('A6.1: a value the server checks against a master table is not an enum in the contract', () => {
+  const zone = merged.components.schemas.CreateTenantRequest.properties.defaultTimeZone;
+  expect(zone.enum).toBeUndefined();
+  expect(zone).toMatchObject({ type: 'string', maxLength: 64 });
+  expect(new RegExp(zone.pattern).test('Asia/Kathmandu')).toBe(true);
+  expect(new RegExp(zone.pattern).test('asia/kolkata')).toBe(false);
+  // generally: a property described as a master value carries no fixed list
+  const enums = [];
+  (function walk(v, at) {
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${at}.${i}`));
+    if (!v || typeof v !== 'object') return;
+    if (v.enum && /master/i.test(v.description || '')) enums.push(at);
+    for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+  })(merged, '$');
+  expect(enums).toEqual([]);
+});
+
+/** Every literal `reason` a ConflictError/UnprocessableError in src carries. */
+function thrownReasons() {
+  const out = new Set();
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (f.endsWith('.js')) {
+        const src = fs.readFileSync(f, 'utf8');
+        for (const m of src.matchAll(/new (?:Conflict|Unprocessable)Error\(/g)) {
+          const r = /reason: '([A-Z_]+)'/.exec(src.slice(m.index, m.index + 400));
+          if (r) out.add(r[1]);
+        }
+      }
+    }
+  };
+  walk(path.join(__dirname, '../src'));
+  return [...out].sort();
+}
+
+const described = (p, m, status) => {
+  const r = merged.paths[p]?.[m]?.responses?.[status];
+  return r ? r.description || '' : null;
+};
+
+test('A66: every 409 reason the service throws is documented on some operation', () => {
+  const docs = mergedOps
+    .flatMap(([, , op]) => ['409', '422'].map((s) => (op.responses[s] ? op.responses[s].description : '')))
+    .join(' ');
+  const reasons = thrownReasons();
+  expect(reasons.length).toBeGreaterThan(10);
+  expect(reasons.filter((r) => !docs.includes(r))).toEqual([]);
+});
+
+test('A66: publish conflicts, the simulator 422 and a nullable read-only field are in the contract', () => {
+  const taxPublish = described('/api/admin/tax/policies/{id}/publish', 'post', 409);
+  for (const r of ['PUBLISH_BLOCKED', 'REF_INACTIVE', 'BASIS_CHANGE', 'OVERLAP', 'BACKDATED'])
+    expect(taxPublish).toContain(r);
+  expect(described('/api/admin/screens/{id}/layouts/draft/publish', 'post', 409)).toContain('ACTIVE_BLOCKS');
+  expect(described('/api/admin/tax/simulate', 'post', 422)).toEqual(expect.any(String));
+  expect(merged.paths['/api/admin/tax/simulate'].post.responses[422].content).toBeDefined();
+  expect(merged.components.schemas.Movie.properties.trailerUrl.nullable).toBe(true);
+  expect(described('/api/admin/masters/sales-channels/{id}/deactivate', 'post', 409)).toContain('SYSTEM_ROW');
+  expect(described('/api/admin/masters/brands/{id}/activate', 'post', 409)).toContain('REF_INACTIVE');
+});

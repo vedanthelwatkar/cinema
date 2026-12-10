@@ -300,3 +300,30 @@ describe('foreignKeyError (R6 backstop)', () => {
     expect(foreignKeyError(config, sequelizeFk)).toBe(mapped);
   });
 });
+
+describe('toOpenApi states the same constraints as the validator (A3.5, A77)', () => {
+  const Joi = require('joi');
+  const { toOpenApi: spec } = require('../src/masters/fields');
+  test('array min, exact length and unique', () => {
+    expect(spec(Joi.array().items(Joi.number()).min(1).max(5).unique())).toMatchObject({
+      minItems: 1,
+      maxItems: 5,
+      uniqueItems: true,
+    });
+    expect(spec(Joi.array().items(Joi.number()).length(3))).toMatchObject({ minItems: 3, maxItems: 3 });
+  });
+  test('string exact length', () => {
+    expect(spec(Joi.string().length(2))).toMatchObject({ minLength: 2, maxLength: 2 });
+  });
+  test('positive, greater and less', () => {
+    expect(spec(Joi.number().integer().positive())).toMatchObject({ type: 'integer', minimum: 1 });
+    expect(spec(Joi.number().positive())).toMatchObject({ minimum: 0, exclusiveMinimum: true });
+    expect(spec(Joi.number().greater(0).less(5))).toMatchObject({
+      minimum: 0,
+      exclusiveMinimum: true,
+      maximum: 5,
+      exclusiveMaximum: true,
+    });
+    expect(spec(Joi.number().integer().greater(0))).toMatchObject({ minimum: 1 });
+  });
+});

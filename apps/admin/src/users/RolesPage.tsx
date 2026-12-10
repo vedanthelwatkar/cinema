@@ -25,6 +25,7 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { useAuth } from '../auth/store';
 import type { Grid } from './permissions';
 import { ACTIONS, holds, MODULES, toggle } from './permissions';
+import { validated } from '../lib/forms';
 
 export function PermissionGrid({
   value,
@@ -89,11 +90,13 @@ export function RolesPage() {
   const readOnly = editing !== null && editing !== 'new' && editing.isSystem;
 
   const save = async () => {
-    const { name } = await form.validateFields();
+    const v = await validated<{ name: string }>(form);
+    if (!v) return;
+    const { name } = v;
     setSaving(true);
     setProblem(null);
     try {
-      const permissions = grid as never;
+      const permissions = grid as api.CreateRoleBody['permissions'];
       if (editing === 'new') await api.createRole({ name, permissions });
       else if (editing)
         await api.updateRole(editing.id, { name, permissions, rowVersion: editing.rowVersion });
@@ -128,7 +131,7 @@ export function RolesPage() {
           New role
         </Button>
       </Space>
-      {list.error && <Alert type="error" showIcon message={describeError(list.error)} />}
+      {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<Role>
         rowKey="id"
         loading={list.isLoading}
@@ -183,7 +186,7 @@ export function RolesPage() {
           <Alert
             type="warning"
             showIcon
-            message={STALE_MESSAGE}
+            title={STALE_MESSAGE}
             style={{ marginBottom: 12 }}
             action={
               <Button
@@ -198,9 +201,9 @@ export function RolesPage() {
           />
         )}
         {readOnly && (
-          <Alert type="info" showIcon message="System roles are read-only." style={{ marginBottom: 12 }} />
+          <Alert type="info" showIcon title="System roles are read-only." style={{ marginBottom: 12 }} />
         )}
-        {problem && <Alert type="error" showIcon message={problem} style={{ marginBottom: 12 }} />}
+        {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
         <Form form={form} layout="vertical" disabled={readOnly}>
           <Form.Item
             name="name"

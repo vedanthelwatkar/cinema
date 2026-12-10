@@ -9,6 +9,7 @@ import {
   App as AntApp,
   Button,
   Col,
+  ConfigProvider,
   Divider,
   Form,
   Input,
@@ -18,6 +19,7 @@ import {
   Space,
   Switch,
   Tag,
+  Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import * as api from '../api/generated/backoffice';
@@ -29,6 +31,7 @@ import { FieldItem } from '../masters/fields';
 import { refFrom } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
 import { IstInput, MoneyInput, PercentInput, rupees } from './inputs';
+import { validated } from '../lib/forms';
 
 const label = (v: string) =>
   v
@@ -36,8 +39,8 @@ const label = (v: string) =>
     .toLowerCase()
     .replace(/^\w/, (c) => c.toUpperCase());
 const options = (o: Record<string, string>) => Object.values(o).map((v) => ({ value: v, label: label(v) }));
-const languages = refFrom(api.listLanguages as never);
-const states = refFrom(api.listStates as never);
+const languages = refFrom(api.listLanguages);
+const states = refFrom(api.listStates);
 
 /** Server problem → one line for the user. */
 export function describeProblem(p: TaxPolicyDetailProblemsSlabsItem): string {
@@ -140,10 +143,19 @@ export function TaxPolicyPage() {
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string[]>([]);
+  // Unsaved edits: Publish acts on the saved draft, so it waits for Save (A7.4).
+  const [dirty, setDirty] = useState(false);
   const scope = detail?.scope ?? (sp.get('scope') === 'STATE' ? 'STATE' : 'INDIA');
   const readOnly = detail !== null && detail.status !== 'DRAFT';
 
   const load = useCallback(async () => {
+    // A new id (or "new") starts clean: nothing from the previous policy may linger (A88).
+    setDetail(null);
+    setLoadError(null);
+    setStale(false);
+    setBlocked([]);
+    setDirty(false);
+    form.resetFields();
     if (id === null) return;
     setLoading(true);
     try {
@@ -172,6 +184,7 @@ export function TaxPolicyPage() {
       if (d) {
         setDetail(d);
         form.setFieldsValue(toValues(d));
+        setDirty(false);
         if (d.id !== id) void navigate(`/tax/policies/${String(d.id)}`, { replace: id === null });
       }
     } catch (err) {
@@ -182,10 +195,14 @@ export function TaxPolicyPage() {
       ) {
         const pr = (
           err.details as {
-            problems: { slabs: TaxPolicyDetailProblemsSlabsItem[]; lbet: TaxPolicyDetailProblemsSlabsItem[] };
+            problems?: {
+              slabs?: TaxPolicyDetailProblemsSlabsItem[];
+              lbet?: TaxPolicyDetailProblemsSlabsItem[];
+            };
           }
         ).problems;
-        setBlocked([...pr.slabs, ...pr.lbet].map(describeProblem));
+        const listed = [...(pr?.slabs ?? []), ...(pr?.lbet ?? [])].map(describeProblem);
+        setBlocked(listed.length ? listed : [describeError(err)]);
       } else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
     } finally {
       setBusy(false);
@@ -193,7 +210,8 @@ export function TaxPolicyPage() {
   };
 
   const save = async () => {
-    const v = await form.validateFields().then(() => form.getFieldsValue(true));
+    if (!(await validated(form))) return;
+    const v = form.getFieldsValue(true) as Values;
     const body = toBody(v, scope);
     await run(async () => {
       if (id === null)
@@ -202,10 +220,11 @@ export function TaxPolicyPage() {
             ...body,
             scope,
             stateId: scope === 'STATE' ? v.stateId : null,
-          } as never)
+          } as api.CreateTaxPolicyBody)
         ).data as TaxPolicyDetail;
-      return (await api.updateTaxPolicy(id, { ...body, rowVersion: detail!.rowVersion } as never))
-        .data as TaxPolicyDetail;
+      return (
+        await api.updateTaxPolicy(id, { ...body, rowVersion: detail!.rowVersion } as api.UpdateTaxPolicyBody)
+      ).data as TaxPolicyDetail;
     }, 'Draft saved');
   };
 
@@ -236,7 +255,7 @@ export function TaxPolicyPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="This draft cannot be published yet"
+          title="This draft cannot be published yet"
           description={
             <ul style={{ margin: 0 }}>
               {problems.map((p, i) => (
@@ -251,7 +270,7 @@ export function TaxPolicyPage() {
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Publish refused"
+          title="Publish refused"
           description={blocked.join('; ')}
         />
       )}
@@ -259,6 +278,7 @@ export function TaxPolicyPage() {
         form={form}
         layout="vertical"
         disabled={readOnly || busy}
+        onValuesChange={() => setDirty(true)}
         initialValues={{
           dateBasis: 'SHOW',
           roundingMode: 'HALF_UP',
@@ -279,9 +299,12 @@ export function TaxPolicyPage() {
           </Col>
           {scope === 'STATE' && (
             <Col span={12}>
-              <FieldItem
-                field={{ name: 'stateId', label: 'State', kind: 'ref', ref: states, required: true }}
-              />
+              {/* The server keeps a saved policy's state: only a new policy picks one (A88). */}
+              <ConfigProvider componentDisabled={id !== null ? true : undefined}>
+                <FieldItem
+                  field={{ name: 'stateId', label: 'State', kind: 'ref', ref: states, required: true }}
+                />
+              </ConfigProvider>
             </Col>
           )}
           <Col span={6}>
@@ -574,7 +597,7 @@ export function TaxPolicyPage() {
                 )
               }
             >
-              <Button disabled={busy}>Publish</Button>
+              <Button disabled={busy || dirty}>Publish</Button>
             </Popconfirm>
             <Popconfirm
               title="Discard this draft?"
@@ -591,6 +614,9 @@ export function TaxPolicyPage() {
               </Button>
             </Popconfirm>
           </>
+        )}
+        {dirty && detail && detail.status === 'DRAFT' && (
+          <Typography.Text type="secondary">Save the draft before publishing</Typography.Text>
         )}
         {readOnly && detail && (
           <Button

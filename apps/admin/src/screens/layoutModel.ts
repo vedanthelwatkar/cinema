@@ -266,8 +266,15 @@ export function insertColumn(l: Layout, at: number): Layout {
   if (l.cols >= MAX_GRID) return l;
   const next = clone(l);
   next.cols += 1;
+  // A couple is two adjacent seats sold as one: an aisle between them breaks the pair (A90).
+  const cells = new Map(l.cells);
+  for (const [k, c] of l.cells) {
+    const [x, y] = parseKey(k);
+    const right = cells.get(key(x + 1, y));
+    if (x === at - 1 && c.type === 'COUPLE' && c.pair !== null && right?.pair === c.pair) unpair(cells, k);
+  }
   next.cells = new Map(
-    [...l.cells].map(([k, c]) => {
+    [...cells].map(([k, c]) => {
       const [x, y] = parseKey(k);
       return [key(x >= at ? x + 1 : x, y), c];
     }),

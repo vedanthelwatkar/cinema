@@ -9,7 +9,12 @@ Shared conventions:
 - Server state: TanStack Query (via Orval hooks). Client state: zustand (small).
 - Money arrives in paise; format with one `formatMoney(paise)` helper (₹, en-IN).
 - Times arrive as UTC ISO strings; display in the cinema's time zone
-  (`cinema.timeZone`) with one `formatDateTime` helper (dayjs + tz).
+  (`cinema.timeZone`) with one `formatDateTime` helper (`lib/time.ts`, `Intl` with cached
+  formatters). Entered wall times go back to UTC with `zonedToUtc`, which refuses
+  non-calendar input (31 Feb, 24:00) and follows the usual DST rule: a repeated time is the
+  earlier instant, a time skipped by the clock moving forward moves forward by the gap.
+- An invalid form submit just shows the field messages (`lib/forms.ts` `validated`), and a
+  screen that fails to render shows a message with Reload (`layout/ErrorBoundary.tsx`).
 - Auth: access token in memory, refresh token in an httpOnly cookie. Never store
   tokens in localStorage.
 - Every list: server-side pagination, filters in the URL query string.
@@ -47,23 +52,44 @@ on retry so a reload never creates a second payment.
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces).
-Sign-out and an ended session (refresh refused) clear the React Query cache
-(`src/api/queryClient.ts`), so the next person at a shared counter PC never sees the
-previous user's data.
-Only a refused refresh (401/403) ends the session; a dropped connection or a proxy 5xx during
-refresh keeps the user signed in, and a non-JSON error page becomes an `ApiError` with its
-status (`src/api/http.ts`).
+Sign-out and an ended session (refresh refused) clear the token, cancel and clear the React
+Query cache (`src/api/queryClient.ts`) and show the sign-in page at once, before the server is
+asked, so the next person at a shared counter PC never sees the previous user's data; the next
+sign-in starts at `/`. A sign-out the server didn't get (offline, 5xx) leaves the refresh cookie
+valid: the sign-in page says so with Retry, and a flag (not a token) in `localStorage` makes the
+next page load sign out first instead of resuming that session.
+Tabs share the refresh cookie, so they share sign-in and sign-out through a `BroadcastChannel`:
+signing out in one tab signs out the others, and another user signing in ends this tab's
+session. A refreshed token for a different user or tenant than this tab's is refused, and a
+refresh that finishes after sign-out can't bring the token back (session epoch).
+Only a refused refresh (401/403) ends the session; a dropped connection, a proxy 5xx, a body
+without a token or a refresh that takes over 15 s keeps the user signed in, and a non-JSON
+error page becomes an `ApiError` with its status (`src/api/http.ts`). A 401 for a token that
+another request already replaced retries with the new token instead of refreshing again.
+Queries retry once on network or 5xx errors, never on a 4xx.
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
 - Masters (`/masters/<key>`, built Week 2): `src/masters/MasterListPage.tsx` is one
   list + drawer reused by every master, driven by a resource entry in
   `src/masters/resources.ts` (generated client calls, columns, fields, filters).
-  Search, `isActive`, extra filters, page, page size and sort live in the URL. The
+  Search, `isActive`, extra filters, page, page size and sort live in the URL (a hand-edited
+  non-number is ignored, page size is capped at 100, and the search box follows Back/Forward). The
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
   banner (a tab's Reload also hands the reloaded rowVersion to the page, so the next save of
-  any tab uses it); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
-  field (`src/api/errors.ts`). System sales channels are shown read-only-ish (the server
+  any tab uses it, list tabs and movie form tabs alike; a tab's loader is memoised and the page
+  keeps the same record object when the version is unchanged, so loading a tab never re-triggers
+  itself); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
+  field (`src/api/errors.ts`). Reference pickers search the server, show a failed list as an
+  error (not as "no options"), follow the form's disabled state, and clear a dependent choice
+  (e.g. city) when the user picks another parent (not when a record loads). Multi-pickers
+  over large lists (cinemas on a user) search the server too; list cells, list filters and
+  small global-master pickers read every page (`listAll`, up to 1,000 rows) with inactive rows
+  marked, so nothing shows as `#id`. Their caches are keyed per source, not per field name.
+  Picker searches wait 300 ms after typing and share one cached request per source, search
+  and filter, so a form with several pickers on one master asks once; every cell of a list
+  column shares one label map.
+  Staff sign-in times show in IST with the zone named. System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
   (`useRecord` + `TabListEditor`). The main form and each sub-resource tab (GST,
@@ -71,7 +97,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   rowVersion, updated after every save. Company documents upload as PDFs and download
   through `apiDownload` (bearer token; never a public link). Brand uses the drawer.
 - Screen + **seat layout designer**: grid editor — click/drag to add seats, set
-  row labels, numbering direction, category paint tool, aisle/gap, wheelchair/couple,
+  row labels, numbering direction, category paint tool, aisle/gap (an aisle between a couple
+  breaks the pair), wheelchair/couple, a cancelled pointer drops the drag,
   preview as customer sees it, save draft / publish version
   - Built (`src/screens/`): `/screens` list, `/screens/:id` tabs (Screen, Formats, Seat
     layout, Seat blocks, Online seat rules) and a Screens tab on each cinema. The model
@@ -79,7 +106,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     or custom per grid row) and seat numbers (gaps skipped, left→right or right→left)
     are derived when the request is built. Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
-    frame, never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
+    frame and only when something it draws changed (hover moving inside one cell does
+    nothing), never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
     drag-paint 0.08 ms, request serialisation 0.55 ms (medians; asserted < 50 ms). The
     designer shows "N seats drawn in X ms" under the canvas for an in-browser reading.
   - Server 400 details `body.seats.<i>.<field>` are mapped to cells through the request's
@@ -89,7 +117,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     reloads the screen (capacity and rowVersion change). Older versions open read-only.
 - Seat blocks (calendar range), online seat rules: blocks pick seats on the current
   layout's map, a range in the **cinema's** time zone (`lib/time.ts` converts to UTC),
-  reason and note; active blocks are hatched; release and per-seat history. Online rules
+  reason and note; every active block is hatched on the map (loaded on its own, not from the
+  table's page), and the days offered follow the cinema's zone; release and per-seat history. Online rules
   use `TabListEditor`; the channel list offers ONLINE channels only (server enforces).
 - Users (`/users`): list with search / status / role filters in the URL; drawer with
   Details, Roles (assignable roles; held roles the caller can't change shown locked) and
@@ -102,7 +131,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Media, Sales channels, Cinema intervals — each saved on its own with the movie's
   rowVersion (`TabListEditor` for row lists, `MovieTabForm` for the others; both send the
   whole tab and show the stale-write banner). Weekly shares are typed as `week=percent`
-  pairs and sent as basis points (`distributorShares.ts`, format only). Poster/banner use
+  pairs and sent as basis points (`distributorShares.ts`, format only: an entry that isn't
+  `week=percent` with up to two decimals is a field error, and basis points come from the
+  digits, not a float multiply). Poster/banner use
   upload entity `movie-poster`, stills `movie-still`, people photos `person`.
   `/movies/distributors` and `/movies/people` use the master list + drawer. State tax
   exemptions live on the tax policy screens.
@@ -110,9 +141,12 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   `/tax/policies/:id` editor — a draft is edited as a whole (GST slabs for India; service
   charge / TMC / CESS rows and LBET for a state) and published; a published version is read-only
   with "Copy as new version". The server's `problems` (e.g. "No GST rate for ₹105.01 – ₹117.99",
-  Q3) show on the draft, and a refused publish lists them. `/tax/show-tax` adds append-only show
-  tax amounts per cinema; `/tax/simulator` shows the server's breakup and the policy versions
-  used. Inputs show rupees / percent / IST but hold paise, basis points and UTC
+  Q3) show on the draft, and a refused publish lists them. Publish acts on the saved draft, so
+  it is disabled while the form has unsaved edits; a saved state policy keeps its state; opening
+  "new" after a policy starts from an empty form. `/tax/show-tax` adds append-only show
+  tax amounts per cinema (list paged on the server, cinemas by name; clearing the cinema clears
+  the filter); `/tax/simulator` shows the server's breakup and the policy versions
+  used. Inputs show rupees (Indian grouping, ₹12,34,567.00) / percent / IST but hold paise, basis points and UTC
   (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
   Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
@@ -142,3 +176,10 @@ a running service. `node .github/scripts/coverage.js` runs the admin suite with 
 `main.tsx` are excluded. The floor is 55% lines today (measured 57% after the movie and tax screens; 45% at D44) and only goes up; the
 biggest gaps are the seat-blocks, company, screen and formats screens. `apps/web` gets an entry
 when its first screens and tests land (week 5).
+
+Admin tests time out at 15 s (AntD suites ran past the 5 s default on a loaded machine), and
+any React `act(...)` or deprecated-prop warning fails the test that logged it
+(`src/test/setup.ts`); Vitest hides console output from passing tests, so a warning would
+otherwise go unseen. Wait with Testing Library's `waitFor` / `findBy*` or `settle(ms)`
+(`src/test/settle.ts`), never a bare `setTimeout` or `vi.waitFor`, and unmount (`cleanup()`)
+before resetting a store a mounted page reads.

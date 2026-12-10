@@ -10,9 +10,10 @@ import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
 import { refFrom, refs } from '../masters/resources';
 import { IstInput, MoneyInput, percent, rupees } from './inputs';
+import { validated } from '../lib/forms';
 
-const movies = refFrom(api.listMovies as never, (r) => `${String(r.code)} — ${String(r.title)}`);
-const languages = refFrom(api.listLanguages as never);
+const movies = refFrom(api.listMovies, (r) => `${String(r.code)} — ${String(r.title)}`);
+const languages = refFrom(api.listLanguages);
 
 export function TaxSimulatorPage() {
   const [form] = Form.useForm();
@@ -21,14 +22,15 @@ export function TaxSimulatorPage() {
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
-    const v = (await form.validateFields()) as Record<string, unknown>;
+    const v = await validated(form);
+    if (!v) return;
     setBusy(true);
     setError(null);
     try {
       const body = Object.fromEntries(
         Object.entries(v).filter(([, x]) => x !== undefined && x !== null && x !== ''),
       );
-      setResult((await api.simulateTax(body as never)).data as TaxSimulation);
+      setResult((await api.simulateTax(body as api.SimulateTaxBody)).data as TaxSimulation);
     } catch (err) {
       setResult(null);
       if (err instanceof ApiError && err.status === 422) setError(describeError(err));
@@ -91,7 +93,7 @@ export function TaxSimulatorPage() {
           </Card>
         </Col>
         <Col span={14}>
-          {error && <Alert type="error" showIcon message={error} />}
+          {error && <Alert type="error" showIcon title={error} />}
           {result && (
             <Descriptions bordered size="small" column={1} title="Breakup">
               <Descriptions.Item label="Ticket selling price">

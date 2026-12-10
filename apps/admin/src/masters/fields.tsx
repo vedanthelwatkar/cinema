@@ -1,6 +1,8 @@
 // Declarative form fields for master screens. Only presentation lives here: the server
 // validates every value and its 400 details are mapped back onto these fields by name.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { objectKey } from '../lib/objectKey';
 import {
   Button,
   Col,
@@ -29,6 +31,8 @@ export interface RefSource {
   load: (q: string, filter: Record<string, unknown>) => Promise<Option[]>;
   /** another field whose value filters this one (e.g. cityId depends on stateId) */
   dependsOn?: { field: string; param: string };
+  /** every row, inactive ones marked (labels for list cells and filters; A7.5) */
+  all?: () => Promise<Option[]>;
 }
 
 export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' | 'movie-still';
@@ -47,6 +51,8 @@ export interface FieldDef {
   /** grid span out of 24 (default 12) */
   span?: number;
   help?: string;
+  /** format check on the client (a message, or null when fine); the server still decides */
+  validate?: (value: unknown) => string | null;
 }
 
 export interface FieldGroup {
@@ -74,46 +80,139 @@ export function toBody(values: Record<string, unknown>, fields: FieldDef[]): Rec
   return out;
 }
 
+/** `value`, updated only after it has stopped changing for `ms` (search-as-you-type). */
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+export const REF_SEARCH_DEBOUNCE_MS = 300;
+const NO_FILTER: Record<string, unknown> = {};
+
+/**
+ * Options for a reference picker through the query cache (R23): typing is debounced, and N
+ * pickers over the same list (e.g. a state on every GST row) share one request.
+ */
+function useRefOptions(source: RefSource, q: string, filter: Record<string, unknown>) {
+  const search = useDebounced(q, REF_SEARCH_DEBOUNCE_MS);
+  const res = useQuery({
+    queryKey: ['ref-options', objectKey(source), search, filter],
+    queryFn: () => source.load(search, filter),
+    staleTime: 60_000,
+    retry: false,
+  });
+  return { options: res.data ?? [], loading: res.isFetching, failed: res.isError };
+}
+
+// Fields the user just picked, per form; read once by the fields that depend on them.
+const userPicks = new WeakMap<object, Set<string>>();
+function markUserPick(form: object, name: string) {
+  const set = userPicks.get(form) ?? new Set<string>();
+  set.add(name);
+  userPicks.set(form, set);
+}
+function consumeUserPick(form: object, name: string): boolean {
+  return userPicks.get(form)?.delete(name) ?? false;
+}
+
 function RefSelect({
   field,
   value,
   onChange,
+  id,
 }: {
   field: FieldDef;
   value?: number | null;
   onChange?: (v: number | null) => void;
+  /** from Form.Item, so the label points at the control */
+  id?: string;
 }) {
   const form = Form.useFormInstance();
   const dep = field.ref?.dependsOn;
   const depValue = Form.useWatch(dep?.field ?? '__none__', form) as unknown;
-  const [options, setOptions] = useState<Option[]>([]);
   const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
+  // The user picked another parent (e.g. another state): the chosen child no longer fits, clear
+  // it (A89). Only a user pick counts: a record (re)loading sets both values together, and
+  // setFieldsValue can't be told apart from typing by the form itself.
   useEffect(() => {
-    let live = true;
-    const filter = dep && depValue != null ? { [dep.param]: depValue } : {};
-    setLoading(true);
-    field
-      .ref!.load(q, filter)
-      .then((o) => live && setOptions(o))
-      .catch(() => live && setOptions([]))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [field, dep, depValue, q]);
+    if (!dep || !consumeUserPick(form, dep.field)) return;
+    onChangeRef.current?.(null);
+  }, [dep, depValue, form]);
+
+  const filter = dep && depValue != null ? { [dep.param]: depValue } : {};
+  const { options, loading, failed } = useRefOptions(field.ref!, q, filter);
 
   return (
     <Select
+      id={id}
       allowClear
       showSearch={{ filterOption: false, onSearch: setQ }}
       loading={loading}
       options={options}
       value={value ?? undefined}
-      onChange={(v) => onChange?.((v as number | undefined) ?? null)}
+      onChange={(v) => {
+        markUserPick(form, field.name);
+        onChange?.((v as number | undefined) ?? null);
+      }}
       placeholder={field.placeholder ?? 'Select'}
-      disabled={Boolean(dep && depValue == null)}
+      status={failed ? 'error' : undefined}
+      notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
+      // undefined, not false: an explicit false would override a disabled form
+      disabled={dep && depValue == null ? true : undefined}
+    />
+  );
+}
+
+/**
+ * Multi-select over a reference list that searches the server (A7.5): the first page is shown,
+ * typing searches the rest. Labels of every option seen are kept, so chosen values stay named
+ * after a search moves on.
+ */
+export function RefMultiSelect({
+  source,
+  value,
+  onChange,
+  disabled,
+  ariaLabel,
+}: {
+  source: RefSource;
+  value: number[];
+  onChange: (v: number[]) => void;
+  disabled?: boolean;
+  ariaLabel: string;
+}) {
+  const [q, setQ] = useState('');
+  const { options, loading, failed } = useRefOptions(source, q, NO_FILTER);
+  const seen = useRef(new Map<unknown, Option>());
+  for (const x of options) seen.current.set(x.value, x);
+
+  // Chosen values the current search didn't return still need an option to show their label.
+  const shown = [
+    ...options,
+    ...value
+      .filter((v) => !options.some((o) => o.value === v))
+      .map((v) => seen.current.get(v) ?? { value: v, label: `#${String(v)}` }),
+  ];
+  return (
+    <Select
+      mode="multiple"
+      aria-label={ariaLabel}
+      style={{ width: '100%' }}
+      disabled={disabled}
+      value={value}
+      onChange={(v) => onChange(v as number[])}
+      options={shown}
+      showSearch={{ filterOption: false, onSearch: setQ }}
+      loading={loading}
+      status={failed ? 'error' : undefined}
+      notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
     />
   );
 }
@@ -130,7 +229,7 @@ export function ImageField({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   return (
-    <Space direction="vertical">
+    <Space orientation="vertical">
       {preview && <Image src={preview} width={96} />}
       {value && !preview && <span>{value.split('/').pop()}</span>}
       <Space>
@@ -206,7 +305,19 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
       getValueFromEvent={
         f.kind === 'color' ? (c: { toHexString: () => string }) => c.toHexString().toUpperCase() : undefined
       }
-      rules={f.required ? [{ required: true, message: `${f.label} is required` }] : undefined}
+      rules={[
+        ...(f.required ? [{ required: true, message: `${f.label} is required` }] : []),
+        ...(f.validate
+          ? [
+              {
+                validator: (_: unknown, v: unknown) => {
+                  const problem = v === undefined || v === null || v === '' ? null : f.validate!(v);
+                  return problem ? Promise.reject(new Error(problem)) : Promise.resolve();
+                },
+              },
+            ]
+          : []),
+      ]}
     >
       {control(f)}
     </Form.Item>

@@ -1,8 +1,10 @@
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { visibleNav } from './nav';
 import { apiFetch, refreshAccessToken, tokenStore } from './api/http';
 import { LoginPage } from './pages/LoginPage';
+import { useAuth } from './auth/store';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -65,7 +67,37 @@ describe('http client', () => {
 });
 
 test('login page renders the form', () => {
-  render(<LoginPage />);
+  render(
+    <MemoryRouter>
+      <LoginPage />
+    </MemoryRouter>,
+  );
   expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
   expect(screen.getByLabelText('Email')).toBeInTheDocument();
+});
+
+function Where() {
+  const l = useLocation();
+  return <output>{l.pathname + l.search}</output>;
+}
+
+test('A7.8: after a session ends the next sign-in starts at "/"; a first visit keeps its deep link', async () => {
+  useAuth.setState({ ended: false });
+  const { unmount } = render(
+    <MemoryRouter initialEntries={['/users?q=bob']}>
+      <LoginPage />
+      <Where />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('/users?q=bob');
+  unmount();
+  useAuth.setState({ ended: true });
+  render(
+    <MemoryRouter initialEntries={['/users?q=bob']}>
+      <LoginPage />
+      <Where />
+    </MemoryRouter>,
+  );
+  await screen.findByText('/');
+  expect(useAuth.getState().ended).toBe(false);
 });

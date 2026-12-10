@@ -23,7 +23,8 @@ function masterSchemas(config) {
   for (const [k, fld] of Object.entries(config.fields)) {
     const base = fld.readOnly ? { type: fld.openapiType || 'boolean' } : toOpenApi(fld.schema);
     delete base.default;
-    props[k] = fld.required || fld.readOnly ? base : { ...base, nullable: true };
+    const nullable = fld.readOnly ? Boolean(fld.nullable) : !fld.required;
+    props[k] = nullable ? { ...base, nullable: true } : base;
   }
   Object.assign(props, {
     isActive: { type: 'boolean' },
@@ -103,20 +104,28 @@ function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, re
   };
   if (!editable) return paths;
 
-  const writeResponses = (ok) => ({
+  // The 409 reasons each write can return (createMasterService, beforeWrite rules; A66).
+  const CONFLICTS = {
+    create: 'DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)',
+    update: 'DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)',
+    activate:
+      'DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)',
+    deactivate: 'STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)',
+  };
+  const writeResponses = (ok, verb) => ({
     [ok]: { description: E, ...json(ref(E)) },
     400: err('BadRequest'),
     401: err('Unauthenticated'),
     403: err('Forbidden'),
     ...(ok === 201 ? {} : { 404: err('NotFound') }),
-    409: { description: 'DUPLICATE (details.field) or STALE_WRITE', ...json(ref('ErrorBody')) },
+    409: { description: CONFLICTS[verb], ...json(ref('ErrorBody')) },
   });
   paths[basePath].post = {
     tags: [tag],
     operationId: op('create', E),
     summary: `Create ${E}${eNote}.`,
     requestBody: { required: true, ...json(ref(`${E}Input`)) },
-    responses: writeResponses(201),
+    responses: writeResponses(201, 'create'),
   };
   paths[`${basePath}/{id}`].put = {
     tags: [tag],
@@ -124,7 +133,7 @@ function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, re
     summary: `Replace ${E} (send rowVersion; 409 STALE_WRITE if it changed)${eNote}.`,
     parameters: idParam,
     requestBody: { required: true, ...json(ref(`${E}Update`)) },
-    responses: writeResponses(200),
+    responses: writeResponses(200, 'update'),
   };
   for (const verb of ['activate', 'deactivate']) {
     paths[`${basePath}/{id}/${verb}`] = {
@@ -134,7 +143,7 @@ function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, re
         summary: `${verb[0].toUpperCase()}${verb.slice(1)} ${E}${eNote}.`,
         parameters: idParam,
         requestBody: { required: true, ...json(ref('RowVersionInput')) },
-        responses: writeResponses(200),
+        responses: writeResponses(200, verb),
       },
     };
   }

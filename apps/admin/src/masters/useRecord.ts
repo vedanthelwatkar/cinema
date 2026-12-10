@@ -7,6 +7,7 @@ import { duplicateField, isStale, serverFieldErrors } from '../api/errors';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import { toBody, toFormValues } from './fields';
+import { validated } from '../lib/forms';
 
 export interface SaveOutcome {
   ok: boolean;
@@ -34,7 +35,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     if (id === null) return;
     setLoading(true);
     try {
-      const fresh = (await resource.api.get(id as never)).data as Row;
+      const fresh = await resource.api.get(id);
       setRow(fresh);
       form.setFieldsValue(toFormValues(fresh, fields));
       setLoadError(null);
@@ -51,14 +52,14 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
 
   /** Main form save: create or whole-record update with the current rowVersion. */
   const save = async (): Promise<SaveOutcome & { row?: Row }> => {
-    const values = (await form.validateFields()) as Record<string, unknown>;
+    const values = await validated(form);
+    if (!values) return { ok: false, stale: false };
     const body = toBody(values, fields);
     try {
-      const res =
+      const saved =
         id === null
-          ? await resource.api.create(body as never)
-          : await resource.api.update(id as never, { ...body, rowVersion: row?.rowVersion } as never);
-      const saved = res.data as Row;
+          ? await resource.api.create(body)
+          : await resource.api.update(id, { ...body, rowVersion: row?.rowVersion ?? null });
       setRow(saved);
       form.setFieldsValue(toFormValues(saved, fields));
       return { ok: true, stale: false, row: saved };
@@ -71,7 +72,12 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   };
 
   /** A sub-resource tab returned the record's new rowVersion. */
-  const bumpRowVersion = (rowVersion: string) => setRow((r) => (r ? { ...r, rowVersion } : r));
+  // Same object when nothing changed: a tab reload reports the version it read, and a new row
+  // object would re-render the page and re-run the tab's load (A7.1).
+  const bumpRowVersion = useCallback(
+    (rowVersion: string) => setRow((r) => (r && r.rowVersion !== rowVersion ? { ...r, rowVersion } : r)),
+    [],
+  );
 
   return { row, loading, loadError, load, save, bumpRowVersion };
 }

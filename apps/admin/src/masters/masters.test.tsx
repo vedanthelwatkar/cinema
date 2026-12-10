@@ -6,8 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { ApiError, tokenStore } from '../api/http';
 import { isStale, serverFieldErrors, toFieldName } from '../api/errors';
-import { listParams, MasterListPage } from './MasterListPage';
-import { SIMPLE_MASTERS } from './resources';
+import * as gen from '../api/generated/backoffice';
+import { labelMap, listParams, MasterListPage } from './MasterListPage';
+import { crud, SIMPLE_MASTERS } from './resources';
 import { toHourItems } from '../pages/CinemaPage';
 
 const json = (status: number, body: unknown) =>
@@ -59,6 +60,16 @@ describe('list filters live in the URL', () => {
       isActive: false,
       cityId: 7,
       sort: '-name',
+    });
+  });
+
+  test('A90: hand-edited numbers never reach the server as NaN or fractions', () => {
+    const areas = SIMPLE_MASTERS.find((m) => m.key === 'areas')!;
+    const sp = new URLSearchParams('page=abc&pageSize=1.5&cityId=x7');
+    expect(listParams(sp, areas.filters)).toEqual({ page: 1, pageSize: 25 });
+    expect(listParams(new URLSearchParams('page=-3&pageSize=500'), areas.filters)).toEqual({
+      page: 1,
+      pageSize: 100,
     });
   });
 });
@@ -155,4 +166,34 @@ describe('MasterListPage', () => {
     await userEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
     expect(await within(drawer).findByText('must be upper-case')).toBeInTheDocument();
   });
+});
+
+test('R23: every cell of a column shares one label map per loaded list', () => {
+  const data = [{ value: 1, label: 'One' }];
+  expect(labelMap(data)).toBe(labelMap(data));
+  expect(labelMap(data).get(1)).toBe('One');
+  expect(labelMap(undefined).size).toBe(0);
+});
+
+test('A91: crud() checks the generated calls it is given; screens call it without casts', () => {
+  const ok = crud({
+    list: gen.listAreas,
+    get: gen.getArea,
+    create: gen.createArea,
+    update: gen.updateArea,
+    activate: gen.activateArea,
+    deactivate: gen.deactivateArea,
+  });
+  expect(typeof ok.list).toBe('function');
+  const wrong = () =>
+    crud({
+      list: gen.listAreas,
+      // @ts-expect-error a create call (body) where a get call (id) belongs fails to compile
+      get: gen.createArea,
+      create: gen.createArea,
+      update: gen.updateArea,
+      activate: gen.activateArea,
+      deactivate: gen.deactivateArea,
+    });
+  expect(typeof wrong).toBe('function');
 });

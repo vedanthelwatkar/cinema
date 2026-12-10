@@ -1,31 +1,48 @@
 // Show tax per cinema (spec §12–14): a fixed amount per show charged only when a ticket is sold.
 // Rules are append-only: a new amount starts later and ends the previous one (server rule).
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Card, Form, Input, Space, Table, Typography } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { ShowTaxRule, ShowTaxRulePage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
-import { refs } from '../masters/resources';
+import { objectKey, refs } from '../masters/resources';
 import { IstInput, MoneyInput, istDateTime, rupees } from './inputs';
+import { validated } from '../lib/forms';
+
+const PAGE_SIZE = 25;
 
 export function ShowTaxRulesPage() {
   const { message } = AntApp.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm();
   const [cinemaId, setCinemaId] = useState<number | undefined>();
+  const [page, setPage] = useState(1);
   const [saving, setSaving] = useState(false);
+  // Paged on the server: rules are append-only, so the list only grows (A7.6).
   const q = useQuery({
-    queryKey: ['show-tax-rules', cinemaId],
+    queryKey: ['show-tax-rules', cinemaId, page],
     queryFn: async () =>
-      (await api.listShowTaxRules({ pageSize: 100, ...(cinemaId ? { cinemaId } : {}) }))
+      (await api.listShowTaxRules({ page, pageSize: PAGE_SIZE, ...(cinemaId ? { cinemaId } : {}) }))
         .data as ShowTaxRulePage,
+    // keep the total while the next page loads, or the table snaps back to page 1
+    placeholderData: keepPreviousData,
   });
+  const cinemaNames = useQuery({
+    queryKey: ['ref-labels', objectKey(refs.cinema)],
+    queryFn: () => refs.cinema.all!(),
+    staleTime: 60_000,
+  });
+  const nameOf = useMemo(
+    () => new Map((cinemaNames.data ?? []).map((o) => [o.value, o.label])),
+    [cinemaNames.data],
+  );
 
   const add = async () => {
-    const v = (await form.validateFields()) as Record<string, unknown>;
+    const v = await validated(form);
+    if (!v) return;
     setSaving(true);
     try {
       await api.createShowTaxRule({
@@ -51,7 +68,12 @@ export function ShowTaxRulesPage() {
         <Form
           form={form}
           layout="inline"
-          onValuesChange={(c: { cinemaId?: number }) => c.cinemaId && setCinemaId(c.cinemaId)}
+          onValuesChange={(c: { cinemaId?: number | null }) => {
+            // clearing the cinema clears the filter too (A90)
+            if (!('cinemaId' in c)) return;
+            setCinemaId(c.cinemaId ?? undefined);
+            setPage(1);
+          }}
         >
           <div style={{ minWidth: 260 }}>
             <FieldItem
@@ -79,15 +101,24 @@ export function ShowTaxRulesPage() {
       <Space style={{ marginBottom: 8 }}>
         {cinemaId ? 'Rules of the selected cinema' : 'All cinemas you can see'}
       </Space>
-      {q.error && <Alert type="error" showIcon message={describeError(q.error)} />}
+      {q.error && <Alert type="error" showIcon title={describeError(q.error)} />}
       <Table<ShowTaxRule>
         rowKey="id"
         size="small"
         loading={q.isLoading}
         dataSource={q.data?.items ?? []}
-        pagination={false}
+        pagination={{
+          current: page,
+          pageSize: PAGE_SIZE,
+          total: q.data?.total ?? 0,
+          showSizeChanger: false,
+          onChange: setPage,
+        }}
         columns={[
-          { title: 'Cinema', dataIndex: 'cinemaId' },
+          {
+            title: 'Cinema',
+            render: (_, r) => nameOf.get(r.cinemaId) ?? `#${String(r.cinemaId)}`,
+          },
           { title: 'Version', dataIndex: 'version' },
           { title: 'Per show', render: (_, r) => rupees(r.amountPaise) },
           { title: 'From (IST)', render: (_, r) => istDateTime(r.effectiveFromUtc) },

@@ -85,7 +85,8 @@ function table(s) {
         summary:
           'Publish a draft: refused while GST slabs leave a gap/overlap or LBET is incomplete (409 PUBLISH_BLOCKED with problems), if it starts no later than the current version (OVERLAP) or in the past (BACKDATED). Closes the previous version at its start',
         response: 'TaxPolicyDetail',
-        conflict: 'STALE_WRITE or CONFLICT (PUBLISH_BLOCKED, OVERLAP, BACKDATED, PUBLISHED)',
+        conflict:
+          'STALE_WRITE or CONFLICT (PUBLISH_BLOCKED, REF_INACTIVE, BASIS_CHANGE, OVERLAP, BACKDATED, PUBLISHED)',
         handler: (req) => s.publishPolicy(req.ctx, req.params.id, req.body),
       },
       {
@@ -132,6 +133,8 @@ function table(s) {
         summary:
           'Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges',
         response: 'TaxSimulation',
+        unprocessable:
+          'UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_SLAB, PRICE_BELOW_CHARGES)',
         handler: (req) => s.simulate(req.ctx, req.body),
       },
     ],

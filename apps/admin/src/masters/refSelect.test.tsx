@@ -1,0 +1,125 @@
+import { describe, expect, test, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { settle } from '../test/settle';
+import userEvent from '@testing-library/user-event';
+import { Form } from 'antd';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import type { FormInstance } from 'antd';
+import { FieldItem, RefMultiSelect } from './fields';
+import type { FieldDef } from './fields';
+
+const withQuery = (ui: ReactNode) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {ui}
+  </QueryClientProvider>
+);
+
+function renderFields(
+  fields: FieldDef[],
+  opts: { disabled?: boolean; initial?: Record<string, unknown> } = {},
+) {
+  let form!: FormInstance;
+  function Host() {
+    const [f] = Form.useForm();
+    form = f;
+    return (
+      <Form form={f} disabled={opts.disabled} initialValues={opts.initial}>
+        {fields.map((x) => (
+          <FieldItem key={x.name} field={x} />
+        ))}
+      </Form>
+    );
+  }
+  render(withQuery(<Host />));
+  return () => form;
+}
+
+describe('RefSelect (A89)', () => {
+  test('the label points at the control; a read-only form disables it', async () => {
+    const load = vi.fn(async () => [{ value: 1, label: 'One' }]);
+    renderFields([{ name: 'stateId', label: 'State', kind: 'ref', ref: { load } }], { disabled: true });
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(screen.getByLabelText('State')).toBeDisabled();
+  });
+
+  test('a list that fails to load is shown as an error, not as an empty list', async () => {
+    renderFields([
+      {
+        name: 'stateId',
+        label: 'State',
+        kind: 'ref',
+        ref: { load: () => Promise.reject(new Error('offline')) },
+      },
+    ]);
+    await waitFor(() => expect(document.querySelector('.ant-select-status-error')).not.toBeNull());
+  });
+
+  test('changing the parent clears the dependent choice; the loaded value is kept', async () => {
+    const opts = [{ value: 5, label: 'Pune' }];
+    const form = renderFields(
+      [
+        {
+          name: 'stateId',
+          label: 'State',
+          kind: 'ref',
+          ref: { load: async () => [{ value: 32, label: 'Kerala' }] },
+        },
+        {
+          name: 'cityId',
+          label: 'City',
+          kind: 'ref',
+          ref: { load: async () => opts, dependsOn: { field: 'stateId', param: 'stateId' } },
+        },
+      ],
+      { initial: { stateId: 27, cityId: 5 } },
+    );
+    await waitFor(() => expect(form().getFieldValue('cityId')).toBe(5));
+    await settle(50);
+    expect(form().getFieldValue('cityId')).toBe(5);
+    // another record loading (not the user) keeps its own child
+    act(() => form().setFieldsValue({ stateId: 30, cityId: 7 }));
+    await settle(50);
+    expect(form().getFieldValue('cityId')).toBe(7);
+    // the user picking another parent clears it
+    await userEvent.click(screen.getByLabelText('State'));
+    await userEvent.click(await screen.findByText('Kerala'));
+    await waitFor(() => expect(form().getFieldValue('cityId')).toBeNull());
+    expect(form().getFieldValue('stateId')).toBe(32);
+  });
+});
+
+describe('RefMultiSelect (A7.5)', () => {
+  test('searches the server, so rows past the first page can be picked', async () => {
+    const load = vi.fn(async (q: string) =>
+      q === 'zz' ? [{ value: 150, label: 'ZZ — Cinema 150' }] : [{ value: 1, label: 'AA — Cinema 1' }],
+    );
+    const onChange = vi.fn();
+    render(
+      withQuery(<RefMultiSelect source={{ load }} value={[1]} onChange={onChange} ariaLabel="Cinemas" />),
+    );
+    await waitFor(() => expect(load).toHaveBeenCalledWith('', {}));
+    await userEvent.type(screen.getByLabelText('Cinemas'), 'zz');
+    await waitFor(() => expect(load).toHaveBeenCalledWith('zz', {}));
+    await userEvent.click(await screen.findByText('ZZ — Cinema 150'));
+    expect(onChange).toHaveBeenLastCalledWith([1, 150]);
+  });
+});
+
+describe('picker requests (R23)', () => {
+  test('pickers over the same list share one request; typing is debounced', async () => {
+    const load = vi.fn(async () => [{ value: 1, label: 'Maharashtra' }]);
+    const source = { load };
+    renderFields([
+      { name: 'a', label: 'State A', kind: 'ref', ref: source },
+      { name: 'b', label: 'State B', kind: 'ref', ref: source },
+      { name: 'c', label: 'State C', kind: 'ref', ref: source },
+    ]);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    await settle(50);
+    expect(load).toHaveBeenCalledTimes(1);
+    await userEvent.type(screen.getByLabelText('State A'), 'mah');
+    await waitFor(() => expect(load).toHaveBeenCalledWith('mah', {}));
+    expect(load.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['', 'mah']);
+  });
+});
