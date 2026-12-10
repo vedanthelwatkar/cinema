@@ -1,0 +1,99 @@
+'use strict';
+// Retention purges (A5.7, A59; docs/architecture.md → Background jobs). Each table is purged in
+// batches of BATCH_SIZE rows, one short transaction per batch (locks held for milliseconds, log
+// growth bounded), each an index range on the column named below (migration
+// 202612101100-purge-indexes). Every batch first takes an application lock with LockTimeout 0:
+// if another worker instance holds it, this one skips the run instead of queueing (A60).
+// They run under withSystemContext: the rows belong to every tenant (and to platform users).
+const { withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
+
+const BATCH_SIZE = 5000;
+// One run deletes at most this many batches per table, so a large backlog after an outage is
+// worked off over several runs instead of one long one.
+const MAX_BATCHES = 200;
+
+// Static SQL only; :batch is a replacement. A row is purged:
+//  - IdempotencyKey: once expired (24 h after its claim). Claims also reclaim expired rows inline.
+//  - RefreshToken: 7 days after it expired (kept a little for support questions). A row another
+//    row still points at (ReplacedById) waits for that row: the self-FK must hold.
+//  - PasswordResetToken: 7 days after it expired (used or not).
+//  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
+//    are still to be sent. Payloads hold links, so they are not kept longer than needed.
+const PURGES = [
+  {
+    name: 'purgeIdempotencyKeys',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:IdempotencyKey', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP (:batch) FROM dbo.IdempotencyKey WHERE ExpiresAtUtc < SYSUTCDATETIME();
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+  {
+    name: 'purgeRefreshTokens',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:RefreshToken', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP (:batch) FROM dbo.RefreshToken
+  WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME())
+    AND NOT EXISTS (SELECT 1 FROM dbo.RefreshToken o WHERE o.ReplacedById = dbo.RefreshToken.Id);
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+  {
+    name: 'purgePasswordResetTokens',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:PasswordResetToken', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP (:batch) FROM dbo.PasswordResetToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME());
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+  {
+    name: 'purgeEmailOutbox',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:EmailOutbox', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP (:batch) FROM dbo.EmailOutbox
+  WHERE Status IN ('SENT', 'FAILED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+];
+
+/**
+ * Purge one table: batches until a batch comes back short, the lock is held elsewhere, or
+ * maxBatches. @returns {Promise<{ deleted: number, batches: number, skipped: boolean }>}
+ */
+async function purge(def, { batchSize = BATCH_SIZE, maxBatches = MAX_BATCHES } = {}) {
+  let deleted = 0;
+  for (let batches = 0; batches < maxBatches;) {
+    const [row] = await withSystemContext(`job:${def.name}`, () =>
+      getSequelize().query(def.sql, { replacements: { batch: batchSize }, type: QueryTypes.SELECT }),
+    );
+    if (row.locked < 0) return { deleted, batches, skipped: true };
+    batches += 1;
+    deleted += row.deleted;
+    if (row.deleted < batchSize) return { deleted, batches, skipped: false };
+  }
+  return { deleted, batches: maxBatches, skipped: false };
+}
+
+/** The purge jobs for the runner: daily. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const purgeJobs = (opts) =>
+  PURGES.map((def) => ({ name: def.name, intervalMs: DAY_MS, run: () => purge(def, opts) }));
+
+module.exports = { purge, purgeJobs, PURGES, BATCH_SIZE, MAX_BATCHES };

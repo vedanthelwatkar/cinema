@@ -77,10 +77,23 @@ even if the client scales out:
 | `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice worker | 5 min | move shows past start+grace to CLOSED; compute show tax |
-| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys |
+| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys (24 h TTL) |
+| `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
+| `purgePasswordResetTokens` | booking worker | daily | delete reset/invite links 7 days past expiry |
+| `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
 Run as separate processes: `npm run worker -w services/booking`. The client can
 use Windows services / pm2 / NSSM — their call.
+
+How jobs are built (A5.7, A59, A73, D62):
+- `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
+  `src/jobs/*.js` with unit tests and integration tests; `src/jobs/runner.js` runs each on its
+  interval, never overlapping itself in one process, and logs each run (`job done` / `job failed`).
+- Purges delete `TOP (5000)` per batch, one short `withSystemContext` transaction per batch, on an
+  index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email), at most 200 batches a
+  run, so a backlog is worked off over several runs without long locks or log growth.
+- Every batch first takes `sp_getapplock` (`@LockOwner = 'Transaction'`, `@LockTimeout = 0`): if
+  another instance holds the job, this one skips instead of queueing (A60).
 
 ## Environment variables (validated in `@cbp/common/env`)
 
