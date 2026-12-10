@@ -18,8 +18,8 @@
 
 ## Middleware order (every service)
 ```
-requestId → helmet → cors → (raw body for webhooks) → express.json(limit) → hpp
-→ rateLimit → authenticate → tenantContext → authorize(module, action)
+requestId → helmet → cors → Cache-Control: no-store → (raw body for webhooks) → /health
+→ rateLimit (before any body is parsed) → express.json(limit) → hpp → authenticate → tenantContext → authorize(module, action)
 → validate({ params, query, body }) → idempotency (where required)
 → controller → service (inside withTransaction for tenant data)
 → errorHandler

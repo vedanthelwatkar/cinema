@@ -3,7 +3,7 @@ jest.mock('@cbp/db/system');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
-const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens } = require('./helpers');
+const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens, SAME_ORIGIN } = require('./helpers');
 
 const PASSWORD = 'correct horse battery';
 const hash = bcrypt.hashSync(PASSWORD, 4);
@@ -174,7 +174,10 @@ describe('POST /api/admin/auth/refresh', () => {
   test('200: rotates (new cookie, compare-and-set on the old token)', async () => {
     system.findRefreshToken.mockResolvedValue(live);
     system.rotateRefreshToken.mockResolvedValue(6);
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(200);
     expect(res.body.accessToken).toBeTruthy();
     const newCookie = cookieOf(res);
@@ -186,13 +189,16 @@ describe('POST /api/admin/auth/refresh', () => {
   });
 
   test('401 without a cookie', async () => {
-    const res = await request(app).post('/api/admin/auth/refresh');
+    const res = await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN);
     expect(res.status).toBe(401);
   });
 
   test('reusing a rotated token revokes the whole family and is audited', async () => {
     system.findRefreshToken.mockResolvedValue({ ...live, IsRevoked: 1, RevokedReason: 'ROTATED' });
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
     expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
       familyId: 'fam',
@@ -208,7 +214,10 @@ describe('POST /api/admin/auth/refresh', () => {
   test('losing the rotation race is treated as reuse and audited', async () => {
     system.findRefreshToken.mockResolvedValue(live);
     system.rotateRefreshToken.mockResolvedValue(null);
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
     expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
       familyId: 'fam',
@@ -222,32 +231,57 @@ describe('POST /api/admin/auth/refresh', () => {
 
   test('401 for an expired token; 403 for a deactivated user', async () => {
     system.findRefreshToken.mockResolvedValueOnce({ ...live, IsExpired: 1 });
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status).toBe(
-      401,
-    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
+    ).toBe(401);
     system.findRefreshToken.mockResolvedValueOnce({ ...live, UserStatus: 'INACTIVE' });
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status).toBe(
-      403,
-    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
+    ).toBe(403);
   });
 
   test('logout spam does not use up the refresh budget (separate limiters)', async () => {
     const limited = makeApp(makeEnv(), { logout: { limit: 1 } });
     system.revokeRefreshToken.mockResolvedValue(0);
-    await request(limited).post('/api/admin/auth/logout');
-    expect((await request(limited).post('/api/admin/auth/logout')).status).toBe(429);
+    await request(limited).post('/api/admin/auth/logout').set(SAME_ORIGIN);
+    expect((await request(limited).post('/api/admin/auth/logout').set(SAME_ORIGIN)).status).toBe(429);
     system.findRefreshToken.mockResolvedValue(live);
     system.rotateRefreshToken.mockResolvedValue(6);
     expect(
-      (await request(limited).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status,
+      (await request(limited).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
     ).toBe(200);
+  });
+});
+
+describe('A7: refresh and logout refuse cross-site form posts', () => {
+  test.each([
+    ['no Origin', { 'Content-Type': 'application/json' }],
+    ['another origin', { Origin: 'https://evil.example.test', 'Content-Type': 'application/json' }],
+    ['a form post', { Origin: SAME_ORIGIN.Origin, 'Content-Type': 'application/x-www-form-urlencoded' }],
+    ['text/plain', { Origin: SAME_ORIGIN.Origin, 'Content-Type': 'text/plain' }],
+  ])('%s → 403, nothing touched', async (_label, headers) => {
+    for (const route of ['refresh', 'logout']) {
+      const res = await request(app)
+        .post(`/api/admin/auth/${route}`)
+        .set(headers)
+        .set('Cookie', `cbp_rt=${RT}`);
+      expect(res.status).toBe(403);
+    }
+    expect(system.rotateRefreshToken).not.toHaveBeenCalled();
+    expect(system.revokeRefreshToken).not.toHaveBeenCalled();
   });
 });
 
 describe('POST /api/admin/auth/logout', () => {
   test('204, revokes the cookie token and clears the cookie', async () => {
     system.revokeRefreshToken.mockResolvedValue(1);
-    const res = await request(app).post('/api/admin/auth/logout').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/logout')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(204);
     expect(system.revokeRefreshToken).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/), 'LOGOUT');
     expect(system.revokeRefreshToken.mock.calls[0][0]).not.toBe(RT); // stored hashed

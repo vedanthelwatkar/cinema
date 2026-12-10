@@ -157,7 +157,11 @@ Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 `POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated
 and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
 in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
-never in a body. Rotation is a compare-and-set on the old row; losing that race is
+never in a body. `refresh` and `logout` act on the cookie alone, so they also require
+`Content-Type: application/json` and an `Origin` in `CORS_ALLOWED_ORIGINS` (A7): SameSite=Strict
+still sends the cookie from a sibling subdomain, and an HTML form can post without a CORS
+preflight but can't send a JSON content type. Every response is `Cache-Control: no-store` (A12).
+Rotation is a compare-and-set on the old row; losing that race is
 treated as reuse. A refresh or reset token is honoured only when its `TenantId` equals its
 user's (both NULL for platform admins): the composite FK can't check a NULL tenant. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
@@ -259,6 +263,8 @@ because it's stored in the `User` row, not memory.
 | --- | --- |
 | Global per IP | 300 req / min |
 | Login per IP | 30 / 15 min |
+| Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
+| Reset-password per IP | 30 / 15 min |
 | Login per account | 10 failures → lock 15 min (DB) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |

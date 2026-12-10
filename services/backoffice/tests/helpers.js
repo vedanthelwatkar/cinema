@@ -18,11 +18,16 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
 
 const tokens = createTokenService({ privateKey, publicKey, issuer: 'cbp', accessTtlSeconds: 900 });
 
+const ADMIN_ORIGIN = 'http://admin.test';
+/** What the admin app sends on the cookie-only routes (A7). */
+const SAME_ORIGIN = { Origin: ADMIN_ORIGIN, 'Content-Type': 'application/json' };
+
 function makeEnv(extra = {}) {
   const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-uploads-'));
   return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.upload], {
     NODE_ENV: 'test',
     PORT: '1',
+    CORS_ALLOWED_ORIGINS: ADMIN_ORIGIN,
     DB_HOST: 'unused',
     DB_NAME: 'unused',
     DB_USER: 'unused',
@@ -164,6 +169,7 @@ function makeApp(env = makeEnv(), limits = {}) {
       refresh: generous,
       logout: generous,
       reset: generous,
+      forgot: generous,
       upload: generous,
       ...limits,
     },
@@ -171,6 +177,7 @@ function makeApp(env = makeEnv(), limits = {}) {
 }
 
 module.exports = {
+  SAME_ORIGIN,
   plantUpload,
   tokens,
   makeEnv,

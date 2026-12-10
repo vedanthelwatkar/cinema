@@ -9006,10 +9006,16 @@
         "responses": {
           "204": {
             "description": "Signed out"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": [],
-        "summary": "Revoke the refresh cookie's whole token family and clear the cookie.",
+        "summary": "Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin.",
         "tags": [
           "Auth"
         ]
@@ -9065,7 +9071,7 @@
           }
         },
         "security": [],
-        "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family.",
+        "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.",
         "tags": [
           "Auth"
         ]

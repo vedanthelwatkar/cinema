@@ -27,6 +27,7 @@ async function setup(tenantCount = 2) {
       refresh: generous,
       logout: generous,
       reset: generous,
+      forgot: generous,
       upload: generous,
     },
   });

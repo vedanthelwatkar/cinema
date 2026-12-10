@@ -8584,12 +8584,24 @@ export type postApiAdminAuthLogoutResponse204 = {
   status: 204
 }
 
+export type postApiAdminAuthLogoutResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type postApiAdminAuthLogoutResponse429 = {
+  data: TooManyRequestsResponse
+  status: 429
+}
+
 export type postApiAdminAuthLogoutResponseSuccess = (postApiAdminAuthLogoutResponse204) & {
   headers: Headers;
 };
-;
+export type postApiAdminAuthLogoutResponseError = (postApiAdminAuthLogoutResponse403 | postApiAdminAuthLogoutResponse429) & {
+  headers: Headers;
+};
 
-export type postApiAdminAuthLogoutResponse = (postApiAdminAuthLogoutResponseSuccess)
+export type postApiAdminAuthLogoutResponse = (postApiAdminAuthLogoutResponseSuccess | postApiAdminAuthLogoutResponseError)
 
 export const getPostApiAdminAuthLogoutUrl = () => {
 
@@ -8600,7 +8612,7 @@ export const getPostApiAdminAuthLogoutUrl = () => {
 }
 
 /**
- * @summary Revoke the refresh cookie's whole token family and clear the cookie.
+ * @summary Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin.
  */
 export const postApiAdminAuthLogout = async ( options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthLogoutResponse> => {
 
@@ -8619,7 +8631,7 @@ export const postApiAdminAuthLogout = async ( options?: Parameters<typeof apiFet
 
 export const getPostApiAdminAuthLogoutMutationKey = () => ['postApiAdminAuthLogout'] as const;
 
-export const getPostApiAdminAuthLogoutMutationOptions = <TError = unknown,
+export const getPostApiAdminAuthLogoutMutationOptions = <TError = ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext> => {
 
@@ -8648,11 +8660,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostApiAdminAuthLogoutMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminAuthLogout>>>
 
-    export type PostApiAdminAuthLogoutMutationError = unknown
+    export type PostApiAdminAuthLogoutMutationError = ForbiddenResponse | TooManyRequestsResponse
 
 
-    /** @summary Revoke the refresh cookie's whole token family and clear the cookie. */
-export const usePostApiAdminAuthLogout = <TError = unknown,
+    /** @summary Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin. */
+export const usePostApiAdminAuthLogout = <TError = ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postApiAdminAuthLogout>>,
@@ -8826,7 +8838,7 @@ export const getPostApiAdminAuthRefreshUrl = () => {
 }
 
 /**
- * @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family.
+ * @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.
  */
 export const postApiAdminAuthRefresh = async ( options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthRefreshResponse> => {
 
@@ -8877,7 +8889,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminAuthRefreshMutationError = UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse
 
 
-    /** @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. */
+    /** @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin. */
 export const usePostApiAdminAuthRefresh = <TError = UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthRefresh>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -1,7 +1,7 @@
 'use strict';
 // Shared Express app skeleton. Middleware order (docs/api-conventions.md):
-// requestId → helmet → cors → (raw body for webhooks) → express.json(limit) → hpp → rateLimit
-// → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
+// requestId → helmet → cors → no-store → (raw body for webhooks) → /health → rateLimit
+// → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
 // → errorHandler
 const express = require('express');
 const helmet = require('helmet');
@@ -67,15 +67,21 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {} }) {
       maxAge: 600,
     }),
   );
+  // A12: API responses carry tokens and tenant data; no browser or shared proxy may keep them.
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   if (webhooks) webhooks(app);
+  healthRoute(app);
+  // A16: a rate-limited client is refused before its body is read and parsed.
+  app.use(globalLimiter(limits.global));
   // A body parsed by a path-specific parser is not parsed again by the default one.
   for (const [path, limit] of Object.entries(jsonLimits)) app.use(path, express.json({ limit }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use(pinQuery());
   app.use(hpp());
-  healthRoute(app);
-  app.use(globalLimiter(limits.global));
   mount(app);
   app.use(notFoundHandler());
   app.use(errorHandler());

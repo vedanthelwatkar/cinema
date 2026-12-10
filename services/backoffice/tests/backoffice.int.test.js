@@ -8,7 +8,7 @@ const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { testEnv } = require('../../../scripts/integration/migrator');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const { createApp } = require('../src/app');
-const { tokens, makeEnv } = require('./helpers');
+const { tokens, makeEnv, SAME_ORIGIN } = require('./helpers');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
 const PW = 'platform admin passphrase';
@@ -39,6 +39,7 @@ beforeAll(async () => {
       refresh: generous,
       logout: generous,
       reset: generous,
+      forgot: generous,
       upload: generous,
     },
   });
@@ -183,18 +184,26 @@ describe('staff auth', () => {
   test('refresh rotates; reusing the old token revokes the family (the new one dies too)', async () => {
     const first = await login(email, password);
     const c1 = cookieOf(first);
-    const r2 = await request(app).post('/api/admin/auth/refresh').set('Cookie', c1);
+    const r2 = await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c1);
     expect(r2.status).toBe(200);
     const c2 = cookieOf(r2);
     expect(c2).not.toBe(c1);
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', c1)).status).toBe(401);
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', c2)).status).toBe(401);
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c1)).status,
+    ).toBe(401);
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c2)).status,
+    ).toBe(401);
   });
 
   test('logout revokes the refresh token', async () => {
     const c = cookieOf(await login(email, password));
-    expect((await request(app).post('/api/admin/auth/logout').set('Cookie', c)).status).toBe(204);
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', c)).status).toBe(401);
+    expect((await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN).set('Cookie', c)).status).toBe(
+      204,
+    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c)).status,
+    ).toBe(401);
   });
 
   test('forgot → reset via the emailed token; token single-use; old sessions and access tokens die', async () => {
@@ -232,9 +241,10 @@ describe('staff auth', () => {
       (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${before.body.accessToken}`))
         .status,
     ).toBe(401);
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', cookieOf(before))).status).toBe(
-      401,
-    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', cookieOf(before)))
+        .status,
+    ).toBe(401);
     expect((await login(email, password)).status).toBe(401);
     expect((await login(email, newPassword)).status).toBe(200);
   });

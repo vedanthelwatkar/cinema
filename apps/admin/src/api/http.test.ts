@@ -105,6 +105,18 @@ describe('refresh safety (A82, A85, A7.3, A7.7)', () => {
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
   });
 
+  test('A7: refresh and bodiless posts (logout) declare JSON, which the server requires', async () => {
+    const f = vi.fn(async () => ok({ accessToken: jwt({ sub: '1', tid: null }) }));
+    vi.stubGlobal('fetch', f);
+    await refreshAccessToken();
+    const refreshInit = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(new Headers(refreshInit.headers).get('Content-Type')).toBe('application/json');
+    f.mockImplementation(async () => new Response(null, { status: 204 }));
+    await apiFetch('/api/admin/auth/logout', { method: 'POST' });
+    const logoutInit = (f.mock.calls[1] as unknown as [string, RequestInit])[1];
+    expect(new Headers(logoutInit.headers).get('Content-Type')).toBe('application/json');
+  });
+
   test('a 401 for a token another request already replaced retries without a second refresh', async () => {
     tokenStore.set('old');
     const urls: string[] = [];

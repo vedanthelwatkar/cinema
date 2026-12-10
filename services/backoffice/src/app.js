@@ -14,6 +14,7 @@ const { createTokenService } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
 const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
 const { loginLimiter } = require('@cbp/common/rateLimiters');
+const { sameOriginOnly } = require('@cbp/common/http/sameOrigin');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthController } = require('./controllers/auth.controller');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -48,6 +49,9 @@ function createApp(env, deps = {}) {
     login: loginLimiter(limits.login),
     refresh: loginLimiter({ limit: 120, ...limits.refresh }),
     logout: loginLimiter({ limit: 120, ...limits.logout }),
+    // Separate buckets (A16): a flood of forgot-password requests from one office must not
+    // block the people in it from using the links they already have.
+    forgot: loginLimiter({ limit: 10, ...limits.forgot }),
     reset: loginLimiter(limits.reset),
   };
 
@@ -65,6 +69,7 @@ function createApp(env, deps = {}) {
           authenticate: auth,
           tenantContext: ctx,
           limiters,
+          sameOrigin: sameOriginOnly(env.CORS_ALLOWED_ORIGINS_LIST),
         }),
       );
       app.use(

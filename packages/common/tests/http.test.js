@@ -73,6 +73,19 @@ describe('buildApp', () => {
     expect(res.body).toEqual({ raw: true });
   });
 
+  test('A12: every response is no-store', async () => {
+    expect((await request(app()).get('/api/x/q')).headers['cache-control']).toBe('no-store');
+    expect((await request(app()).get('/health')).headers['cache-control']).toBe('no-store');
+  });
+
+  test('A16: a rate-limited client is refused before its body is parsed', async () => {
+    const a = app({ limits: { global: { limit: 1 } } });
+    await request(a).get('/api/x/q');
+    // Malformed JSON would be a 400 from the parser if it ran first.
+    const res = await request(a).post('/api/x/echo').set('Content-Type', 'application/json').send('{bad');
+    expect(res.status).toBe(429);
+  });
+
   test('the global limiter answers 429 with the standard body', async () => {
     const a = app({ limits: { global: { limit: 1 } } });
     expect((await request(a).get('/api/x/q')).status).toBe(200);
