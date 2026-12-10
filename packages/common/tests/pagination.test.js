@@ -1,6 +1,14 @@
 'use strict';
 const Joi = require('joi');
-const { listQuery, toFindOptions, pageResult } = require('../src/pagination');
+const {
+  listQuery,
+  toFindOptions,
+  pageResult,
+  cursorQuery,
+  encodeCursor,
+  decodeCursor,
+  MAX_OFFSET_ROWS,
+} = require('../src/pagination');
 
 const sortMap = { name: 'Name', createdAt: 'CreatedAtUtc' };
 const schema = Joi.object(listQuery(sortMap, '-createdAt'));
@@ -14,6 +22,33 @@ describe('pagination', () => {
   test('pageSize max 100', () => {
     expect(v({ pageSize: 101 }).error).toBeDefined();
     expect(v({ pageSize: 100 }).value.pageSize).toBe(100);
+  });
+
+  test('A5.6: an offset deeper than MAX_OFFSET_ROWS is a 400 (page × pageSize)', () => {
+    expect(MAX_OFFSET_ROWS).toBe(10000);
+    expect(v({ page: 400, pageSize: 25 }).error).toBeUndefined();
+    expect(v({ page: 401, pageSize: 25 }).error).toBeDefined();
+    expect(v({ page: 100, pageSize: 100 }).error).toBeUndefined();
+    expect(v({ page: 101, pageSize: 100 }).error).toBeDefined();
+    expect(v({ page: 401 }).error).toBeDefined(); // default pageSize 25
+  });
+
+  test('A49: keyset cursors round-trip; anything else is a 400', () => {
+    const c = encodeCursor({ at: new Date('2026-12-10T10:00:00.123Z'), id: 42 });
+    expect(decodeCursor(c)).toEqual({ at: new Date('2026-12-10T10:00:00.123Z'), id: 42 });
+    const cs = Joi.object(cursorQuery());
+    expect(cs.validate({}).value).toEqual({ pageSize: 25 });
+    expect(cs.validate({ cursor: c }).value.cursor).toEqual({
+      at: new Date('2026-12-10T10:00:00.123Z'),
+      id: 42,
+    });
+    for (const bad of [
+      'x',
+      encodeCursor({ at: 'nope', id: 1 }),
+      'e30',
+      Buffer.from('[1]').toString('base64url'),
+    ])
+      expect(cs.validate({ cursor: bad }).error).toBeDefined();
   });
 
   test('unknown sort is a validation error (400)', () => {

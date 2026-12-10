@@ -524,6 +524,19 @@ describe('seat blocks and history', () => {
 
     const hist = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seats/${a1.id}/history`));
     expect(hist.body.items.map((h) => h.newStatus)).toEqual(['AVAILABLE', 'BLOCKED']);
+    expect(hist.body.nextCursor).toBeNull();
+    // A49: keyset pages, newest first; an invalid cursor is a 400.
+    const H = `${S}/${s.id}/seats/${a1.id}/history`;
+    const p1 = await as(ADMIN_A, request(app).get(H).query({ pageSize: 1 }));
+    expect(p1.body.items.map((h) => h.newStatus)).toEqual(['AVAILABLE']);
+    expect(typeof p1.body.nextCursor).toBe('string');
+    const p2 = await as(ADMIN_A, request(app).get(H).query({ pageSize: 1, cursor: p1.body.nextCursor }));
+    expect(p2.body.items.map((h) => h.newStatus)).toEqual(['BLOCKED']);
+    expect(p2.body.nextCursor).toBeNull();
+    expect((await as(ADMIN_A, request(app).get(H).query({ cursor: 'nope' }))).status).toBe(400);
+    // A5.6: offsets deeper than 10 000 rows are refused.
+    const deep = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seat-blocks`).query({ page: 401 }));
+    expect(deep.status).toBe(400);
     const active = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seat-blocks`).query({ active: true }));
     expect(active.body.items.map((b) => b.seatLabel).sort()).toEqual(['A2', 'A2']);
   });

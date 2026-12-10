@@ -56,9 +56,13 @@ Error codes are constants in `@cbp/common/errors/codes.js`; the frontends switch
 on `code`, never on `message`.
 
 ## Pagination
-`?page=1&pageSize=25` (max 100) → `{ items, page, pageSize, total }`.
-For very large tables (ledger, logs) use keyset: `?after=<cursor>&limit=50` →
-`{ items, nextCursor }`.
+`?page=1&pageSize=25` (max 100) → `{ items, page, pageSize, total }`. `page × pageSize` may not
+exceed 10 000 (400 otherwise, A5.6): SQL Server reads and discards every skipped row, so deep
+offsets are refused rather than paid for.
+For append-only or very large lists (seat status history, ledger, logs) use keyset (A49):
+`?pageSize=25&cursor=<opaque>` → `{ items, pageSize, nextCursor }`; pass `nextCursor` back as
+`cursor` until it is `null`. The cursor is the last row's (time, id), base64url; no total is
+counted (`cursorQuery`/`encodeCursor` in `@cbp/common/pagination`).
 
 Sorting: `?sort=name` or `?sort=-createdAt`, mapped through an allow-list per endpoint.
 

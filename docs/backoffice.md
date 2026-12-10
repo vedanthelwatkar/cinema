@@ -220,7 +220,7 @@ out of scope = 404), D42.
   seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
   cap % online (0–100), exactly one (CHECK).
 - `SeatStatusHistory` written for every block/unblock in the same transaction
-  (`GET /:id/seats/:seatId/history`).
+  (`GET /:id/seats/:seatId/history`, newest first, keyset paged by `cursor`, A49).
 - A seat category used by a current or draft layout or by an online seat rule can't be
   deactivated (409 `IN_USE`); a sales channel used by a rule can't be deactivated or made
   OFFLINE.

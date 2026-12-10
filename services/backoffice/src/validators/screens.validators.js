@@ -1,7 +1,7 @@
 'use strict';
 // Joi schemas for the screen sub-resources: formats, layouts, seat blocks, online seat rules.
 const Joi = require('joi');
-const { listQuery } = require('@cbp/common/pagination');
+const { listQuery, cursorQuery } = require('@cbp/common/pagination');
 const { SEAT_TYPES, SEAT_BLOCK_REASONS, MAX_LAYOUT_SEATS } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
@@ -91,7 +91,7 @@ const blocks = {
   release: { params: { id: f.id().required(), blockId: bigId().required() } },
   history: {
     params: { id: f.id().required(), seatId: bigId().required() },
-    query: listQuery({ atUtc: 'AtUtc', id: 'Id' }, '-atUtc'),
+    query: cursorQuery(), // A49: newest first, keyset (no OFFSET)
   },
 };
 

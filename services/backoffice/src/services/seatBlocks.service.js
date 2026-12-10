@@ -15,7 +15,7 @@
 // Neither table exists yet; see the TODOs below and the test.todo in seatBlocks.routes.test.js.
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { SEAT_STATUS } = require('@cbp/common/constants');
 const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 
@@ -297,13 +297,25 @@ function createSeatBlocks(screens) {
         attributes: ['Id', 'Label'],
       });
       if (!seat) throw new NotFoundError();
-      const { rows, count } = await m().SeatStatusHistory.findAndCountAll({
-        where: withTenant(ctx, { SeatId: seatId }),
+      // A49: keyset on (AtUtc, Id) DESC: a seek on IX_SeatStatusHistory_TenantId_SeatId_AtUtc at
+      // any depth, and no COUNT. One extra row says whether there is a next page.
+      const { cursor, pageSize } = query;
+      const where = { SeatId: seatId };
+      if (cursor)
+        where[Op.or] = [{ AtUtc: { [Op.lt]: cursor.at } }, { AtUtc: cursor.at, Id: { [Op.lt]: cursor.id } }];
+      const found = await m().SeatStatusHistory.findAll({
+        where: withTenant(ctx, where),
         attributes: ['Id', 'SeatBlockId', 'OldStatus', 'NewStatus', 'Reason', 'Note', 'ByUserId', 'AtUtc'],
-        ...toFindOptions(query, { atUtc: 'AtUtc', id: 'Id' }),
+        order: [
+          ['AtUtc', 'DESC'],
+          ['Id', 'DESC'],
+        ],
+        limit: pageSize + 1,
       });
-      return pageResult(
-        rows.map((r) => ({
+      const rows = found.slice(0, pageSize);
+      const last = rows.at(-1);
+      return {
+        items: rows.map((r) => ({
           id: Number(r.Id),
           seatId: Number(seatId),
           seatLabel: seat.Label,
@@ -315,9 +327,9 @@ function createSeatBlocks(screens) {
           byUserId: r.ByUserId || null,
           atUtc: iso(r.AtUtc),
         })),
-        count,
-        query,
-      );
+        pageSize,
+        nextCursor: found.length > pageSize ? encodeCursor({ at: last.AtUtc, id: last.Id }) : null,
+      };
     });
   }
 

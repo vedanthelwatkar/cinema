@@ -8,7 +8,7 @@ const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { createMasterService } = require('../masters/createMasterService');
 const { createMasterRouter } = require('../masters/createMasterRouter');
 const { SCREEN } = require('../masters/screenMasters');
-const { routeTable, pageOf } = require('../http/routeTable');
+const { routeTable, pageOf, cursorPageOf } = require('../http/routeTable');
 const { createScreenLayouts } = require('../services/screenLayouts.service');
 const { createSeatBlocks } = require('../services/seatBlocks.service');
 const { createScreenSettings } = require('../services/screenSettings.service');
@@ -141,7 +141,7 @@ function subTable({ layouts, blocks, settings }) {
         perm: [S, read],
         schema: v.blocks.history,
         operationId: 'listSeatStatusHistory',
-        summary: 'Status history of one seat, newest first',
+        summary: 'Status history of one seat, newest first (keyset: pass nextCursor back as cursor)',
         response: 'SeatStatusHistoryPage',
         handler: (req) => blocks.history(req.ctx, req.params.id, req.params.seatId, req.query),
       },
@@ -243,7 +243,7 @@ const SCHEMAS = {
     byUserId: nint,
     atUtc: dt,
   }),
-  SeatStatusHistoryPage: pageOf('SeatStatusHistory'),
+  SeatStatusHistoryPage: cursorPageOf('SeatStatusHistory'),
   OnlineSeatRule: obj(ruleProps),
   OnlineSeatRules: obj({
     items: { type: 'array', items: { $ref: '#/components/schemas/OnlineSeatRule' } },
