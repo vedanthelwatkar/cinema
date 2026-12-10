@@ -47,8 +47,8 @@ function createAuthService({ tokens, env }) {
     // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown
     // accounts and over-long passwords take as long as wrong passwords.
     const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
-    const hash = user && !tooLong ? user.PasswordHash : dummyHash(env.BCRYPT_COST);
-    const ok = (await verifyPassword(password, hash)) && !tooLong;
+    const hash = user && !tooLong ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
+    const ok = (await verifyPassword(password, hash, env.BCRYPT_COST)) && !tooLong;
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,

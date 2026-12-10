@@ -161,7 +161,7 @@ describe('users: create', () => {
       /\/set-password\?token=[0-9a-f]{64}$/,
     );
     const stored = M.User.rows.find((u) => u.Id === res.body.id);
-    expect(stored.PasswordHash).toMatch(/^\$2[aby]\$/);
+    expect(stored.PasswordHash).toBe('!INVITED'); // A42: no bcrypt work, no usable password
     expect(audit).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ action: 'USER_CREATED' }),

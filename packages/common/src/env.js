@@ -94,6 +94,9 @@ const parts = {
       .max(15)
       .default(12)
       .when('NODE_ENV', { is: 'test', then: Joi.number().min(4), otherwise: Joi.number().min(12) }),
+    // bcrypt runs on this many worker threads (A42); more queued than BCRYPT_MAX_QUEUE → 503.
+    BCRYPT_THREADS: Joi.number().integer().min(1).max(16).default(2),
+    BCRYPT_MAX_QUEUE: Joi.number().integer().min(1).max(1000).default(64),
     // Reset and invite links point here (A11): https and explicit in production.
     ADMIN_APP_URL: Joi.when('NODE_ENV', {
       is: 'production',

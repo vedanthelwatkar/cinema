@@ -6,6 +6,7 @@ module.exports = {
   testMatch: ['<rootDir>/tests/**/*.test.js'],
   testPathIgnorePatterns: ['/node_modules/', '\\.int\\.test\\.js$'],
   clearMocks: true,
+  setupFilesAfterEnv: [require('node:path').join(__dirname, 'scripts', 'jest', 'closeHashPool.js')],
   restoreMocks: true,
   // Coverage basis (D44): every src file counts, whether a test loads it or not, except process
   // entrypoints and boot config (they listen or read the environment at start-up) and helpers

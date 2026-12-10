@@ -12,11 +12,10 @@
 //   - the tenant keeps at least one active tenant_admin: the system role row is the mutex
 //     (LOCK.UPDATE), the count after the change uses locking reads (D40 pattern);
 //   - email is unique platform-wide (D13): 409 DUPLICATE without saying where it is used.
-const crypto = require('node:crypto');
 const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
-const { hashPassword } = require('@cbp/common/auth/passwords');
+const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken } = require('@cbp/common/auth/tokens');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, ACTIONS } = require('@cbp/common/constants');
@@ -377,8 +376,9 @@ function createUsersService({ env }) {
   async function create(ctx, input) {
     if (restricted(ctx) && !input.cinemaIds.length)
       throw fieldError('body.cinemaIds', 'assign at least one of your cinemas', 'any.required');
-    // Nobody knows this password: the user sets their own through the invite link.
-    const placeholder = await hashPassword(crypto.randomBytes(32).toString('base64url'), env.BCRYPT_COST);
+    // Not a hash at all (A42): no password matches it, and it costs no bcrypt work. The user
+    // sets their own through the invite link.
+    const placeholder = INVITED_SENTINEL;
     try {
       return await withTransaction(ctx, async () => {
         const roles = await loadRoles(ctx, input.roleIds);

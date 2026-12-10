@@ -104,6 +104,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m, 1m–60m), `REFRESH_TOKEN_TTL` (30d, 1h–90d) | bounded at boot (A2.8) |
 | `REFRESH_FAMILY_MAX_AGE` | default 90d (1d–365d, ≥ `REFRESH_TOKEN_TTL`): a login's refresh family ends this long after the login, however often it rotates |
 | `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
+| `BCRYPT_THREADS`, `BCRYPT_MAX_QUEUE` | bcrypt worker threads (default 2) and the queue bound before 503 (default 64) |
 | `ADMIN_APP_URL` | base URL of the admin app, used in password-reset and invite links; required and `https://` in production (A11) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |

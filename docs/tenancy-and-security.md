@@ -135,7 +135,13 @@ WITH (STATE = ON);
 
 ## Authentication
 
-- Passwords: bcrypt cost 12. Min 10 chars; reject the top common-password list.
+- Passwords: bcrypt cost 12. Min 10 chars; reject the top common-password list. Every hash
+  and compare runs on a worker-thread pool (`@cbp/common/auth/hashPool`, `BCRYPT_THREADS`
+  default 2), never on the event loop: a burst of logins can't stall the other requests of
+  the process (A42). More than `BCRYPT_MAX_QUEUE` (64) waiting → 503 `SERVICE_BUSY`. The
+  unknown-account stand-in hash is made at boot. An invited user who hasn't set a password
+  stores the sentinel `!INVITED`, which no password matches (the compare still does the same
+  work).
 - Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, aud, iss, jti`.
   Private key only on backoffice (staff) and booking (customers); other services
   verify with the public key.

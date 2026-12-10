@@ -65,7 +65,7 @@ describe('POST /api/admin/auth/login', () => {
   });
 
   test('401: unknown account and wrong password look identical, and both run bcrypt', async () => {
-    const spy = jest.spyOn(bcrypt, 'compare');
+    const spy = jest.spyOn(require('@cbp/common/auth/hashPool'), 'compareOnPool');
     system.findStaffForLogin.mockResolvedValueOnce(null);
     const unknown = await request(app)
       .post('/api/admin/auth/login')
