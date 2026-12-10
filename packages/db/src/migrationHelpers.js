@@ -35,8 +35,11 @@ const oid = (name) => qualified(name).quoted;
 
 const tableExists = (qi, name) =>
   exists(qi, "SELECT CASE WHEN OBJECT_ID(:name, N'U') IS NULL THEN 0 ELSE 1 END AS e", { name: oid(name) });
+/** A bare name (no schema) means dbo, whatever the login's default schema is (A41). */
 const objectExists = (qi, name) =>
-  exists(qi, 'SELECT CASE WHEN OBJECT_ID(:name) IS NULL THEN 0 ELSE 1 END AS e', { name });
+  exists(qi, 'SELECT CASE WHEN OBJECT_ID(:name) IS NULL THEN 0 ELSE 1 END AS e', {
+    name: name.includes('.') ? name : `dbo.${name}`,
+  });
 const schemaExists = (qi, name) =>
   exists(qi, 'SELECT COUNT(*) AS e FROM sys.schemas WHERE name = :name', { name });
 const indexExists = (qi, table, index) =>
@@ -238,6 +241,26 @@ async function removeTenantRls(qi, table) {
   if (sql) await run(qi, sql);
 }
 
+/**
+ * Add constraint `name` on `table` with static DDL `sql` if it is missing, first refusing with
+ * a clear message (counted under Bypass) when rows break it (`badWhere`, a static predicate).
+ */
+async function addCheckedConstraint(qi, { table, name, badWhere, sql }) {
+  const q = qualified(table);
+  const n = ident(name);
+  if (await objectExists(qi, `${q.schema}.${name}`)) return;
+  await runBypassed(
+    qi,
+    `DECLARE @bad INT = (SELECT COUNT(*) FROM ${q.quoted} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' row(s) in ${table} break the new rule ${name}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  IF OBJECT_ID(N'${ident(q.schema)}.${n}') IS NULL ${sql}`,
+  );
+}
+
 module.exports = {
   ident,
   oid,
@@ -255,6 +278,7 @@ module.exports = {
   addConstraint,
   runBypassed,
   replaceCheck,
+  addCheckedConstraint,
   rowCount,
   dropTablesIfEmpty,
   addTenantRls,

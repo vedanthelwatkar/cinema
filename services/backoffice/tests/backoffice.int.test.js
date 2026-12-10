@@ -298,8 +298,10 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
     }
   });
 
-  test('a token whose tenant differs from its user’s (NULL here, which the FK cannot check) is refused', async () => {
-    expect((await reset(await issue(null))).status).toBe(400);
+  test('a token whose tenant differs from its user’s (NULL here) cannot even be stored (R16, A41)', async () => {
+    // TenantKey = ISNULL(TenantId, 0) makes the composite FK check the NULL case too; the app's
+    // own tenant-equality check stays as the first wall.
+    await expect(issue(null)).rejects.toThrow(/FK_PasswordResetToken_UserTenantKey/);
   });
 
   test('a suspended tenant’s user cannot use a reset link', async () => {
