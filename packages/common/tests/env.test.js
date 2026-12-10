@@ -96,4 +96,61 @@ describe('env', () => {
     expect(durationToSeconds('30d')).toBe(2592000);
     expect(() => durationToSeconds('15')).toThrow();
   });
+
+  test('A2.5: NODE_ENV has no default (a deploy without it must not run as development)', () => {
+    expect(() => loadEnv([parts.base], { PORT: '4002' })).toThrow(/NODE_ENV/);
+  });
+
+  test('A11/A2.7: production requires an https ADMIN_APP_URL', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      CORS_ALLOWED_ORIGINS: 'https://admin.example.test',
+      JWT_PRIVATE_KEY_PATH: '/k',
+    };
+    expect(() => loadEnv([parts.base, parts.jwtSign], prod)).toThrow(/ADMIN_APP_URL/);
+    expect(() =>
+      loadEnv([parts.base, parts.jwtSign], { ...prod, ADMIN_APP_URL: 'http://admin.example.test' }),
+    ).toThrow(/ADMIN_APP_URL/);
+    expect(
+      loadEnv([parts.base, parts.jwtSign], { ...prod, ADMIN_APP_URL: 'https://admin.example.test' })
+        .ADMIN_APP_URL,
+    ).toBe('https://admin.example.test');
+    const dev = loadEnv([parts.base, parts.jwtSign], { ...base, JWT_PRIVATE_KEY_PATH: '/k' });
+    expect(dev.ADMIN_APP_URL).toBe('http://localhost:5174');
+  });
+
+  test('A2.8: token lifetimes are bounded; a refresh family has an absolute lifetime', () => {
+    const sign = { ...base, JWT_PRIVATE_KEY_PATH: '/k', JWT_PUBLIC_KEY_PATH: '/p' };
+    const load = (extra) => loadEnv([parts.base, parts.jwtVerify, parts.jwtSign], { ...sign, ...extra });
+    expect(() => load({ ACCESS_TOKEN_TTL: '0s' })).toThrow(/ACCESS_TOKEN_TTL/);
+    expect(() => load({ ACCESS_TOKEN_TTL: '30d' })).toThrow(/ACCESS_TOKEN_TTL/);
+    expect(() => load({ REFRESH_TOKEN_TTL: '400d' })).toThrow(/REFRESH_TOKEN_TTL/);
+    expect(() => load({ REFRESH_TOKEN_TTL: '30d', REFRESH_FAMILY_MAX_AGE: '7d' })).toThrow(
+      /REFRESH_FAMILY_MAX_AGE/,
+    );
+    const env = load({});
+    expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(env.REFRESH_FAMILY_MAX_AGE_SECONDS).toBe(90 * 86400);
+  });
+
+  test('A14/A2.6: .env is never read in production', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { loadDotEnv } = require('../src/env');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-env-')), '.env');
+    fs.writeFileSync(file, 'CBP_DOTENV_PROBE=1\n');
+    const saved = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      expect(loadDotEnv(file)).toBe(false);
+      process.env.NODE_ENV = 'test';
+      // (Jest sandboxes process.env, so the loaded value itself isn't visible here.)
+      expect(loadDotEnv(file)).toBe(true);
+    } finally {
+      process.env.NODE_ENV = saved;
+      delete process.env.CBP_DOTENV_PROBE;
+    }
+  });
 });

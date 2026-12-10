@@ -6,12 +6,11 @@
 // shell history and process listings.
 const readline = require('node:readline');
 const Joi = require('joi');
-const { loadEnv, parts } = require('@cbp/common/env');
+const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
 const { configureLogger } = require('@cbp/common/logger');
 const { passwordProblems, hashPassword } = require('@cbp/common/auth/passwords');
 const { initDb, closeDb, withSystemContext, getModels, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const fs = require('node:fs');
 const path = require('node:path');
 
 if (process.argv.length > 2) {
@@ -36,8 +35,7 @@ function ask(question, { hidden = false } = {}) {
 }
 
 async function main() {
-  const envFile = path.resolve(__dirname, '..', '.env');
-  if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+  loadDotEnv(path.resolve(__dirname, '..', '.env'));
   const env = loadEnv([
     { NODE_ENV: parts.base.NODE_ENV, LOG_LEVEL: parts.base.LOG_LEVEL },
     parts.db,

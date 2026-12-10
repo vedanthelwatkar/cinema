@@ -86,11 +86,12 @@ use Windows services / pm2 / NSSM — their call.
 
 In development each service reads `services/<name>/.env` (copied from its `.env.example`; git-ignored)
 through Node's `--env-file-if-exists` in its `dev` script. `make dev` starts all five. In production
-the client sets real environment variables; no `.env` file is read.
+the client sets real environment variables; no `.env` file is read (`loadDotEnv` skips it when
+`NODE_ENV=production`, so set `NODE_ENV` in the real environment, A14).
 
 | Var | Notes |
 | --- | --- |
-| `NODE_ENV` | `development` / `test` / `production` |
+| `NODE_ENV` | `development` / `test` / `production`; required, no default (A2.5) |
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
@@ -100,9 +101,10 @@ the client sets real environment variables; no `.env` file is read.
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_PRIVATE_KEY_PATH` | backoffice + booking (they issue tokens) |
 | `JWT_PUBLIC_KEY_PATH` | every service (verify) |
-| `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (30d) | |
+| `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m, 1m–60m), `REFRESH_TOKEN_TTL` (30d, 1h–90d) | bounded at boot (A2.8) |
+| `REFRESH_FAMILY_MAX_AGE` | default 90d (1d–365d, ≥ `REFRESH_TOKEN_TTL`): a login's refresh family ends this long after the login, however often it rotates |
 | `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
-| `ADMIN_APP_URL` | base URL of the admin app, used in password-reset links |
+| `ADMIN_APP_URL` | base URL of the admin app, used in password-reset and invite links; required and `https://` in production (A11) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
