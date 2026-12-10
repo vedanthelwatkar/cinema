@@ -4322,9 +4322,9 @@ export interface SeatStatusHistory {
 
 export interface SeatStatusHistoryPage {
   items: SeatStatusHistory[];
-  page: number;
+  /** @nullable */
+  nextCursor: string | null;
   pageSize: number;
-  total: number;
 }
 
 export interface ShowTaxRule {
@@ -5360,10 +5360,7 @@ export type TooManyRequestsResponse = ErrorBody;
 export type UnauthenticatedResponse = ErrorBody;
 
 export type ListCinemasParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5428,10 +5425,7 @@ export const ListCinemasSort = {
 } as const;
 
 export type ListCensorRatingsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5466,10 +5460,7 @@ export const ListCensorRatingsSort = {
 } as const;
 
 export type ListCitiesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5502,10 +5493,7 @@ export const ListCitiesSort = {
 } as const;
 
 export type ListCountriesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5533,10 +5521,7 @@ export const ListCountriesSort = {
 } as const;
 
 export type ListCurrenciesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5564,10 +5549,7 @@ export const ListCurrenciesSort = {
 } as const;
 
 export type ListGenresParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5595,10 +5577,7 @@ export const ListGenresSort = {
 } as const;
 
 export type ListLanguagesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5626,10 +5605,7 @@ export const ListLanguagesSort = {
 } as const;
 
 export type ListMovieFormatsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5659,10 +5635,7 @@ export const ListMovieFormatsSort = {
 } as const;
 
 export type ListSoundFormatsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5692,10 +5665,7 @@ export const ListSoundFormatsSort = {
 } as const;
 
 export type ListStatesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5733,10 +5703,7 @@ export const ListStatesSort = {
 } as const;
 
 export type ListTimeZonesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5764,10 +5731,7 @@ export const ListTimeZonesSort = {
 } as const;
 
 export type ListUnitsOfMeasureParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5807,10 +5771,7 @@ export const ListUnitsOfMeasureDimension = {
 } as const;
 
 export type ListAreasParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5843,10 +5804,7 @@ export const ListAreasSort = {
 } as const;
 
 export type ListBrandsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5879,10 +5837,7 @@ export const ListBrandsSort = {
 } as const;
 
 export type ListCinemaTiersParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5910,10 +5865,7 @@ export const ListCinemaTiersSort = {
 } as const;
 
 export type ListCinemaTypesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5941,10 +5893,7 @@ export const ListCinemaTypesSort = {
 } as const;
 
 export type ListCompaniesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -5983,10 +5932,7 @@ export const ListCompaniesCompanyType = {
 } as const;
 
 export type ListDistributorsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6019,10 +5965,7 @@ export const ListDistributorsSort = {
 } as const;
 
 export type ListFilmTerritoriesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6050,10 +5993,7 @@ export const ListFilmTerritoriesSort = {
 } as const;
 
 export type ListPaymentModesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6092,10 +6032,7 @@ export const ListPaymentModesModeType = {
 } as const;
 
 export type ListPeopleParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6123,10 +6060,7 @@ export const ListPeopleSort = {
 } as const;
 
 export type ListRegionsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6154,10 +6088,7 @@ export const ListRegionsSort = {
 } as const;
 
 export type ListSalesChannelsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6196,10 +6127,7 @@ export const ListSalesChannelsChannelType = {
 } as const;
 
 export type ListSeatCategoriesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6229,10 +6157,7 @@ export const ListSeatCategoriesSort = {
 } as const;
 
 export type ListTerritoriesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6265,10 +6190,7 @@ export const ListTerritoriesSort = {
 } as const;
 
 export type ListMoviesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6499,10 +6421,7 @@ export type ReplaceMovieSalesChannelsBody = {
 };
 
 export type PlatformListCensorRatingsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6537,10 +6456,7 @@ export const PlatformListCensorRatingsSort = {
 } as const;
 
 export type PlatformListCitiesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6573,10 +6489,7 @@ export const PlatformListCitiesSort = {
 } as const;
 
 export type PlatformListCountriesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6604,10 +6517,7 @@ export const PlatformListCountriesSort = {
 } as const;
 
 export type PlatformListCurrenciesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6635,10 +6545,7 @@ export const PlatformListCurrenciesSort = {
 } as const;
 
 export type PlatformListGenresParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6666,10 +6573,7 @@ export const PlatformListGenresSort = {
 } as const;
 
 export type PlatformListLanguagesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6697,10 +6601,7 @@ export const PlatformListLanguagesSort = {
 } as const;
 
 export type PlatformListMovieFormatsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6730,10 +6631,7 @@ export const PlatformListMovieFormatsSort = {
 } as const;
 
 export type PlatformListSoundFormatsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6763,10 +6661,7 @@ export const PlatformListSoundFormatsSort = {
 } as const;
 
 export type PlatformListStatesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6804,10 +6699,7 @@ export const PlatformListStatesSort = {
 } as const;
 
 export type PlatformListTimeZonesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6835,10 +6727,7 @@ export const PlatformListTimeZonesSort = {
 } as const;
 
 export type PlatformListUnitsOfMeasureParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -6915,10 +6804,7 @@ export const GetApiAdminPlatformTenantsStatus = {
 } as const;
 
 export type ListRolesParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -7395,10 +7281,7 @@ export type UpdateRoleBody = {
 };
 
 export type ListScreensParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -7457,10 +7340,7 @@ export type ReplaceScreenFormatsBody = {
 };
 
 export type ListScreenLayoutsParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -7594,10 +7474,7 @@ export type ReplaceOnlineSeatRulesBody = {
 };
 
 export type ListSeatBlocksParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -7665,26 +7542,12 @@ export type CreateSeatBlocksBody = {
 export type ListSeatStatusHistoryParams = {
   /**
    * @minimum 1
-   * @maximum 100000
-   */
-  page?: number;
-  /**
-   * @minimum 1
    * @maximum 100
    */
   pageSize?: number;
-  sort?: ListSeatStatusHistorySort;
+  /** @maxLength 200 */
+  cursor?: string;
 };
-
-export type ListSeatStatusHistorySort = typeof ListSeatStatusHistorySort[keyof typeof ListSeatStatusHistorySort];
-
-
-export const ListSeatStatusHistorySort = {
-  atUtc: 'atUtc',
-  '-atUtc': '-atUtc',
-  id: 'id',
-  '-id': '-id',
-} as const;
 
 export type ListTaxPoliciesParams = {
   scope?: ListTaxPoliciesScope;
@@ -7694,10 +7557,7 @@ export type ListTaxPoliciesParams = {
    */
   stateId?: number;
   status?: ListTaxPoliciesStatus;
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -8100,10 +7960,7 @@ export type ListShowTaxRulesParams = {
    * @maximum 2147483647
    */
   cinemaId?: number;
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -8202,10 +8059,7 @@ export type PostApiAdminUploadsEntityBody = {
 };
 
 export type ListUsersParams = {
-  /**
-   * @minimum 1
-   * @maximum 100000
-   */
+  /** @minimum 1 */
   page?: number;
   /**
    * @minimum 1
@@ -36685,7 +36539,7 @@ export const getListSeatStatusHistoryUrl = (id: number,
 }
 
 /**
- * @summary Status history of one seat, newest first (Screens:read)
+ * @summary Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read)
  */
 export const listSeatStatusHistory = async (id: number,
     seatId: number,
@@ -36737,7 +36591,7 @@ export type ListSeatStatusHistoryQueryResult = NonNullable<Awaited<ReturnType<ty
 export type ListSeatStatusHistoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Status history of one seat, newest first (Screens:read) */
+/** @summary Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read) */
 export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     seatId: number,
@@ -36750,7 +36604,7 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Status history of one seat, newest first (Screens:read) */
+/** @summary Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read) */
 export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     seatId: number,
@@ -36763,14 +36617,14 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Status history of one seat, newest first (Screens:read) */
+/** @summary Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read) */
 export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     seatId: number,
     params?: ListSeatStatusHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatStatusHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Status history of one seat, newest first (Screens:read) */
+/** @summary Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read) */
 export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listSeatStatusHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number,
     seatId: number,
