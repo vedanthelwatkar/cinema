@@ -1,6 +1,12 @@
 'use strict';
 // Constraints and indexes from the Weeks 1-3 audit. Every step is guarded, and every constraint
-// that existing rows could break is preceded by a count under Bypass with a clear message.
+// or unique index that existing rows could break is preceded by a count under Bypass with a
+// clear message.
+//
+// Deploy note: adding the persisted TenantKey rewrites every User and token row, and the FK
+// checks scan the token tables: run it in a maintenance window (purge expired tokens first on a
+// large database). DML on these tables then needs the default ANSI/QUOTED_IDENTIFIER settings
+// (indexed computed column, filtered indexes); the services' driver has them, sqlcmd needs -I.
 // - A36: at most one open-ended published TaxPolicy per scope, one open-ended ShowTaxRule per
 //   cinema, one primary TenantDomain per tenant (filtered unique indexes).
 // - A41 / A5 / R16: token rows carry TenantId NULL for platform users, and a composite FK skips
@@ -14,6 +20,8 @@
 //   status and name.
 const {
   createIndex,
+  createIndexChecked,
+  indexExists,
   columnExists,
   run,
   addCheckedConstraint,
@@ -21,21 +29,6 @@ const {
 } = require('../src/migrationHelpers');
 
 const INDEXES = [
-  [
-    'dbo.TaxPolicy',
-    'UQ_TaxPolicy_TenantId_Scope_StateId_Open',
-    "CREATE UNIQUE INDEX UQ_TaxPolicy_TenantId_Scope_StateId_Open ON dbo.TaxPolicy (TenantId, Scope, StateId) WHERE Status = 'PUBLISHED' AND EffectiveToUtc IS NULL;",
-  ],
-  [
-    'dbo.ShowTaxRule',
-    'UQ_ShowTaxRule_TenantId_CinemaId_Open',
-    'CREATE UNIQUE INDEX UQ_ShowTaxRule_TenantId_CinemaId_Open ON dbo.ShowTaxRule (TenantId, CinemaId) WHERE EffectiveToUtc IS NULL;',
-  ],
-  [
-    'dbo.TenantDomain',
-    'UQ_TenantDomain_TenantId_Primary',
-    'CREATE UNIQUE INDEX UQ_TenantDomain_TenantId_Primary ON dbo.TenantDomain (TenantId) WHERE IsPrimary = 1;',
-  ],
   [
     'dbo.RefreshToken',
     'IX_RefreshToken_FamilyId_Live',
@@ -76,7 +69,36 @@ async function tenantKey(qi, table, quoted) {
 module.exports = {
   async up(queryInterface) {
     const qi = queryInterface;
+    // A36: each refused with a clear message (under Bypass) if existing rows already break it.
+    await createIndexChecked(qi, {
+      table: 'dbo.TaxPolicy',
+      name: 'UQ_TaxPolicy_TenantId_Scope_StateId_Open',
+      duplicates:
+        "SELECT COUNT(*) FROM (SELECT 1 AS x FROM dbo.TaxPolicy WHERE Status = 'PUBLISHED' AND EffectiveToUtc IS NULL GROUP BY TenantId, Scope, StateId HAVING COUNT(*) > 1) d",
+      sql: "CREATE UNIQUE INDEX UQ_TaxPolicy_TenantId_Scope_StateId_Open ON dbo.TaxPolicy (TenantId, Scope, StateId) WHERE Status = 'PUBLISHED' AND EffectiveToUtc IS NULL;",
+    });
+    await createIndexChecked(qi, {
+      table: 'dbo.ShowTaxRule',
+      name: 'UQ_ShowTaxRule_TenantId_CinemaId_Open',
+      duplicates:
+        'SELECT COUNT(*) FROM (SELECT 1 AS x FROM dbo.ShowTaxRule WHERE EffectiveToUtc IS NULL GROUP BY TenantId, CinemaId HAVING COUNT(*) > 1) d',
+      sql: 'CREATE UNIQUE INDEX UQ_ShowTaxRule_TenantId_CinemaId_Open ON dbo.ShowTaxRule (TenantId, CinemaId) WHERE EffectiveToUtc IS NULL;',
+    });
+    await createIndexChecked(qi, {
+      table: 'dbo.TenantDomain',
+      name: 'UQ_TenantDomain_TenantId_Primary',
+      duplicates:
+        'SELECT COUNT(*) FROM (SELECT 1 AS x FROM dbo.TenantDomain WHERE IsPrimary = 1 GROUP BY TenantId HAVING COUNT(*) > 1) d',
+      sql: 'CREATE UNIQUE INDEX UQ_TenantDomain_TenantId_Primary ON dbo.TenantDomain (TenantId) WHERE IsPrimary = 1;',
+    });
     for (const [table, name, sql] of INDEXES) await createIndex(qi, table, name, sql);
+    // The filtered family index serves every family lookup (they all want live tokens); the
+    // unfiltered one only costs a write per rotation.
+    if (
+      (await indexExists(qi, 'dbo.RefreshToken', 'IX_RefreshToken_FamilyId_Live')) &&
+      (await indexExists(qi, 'dbo.RefreshToken', 'IX_RefreshToken_FamilyId'))
+    )
+      await run(qi, 'DROP INDEX IX_RefreshToken_FamilyId ON dbo.RefreshToken;');
 
     // A41 / A5 / R16
     await tenantKey(qi, 'dbo.User', 'dbo.[User]');

@@ -77,17 +77,27 @@ async function addConstraint(qi, name, ddl) {
 /**
  * Run static T-SQL `body` in one XACT_ABORT transaction with the RLS Bypass key set, so a
  * COUNT(*) sees every tenant's rows (without it RLS hides them all and a data pre-check passes
- * on anything). The key is cleared on success and on failure; any error rolls everything back.
- * Migrations only: the migration login is one of the users the predicate lets bypass (D51).
+ * on anything). Any error rolls everything back. Migrations only: the migration login is one of
+ * the users the predicate lets bypass (D51); it refuses to run for anyone else, since the checks
+ * would then count nothing.
+ *
+ * The key is cleared in CATCH (the body runs one scope down, via EXEC, so compile errors such as
+ * a missing table are caught too). A batch cancelled from the client (timeout) never reaches
+ * CATCH, so on any error every pooled connection is discarded as well: none can keep Bypass.
  */
 async function runBypassed(qi, body) {
-  await run(
-    qi,
-    `SET XACT_ABORT ON;
+  const escaped = body.replace(/'/g, "''");
+  try {
+    await run(
+      qi,
+      // tenancy-check: allow static migration DDL; body is migration code, never request input
+      `SET XACT_ABORT ON;
 BEGIN TRY
   BEGIN TRANSACTION;
   EXEC sp_set_session_context @key = N'Bypass', @value = 1;
-  ${body}
+  IF NOT EXISTS (SELECT 1 FROM sec.fn_tenant_predicate(-1))
+    THROW 50003, N'RLS Bypass is not honoured for this database user; run migrations as cbp_migrator (D51).', 1;
+  EXEC(N'${escaped}');
   EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
   COMMIT TRANSACTION;
 END TRY
@@ -96,7 +106,12 @@ BEGIN CATCH
   EXEC sp_set_session_context @key = N'Bypass', @value = NULL;
   THROW;
 END CATCH;`,
-  );
+    );
+  } catch (err) {
+    const pool = qi.sequelize.connectionManager && qi.sequelize.connectionManager.pool;
+    if (pool && pool.destroyAllNow) await pool.destroyAllNow().catch(() => {});
+    throw err;
+  }
 }
 
 /**
@@ -112,6 +127,7 @@ async function replaceCheck(qi, { table, name, check, badWhere }) {
   const n = ident(name);
   await runBypassed(
     qi,
+    // tenancy-check: allow static migration DDL; names pass ident(), badWhere/check are migration code
     `DECLARE @bad INT = (SELECT COUNT(*) FROM ${t} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
   IF @bad > 0
   BEGIN
@@ -168,8 +184,9 @@ async function dropTablesIfEmpty(qi, names) {
     // lock, so a row inserted after the check above still stops the drop.
     await run(
       qi,
+      // tenancy-check: allow static DDL; the table name passes ident() via qualified()
       `SET XACT_ABORT ON; BEGIN TRANSACTION;
-SELECT TOP (0) 1 AS x FROM ${q} WITH (TABLOCKX, HOLDLOCK);
+DECLARE @locked BIGINT; SELECT @locked = COUNT_BIG(*) FROM ${q} WITH (TABLOCKX, HOLDLOCK);
 IF EXISTS (SELECT 1 FROM sys.partitions WHERE object_id = OBJECT_ID(N'${q}') AND index_id IN (0, 1) AND rows > 0)
   THROW 50002, N'Refusing to drop ${name}: it holds rows. down() never drops data.', 1;
 ${rls || ''} DROP TABLE ${q}; COMMIT TRANSACTION;`,
@@ -243,6 +260,7 @@ async function createTenantTable(qi, name, ddl, column = 'TenantId') {
 async function renameIndex(qi, table, from, to) {
   const q = qualified(table);
   if (!(await indexExists(qi, table, from))) return;
+  // tenancy-check: allow static DDL; names pass ident()
   if (await indexExists(qi, table, to)) await run(qi, `DROP INDEX ${ident(from)} ON ${q.quoted};`);
   else {
     ident(from);
@@ -297,6 +315,7 @@ async function addCheckedConstraint(qi, { table, name, badWhere, sql }) {
   if (await objectExists(qi, `${q.schema}.${name}`)) return;
   await runBypassed(
     qi,
+    // tenancy-check: allow static migration DDL; names pass ident(), badWhere/sql are migration code
     `DECLARE @bad INT = (SELECT COUNT(*) FROM ${q.quoted} WITH (UPDLOCK, HOLDLOCK) WHERE ${badWhere});
   IF @bad > 0
   BEGIN
@@ -304,6 +323,27 @@ async function addCheckedConstraint(qi, { table, name, badWhere, sql }) {
     THROW 50001, @msg, 1;
   END;
   IF OBJECT_ID(N'${ident(q.schema)}.${n}') IS NULL ${sql}`,
+  );
+}
+
+/**
+ * Create a (filtered) unique index if missing, first refusing with a clear message (counted under
+ * Bypass) when existing rows would break it. `duplicates` is a static query returning the number
+ * of offending groups, e.g. SELECT COUNT(*) FROM (SELECT 1 AS x FROM t WHERE … GROUP BY … HAVING
+ * COUNT(*) > 1) d. Without it, a duplicate stops the migration with a bare "duplicate key" error.
+ */
+async function createIndexChecked(qi, { table, name, duplicates, sql }) {
+  if (await indexExists(qi, table, name)) return;
+  await runBypassed(
+    qi,
+    // tenancy-check: allow static migration DDL; duplicates/sql are migration code
+    `DECLARE @bad INT = (${duplicates});
+  IF @bad > 0
+  BEGIN
+    DECLARE @msg NVARCHAR(400) = CONCAT(@bad, N' group(s) in ${table} break the new unique index ${ident(name)}; fix them, then re-run.');
+    THROW 50001, @msg, 1;
+  END;
+  ${sql}`,
   );
 }
 
@@ -325,6 +365,7 @@ module.exports = {
   runBypassed,
   replaceCheck,
   addCheckedConstraint,
+  createIndexChecked,
   rowCount,
   dropTablesIfEmpty,
   addTenantRls,

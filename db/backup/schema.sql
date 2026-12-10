@@ -16,30 +16,35 @@ GO
 IF SCHEMA_ID(N'sec') IS NULL EXEC(N'CREATE SCHEMA [sec] AUTHORIZATION [dbo]');
 GO
 
-CREATE TRIGGER dbo.TR_AuditLog_AppendOnly ON dbo.AuditLog INSTEAD OF UPDATE, DELETE AS
+CREATE   TRIGGER dbo.TR_AuditLog_AppendOnly ON dbo.AuditLog INSTEAD OF UPDATE, DELETE AS
 BEGIN
   SET NOCOUNT ON;
   THROW 50010, N'AuditLog is append-only.', 1;
 END;
 GO
 
-CREATE TRIGGER dbo.TR_SeatStatusHistory_AppendOnly ON dbo.SeatStatusHistory INSTEAD OF UPDATE, DELETE AS
+CREATE   TRIGGER dbo.TR_SeatStatusHistory_AppendOnly ON dbo.SeatStatusHistory INSTEAD OF UPDATE, DELETE AS
 BEGIN
   SET NOCOUNT ON;
   THROW 50010, N'SeatStatusHistory is append-only.', 1;
 END;
 GO
 
-CREATE TRIGGER dbo.TR_ShowTaxRule_CloseOnly ON dbo.ShowTaxRule AFTER UPDATE AS
+CREATE   TRIGGER dbo.TR_ShowTaxRule_CloseOnly ON dbo.ShowTaxRule AFTER UPDATE AS
 BEGIN
   SET NOCOUNT ON;
   IF UPDATE(TenantId) OR UPDATE(CinemaId) OR UPDATE(Version) OR UPDATE(AmountPaise)
      OR UPDATE(EffectiveFromUtc) OR UPDATE(Remarks) OR UPDATE(CreatedBy) OR UPDATE(CreatedAtUtc)
     THROW 50011, N'A ShowTaxRule version can only be closed (EffectiveToUtc).', 1;
+  -- Closing means setting an end, or moving it earlier: never re-opening or extending a version.
+  IF EXISTS (SELECT 1 FROM inserted i JOIN deleted d ON d.Id = i.Id
+              WHERE d.EffectiveToUtc IS NOT NULL
+                AND (i.EffectiveToUtc IS NULL OR i.EffectiveToUtc > d.EffectiveToUtc))
+    THROW 50011, N'A closed ShowTaxRule version cannot be re-opened or extended.', 1;
 END;
 GO
 
-CREATE TRIGGER dbo.TR_ShowTaxRule_NoDelete ON dbo.ShowTaxRule INSTEAD OF DELETE AS
+CREATE   TRIGGER dbo.TR_ShowTaxRule_NoDelete ON dbo.ShowTaxRule INSTEAD OF DELETE AS
 BEGIN
   SET NOCOUNT ON;
   THROW 50010, N'ShowTaxRule versions are never deleted.', 1;
@@ -911,7 +916,6 @@ CREATE TABLE [dbo].[RefreshToken] (
   CONSTRAINT [UQ_RefreshToken_TokenHash] UNIQUE NONCLUSTERED ([TokenHash])
 );
 CREATE NONCLUSTERED INDEX [IX_RefreshToken_ExpiresAtUtc] ON [dbo].[RefreshToken] ([ExpiresAtUtc]);
-CREATE NONCLUSTERED INDEX [IX_RefreshToken_FamilyId] ON [dbo].[RefreshToken] ([FamilyId]);
 CREATE NONCLUSTERED INDEX [IX_RefreshToken_FamilyId_Live] ON [dbo].[RefreshToken] ([FamilyId]) INCLUDE ([TenantId]) WHERE ([RevokedAtUtc] IS NULL);
 CREATE NONCLUSTERED INDEX [IX_RefreshToken_ReplacedById] ON [dbo].[RefreshToken] ([ReplacedById]) WHERE ([ReplacedById] IS NOT NULL);
 CREATE NONCLUSTERED INDEX [IX_RefreshToken_TenantId_UserId] ON [dbo].[RefreshToken] ([TenantId], [UserId]);

@@ -184,9 +184,10 @@ describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
     await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE);
     await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE); // re-run: nothing to do
     expect(await predicates()).toBe(3);
+    // Its own tenant, so the probe row exists on a fresh database too.
     await h.runBypassed(
       qi,
-      'INSERT INTO dbo.ZzRlsProbe (TenantId) SELECT TOP (1) Id FROM dbo.Tenant ORDER BY Id;',
+      "IF NOT EXISTS (SELECT 1 FROM dbo.Tenant WHERE Code = 'zz-rls-probe') INSERT INTO dbo.Tenant (Code, Name) VALUES ('zz-rls-probe', N'Probe'); INSERT INTO dbo.ZzRlsProbe (TenantId) SELECT Id FROM dbo.Tenant WHERE Code = 'zz-rls-probe';",
     );
     await expect(h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe'])).rejects.toThrow(
       /Refusing to drop dbo\.ZzRlsProbe/,
@@ -194,6 +195,7 @@ describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
     await h.runBypassed(qi, 'DELETE FROM dbo.ZzRlsProbe;');
     await h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe']);
     expect(await h.tableExists(qi, 'dbo.ZzRlsProbe')).toBe(false);
+    await h.runBypassed(qi, "DELETE FROM dbo.Tenant WHERE Code = 'zz-rls-probe';");
   });
 
   test('every migration re-runs cleanly on a database holding tenant data', async () => {

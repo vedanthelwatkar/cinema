@@ -1035,7 +1035,6 @@ Table dbo.RefreshToken {
 
   indexes {
     (ExpiresAtUtc) [name: 'IX_RefreshToken_ExpiresAtUtc']
-    (FamilyId) [name: 'IX_RefreshToken_FamilyId']
     (FamilyId) [name: 'IX_RefreshToken_FamilyId_Live', note: 'where ([RevokedAtUtc] IS NULL); include TenantId']
     (ReplacedById) [name: 'IX_RefreshToken_ReplacedById', note: 'where ([ReplacedById] IS NOT NULL)']
     (TenantId, UserId) [name: 'IX_RefreshToken_TenantId_UserId']

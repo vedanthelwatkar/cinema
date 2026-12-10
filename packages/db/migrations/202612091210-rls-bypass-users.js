@@ -11,13 +11,22 @@
 // altered and the policy re-created with exactly the predicates it had (read from the catalog),
 // all in one XACT_ABORT transaction: no moment without RLS, and any error rolls back to the old
 // policy. Re-runnable: skipped once the function names cbp_system.
+//
+// Deploy note: dropping and re-creating the policy takes a schema lock on every tenant table.
+// Run it in a maintenance window with the services stopped; it gives up after 30 s of waiting
+// for locks (error 1222) and changes nothing, so it can simply be re-run.
 const { run, scalar } = require('../src/migrationHelpers');
 
 const definition = (qi) => scalar(qi, "SELECT OBJECT_DEFINITION(OBJECT_ID(N'sec.fn_tenant_predicate')) AS d");
 
 const SWAP_SQL = `SET XACT_ABORT ON;
+SET LOCK_TIMEOUT 30000;
 BEGIN TRY
   BEGIN TRANSACTION;
+  DECLARE @before INT = (
+    SELECT COUNT(*) FROM sys.security_predicates sp
+      JOIN sys.security_policies p ON p.object_id = sp.object_id
+     WHERE p.name = N'TenantPolicy' AND SCHEMA_NAME(p.schema_id) = N'sec');
   DECLARE @create NVARCHAR(MAX) = (
     SELECT N'CREATE SECURITY POLICY sec.TenantPolicy ' +
            STRING_AGG(CAST(
@@ -42,6 +51,12 @@ WHERE @TenantId = CAST(SESSION_CONTEXT(N''TenantId'') AS INT)
    OR (CAST(SESSION_CONTEXT(N''Bypass'') AS BIT) = 1
        AND (USER_NAME() IN (N''cbp_system'', N''cbp_migrator'') OR IS_MEMBER(N''db_owner'') = 1));');
   IF @create IS NOT NULL EXEC(@create);
+  -- The re-created policy must have exactly the predicates it had.
+  IF @before <> (
+    SELECT COUNT(*) FROM sys.security_predicates sp
+      JOIN sys.security_policies p ON p.object_id = sp.object_id
+     WHERE p.name = N'TenantPolicy' AND SCHEMA_NAME(p.schema_id) = N'sec' AND p.is_enabled = 1)
+    THROW 50004, N'Re-created sec.TenantPolicy does not match the old one; nothing changed.', 1;
   COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

@@ -49,6 +49,8 @@ pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHel
 | Index | `IX_<Table>_<Cols>` | `IX_Show_TenantId_CinemaId_BusinessDate` |
 | Unique | `UQ_<Table>_<Cols>` | `UQ_Cinema_TenantId_Code` |
 | Check | `CK_<Table>_<Col>` | `CK_Booking_Status` |
+| Trigger | `TR_<Table>_<Purpose>` | `TR_AuditLog_AppendOnly` |
+| Filtered index | `IX_`/`UQ_` name + a suffix naming the filter: `_Open`, `_Live`, `_Active`, `_Primary` | `UQ_TaxPolicy_TenantId_Scope_StateId_Open` |
 | Money | `<Name>Paise BIGINT` | `TotalPaise` |
 | UTC time | `<Name>AtUtc DATETIME2(3)` | `CreatedAtUtc` |
 | Local date | `DATE` | `BusinessDate` |
@@ -256,7 +258,7 @@ files with it. CI fails if they drift from the migrations.
 - Collation (Q22): use a Windows collation such as `Latin1_General_100_CI_AS`. Sequelize binds
   strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
   (`Code`, `Pan`, `Gstin`, `FilePath`) into scans. Enforced (A4.3): services check the
-  collation at boot (`assertCollation`); a `SQL_*` collation stops a production start and is a
+  collation at boot (`assertDatabase`, which also checks the logins); a `SQL_*` collation stops a production start and is a
   warning elsewhere. `make pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
   lookups also `CAST` their string parameters to the column type (one character wider for
   VARCHAR, so an over-long value finds nothing instead of a truncated match): idempotency keys,
@@ -285,6 +287,18 @@ files with it. CI fails if they drift from the migrations.
 - A new tenant table is added to `sec.TenantPolicy` in the **same** migration that creates it
   (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
+
+### Audit migrations that need a maintenance window
+
+- `202612091210-rls-bypass-users` drops and re-creates the security policy in one transaction
+  (`LOCK_TIMEOUT` 30 s): for that moment every tenant table is locked. Run it with the services
+  stopped, after `cbp_system` exists (`create-logins.sql`) and `DB_SYSTEM_USER` is set.
+- `202612091230-integrity-indexes` adds persisted `TenantKey` columns, which rewrite every `User`,
+  `RefreshToken` and `PasswordResetToken` row, and builds FKs that scan the token tables (purge
+  expired tokens first on a large database). Afterwards DML on those tables needs the default
+  `ANSI_NULLS`, `ANSI_PADDING`, `ANSI_WARNINGS`, `ARITHABORT`, `CONCAT_NULL_YIELDS_NULL` and
+  `QUOTED_IDENTIFIER` ON (indexed computed columns, filtered indexes). The `tedious` driver sets
+  them; `sqlcmd` needs `-I`.
 
 ## Querying rules (anti-N+1, anti-injection)
 
