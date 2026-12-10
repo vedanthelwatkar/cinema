@@ -132,11 +132,17 @@ describe('dropTablesIfEmpty / removeTenantRls', () => {
       return 1;
     });
     await h.dropTablesIfEmpty(qi, ['dbo.A']);
-    expect(ran).toEqual([
-      'SET XACT_ABORT ON; BEGIN TRANSACTION; ALTER SECURITY POLICY sec.TenantPolicy ' +
-        'DROP FILTER PREDICATE ON [dbo].[A], DROP BLOCK PREDICATE ON [dbo].[A] AFTER INSERT, ' +
+    expect(ran).toHaveLength(1);
+    const [batch] = ran;
+    expect(batch).toMatch(/^SET XACT_ABORT ON; BEGIN TRANSACTION;/);
+    // A4.17: rows are re-checked under an exclusive lock inside the same transaction
+    expect(batch).toMatch(
+      /WITH \(TABLOCKX, HOLDLOCK\);\nIF EXISTS \(SELECT 1 FROM sys\.partitions[^\n]*rows > 0\)\n\s*THROW 50002/,
+    );
+    expect(batch).toContain(
+      'ALTER SECURITY POLICY sec.TenantPolicy DROP FILTER PREDICATE ON [dbo].[A], DROP BLOCK PREDICATE ON [dbo].[A] AFTER INSERT, ' +
         'DROP BLOCK PREDICATE ON [dbo].[A] AFTER UPDATE; DROP TABLE [dbo].[A]; COMMIT TRANSACTION;',
-    ]);
+    );
   });
 
   test('the last table with predicates drops the policy; no policy = nothing to do', async () => {

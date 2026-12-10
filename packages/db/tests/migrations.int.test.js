@@ -157,3 +157,56 @@ describe('A1/A4.4: colour rules are replaced atomically, checked under Bypass', 
     expect(await def()).toMatch(/Latin1_General_BIN2/);
   });
 });
+
+describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
+  const h = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const PROBE = `CREATE TABLE dbo.ZzRlsProbe (
+    Id INT IDENTITY(1,1) NOT NULL,
+    TenantId INT NOT NULL,
+    CONSTRAINT PK_ZzRlsProbe PRIMARY KEY (Id),
+    CONSTRAINT FK_ZzRlsProbe_Tenant FOREIGN KEY (TenantId) REFERENCES dbo.Tenant (Id)
+  );`;
+  const predicates = async () =>
+    (
+      await db.query(
+        "SELECT COUNT(*) AS n FROM sys.security_predicates WHERE target_object_id = OBJECT_ID(N'dbo.ZzRlsProbe')",
+        { type: QueryTypes.SELECT },
+      )
+    )[0].n;
+
+  test('createTenantTable: the table arrives with its filter and both block predicates; down refuses rows', async () => {
+    const qi = db.getQueryInterface();
+    await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE);
+    await h.createTenantTable(qi, 'dbo.ZzRlsProbe', PROBE); // re-run: nothing to do
+    expect(await predicates()).toBe(3);
+    await h.runBypassed(
+      qi,
+      'INSERT INTO dbo.ZzRlsProbe (TenantId) SELECT TOP (1) Id FROM dbo.Tenant ORDER BY Id;',
+    );
+    await expect(h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe'])).rejects.toThrow(
+      /Refusing to drop dbo\.ZzRlsProbe/,
+    );
+    await h.runBypassed(qi, 'DELETE FROM dbo.ZzRlsProbe;');
+    await h.dropTablesIfEmpty(qi, ['dbo.ZzRlsProbe']);
+    expect(await h.tableExists(qi, 'dbo.ZzRlsProbe')).toBe(false);
+  });
+
+  test('every migration re-runs cleanly on a database holding tenant data', async () => {
+    const { createTenant } = require('../../../scripts/integration/fixtures');
+    const { initDb, closeDb } = require('@cbp/db');
+    const { testEnv } = require('../../../scripts/integration/migrator');
+    initDb(testEnv(), { logger: { info() {}, warn() {}, error() {}, debug() {} } });
+    try {
+      await createTenant('rerun');
+    } finally {
+      await closeDb();
+    }
+    const qi = db.getQueryInterface();
+    for (const m of list('migrations')) await m.mod.up(qi, Sequelize);
+  });
+});

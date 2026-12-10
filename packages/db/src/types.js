@@ -11,7 +11,8 @@ class DATETIME2 extends MssqlDate {
   }
   _stringify(date) {
     const d = date instanceof Date ? date : new Date(date);
-    return d.toISOString().replace('T', ' ').replace('Z', '');
+    // ISO 8601 with 'T' (A4.23): unambiguous under every DATEFORMAT/language setting.
+    return d.toISOString().replace('Z', '');
   }
 }
 DATETIME2.prototype.key = DATETIME2.key = 'DATETIME2';

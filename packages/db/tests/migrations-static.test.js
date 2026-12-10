@@ -92,6 +92,24 @@ describe('migrations: conventions', () => {
   (onMaster ? test : test.skip)('new migrations sort after every migration on origin/master', () => {
     expect(newerThanMaster(files, onMaster)).toEqual([]);
   });
+  // A4.5: a migration added after the helper existed creates tenant tables with createTenantTable
+  // (table + RLS in one transaction), never createTable followed by addTenantRls.
+  (onMaster ? test : test.skip)('new migrations create tenant tables with createTenantTable', () => {
+    for (const f of files.filter((x) => !onMaster.includes(x))) {
+      const sql = fs.readFileSync(path.join(dir, f), 'utf8');
+      for (const [, table, body] of sql.matchAll(/CREATE TABLE dbo\.\[?(\w+)\]? \(([\s\S]*?)\);`/g))
+        if (/\bTenantId INT\b/.test(body))
+          expect({
+            f,
+            table,
+            ok: new RegExp(`createTenantTable\\(\\s*qi,\\s*'dbo\\.${table}'`).test(sql),
+          }).toEqual({
+            f,
+            table,
+            ok: true,
+          });
+    }
+  });
   test('the stamp-order check flags a new file that sorts before master', () => {
     const master = ['202612091110-a.js', '202612091000-b.js'];
     expect(newerThanMaster([...master, '202612091200-ok.js'], master)).toEqual([]);
@@ -104,7 +122,9 @@ describe('migrations: conventions', () => {
       const tables = [...sql.matchAll(/CREATE TABLE dbo\.\[?(\w+)\]? \(([\s\S]*?)\);`/g)];
       for (const [, table, body] of tables) {
         if (/\bTenantId INT\b/.test(body))
-          expect(sql).toMatch(new RegExp(`addTenantRls\\(qi, 'dbo\\.${table}'`));
+          expect(sql).toMatch(
+            new RegExp(`(addTenantRls\\(qi, |createTenantTable\\(\\s*qi,\\s*)'dbo\\.${table}'`),
+          );
       }
     }
     expect(source('tenancy')).toMatch(/addTenantRls\(qi, 'dbo\.Tenant', 'Id'\)/);

@@ -8,14 +8,29 @@ async function keys(qi, sql) {
   return rows;
 }
 
+// Natural keys compare case-insensitively, as the database's unique keys do (A4.17): a row an
+// admin renamed only in case ("Sci-fi" → "Sci-Fi") is found, not inserted again (which the UQ
+// would refuse, failing the whole seed).
+const norm = (k) => (typeof k === 'string' ? k.toLowerCase() : k);
+
 async function insertMissing(qi, table, rows, existingSql, keyOf) {
-  const existing = new Set((await keys(qi, existingSql)).map(keyOf));
-  const missing = rows.filter((r) => !existing.has(keyOf(r)));
+  const existing = new Set((await keys(qi, existingSql)).map((r) => norm(keyOf(r))));
+  const missing = rows.filter((r) => !existing.has(norm(keyOf(r))));
   if (missing.length) await qi.bulkInsert(table, missing);
   return missing.length;
 }
 
-const idMap = async (qi, sql, keyCol) => new Map((await keys(qi, sql)).map((r) => [r[keyCol], r.Id]));
+class CaseInsensitiveMap extends Map {
+  get(k) {
+    return super.get(norm(k));
+  }
+  has(k) {
+    return super.has(norm(k));
+  }
+}
+
+const idMap = async (qi, sql, keyCol) =>
+  new CaseInsensitiveMap((await keys(qi, sql)).map((r) => [norm(r[keyCol]), r.Id]));
 
 module.exports = {
   async up(queryInterface) {

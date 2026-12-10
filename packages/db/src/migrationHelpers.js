@@ -163,9 +163,16 @@ async function dropTablesIfEmpty(qi, names) {
   for (const name of names) {
     if (!(await tableExists(qi, name))) continue;
     const rls = await rlsDropSql(qi, name);
+    const q = qualified(name).quoted;
+    // A4.17: the row check is repeated inside the DROP's transaction under an exclusive table
+    // lock, so a row inserted after the check above still stops the drop.
     await run(
       qi,
-      `SET XACT_ABORT ON; BEGIN TRANSACTION; ${rls || ''} DROP TABLE ${qualified(name).quoted}; COMMIT TRANSACTION;`,
+      `SET XACT_ABORT ON; BEGIN TRANSACTION;
+SELECT TOP (0) 1 AS x FROM ${q} WITH (TABLOCKX, HOLDLOCK);
+IF EXISTS (SELECT 1 FROM sys.partitions WHERE object_id = OBJECT_ID(N'${q}') AND index_id IN (0, 1) AND rows > 0)
+  THROW 50002, N'Refusing to drop ${name}: it holds rows. down() never drops data.', 1;
+${rls || ''} DROP TABLE ${q}; COMMIT TRANSACTION;`,
     );
   }
 }
@@ -188,6 +195,12 @@ WHERE ps.name = N'sec' AND p.name = N'TenantPolicy'
  * @param {string} [column] tenant column; 'Id' for dbo.Tenant
  */
 async function addTenantRls(qi, table, column = 'TenantId') {
+  const sql = await tenantRlsSql(qi, table, column);
+  if (sql) await run(qi, sql);
+}
+
+/** The statement adding `table`'s missing RLS predicates, or null when it has them all. */
+async function tenantRlsSql(qi, table, column = 'TenantId') {
   const t = qualified(table).quoted;
   const fn = `sec.fn_tenant_predicate(${ident(column)})`;
   const wanted = [
@@ -201,11 +214,44 @@ async function addTenantRls(qi, table, column = 'TenantId') {
     if (!policy || !(await exists(qi, PREDICATE_EXISTS_SQL, { table: oid(table), type: w.type, op: w.op })))
       missing.push(w.clause);
   }
-  if (!missing.length) return;
-  const sql = policy
+  if (!missing.length) return null;
+  return policy
     ? 'ALTER SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ';'
     : 'CREATE SECURITY POLICY sec.TenantPolicy ' + missing.join(', ') + ' WITH (STATE = ON);';
-  await run(qi, sql);
+}
+
+/**
+ * A4.5: create a tenant table and add its RLS predicates in ONE transaction, so no moment exists
+ * where the table is there without RLS. `ddl` is the static CREATE TABLE statement. If the table
+ * already exists (a re-run), only missing predicates are added. Use this for every new tenant
+ * table; indexes can follow with createIndex.
+ */
+async function createTenantTable(qi, name, ddl, column = 'TenantId') {
+  if (await tableExists(qi, name)) return addTenantRls(qi, name, column);
+  const rls = await tenantRlsSql(qi, name, column);
+  // The policy statement is compiled after the CREATE has run (EXEC), so it can name the table.
+  await run(
+    qi,
+    `SET XACT_ABORT ON; BEGIN TRANSACTION; ${ddl} EXEC(N'${rls.replace(/'/g, "''")}'); COMMIT TRANSACTION;`,
+  );
+}
+
+/**
+ * A4.16: rename an index, re-runnably. An earlier migration re-run after this one recreates the old
+ * name, so when both exist the old copy is dropped instead of keeping a duplicate. Names pass ident().
+ */
+async function renameIndex(qi, table, from, to) {
+  const q = qualified(table);
+  if (!(await indexExists(qi, table, from))) return;
+  if (await indexExists(qi, table, to)) await run(qi, `DROP INDEX ${ident(from)} ON ${q.quoted};`);
+  else {
+    ident(from);
+    ident(to);
+    await qi.sequelize.query("EXEC sp_rename @objname = :obj, @newname = :to, @objtype = N'INDEX';", {
+      replacements: { obj: `${q.schema}.${q.table}.${from}`, to },
+      type: QueryTypes.RAW,
+    });
+  }
 }
 
 /**
@@ -282,5 +328,7 @@ module.exports = {
   rowCount,
   dropTablesIfEmpty,
   addTenantRls,
+  createTenantTable,
+  renameIndex,
   removeTenantRls,
 };
