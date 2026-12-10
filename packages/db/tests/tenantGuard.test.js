@@ -255,6 +255,24 @@ describe('A3 / A1.2: includes, aggregates, increment', () => {
     });
   });
 
+  test('count and the aggregates check includes too (they skip the find hook)', async () => {
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(run(models.User, 'beforeCount', include(undefined))).rejects.toThrow(
+        /User\.count: included UserRole lacks TenantId/,
+      );
+      await expect(
+        run(models.User, 'beforeCount', { where: { TenantId: 1 }, include: [models.UserRole] }),
+      ).rejects.toThrow(/included UserRole/);
+      await expect(
+        run(models.User, 'beforeCount', { where: { TenantId: 1 }, include: [{ all: true }] }),
+      ).rejects.toThrow(/all: true/);
+      await expect(run(models.User, 'beforeCount', include({ TenantId: 1 }))).resolves.toBeUndefined();
+      await expect(models.User.sum('Id', include(undefined))).rejects.toThrow(
+        /User\.aggregate: included UserRole/,
+      );
+    });
+  });
+
   test('in a tenant transaction RLS filters includes, so none is required', async () => {
     await inScope({ tenantId: 1, system: false }, async () => {
       await expect(
