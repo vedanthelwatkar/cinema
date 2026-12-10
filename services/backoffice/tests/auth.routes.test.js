@@ -3,7 +3,8 @@ jest.mock('@cbp/db/system');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
-const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens } = require('./helpers');
+const { open } = require('@cbp/common/secretBox');
+const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens, SAME_ORIGIN } = require('./helpers');
 
 const PASSWORD = 'correct horse battery';
 const hash = bcrypt.hashSync(PASSWORD, 4);
@@ -26,8 +27,8 @@ let app;
 beforeEach(() => {
   app = makeApp();
   system.recordAuthAudit.mockResolvedValue();
-  system.completeLogin.mockResolvedValue(true);
-  system.recordLoginFailure.mockResolvedValue({ locked: false });
+  system.completeLogin.mockResolvedValue({ tokenVersion: 3 });
+  system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
   system.findPasswordResetUser.mockResolvedValue({ email: 'admin@a.test', tenantId: 10 });
 });
 
@@ -45,7 +46,7 @@ describe('POST /api/admin/auth/login', () => {
       user: { id: 1, tenantId: 10, isPlatformAdmin: false },
     });
     const claims = tokens.verifyAccess(res.body.accessToken, 'staff');
-    expect(claims).toMatchObject({ userId: 1, tenantId: 10, typ: 'staff' });
+    expect(claims).toMatchObject({ userId: 1, tenantId: 10, typ: 'staff', tokenVersion: 3 });
     const cookie = cookieOf(res);
     expect(cookie).toMatch(/^cbp_rt=[0-9a-f]{64};/);
     expect(cookie).toMatch(/HttpOnly/);
@@ -53,9 +54,27 @@ describe('POST /api/admin/auth/login', () => {
     expect(cookie).toMatch(/SameSite=Strict/);
     expect(cookie).toMatch(/Path=\/api\/admin\/auth/);
     expect(JSON.stringify(res.body)).not.toMatch(/PasswordHash|refresh/i);
-    expect(system.recordAuthAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'LOGIN_SUCCEEDED', tenantId: 10, userId: 1 }),
+    // A35: the success audit is written inside completeLogin's transaction.
+    expect(system.completeLogin).toHaveBeenCalledWith(
+      expect.objectContaining({ audit: expect.objectContaining({ requestId: expect.any(String) }) }),
     );
+    expect(system.recordAuthAudit).not.toHaveBeenCalled();
+    // A2.8: the family has an absolute end.
+    expect(system.completeLogin.mock.calls[0][0].familyMaxAgeSeconds).toBe(90 * 86400);
+  });
+
+  test('A2.10: a hash made at another cost is upgraded in the login compare-and-set', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow({ PasswordHash: bcrypt.hashSync(PASSWORD, 5) }));
+    const res = await request(app)
+      .post('/api/admin/auth/login')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(res.status).toBe(200);
+    const { newPasswordHash } = system.completeLogin.mock.calls[0][0];
+    expect(newPasswordHash).toMatch(/^\$2[aby]\$04\$/);
+    expect(bcrypt.compareSync(PASSWORD, newPasswordHash)).toBe(true);
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    await request(app).post('/api/admin/auth/login').send({ email: 'admin@a.test', password: PASSWORD });
+    expect(system.completeLogin.mock.calls[1][0].newPasswordHash).toBeNull();
   });
 
   test('400: invalid body', async () => {
@@ -65,7 +84,7 @@ describe('POST /api/admin/auth/login', () => {
   });
 
   test('401: unknown account and wrong password look identical, and both run bcrypt', async () => {
-    const spy = jest.spyOn(bcrypt, 'compare');
+    const spy = jest.spyOn(require('@cbp/common/auth/hashPool'), 'compareOnPool');
     system.findStaffForLogin.mockResolvedValueOnce(null);
     const unknown = await request(app)
       .post('/api/admin/auth/login')
@@ -79,14 +98,17 @@ describe('POST /api/admin/auth/login', () => {
     const strip = (b) => ({ ...b.error, requestId: undefined });
     expect(strip(unknown.body)).toEqual(strip(wrong.body));
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(system.recordLoginFailure).toHaveBeenCalledWith({ userId: 1, tenantId: 10 });
+    // A9 / A2.10: both count the attempt first, in the same kind of transaction.
+    expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: 1, tenantId: 10 });
+    expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: null, tenantId: null });
     expect(system.recordAuthAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'LOGIN_FAILED', tenantId: null }),
     );
   });
 
   test('401 while locked, even with the right password; no refresh token issued', async () => {
-    system.findStaffForLogin.mockResolvedValue(userRow({ IsLocked: 1 }));
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    system.beginLoginAttempt.mockResolvedValue({ allowed: false, lockedNow: false, repeated: false });
     const res = await request(app)
       .post('/api/admin/auth/login')
       .send({ email: 'admin@a.test', password: PASSWORD });
@@ -94,9 +116,81 @@ describe('POST /api/admin/auth/login', () => {
     expect(system.completeLogin).not.toHaveBeenCalled();
   });
 
+  test('A2.2: the attempt that locks the account is audited, and a repeat lock is logged as an error', async () => {
+    const { logger } = require('@cbp/common/logger');
+    const error = jest.spyOn(logger, 'error');
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    system.beginLoginAttempt.mockResolvedValue({ allowed: false, lockedNow: true, repeated: true });
+    const res = await request(app)
+      .post('/api/admin/auth/login')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(res.status).toBe(401);
+    expect(system.recordAuthAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ACCOUNT_LOCKED', details: { repeated: true } }),
+    );
+    expect(error).toHaveBeenCalledWith(
+      'account locked again within 24 h',
+      expect.objectContaining({ userId: 1 }),
+    );
+  });
+
+  test('A2.2: after a few failures one IP must wait; another IP is not affected; the DB counter is untouched', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const from = (ip) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send({ email: 'admin@a.test', password: 'not the password' });
+    for (let i = 0; i < 5; i += 1) expect((await from('10.0.0.1')).status).toBe(401);
+    const calls = system.beginLoginAttempt.mock.calls.length;
+    const throttled = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.0.1')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(throttled.status).toBe(401); // even the right password waits
+    expect(system.beginLoginAttempt.mock.calls.length).toBe(calls);
+    expect(system.recordAuthAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { reason: 'throttled' } }),
+    );
+    const other = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.0.2')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(other.status).toBe(200);
+  });
+
+  test('a retry while throttled does not lengthen the wait (adversarial review)', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const from = (password) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.1.1')
+        .send({ email: 'admin@a.test', password });
+    for (let i = 0; i < 5; i += 1) expect((await from('not the password')).status).toBe(401);
+    for (let i = 0; i < 3; i += 1) expect((await from(PASSWORD)).status).toBe(401); // throttled
+    await new Promise((r) => setTimeout(r, 1100)); // the first delay is 1 s, still
+    expect((await from(PASSWORD)).status).toBe(200);
+  });
+
+  test('a busy hash pool still costs the IP a throttle failure (adversarial review)', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    const pool = require('@cbp/common/auth/hashPool');
+    const busy = jest.spyOn(pool, 'compareOnPool').mockRejectedValue(new Error('pool full'));
+    const from = () =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.2.1')
+        .send({ email: 'admin@a.test', password: PASSWORD });
+    for (let i = 0; i < 5; i += 1) expect((await from()).status).toBe(500);
+    busy.mockRestore();
+    const counted = system.beginLoginAttempt.mock.calls.length;
+    expect((await from()).status).toBe(401); // throttled: the busy attempts counted
+    expect(system.beginLoginAttempt.mock.calls.length).toBe(counted);
+  });
+
   test('session only via the compare-and-set on the verified hash; losing it (reset/lock in between) → 401', async () => {
     system.findStaffForLogin.mockResolvedValue(userRow());
-    system.completeLogin.mockResolvedValue(false);
+    system.completeLogin.mockResolvedValue(null);
     const res = await request(app)
       .post('/api/admin/auth/login')
       .send({ email: 'admin@a.test', password: PASSWORD });
@@ -173,83 +267,146 @@ describe('POST /api/admin/auth/refresh', () => {
 
   test('200: rotates (new cookie, compare-and-set on the old token)', async () => {
     system.findRefreshToken.mockResolvedValue(live);
-    system.rotateRefreshToken.mockResolvedValue(6);
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    system.rotateRefreshToken.mockResolvedValue({ id: 6, tokenVersion: 2 });
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(200);
     expect(res.body.accessToken).toBeTruthy();
     const newCookie = cookieOf(res);
     expect(newCookie).toMatch(/^cbp_rt=[0-9a-f]{64};/);
     expect(newCookie).not.toContain(RT);
     expect(system.rotateRefreshToken).toHaveBeenCalledWith(
-      expect.objectContaining({ oldId: 5, familyId: 'fam', tenantId: 10, userId: 1 }),
+      expect.objectContaining({
+        oldId: 5,
+        familyId: 'fam',
+        tenantId: 10,
+        userId: 1,
+        familyMaxAgeSeconds: 90 * 86400,
+      }),
     );
+    expect(tokens.verifyAccess(res.body.accessToken, 'staff').tokenVersion).toBe(2);
   });
 
   test('401 without a cookie', async () => {
-    const res = await request(app).post('/api/admin/auth/refresh');
+    const res = await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN);
     expect(res.status).toBe(401);
   });
 
   test('reusing a rotated token revokes the whole family and is audited', async () => {
     system.findRefreshToken.mockResolvedValue({ ...live, IsRevoked: 1, RevokedReason: 'ROTATED' });
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
+    // The family dies with the user's access tokens; audited in the same transaction (A6, A35).
     expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
       familyId: 'fam',
       tenantId: 10,
+      userId: 1,
       reason: 'REUSE',
+      audit: expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
     });
-    expect(system.recordAuthAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
-    );
     expect(cookieOf(res)).toMatch(/^cbp_rt=;/);
   });
 
-  test('losing the rotation race is treated as reuse and audited', async () => {
+  test('losing the rotation race to another use of the token is reuse and audited', async () => {
     system.findRefreshToken.mockResolvedValue(live);
-    system.rotateRefreshToken.mockResolvedValue(null);
-    const res = await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`);
+    system.rotateRefreshToken.mockResolvedValue({ failed: 'REUSE' });
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(401);
+    // The family dies with the user's access tokens; audited in the same transaction (A6, A35).
     expect(system.revokeRefreshFamily).toHaveBeenCalledWith({
       familyId: 'fam',
       tenantId: 10,
+      userId: 1,
       reason: 'REUSE',
+      audit: expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
     });
-    expect(system.recordAuthAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'REFRESH_REUSE_DETECTED' }),
-    );
+  });
+
+  test('A15: deactivated or logged out meanwhile is not theft: no family revoke', async () => {
+    system.findRefreshToken.mockResolvedValue(live);
+    system.rotateRefreshToken.mockResolvedValueOnce({ failed: 'INACTIVE' });
+    const inactive = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
+    expect(inactive.status).toBe(403);
+    expect(inactive.body.error.code).toBe('ACCOUNT_INACTIVE');
+    system.rotateRefreshToken.mockResolvedValueOnce({ failed: 'GONE' });
+    const gone = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
+    expect(gone.status).toBe(401);
+    expect(system.revokeRefreshFamily).not.toHaveBeenCalled();
   });
 
   test('401 for an expired token; 403 for a deactivated user', async () => {
     system.findRefreshToken.mockResolvedValueOnce({ ...live, IsExpired: 1 });
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status).toBe(
-      401,
-    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
+    ).toBe(401);
     system.findRefreshToken.mockResolvedValueOnce({ ...live, UserStatus: 'INACTIVE' });
-    expect((await request(app).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status).toBe(
-      403,
-    );
+    expect(
+      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
+    ).toBe(403);
   });
 
   test('logout spam does not use up the refresh budget (separate limiters)', async () => {
     const limited = makeApp(makeEnv(), { logout: { limit: 1 } });
     system.revokeRefreshToken.mockResolvedValue(0);
-    await request(limited).post('/api/admin/auth/logout');
-    expect((await request(limited).post('/api/admin/auth/logout')).status).toBe(429);
+    await request(limited).post('/api/admin/auth/logout').set(SAME_ORIGIN);
+    expect((await request(limited).post('/api/admin/auth/logout').set(SAME_ORIGIN)).status).toBe(429);
     system.findRefreshToken.mockResolvedValue(live);
-    system.rotateRefreshToken.mockResolvedValue(6);
+    system.rotateRefreshToken.mockResolvedValue({ id: 6, tokenVersion: 0 });
     expect(
-      (await request(limited).post('/api/admin/auth/refresh').set('Cookie', `cbp_rt=${RT}`)).status,
+      (await request(limited).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
+        .status,
     ).toBe(200);
+  });
+});
+
+describe('A7: refresh and logout refuse cross-site form posts', () => {
+  test.each([
+    ['no Origin', { 'Content-Type': 'application/json' }],
+    ['another origin', { Origin: 'https://evil.example.test', 'Content-Type': 'application/json' }],
+    ['a form post', { Origin: SAME_ORIGIN.Origin, 'Content-Type': 'application/x-www-form-urlencoded' }],
+    ['text/plain', { Origin: SAME_ORIGIN.Origin, 'Content-Type': 'text/plain' }],
+  ])('%s → 403, nothing touched', async (_label, headers) => {
+    for (const route of ['refresh', 'logout']) {
+      const res = await request(app)
+        .post(`/api/admin/auth/${route}`)
+        .set(headers)
+        .set('Cookie', `cbp_rt=${RT}`);
+      expect(res.status).toBe(403);
+    }
+    expect(system.rotateRefreshToken).not.toHaveBeenCalled();
+    expect(system.revokeRefreshToken).not.toHaveBeenCalled();
   });
 });
 
 describe('POST /api/admin/auth/logout', () => {
   test('204, revokes the cookie token and clears the cookie', async () => {
     system.revokeRefreshToken.mockResolvedValue(1);
-    const res = await request(app).post('/api/admin/auth/logout').set('Cookie', `cbp_rt=${RT}`);
+    const res = await request(app)
+      .post('/api/admin/auth/logout')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
     expect(res.status).toBe(204);
-    expect(system.revokeRefreshToken).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/), 'LOGOUT');
+    expect(system.revokeRefreshToken).toHaveBeenCalledWith(
+      expect.stringMatching(/^[0-9a-f]{64}$/),
+      'LOGOUT',
+      expect.objectContaining({ action: 'LOGOUT' }), // A35: logout is audited
+    );
     expect(system.revokeRefreshToken.mock.calls[0][0]).not.toBe(RT); // stored hashed
     expect(cookieOf(res)).toMatch(/^cbp_rt=;/);
   });
@@ -278,8 +435,29 @@ describe('forgot / reset password', () => {
     expect(system.createPasswordReset).toHaveBeenCalledTimes(1);
     const arg = system.createPasswordReset.mock.calls[0][0];
     expect(arg).toMatchObject({ userId: 1, tenantId: 10, ttlMinutes: 30, to: 'admin@a.test' });
-    expect(arg.payload.resetUrl).toMatch(/\/reset-password\?token=[0-9a-f]{64}$/);
-    expect(arg.payload.resetUrl).not.toContain(arg.tokenHash); // only the hash is stored
+    const payload = JSON.parse(arg.payloadJson); // no key in this env: plain
+    expect(payload.resetUrl).toMatch(/\/reset-password\?token=[0-9a-f]{64}$/);
+    expect(payload.resetUrl).not.toContain(arg.tokenHash); // only the hash is stored
+  });
+
+  test('A10: with an encryption key the queued link is sealed (AES-256-GCM)', async () => {
+    const KEY = 'ef'.repeat(32);
+    const sealedApp = makeApp(makeEnv({ CREDENTIALS_ENCRYPTION_KEY: KEY }));
+    system.findUserForPasswordReset.mockResolvedValue({
+      Id: 1,
+      TenantId: 10,
+      Email: 'admin@a.test',
+      Name: 'A',
+      Status: 'ACTIVE',
+      TenantStatus: 'ACTIVE',
+    });
+    system.createPasswordReset.mockResolvedValue(true);
+    await request(sealedApp).post('/api/admin/auth/forgot-password').send({ email: 'admin@a.test' });
+    await new Promise((r) => setImmediate(r));
+    const { payloadJson } = system.createPasswordReset.mock.calls[0][0];
+    expect(payloadJson).toMatch(/^gcm1:/);
+    expect(payloadJson).not.toMatch(/token|reset-password/);
+    expect(JSON.parse(open(payloadJson, KEY)).resetUrl).toMatch(/token=[0-9a-f]{64}$/);
   });
 
   test('forgot-password answers before the account lookup finishes (no timing oracle)', async () => {
@@ -328,8 +506,9 @@ describe('forgot / reset password', () => {
     expect(tenantId).toBe(10); // consumed in the token's tenant transaction (D13)
     expect(newPasswordHash).toMatch(/^\$2[aby]\$/);
     expect(tokenHash).not.toBe(RT);
-    expect(system.recordAuthAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'PASSWORD_RESET' }),
+    // A35: audited inside the consuming transaction.
+    expect(system.consumePasswordReset.mock.calls[0][0].audit).toEqual(
+      expect.objectContaining({ requestId: expect.any(String) }),
     );
   });
 
@@ -372,14 +551,38 @@ describe('GET /api/admin/auth/me', () => {
   });
 
   test('a token whose tid does not match the user is rejected (tenant comes from the DB, not the token alone)', async () => {
-    const t = tokens.signAccess({ userId: 1, tenantId: 20, typ: 'staff', aud: 'staff' }).token;
+    const t = tokens.signAccess({
+      userId: 1,
+      tenantId: 20,
+      typ: 'staff',
+      aud: 'staff',
+      tokenVersion: 0,
+    }).token;
     expect((await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${t}`)).status).toBe(
       401,
     );
   });
 
-  test('a customer-audience token cannot call staff routes', async () => {
-    const t = tokens.signAccess({ userId: 1, tenantId: 10, typ: 'customer', aud: 'customer' }).token;
+  test('a customer-audience token cannot call staff routes (A2.3: its own key pair)', async () => {
+    const { generateKeyPairSync } = require('node:crypto');
+    const { createTokenService } = require('@cbp/common/auth/tokens');
+    const cust = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const booking = createTokenService({
+      audiences: { customer: { privateKey: cust.privateKey, publicKey: cust.publicKey } },
+      issuer: 'cbp',
+      accessTtlSeconds: 900,
+    });
+    const t = booking.signAccess({
+      userId: 1,
+      tenantId: 10,
+      typ: 'customer',
+      aud: 'customer',
+      tokenVersion: 0,
+    }).token;
     expect((await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${t}`)).status).toBe(
       401,
     );

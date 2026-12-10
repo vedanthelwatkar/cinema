@@ -1,20 +1,23 @@
 'use strict';
 // sequelize-cli configuration. Migrations/seeders run with the DDL login (cbp_migrator),
 // never the app login, and never at service boot.
-const fs = require('node:fs');
 const path = require('node:path');
-const { loadEnv, parts } = require('@cbp/common/env');
+const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
 const Joi = require('joi');
 
-const envFile = path.resolve(__dirname, '..', '.env');
-if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+loadDotEnv(path.resolve(__dirname, '..', '.env'));
 
 const migration = {
   DB_MIGRATION_USER: Joi.string().required(),
   DB_MIGRATION_PASSWORD: Joi.string().required(),
 };
 const { DB_USER, DB_PASSWORD, DB_SYSTEM_USER, DB_SYSTEM_PASSWORD, ...dbParts } = parts.db; // eslint-disable-line no-unused-vars
-const env = loadEnv([{ NODE_ENV: parts.base.NODE_ENV }, dbParts, migration]);
+// NODE_ENV only picks the config block below: a migration run needn't set it (the services must).
+const env = loadEnv([
+  { NODE_ENV: parts.base.NODE_ENV.optional().default('development') },
+  dbParts,
+  migration,
+]);
 
 const config = {
   dialect: 'mssql',

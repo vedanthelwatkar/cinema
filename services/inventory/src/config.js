@@ -1,13 +1,11 @@
 'use strict';
 // Validated configuration for the inventory service. Read config only through this module.
-const fs = require('node:fs');
 const path = require('node:path');
-const { loadEnv, parts } = require('@cbp/common/env');
+const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
 
 function loadConfig(source) {
   if (!source) {
-    const envFile = path.resolve(__dirname, '..', '.env');
-    if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+    loadDotEnv(path.resolve(__dirname, '..', '.env'));
   }
   return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.upload], source || process.env);
 }

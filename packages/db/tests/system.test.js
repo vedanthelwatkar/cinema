@@ -39,7 +39,8 @@ const tenantWrites = [
         ttlSeconds: 60,
       }),
   ],
-  ['recordLoginFailure', () => system.recordLoginFailure({ userId: 1, tenantId: 10 })],
+  ['beginLoginAttempt', () => system.beginLoginAttempt({ userId: 1, tenantId: 10 })],
+  ['clearLoginFailures', () => system.clearLoginFailures({ userId: 1, tenantId: 10 })],
   [
     'rotateRefreshToken',
     () =>
@@ -66,7 +67,7 @@ const tenantWrites = [
         tokenHash: 't',
         ttlMinutes: 30,
         to: 'a@b.c',
-        payload: {},
+        payloadJson: '{}',
       }),
   ],
   ['recordAuthAudit', () => system.recordAuthAudit({ tenantId: 10, userId: 1, action: 'X' })],

@@ -14,7 +14,8 @@
  */
 function createFakeDb(specs, opts = {}) {
   const assoc = opts.assoc || {};
-  const { Op, UniqueConstraintError, QueryTypes } = require('sequelize');
+  const { Op, UniqueConstraintError, QueryTypes, literal } = require('sequelize');
+  const Literal = literal('x').constructor;
   const calls = { n: 0 };
   const log = [];
   const note = (model, op, opts) => log.push({ model, op, hint: (opts && opts.tableHint) || null });
@@ -157,8 +158,15 @@ function createFakeDb(specs, opts = {}) {
         note(name, 'update');
         const hit = rows.filter((r) => matches(r, where));
         for (const r of hit) {
-          clash({ ...r, ...values }, r);
-          Object.assign(r, values, { RowVersion: nextRv(), UpdatedAtUtc: new Date() });
+          // literal('<Col> + 1') (TokenVersion bumps) is evaluated against the row.
+          const applied = Object.fromEntries(
+            Object.entries(values).map(([k, v]) => {
+              const m = v instanceof Literal && /^(\w+) \+ (\d+)$/.exec(String(v.val));
+              return [k, m ? Number(r[m[1]] || 0) + Number(m[2]) : v];
+            }),
+          );
+          clash({ ...r, ...applied }, r);
+          Object.assign(r, applied, { RowVersion: nextRv(), UpdatedAtUtc: new Date() });
         }
         return [hit.length];
       },
@@ -196,6 +204,7 @@ function createFakeDb(specs, opts = {}) {
   }
   return {
     Op,
+    literal,
     QueryTypes,
     UniqueConstraintError,
     __calls: calls,

@@ -7,6 +7,7 @@ const { routeTable, pageOf } = require('../http/routeTable');
 const { createUsersService } = require('../services/users.service');
 const { createRolesService } = require('../services/roles.service');
 const v = require('../validators/users.validators');
+const { userWriteLimiter } = require('@cbp/common/rateLimiters');
 
 const U = MODULES.Users;
 const R = MODULES.Roles;
@@ -54,6 +55,7 @@ function userTable(service) {
         perm: [U, edit],
         schema: v.users.create,
         operationId: 'createUser',
+        limit: true,
         summary:
           'Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide',
         response: 'UserDetail',
@@ -66,6 +68,7 @@ function userTable(service) {
         perm: [U, edit],
         schema: v.users.update,
         operationId: 'updateUser',
+        limit: true,
         summary: 'Update name, email, mobile; send rowVersion',
         response: 'UserDetail',
         conflict: 'STALE_WRITE or DUPLICATE (email)',
@@ -254,8 +257,12 @@ const SCHEMAS = {
   RolePage: pageOf('Role'),
 };
 
-function mountUsersAndRoles(app, { authenticate, tenantContext, env }) {
-  userTable(createUsersService({ env })).mount(app, { authenticate, tenantContext });
+function mountUsersAndRoles(app, { authenticate, tenantContext, env, limits = {} }) {
+  userTable(createUsersService({ env })).mount(app, {
+    authenticate,
+    tenantContext,
+    limiter: userWriteLimiter(limits.userWrites),
+  });
   roleTable(createRolesService()).mount(app, { authenticate, tenantContext });
 }
 

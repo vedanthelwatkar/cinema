@@ -1,6 +1,7 @@
 'use strict';
 // Joi-validated configuration. Each service composes the parts it needs and calls
 // loadEnv() once at boot; a bad or missing variable fails the boot with a clear list.
+const fs = require('node:fs');
 const path = require('node:path');
 const Joi = require('joi');
 
@@ -13,6 +14,12 @@ function durationToSeconds(value) {
 }
 
 const duration = () => Joi.string().pattern(DURATION, 'duration like 15m, 30d');
+/** A duration between min and max seconds (A2.8: a 0s or 30-day access token is a config bug). */
+const boundedDuration = (min, max) =>
+  duration().custom((v, h) => {
+    const s = durationToSeconds(v);
+    return s >= min && s <= max ? v : h.message(`{{#label}} must be between ${min}s and ${max}s`);
+  });
 const absolutePath = () =>
   Joi.string().custom((v, h) => (path.isAbsolute(v) ? v : h.error('any.invalid')), 'absolute path');
 const isProd = (field) => Joi.when('NODE_ENV', { is: 'production', then: field });
@@ -24,9 +31,17 @@ const underStale = () =>
     .min(1000)
     .max(Joi.ref('IDEMPOTENCY_STALE_SECONDS', { adjust: (s) => Math.floor((s * 1000) / 3) }));
 
+/** A variable that was renamed: refuse it at boot so a stale config doesn't half-work. */
+const renamed = (to) =>
+  Joi.any()
+    .forbidden()
+    .messages({ 'any.unknown': `{#label} was renamed to ${to} (A2.3)` });
+
 const parts = {
   base: {
-    NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
+    // No default (A2.5): a production deploy that forgot it must not run with development rules
+    // (no CORS or encryption-key checks, debug logging).
+    NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
     PORT: Joi.number().integer().min(1).max(65535).required(),
     LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'http', 'debug').default('info'),
     // Number of trusted reverse-proxy hops (req.ip). Node ports must not be exposed directly.
@@ -69,23 +84,50 @@ const parts = {
     DB_ENCRYPT: Joi.boolean().default(true),
     DB_TRUST_SERVER_CERTIFICATE: Joi.boolean().default(false),
   },
+  // A2.3: one key pair per audience. Every service verifies staff tokens; only backoffice holds
+  // the staff private key; only booking holds the customer pair. *_PREVIOUS_PUBLIC_KEY_PATH keeps
+  // tokens signed by the old key valid during a rotation (remove it after ACCESS_TOKEN_TTL).
   jwtVerify: {
-    JWT_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_STAFF_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_STAFF_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
+    JWT_PUBLIC_KEY_PATH: renamed('JWT_STAFF_PUBLIC_KEY_PATH'),
     JWT_ISSUER: Joi.string().max(100).default('cbp'),
-    ACCESS_TOKEN_TTL: duration().default('15m'),
+    ACCESS_TOKEN_TTL: boundedDuration(60, 3600).default('15m'),
   },
-  jwtSign: {
-    JWT_PRIVATE_KEY_PATH: Joi.string().required(),
-    REFRESH_TOKEN_TTL: duration().default('30d'),
+  staffSigning: {
+    JWT_STAFF_PRIVATE_KEY_PATH: Joi.string().required(),
+    JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
+  },
+  customerKeys: {
+    JWT_CUSTOMER_PRIVATE_KEY_PATH: Joi.string().required(),
+    JWT_CUSTOMER_PUBLIC_KEY_PATH: Joi.string().required(),
+    JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
+    JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
+  },
+  // Services that log people in: refresh sessions, password hashing, emailed links.
+  sessions: {
+    REFRESH_TOKEN_TTL: boundedDuration(3600, 90 * 86400).default('30d'),
+    // A refresh family (one login) ends this long after the login, however often it rotates.
+    REFRESH_FAMILY_MAX_AGE: boundedDuration(86400, 365 * 86400).default('90d'),
     // 12 everywhere except tests, which may lower it for speed.
     BCRYPT_COST: Joi.number()
       .integer()
       .max(15)
       .default(12)
       .when('NODE_ENV', { is: 'test', then: Joi.number().min(4), otherwise: Joi.number().min(12) }),
-    ADMIN_APP_URL: Joi.string()
-      .uri({ scheme: ['http', 'https'] })
-      .default('http://localhost:5174'),
+    // bcrypt runs on this many worker threads (A42); more queued than BCRYPT_MAX_QUEUE → 503.
+    BCRYPT_THREADS: Joi.number().integer().min(1).max(16).default(2),
+    BCRYPT_MAX_QUEUE: Joi.number().integer().min(1).max(1000).default(64),
+    // Reset and invite links point here (A11): https and explicit in production.
+    ADMIN_APP_URL: Joi.when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string()
+        .uri({ scheme: ['https'] })
+        .required(),
+      otherwise: Joi.string()
+        .uri({ scheme: ['http', 'https'] })
+        .default('http://localhost:5174'),
+    }),
   },
   upload: {
     UPLOAD_ROOT: absolutePath().required(),
@@ -125,8 +167,15 @@ function loadEnv(schemaParts, source = process.env) {
   }
   const picked = {};
   for (const k of Object.keys(keys)) if (value[k] !== undefined) picked[k] = value[k];
-  for (const k of ['ACCESS_TOKEN_TTL', 'REFRESH_TOKEN_TTL']) {
+  for (const k of ['ACCESS_TOKEN_TTL', 'REFRESH_TOKEN_TTL', 'REFRESH_FAMILY_MAX_AGE']) {
     if (picked[k]) picked[`${k}_SECONDS`] = durationToSeconds(picked[k]);
+  }
+  if (picked.REFRESH_FAMILY_MAX_AGE_SECONDS < picked.REFRESH_TOKEN_TTL_SECONDS) {
+    const err = new Error(
+      'Invalid environment configuration:\n - "REFRESH_FAMILY_MAX_AGE" must be at least REFRESH_TOKEN_TTL',
+    );
+    err.code = 'INVALID_ENV';
+    throw err;
   }
   picked.CORS_ALLOWED_ORIGINS_LIST = (picked.CORS_ALLOWED_ORIGINS || '')
     .split(',')
@@ -135,4 +184,16 @@ function loadEnv(schemaParts, source = process.env) {
   return Object.freeze(picked);
 }
 
-module.exports = { parts, loadEnv, durationToSeconds };
+/**
+ * Load a development .env file into process.env, never in production (A14): there every
+ * variable comes from the real environment, and a stray file must not fill the gaps.
+ * @param {string} file absolute path
+ * @returns {boolean} whether the file was read
+ */
+function loadDotEnv(file) {
+  if (process.env.NODE_ENV === 'production' || !fs.existsSync(file)) return false;
+  process.loadEnvFile(file);
+  return true;
+}
+
+module.exports = { parts, loadEnv, loadDotEnv, durationToSeconds };

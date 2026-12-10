@@ -6,12 +6,11 @@
 // shell history and process listings.
 const readline = require('node:readline');
 const Joi = require('joi');
-const { loadEnv, parts } = require('@cbp/common/env');
+const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
 const { configureLogger } = require('@cbp/common/logger');
 const { passwordProblems, hashPassword } = require('@cbp/common/auth/passwords');
 const { initDb, closeDb, withSystemContext, getModels, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const fs = require('node:fs');
 const path = require('node:path');
 
 if (process.argv.length > 2) {
@@ -36,12 +35,11 @@ function ask(question, { hidden = false } = {}) {
 }
 
 async function main() {
-  const envFile = path.resolve(__dirname, '..', '.env');
-  if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+  loadDotEnv(path.resolve(__dirname, '..', '.env'));
   const env = loadEnv([
     { NODE_ENV: parts.base.NODE_ENV, LOG_LEVEL: parts.base.LOG_LEVEL },
     parts.db,
-    { BCRYPT_COST: parts.jwtSign.BCRYPT_COST },
+    { BCRYPT_COST: parts.sessions.BCRYPT_COST },
   ]);
   const logger = configureLogger(env, 'create-platform-admin');
 
@@ -51,7 +49,7 @@ async function main() {
     process.env.PLATFORM_ADMIN_PASSWORD || (await ask('Password (not shown): ', { hidden: true }));
 
   const { error } = Joi.object({
-    email: Joi.string().email({ tlds: false }).max(254).required(),
+    email: Joi.string().email({ tlds: false, allowUnicode: false }).max(254).required(), // same rule as login (A17)
     name: Joi.string().min(2).max(150).required(),
   }).validate({ email, name });
   if (error) throw new Error(error.message);

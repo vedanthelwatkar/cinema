@@ -8,9 +8,12 @@ const {
   hashPassword,
   verifyPassword,
   dummyHash,
+  hashCost,
   MAX_BYTES,
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
+const { buildResetLink, RESET_TTL_MINUTES } = require('./resetLinks');
+const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
 const {
   UnauthenticatedError,
   ForbiddenError,
@@ -21,34 +24,58 @@ const {
 const { logger } = require('@cbp/common/logger');
 const { PRINCIPAL_TYPES } = require('@cbp/common/constants');
 
-const RESET_TTL_MINUTES = 30;
 const INVALID_LOGIN = 'Invalid email or password.';
 
 /**
  * @param {object} deps
  * @param {{ signAccess: Function }} deps.tokens
- * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS, ADMIN_APP_URL, NODE_ENV)
+ * @param {object} [deps.throttle] per (account, IP) login delay (A2.2); tests pass their own
+ * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS,
+ *   REFRESH_FAMILY_MAX_AGE_SECONDS, ADMIN_APP_URL, NODE_ENV)
  */
-function createAuthService({ tokens, env }) {
+function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
+  const familyMaxAge = env.REFRESH_FAMILY_MAX_AGE_SECONDS;
 
-  function issueAccess(user) {
+  function issueAccess(user, tokenVersion) {
     return tokens.signAccess({
       userId: user.Id,
       tenantId: user.TenantId === undefined ? null : user.TenantId,
       typ: PRINCIPAL_TYPES.STAFF,
       aud: PRINCIPAL_TYPES.STAFF,
+      tokenVersion,
     });
   }
 
   async function login({ email, password }, meta) {
+    // A2.2: one IP gets a few free failures per account, then a doubling delay (in memory).
+    const throttleKey = throttle.keyOf(email, meta.ip);
+    const gate = throttle.check(throttleKey);
     const user = await system.findStaffForLogin(email);
+    // A9: the attempt is counted before the password is checked (unknown accounts run the same
+    // kind of transaction, A2.10). A throttled IP doesn't count against the account.
+    const attempt = gate.allowed
+      ? await system.beginLoginAttempt({
+          userId: user ? user.Id : null,
+          tenantId: user ? user.TenantId : null,
+        })
+      : { allowed: false, lockedNow: false, repeated: false };
     // bcrypt ignores bytes past 72: such a password can never be the stored one, so refuse it
-    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown
-    // accounts and over-long passwords take as long as wrong passwords.
+    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown,
+    // locked and throttled accounts and over-long passwords take as long as wrong passwords.
     const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
-    const hash = user && !tooLong ? user.PasswordHash : dummyHash(env.BCRYPT_COST);
-    const ok = (await verifyPassword(password, hash)) && !tooLong;
+    const usable = user && !tooLong && gate.allowed && attempt.allowed;
+    const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
+    let verified;
+    try {
+      verified = await verifyPassword(password, hash, env.BCRYPT_COST);
+    } catch (err) {
+      // e.g. 503 SERVICE_BUSY from a full hash pool: the attempt was counted, so it costs this
+      // IP a throttle failure too (otherwise a busy pool makes counted attempts free).
+      if (gate.allowed) throttle.fail(throttleKey);
+      throw err;
+    }
+    const ok = verified && usable;
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,
@@ -58,20 +85,28 @@ function createAuthService({ tokens, env }) {
         ip: meta.ip,
         requestId: meta.requestId,
       });
+    const refuse = async (reason) => {
+      // A retry while throttled isn't another failure: it would double the wait for everyone
+      // behind the same address (adversarial review).
+      if (reason !== 'throttled') throttle.fail(throttleKey);
+      await audit('LOGIN_FAILED', { reason });
+      throw new UnauthenticatedError(INVALID_LOGIN);
+    };
 
-    if (!user) {
-      await audit('LOGIN_FAILED', { reason: 'unknown_account' });
-      throw new UnauthenticatedError(INVALID_LOGIN);
+    if (attempt.lockedNow) {
+      // An account lock is either a real user forgetting or an attack from many addresses.
+      const log = attempt.repeated ? logger.error : logger.warn;
+      log.call(logger, attempt.repeated ? 'account locked again within 24 h' : 'account locked', {
+        userId: user.Id,
+        tenantId: user.TenantId,
+        requestId: meta.requestId,
+      });
+      await audit('ACCOUNT_LOCKED', { repeated: attempt.repeated });
     }
-    if (user.IsLocked) {
-      await audit('LOGIN_FAILED', { reason: 'locked' });
-      throw new UnauthenticatedError(INVALID_LOGIN);
-    }
-    if (!ok) {
-      const { locked } = await system.recordLoginFailure({ userId: user.Id, tenantId: user.TenantId });
-      await audit('LOGIN_FAILED', { reason: 'bad_password', locked });
-      throw new UnauthenticatedError(INVALID_LOGIN);
-    }
+    if (!gate.allowed) await refuse('throttled');
+    if (!user) await refuse('unknown_account');
+    if (!attempt.allowed) await refuse('locked');
+    if (!ok) await refuse('bad_password');
     if (user.Status !== 'ACTIVE' || (!user.IsPlatformAdmin && user.TenantStatus !== 'ACTIVE')) {
       // Same 401 as a wrong password: a distinct answer would confirm the password is right.
       await audit('LOGIN_FAILED', { reason: 'inactive' });
@@ -79,22 +114,29 @@ function createAuthService({ tokens, env }) {
     }
 
     const refresh = newOpaqueToken();
+    // A2.10: a hash made at another cost is replaced by one at the configured cost, in the same
+    // compare-and-set that starts the session.
+    const newPasswordHash =
+      hashCost(user.PasswordHash) === env.BCRYPT_COST ? null : await hashPassword(password, env.BCRYPT_COST);
     const completed = await system.completeLogin({
       userId: user.Id,
       tenantId: user.TenantId,
       passwordHashRead: user.PasswordHash,
+      newPasswordHash,
       tokenHash: refresh.hash,
       familyId: randomUUID(),
       ttlSeconds: refreshTtl,
+      familyMaxAgeSeconds: familyMaxAge,
+      audit: { ip: meta.ip, requestId: meta.requestId },
     });
     if (!completed) {
-      // Between our read and now: locked by concurrent failures, deactivated, or the password
-      // was reset. No session is created.
+      // Between our read and now: locked by concurrent failures, deactivated (user or tenant),
+      // or the password was reset. No session is created.
       await audit('LOGIN_FAILED', { reason: 'changed_concurrently' });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
-    await audit('LOGIN_SUCCEEDED');
-    const access = issueAccess(user);
+    throttle.succeed(throttleKey);
+    const access = issueAccess(user, completed.tokenVersion);
     return {
       refreshToken: refresh.raw,
       body: {
@@ -117,17 +159,8 @@ function createAuthService({ tokens, env }) {
     const row = await system.findRefreshToken(sha256(rawToken));
     if (!row) throw new UnauthenticatedError();
     if (row.IsRevoked) {
-      if (row.RevokedReason === 'ROTATED') {
-        // An already-rotated token came back: assume theft, kill the whole family.
-        await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
-        await system.recordAuthAudit({
-          tenantId: row.TenantId,
-          userId: row.UserId,
-          action: 'REFRESH_REUSE_DETECTED',
-          ip: meta.ip,
-          requestId: meta.requestId,
-        });
-      }
+      // An already-rotated token came back: assume theft, kill the whole family.
+      if (row.RevokedReason === 'ROTATED') await revokeForReuse(row, meta);
       throw new UnauthenticatedError();
     }
     if (row.IsExpired) throw new UnauthenticatedError();
@@ -142,55 +175,64 @@ function createAuthService({ tokens, env }) {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
     const next = newOpaqueToken();
-    const newId = await system.rotateRefreshToken({
+    const rotated = await system.rotateRefreshToken({
       oldId: row.Id,
       tenantId: row.TenantId,
       userId: row.UserId,
       familyId: row.FamilyId,
       newTokenHash: next.hash,
       ttlSeconds: refreshTtl,
+      familyMaxAgeSeconds: familyMaxAge,
     });
-    if (!newId) {
-      // Lost a compare-and-set race: the same token was used twice concurrently → reuse.
-      await system.revokeRefreshFamily({ familyId: row.FamilyId, tenantId: row.TenantId, reason: 'REUSE' });
-      await system.recordAuthAudit({
-        tenantId: row.TenantId,
-        userId: row.UserId,
-        action: 'REFRESH_REUSE_DETECTED',
-        ip: meta.ip,
-        requestId: meta.requestId,
-      });
-      throw new UnauthenticatedError();
-    }
-    const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId });
+    // A15: deactivated meanwhile is not theft; neither is a logout or reset that got there
+    // first. Only a token that was already rotated (used twice) revokes the family.
+    if (rotated.failed === 'INACTIVE')
+      throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
+    if (rotated.failed === 'REUSE') await revokeForReuse(row, meta);
+    if (rotated.failed) throw new UnauthenticatedError();
+    const access = issueAccess({ Id: row.UserId, TenantId: row.TenantId }, rotated.tokenVersion);
     return {
       refreshToken: next.raw,
       body: { accessToken: access.token, tokenType: 'Bearer', expiresIn: access.expiresIn },
     };
   }
 
-  async function logout(rawToken) {
+  function revokeForReuse(row, meta) {
+    return system.revokeRefreshFamily({
+      familyId: row.FamilyId,
+      tenantId: row.TenantId,
+      userId: row.UserId,
+      reason: 'REUSE',
+      audit: { action: 'REFRESH_REUSE_DETECTED', ip: meta.ip, requestId: meta.requestId },
+    });
+  }
+
+  /** Revokes the cookie's family and the user's access tokens; audited (A35). */
+  async function logout(rawToken, meta = {}) {
     if (rawToken && /^[0-9a-f]{64}$/.test(rawToken))
-      await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT');
+      await system.revokeRefreshToken(sha256(rawToken), 'LOGOUT', {
+        action: 'LOGOUT',
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
   }
 
   async function issueReset(email, meta) {
     const user = await system.findUserForPasswordReset(email);
     if (!user || user.Status !== 'ACTIVE' || (user.TenantId !== null && user.TenantStatus !== 'ACTIVE'))
       return;
-    const token = newOpaqueToken();
-    const resetUrl = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/reset-password?token=${token.raw}`;
+    const link = buildResetLink(env, { name: user.Name, templateKey: 'PASSWORD_RESET' });
     const queued = await system.createPasswordReset({
       userId: user.Id,
       tenantId: user.TenantId,
-      tokenHash: token.hash,
-      ttlMinutes: RESET_TTL_MINUTES,
+      tokenHash: link.tokenHash,
+      ttlMinutes: link.ttlMinutes,
       to: user.Email,
-      payload: { name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES },
+      payloadJson: link.payloadJson,
     });
     if (queued && env.NODE_ENV === 'development') {
       // D18: no email worker until Week 5. Development only.
-      logger.debug('password reset link (development only)', { link: resetUrl, requestId: meta.requestId });
+      logger.debug('password reset link (development only)', { link: link.url, requestId: meta.requestId });
     }
   }
 
@@ -222,16 +264,10 @@ function createAuthService({ tokens, env }) {
       tokenHash,
       tenantId: holder.tenantId,
       newPasswordHash: hash,
+      audit: { ip: meta.ip, requestId: meta.requestId },
     });
     if (!result)
       throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
-    await system.recordAuthAudit({
-      tenantId: result.tenantId,
-      userId: result.userId,
-      action: 'PASSWORD_RESET',
-      ip: meta.ip,
-      requestId: meta.requestId,
-    });
     return { message: 'Password updated. Sign in again on every device.' };
   }
 

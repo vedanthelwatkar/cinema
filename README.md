@@ -16,7 +16,7 @@ reporting, partner) on one Microsoft SQL Server database.
 ```bash
 npm install
 cp services/booking/.env.example services/booking/.env   # repeat per service; loaded by the dev scripts
-npm run keys:generate      # dev RS256 key pair into ./.keys (gitignored)
+npm run keys:generate      # dev RS256 key pairs (staff, customer) into ./.keys (gitignored)
 npm run db:migrate
 npm run db:seed
 make dev                   # all five API services; Ctrl-C stops them all

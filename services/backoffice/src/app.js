@@ -10,10 +10,11 @@
 //   /api/admin/movies              — movies and their tabs (classification, credits, distributors, media, …)
 //   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
-const { createTokenService } = require('@cbp/common/auth/tokens');
+const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
 const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
 const { loginLimiter } = require('@cbp/common/rateLimiters');
+const { sameOriginOnly } = require('@cbp/common/http/sameOrigin');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthController } = require('./controllers/auth.controller');
 const { createAuthRouter } = require('./routes/auth.routes');
@@ -36,8 +37,14 @@ function createApp(env, deps = {}) {
   const tokens =
     deps.tokens ||
     createTokenService({
-      privateKeyPath: env.JWT_PRIVATE_KEY_PATH,
-      publicKeyPath: env.JWT_PUBLIC_KEY_PATH,
+      // A2.3: backoffice mints and verifies staff tokens only; boot fails on a bad pair (A17).
+      audiences: {
+        staff: readAudienceKeys({
+          privateKeyPath: env.JWT_STAFF_PRIVATE_KEY_PATH,
+          publicKeyPath: env.JWT_STAFF_PUBLIC_KEY_PATH,
+          previousPublicKeyPath: env.JWT_STAFF_PREVIOUS_PUBLIC_KEY_PATH,
+        }),
+      },
       issuer: env.JWT_ISSUER,
       accessTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
     });
@@ -48,6 +55,9 @@ function createApp(env, deps = {}) {
     login: loginLimiter(limits.login),
     refresh: loginLimiter({ limit: 120, ...limits.refresh }),
     logout: loginLimiter({ limit: 120, ...limits.logout }),
+    // Separate buckets (A16): a flood of forgot-password requests from one office must not
+    // block the people in it from using the links they already have.
+    forgot: loginLimiter({ limit: 10, ...limits.forgot }),
     reset: loginLimiter(limits.reset),
   };
 
@@ -65,6 +75,7 @@ function createApp(env, deps = {}) {
           authenticate: auth,
           tenantContext: ctx,
           limiters,
+          sameOrigin: sameOriginOnly(env.CORS_ALLOWED_ORIGINS_LIST),
         }),
       );
       app.use(
@@ -78,7 +89,7 @@ function createApp(env, deps = {}) {
       mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
-      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env });
+      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx });
       mountTax(app, { authenticate: auth, tenantContext: ctx });

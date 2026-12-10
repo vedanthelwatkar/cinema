@@ -12,12 +12,18 @@
 //   - the tenant keeps at least one active tenant_admin: the system role row is the mutex
 //     (LOCK.UPDATE), the count after the change uses locking reads (D40 pattern);
 //   - email is unique platform-wide (D13): 409 DUPLICATE without saying where it is used.
-const crypto = require('node:crypto');
-const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
+const {
+  withTransaction,
+  withTenant,
+  getModels,
+  Op,
+  LOCK,
+  literal,
+  UniqueConstraintError,
+} = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
-const { hashPassword } = require('@cbp/common/auth/passwords');
-const { newOpaqueToken } = require('@cbp/common/auth/tokens');
+const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, ACTIONS } = require('@cbp/common/constants');
 const {
@@ -29,10 +35,9 @@ const {
 } = require('@cbp/common/errors');
 const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
-const { RESET_TTL_MINUTES } = require('./auth.service');
+const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
 
 const TENANT_ADMIN = 'tenant_admin';
-const INVITE_TTL_MINUTES = 24 * 60;
 const USER_ATTRS = [
   'Id',
   'Email',
@@ -81,7 +86,7 @@ const restricted = (ctx) => ctx.cinemaIds !== null;
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
- * @param {{ env: { BCRYPT_COST: number, ADMIN_APP_URL: string } }} deps
+ * @param {{ env: { BCRYPT_COST: number, ADMIN_APP_URL: string, CREDENTIALS_ENCRYPTION_KEY?: string } }} deps
  */
 function createUsersService({ env }) {
   const m = () => getModels();
@@ -183,7 +188,10 @@ function createUsersService({ env }) {
   async function detail(ctx, id) {
     const row = await findVisible(ctx, id);
     const roles = await rolesOf(ctx, [id]);
-    return toDto(row, roles.get(id), await cinemasOf(ctx, id));
+    // A4: a cinema-restricted caller sees only the cinemas they share with the user; the others
+    // would name cinemas that are 404 to them.
+    const all = await cinemasOf(ctx, id);
+    return toDto(row, roles.get(id), restricted(ctx) ? all.filter((c) => ctx.cinemaIds.includes(c)) : all);
   }
 
   function get(ctx, id) {
@@ -205,6 +213,14 @@ function createUsersService({ env }) {
   async function writableTarget(ctx, id) {
     const row = await findVisible(ctx, id);
     const roles = (await rolesOf(ctx, [id])).get(id);
+    // A31: hold the target's roles until commit, so a concurrent role edit that adds a
+    // permission either finished before the permission check below or waits for this change.
+    if (roles.length)
+      await m().Role.findAll({
+        where: withTenant(ctx, { Id: { [Op.in]: roles.map((r) => r.id) } }),
+        attributes: ['Id'],
+        ...LOCK.HOLD,
+      });
     const cinemaIds = await cinemasOf(ctx, id);
     if (restricted(ctx)) {
       const outside = cinemaIds.some((c) => !ctx.cinemaIds.includes(c));
@@ -357,18 +373,16 @@ function createUsersService({ env }) {
     new ConflictError(CODES.DUPLICATE, 'This email is already in use.', { field: 'email' });
 
   async function queueReset(ctx, user, templateKey) {
-    const ttl = templateKey === 'USER_INVITE' ? INVITE_TTL_MINUTES : RESET_TTL_MINUTES;
-    const token = newOpaqueToken();
-    const path = templateKey === 'USER_INVITE' ? 'set-password' : 'reset-password';
-    const url = `${env.ADMIN_APP_URL.replace(/\/$/, '')}/${path}?token=${token.raw}`;
+    const link = buildResetLink(env, { name: user.Name, templateKey });
     return system.createPasswordReset({
       userId: user.Id,
       tenantId: ctx.tenantId,
-      tokenHash: token.hash,
-      ttlMinutes: ttl,
+      tokenHash: link.tokenHash,
+      ttlMinutes: link.ttlMinutes,
       to: user.Email,
       templateKey,
-      payload: { name: user.Name, resetUrl: url, expiresInMinutes: ttl },
+      payloadJson: link.payloadJson, // A10: sealed; the link is a password until it expires
+      dailyCap: null, // an admin's link is never blocked by links strangers requested (cooldown still applies)
     });
   }
 
@@ -377,8 +391,9 @@ function createUsersService({ env }) {
   async function create(ctx, input) {
     if (restricted(ctx) && !input.cinemaIds.length)
       throw fieldError('body.cinemaIds', 'assign at least one of your cinemas', 'any.required');
-    // Nobody knows this password: the user sets their own through the invite link.
-    const placeholder = await hashPassword(crypto.randomBytes(32).toString('base64url'), env.BCRYPT_COST);
+    // Not a hash at all (A42): no password matches it, and it costs no bcrypt work. The user
+    // sets their own through the invite link.
+    const placeholder = INVITED_SENTINEL;
     try {
       return await withTransaction(ctx, async () => {
         const roles = await loadRoles(ctx, input.roleIds);
@@ -426,19 +441,64 @@ function createUsersService({ env }) {
     }
   }
 
+  /**
+   * A2.1: changing your own email needs your current password. Checked before (and outside) the
+   * update's transaction, so a wrong guess stays counted (system.beginLoginAttempt: the same
+   * counter and lock as the login) even though the update is refused.
+   */
+  async function assertCurrentPassword(ctx, id, input) {
+    if (id !== ctx.userId) return;
+    const me = await withTransaction(ctx, () => findVisible(ctx, id, ['Id', 'Email', 'PasswordHash']));
+    if (input.email.toLowerCase() === String(me.Email).toLowerCase()) return;
+    const refuse = (message) =>
+      new ValidationError('Request validation failed.', [
+        { path: 'body.currentPassword', message, type: 'password.current' },
+      ]);
+    if (!input.currentPassword) throw refuse('is required to change your own email');
+    const attempt = await system.beginLoginAttempt({ userId: id, tenantId: ctx.tenantId });
+    const ok = await verifyPassword(
+      input.currentPassword,
+      attempt.allowed ? me.PasswordHash : INVITED_SENTINEL,
+      env.BCRYPT_COST,
+    );
+    if (!ok || !attempt.allowed) throw refuse('is not your current password');
+    // Right password: end the failure window, as a login would (the check counted an attempt).
+    await system.clearLoginFailures({ userId: id, tenantId: ctx.tenantId });
+  }
+
   async function update(ctx, id, input) {
+    await assertCurrentPassword(ctx, id, input);
     try {
       return await withTransaction(ctx, async () => {
-        const { row } =
-          id === ctx.userId ? { row: await findVisible(ctx, id) } : await writableTarget(ctx, id);
+        const target =
+          id === ctx.userId ? { row: await findVisible(ctx, id), roles: [] } : await writableTarget(ctx, id);
+        const { row } = target;
         assertRowVersion(row, input.rowVersion);
         const before = await detail(ctx, id);
+        const emailChanged = input.email.toLowerCase() !== String(row.Email).toLowerCase();
+        // A2.1: a tenant admin's address is theirs to change: a peer re-emailing it and then
+        // sending a reset would take the account over.
+        if (emailChanged && target.roles.some((r) => r.isSystem && r.name === 'tenant_admin'))
+          throw new ForbiddenError('Only a tenant admin changes their own email.');
         await casUser(ctx, id, input.rowVersion, {
           Email: input.email,
           Name: input.name,
           Mobile: input.mobile,
+          // A6: access tokens issued to the old address stop working at once.
+          ...(emailChanged ? { TokenVersion: literal('TokenVersion + 1') } : {}),
         });
-        if (input.email.toLowerCase() !== String(row.Email).toLowerCase()) {
+        if (emailChanged) {
+          // A2.1: the old address hears about it (if this wasn't them, they can act).
+          const notice = {
+            TenantId: ctx.tenantId,
+            To: row.Email,
+            TemplateKey: 'EMAIL_CHANGED',
+            PayloadJson: JSON.stringify({
+              name: input.name,
+              changedBy: ctx.userId === id ? 'self' : 'admin',
+            }),
+          };
+          await m().EmailOutbox.create(notice, { fields: Object.keys(notice) });
           // Links and sessions issued for the old address die with it (a mistyped invite must
           // not set the password of the corrected account). Send a new reset if needed.
           const now = new Date();
@@ -471,7 +531,11 @@ function createUsersService({ env }) {
       const { row, existing } = await writableTarget(ctx, id);
       assertRowVersion(row, rowVersion);
       const status = active ? 'ACTIVE' : 'INACTIVE';
-      await casUser(ctx, id, rowVersion, { Status: status });
+      // A6: deactivation ends the access tokens already issued, not only the refresh tokens.
+      await casUser(ctx, id, rowVersion, {
+        Status: status,
+        ...(active ? {} : { TokenVersion: literal('TokenVersion + 1') }),
+      });
       if (!active) {
         // Open reset and invite links die with the account (R10); the reset itself also
         // refuses an inactive user, so a later reactivation needs a fresh link.

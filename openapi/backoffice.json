@@ -3428,6 +3428,8 @@
       "CreateTenantRequest": {
         "properties": {
           "admin": {
+            "additionalProperties": false,
+            "description": "the first tenant_admin; they get an invite email and set their own password (A2.13)",
             "properties": {
               "email": {
                 "format": "email",
@@ -3438,18 +3440,11 @@
                 "maxLength": 150,
                 "minLength": 2,
                 "type": "string"
-              },
-              "password": {
-                "description": "policy: ≥ 10 chars, ≤ 72 bytes, not common",
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
               }
             },
             "required": [
               "email",
-              "name",
-              "password"
+              "name"
             ],
             "type": "object"
           },
@@ -8131,6 +8126,10 @@
                   "id": {
                     "type": "integer"
                   },
+                  "invited": {
+                    "description": "always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13)",
+                    "type": "boolean"
+                  },
                   "name": {
                     "type": "string"
                   }
@@ -8138,7 +8137,8 @@
                 "required": [
                   "id",
                   "email",
-                  "name"
+                  "name",
+                  "invited"
                 ],
                 "type": "object"
               }
@@ -9006,10 +9006,16 @@
         "responses": {
           "204": {
             "description": "Signed out"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": [],
-        "summary": "Revoke the refresh cookie's whole token family and clear the cookie.",
+        "summary": "Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin.",
         "tags": [
           "Auth"
         ]
@@ -9065,7 +9071,7 @@
           }
         },
         "security": [],
-        "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family.",
+        "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.",
         "tags": [
           "Auth"
         ]
@@ -22120,7 +22126,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only).",
+        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).",
         "tags": [
           "Platform"
         ]
@@ -25939,6 +25945,9 @@
               }
             },
             "description": "DUPLICATE (email)"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "summary": "Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit)",
@@ -26044,6 +26053,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "currentPassword": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
                   "email": {
                     "format": "email",
                     "maxLength": 254,
@@ -26110,6 +26123,9 @@
               }
             },
             "description": "STALE_WRITE or DUPLICATE (email)"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "summary": "Update name, email, mobile; send rowVersion (Users:edit)",

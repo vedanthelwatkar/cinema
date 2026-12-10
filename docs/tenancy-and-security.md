@@ -135,29 +135,69 @@ WITH (STATE = ON);
 
 ## Authentication
 
-- Passwords: bcrypt cost 12. Min 10 chars; reject the top common-password list.
-- Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, aud, iss, jti`.
+- Passwords: bcrypt cost 12. Min 10 chars; reject the top common-password list. Every hash
+  and compare runs on a worker-thread pool (`@cbp/common/auth/hashPool`, `BCRYPT_THREADS`
+  default 2), never on the event loop: a burst of logins can't stall the other requests of
+  the process (A42). More than `BCRYPT_MAX_QUEUE` (64) waiting → 503 `SERVICE_BUSY`. The
+  unknown-account stand-in hash is made at boot. An invited user who hasn't set a password
+  stores the sentinel `!INVITED`, which no password matches (the compare still does the same
+  work).
+- Access token: JWT **RS256**, 15 min, claims `sub, typ (staff|customer), tid, ver, aud, iss, jti`.
+  One key pair per audience (A2.3, D56): the staff private key lives only on backoffice, the
+  customer pair only on booking; every service verifies staff tokens with the staff public key.
+  The header's `kid` (audience + key thumbprint) picks the key from **that audience's** set, so a
+  token signed with the customer key is refused as staff whatever its claims. Keys are
+  validated at boot (RSA ≥ 2048 bits, private matches public, A17).
+  `ver` is the user's `TokenVersion` when the token was minted; the per-request principal reload
+  refuses a token whose `ver` isn't current (D52). Logout, refresh-token reuse, email change,
+  deactivation and password reset bump `TokenVersion`, so every access token already issued
+  stops working on its next request, not when it expires (A6). An integer comparison: no Node
+  and SQL Server clocks to agree (A8).
   Private key only on backoffice (staff) and booking (customers); other services
   verify with the public key.
 - Refresh token: random 256-bit, stored **hashed**, httpOnly + Secure + SameSite=Strict
   cookie on web/admin; **rotated** on every use. Reuse of an old refresh token
-  revokes the whole token family (stolen-token detection).
+  revokes the whole token family (stolen-token detection). A family (one login) ends
+  `REFRESH_FAMILY_MAX_AGE` (90 days) after the login however often it rotates (A2.8). Rotation
+  requires the user and tenant to be ACTIVE under the user-row lock; a token that was logged
+  out, reset or deactivated meanwhile is refused without being treated as theft (A15). Login,
+  logout, reuse and reset write their audit row in the same transaction as the change (A35).
 - `authenticate` reloads the user/customer each request (status, roles, cinemas)
   so deactivation and permission changes are immediate.
-- Login throttling: per IP (flood guard) and per account (10 failures / 15 min →
-  temporary lock). Unknown account and wrong password return the same 401 and
+- Login throttling (A2.2, A9): per IP (flood guard, 30 / 15 min); per (account, IP) in
+  memory (5 free failures, then each attempt waits 1 s, 2 s, 4 s … up to 15 min after the
+  previous failure, so one address can't lock a real user out); per account in the DB (more
+  than 50 attempts in 15 min → locked 15 min). The DB counts each attempt *before* the password
+  is checked, in one UPDATE, so a concurrent burst can't overshoot the lock; a successful login
+  resets it. The attempt that locks an account is audited (`ACCOUNT_LOCKED`) and logged as a
+  warning, or as an error when the account was already locked in the last 24 hours (alert on
+  it). Unknown account and wrong password return the same 401 and
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
   revoked after reset. A reset or invite link works only for an ACTIVE user of an ACTIVE
-  tenant (checked on lookup and again, under an update lock, when it is consumed). Access tokens issued before `User.PasswordChangedAtUtc`
-  are rejected by `authenticate` (iat check), so a reset also kills live access tokens.
+  tenant (checked on lookup and again, under an update lock, when it is consumed). The reset
+  bumps `TokenVersion`, so it also kills live access tokens.
+- A link is created only under an update lock on the `User` row, while the user is ACTIVE, of an
+  ACTIVE tenant, and still has the address the email goes to (A30): an email correction or
+  deactivation that commits first prevents it, one that commits second voids it. At most one
+  unused link per 60 s and 10 self-service links per account per 24 hours (A2.14). A link an
+  admin sends (and an invite) skips the daily cap, so a stranger who used up a user's
+  forgot-password links can't also block the admin's way back in (D58).
+- The queued email's `PayloadJson` (it holds the link) is sealed with AES-256-GCM under
+  `CREDENTIALS_ENCRYPTION_KEY` (`@cbp/common/secretBox`, A10). Without a key (development) it
+  stays plain; production requires the key. The Week 5 email worker opens it, sends, and blanks
+  it; the purge job (audit PR-5) blanks unsent payloads once their link has expired.
 
 Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 `POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated
 and rate-limited, no `authenticate`) and `GET me`. The refresh token travels only
 in the cookie `cbp_rt` (httpOnly, Secure, SameSite=Strict, `Path=/api/admin/auth`),
-never in a body. Rotation is a compare-and-set on the old row; losing that race is
+never in a body. `refresh` and `logout` act on the cookie alone, so they also require
+`Content-Type: application/json` and an `Origin` in `CORS_ALLOWED_ORIGINS` (A7): SameSite=Strict
+still sends the cookie from a sibling subdomain, and an HTML form can post without a CORS
+preflight but can't send a JSON content type. Every response is `Cache-Control: no-store` (A12).
+Rotation is a compare-and-set on the old row; losing that race is
 treated as reuse. A refresh or reset token is honoured only when its `TenantId` equals its
 user's (both NULL for platform admins): the composite FK can't check a NULL tenant. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
@@ -194,7 +234,10 @@ Race rules (D30):
   removing a role, and creating or editing one, needs every permission involved; nobody
   changes their own roles, cinemas or status, or a role they hold; cinema-restricted
   callers manage only users inside their cinemas and never grant tenant-wide roles; the
-  last active `tenant_admin` is protected with a lock.
+  last active `tenant_admin` is protected with a lock. A role edit re-checks "not a role
+  you hold" after its compare-and-set with a locking read, and a user change holds the
+  target's roles (`LOCK.HOLD`), so neither check can be raced (A31). Changing your own email
+  needs your current password; a peer can't change a `tenant_admin`'s email (D55).
 - Customer-only routes check `typ = customer` and ownership (`Booking.CustomerId = ctx.customerId`).
 - Platform admins (`TenantId NULL`, D20) hold **no** tenant permissions:
   `authorize()` always denies them. Platform routes use `requirePlatformAdmin()`
@@ -259,13 +302,21 @@ because it's stored in the `User` row, not memory.
 | --- | --- |
 | Global per IP | 300 req / min |
 | Login per IP | 30 / 15 min |
-| Login per account | 10 failures → lock 15 min (DB) |
+| Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
+| Reset-password per IP | 30 / 15 min |
+| Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting doesn't count (D58) |
+| Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
+| User create/update per staff member (D55) | 30 / hour |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
-Node ports must not be exposed directly.
+Node ports must not be exposed directly. Set `TRUST_PROXY` to the exact number of proxies in
+front of the services (e.g. 2 for a load balancer plus IIS ARR) (A2.15): one too few and every
+client shares the proxy's address, so one bucket (and one login throttle) serves everybody; one
+too many and a client can pick its own address with `X-Forwarded-For`. Check it at deploy by
+logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 
 ## Uploads (local shared folder)
 
@@ -318,8 +369,11 @@ partner key changes, logins (success/failure), and every platform bypass.
 Sensitive fields are redacted from `before/after` and from every log line (`@cbp/common/logger`
 `redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
 a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
-(word-start match: `pincode` stays readable). Dates are kept as ISO strings and buffers (e.g.
-RowVersion) as base64.
+(word-start match: `pincode` stays readable), a reset/invite URL or link, or a bearer value
+(hyphenated forms such as `x-api-key` included). Text is scrubbed too (A13): every string value,
+the log message, and an error's message and stack lose `Bearer …` values, JWTs, `token=`/`key=`/
+`code=`/`sig=` query values, 64+-character hex strings and the value SQL Server quotes in a
+truncation error. Dates are kept as ISO strings and buffers (e.g. RowVersion) as base64.
 
 ## Security checklist before each release
 - [ ] Every new route has authenticate + authorize + validate

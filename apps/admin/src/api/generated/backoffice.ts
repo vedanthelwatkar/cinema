@@ -2415,6 +2415,9 @@ export interface CountryUpdate {
   timeZoneId?: number | null;
 }
 
+/**
+ * the first tenant_admin; they get an invite email and set their own password (A2.13)
+ */
 export type CreateTenantRequestAdmin = {
   /** @maxLength 254 */
   email: string;
@@ -2423,15 +2426,10 @@ export type CreateTenantRequestAdmin = {
      * @maxLength 150
      */
   name: string;
-  /**
-     * policy: ≥ 10 chars, ≤ 72 bytes, not common
-     * @minLength 1
-     * @maxLength 200
-     */
-  password: string;
 };
 
 export interface CreateTenantRequest {
+  /** the first tenant_admin; they get an invite email and set their own password (A2.13) */
   admin: CreateTenantRequestAdmin;
   /** @pattern ^[a-z0-9][a-z0-9-]{1,29}$ */
   code: string;
@@ -4946,6 +4944,8 @@ export interface Tenant {
 export type TenantCreatedAdmin = {
   email: string;
   id: number;
+  /** always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13) */
+  invited: boolean;
   name: string;
 };
 
@@ -8282,6 +8282,8 @@ export type CreateUserBody = {
 };
 
 export type UpdateUserBody = {
+  /** @maxLength 200 */
+  currentPassword?: string;
   /** @maxLength 254 */
   email: string;
   /**
@@ -8584,12 +8586,24 @@ export type postApiAdminAuthLogoutResponse204 = {
   status: 204
 }
 
+export type postApiAdminAuthLogoutResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type postApiAdminAuthLogoutResponse429 = {
+  data: TooManyRequestsResponse
+  status: 429
+}
+
 export type postApiAdminAuthLogoutResponseSuccess = (postApiAdminAuthLogoutResponse204) & {
   headers: Headers;
 };
-;
+export type postApiAdminAuthLogoutResponseError = (postApiAdminAuthLogoutResponse403 | postApiAdminAuthLogoutResponse429) & {
+  headers: Headers;
+};
 
-export type postApiAdminAuthLogoutResponse = (postApiAdminAuthLogoutResponseSuccess)
+export type postApiAdminAuthLogoutResponse = (postApiAdminAuthLogoutResponseSuccess | postApiAdminAuthLogoutResponseError)
 
 export const getPostApiAdminAuthLogoutUrl = () => {
 
@@ -8600,7 +8614,7 @@ export const getPostApiAdminAuthLogoutUrl = () => {
 }
 
 /**
- * @summary Revoke the refresh cookie's whole token family and clear the cookie.
+ * @summary Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin.
  */
 export const postApiAdminAuthLogout = async ( options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthLogoutResponse> => {
 
@@ -8619,7 +8633,7 @@ export const postApiAdminAuthLogout = async ( options?: Parameters<typeof apiFet
 
 export const getPostApiAdminAuthLogoutMutationKey = () => ['postApiAdminAuthLogout'] as const;
 
-export const getPostApiAdminAuthLogoutMutationOptions = <TError = unknown,
+export const getPostApiAdminAuthLogoutMutationOptions = <TError = ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext> => {
 
@@ -8648,11 +8662,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostApiAdminAuthLogoutMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminAuthLogout>>>
 
-    export type PostApiAdminAuthLogoutMutationError = unknown
+    export type PostApiAdminAuthLogoutMutationError = ForbiddenResponse | TooManyRequestsResponse
 
 
-    /** @summary Revoke the refresh cookie's whole token family and clear the cookie. */
-export const usePostApiAdminAuthLogout = <TError = unknown,
+    /** @summary Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin. */
+export const usePostApiAdminAuthLogout = <TError = ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthLogout>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postApiAdminAuthLogout>>,
@@ -8826,7 +8840,7 @@ export const getPostApiAdminAuthRefreshUrl = () => {
 }
 
 /**
- * @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family.
+ * @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.
  */
 export const postApiAdminAuthRefresh = async ( options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthRefreshResponse> => {
 
@@ -8877,7 +8891,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminAuthRefreshMutationError = UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse
 
 
-    /** @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. */
+    /** @summary Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin. */
 export const usePostApiAdminAuthRefresh = <TError = UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthRefresh>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -33581,7 +33595,7 @@ export const getPostApiAdminPlatformTenantsUrl = () => {
 }
 
 /**
- * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only).
+ * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).
  */
 export const postApiAdminPlatformTenants = async (createTenantRequest: CreateTenantRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminPlatformTenantsResponse> => {
 
@@ -33632,7 +33646,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminPlatformTenantsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse
     export type PostApiAdminPlatformTenantsMutationVariables = {data: CreateTenantRequest}
 
-    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only). */
+    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only). */
 export const usePostApiAdminPlatformTenants = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminPlatformTenants>>, TError,PostApiAdminPlatformTenantsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -38276,10 +38290,15 @@ export type createUserResponse409 = {
   status: 409
 }
 
+export type createUserResponse429 = {
+  data: TooManyRequestsResponse
+  status: 429
+}
+
 export type createUserResponseSuccess = (createUserResponse201) & {
   headers: Headers;
 };
-export type createUserResponseError = (createUserResponse400 | createUserResponse401 | createUserResponse403 | createUserResponse404 | createUserResponse409) & {
+export type createUserResponseError = (createUserResponse400 | createUserResponse401 | createUserResponse403 | createUserResponse404 | createUserResponse409 | createUserResponse429) & {
   headers: Headers;
 };
 
@@ -38313,7 +38332,7 @@ export const createUser = async (createUserBody: CreateUserBody, options?: Param
 
 export const getCreateUserMutationKey = () => ['createUser'] as const;
 
-export const getCreateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+export const getCreateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext> => {
 
@@ -38342,11 +38361,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateUserMutationResult = NonNullable<Awaited<ReturnType<typeof createUser>>>
     export type CreateUserMutationBody = CreateUserBody
-    export type CreateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse
     export type CreateUserMutationVariables = {data: CreateUserBody}
 
     /** @summary Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit) */
-export const useCreateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+export const useCreateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createUser>>,
@@ -38657,10 +38676,15 @@ export type updateUserResponse409 = {
   status: 409
 }
 
+export type updateUserResponse429 = {
+  data: TooManyRequestsResponse
+  status: 429
+}
+
 export type updateUserResponseSuccess = (updateUserResponse200) & {
   headers: Headers;
 };
-export type updateUserResponseError = (updateUserResponse400 | updateUserResponse401 | updateUserResponse403 | updateUserResponse404 | updateUserResponse409) & {
+export type updateUserResponseError = (updateUserResponse400 | updateUserResponse401 | updateUserResponse403 | updateUserResponse404 | updateUserResponse409 | updateUserResponse429) & {
   headers: Headers;
 };
 
@@ -38695,7 +38719,7 @@ export const updateUser = async (id: number,
 
 export const getUpdateUserMutationKey = () => ['updateUser'] as const;
 
-export const getUpdateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+export const getUpdateUserMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext> => {
 
@@ -38724,11 +38748,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateUserMutationResult = NonNullable<Awaited<ReturnType<typeof updateUser>>>
     export type UpdateUserMutationBody = UpdateUserBody
-    export type UpdateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse
     export type UpdateUserMutationVariables = {id: number;data: UpdateUserBody}
 
     /** @summary Update name, email, mobile; send rowVersion (Users:edit) */
-export const useUpdateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+export const useUpdateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUser>>, TError,UpdateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updateUser>>,

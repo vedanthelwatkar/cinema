@@ -71,7 +71,11 @@ const schemas = require('../validators/auth.validators');
  *             type: array
  *             items: { type: string, enum: [read, edit, delete] }
  */
-function createAuthRouter({ controller, authenticate, tenantContext, limiters }) {
+/**
+ * @param {object} deps
+ * @param {import('express').RequestHandler} deps.sameOrigin CSRF guard for the cookie-only routes (A7)
+ */
+function createAuthRouter({ controller, authenticate, tenantContext, limiters, sameOrigin }) {
   const router = createRouter();
 
   /**
@@ -97,7 +101,7 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    * /api/admin/auth/refresh:
    *   post:
    *     tags: [Auth]
-   *     summary: Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family.
+   *     summary: Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.
    *     security: []
    *     responses:
    *       200: { description: New access token, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
@@ -105,19 +109,21 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    *       403: { $ref: '#/components/responses/Forbidden' }
    *       429: { $ref: '#/components/responses/TooManyRequests' }
    */
-  router.post('/refresh', limiters.refresh, validate(schemas.refresh), controller.refresh);
+  router.post('/refresh', limiters.refresh, sameOrigin, validate(schemas.refresh), controller.refresh);
 
   /**
    * @openapi
    * /api/admin/auth/logout:
    *   post:
    *     tags: [Auth]
-   *     summary: Revoke the refresh cookie's whole token family and clear the cookie.
+   *     summary: Revoke the refresh cookie's whole token family and clear the cookie. Needs Content-Type application/json and an allowed Origin.
    *     security: []
    *     responses:
    *       204: { description: Signed out }
+   *       403: { $ref: '#/components/responses/Forbidden' }
+   *       429: { $ref: '#/components/responses/TooManyRequests' }
    */
-  router.post('/logout', limiters.logout, validate(schemas.logout), controller.logout);
+  router.post('/logout', limiters.logout, sameOrigin, validate(schemas.logout), controller.logout);
 
   /**
    * @openapi
@@ -136,7 +142,7 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters })
    */
   router.post(
     '/forgot-password',
-    limiters.reset,
+    limiters.forgot,
     validate(schemas.forgotPassword),
     controller.forgotPassword,
   );

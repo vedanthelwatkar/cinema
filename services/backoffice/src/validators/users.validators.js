@@ -42,7 +42,15 @@ const users = {
       cinemaIds: ids(MAX_CINEMAS),
     },
   },
-  update: { params: idParam, body: { ...userFields, rowVersion: f.rowVersion() } },
+  update: {
+    params: idParam,
+    body: {
+      ...userFields,
+      rowVersion: f.rowVersion(),
+      // A2.1: needed when you change your own email (a stolen access token alone can't).
+      currentPassword: Joi.string().max(200),
+    },
+  },
   toggle: { params: idParam, body: { rowVersion: f.rowVersion() } },
   reset: { params: idParam },
   roles: { params: idParam, body: { rowVersion: f.rowVersion(), roleIds: ids(MAX_ROLES).required() } },

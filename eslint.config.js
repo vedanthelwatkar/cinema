@@ -84,7 +84,7 @@ module.exports = [
     },
   },
   {
-    files: ['**/tests/**/*.js', '**/*.test.js', 'jest.*.js', '**/jest.config.js'],
+    files: ['**/tests/**/*.js', '**/*.test.js', 'jest.*.js', '**/jest.config.js', 'scripts/jest/**/*.js'],
     languageOptions: { globals: { ...globals.jest } },
   },
   {

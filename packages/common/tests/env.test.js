@@ -72,12 +72,12 @@ describe('env', () => {
   });
 
   test('bcrypt cost must be at least 12 outside tests', () => {
-    const sign = { JWT_PRIVATE_KEY_PATH: '/k' };
-    expect(() => loadEnv([parts.base, parts.jwtSign], { ...base, ...sign, BCRYPT_COST: '10' })).toThrow(
+    const sign = {};
+    expect(() => loadEnv([parts.base, parts.sessions], { ...base, ...sign, BCRYPT_COST: '10' })).toThrow(
       /BCRYPT_COST/,
     );
     expect(
-      loadEnv([parts.base, parts.jwtSign], { ...base, ...sign, NODE_ENV: 'test', BCRYPT_COST: '4' })
+      loadEnv([parts.base, parts.sessions], { ...base, ...sign, NODE_ENV: 'test', BCRYPT_COST: '4' })
         .BCRYPT_COST,
     ).toBe(4);
   });
@@ -95,5 +95,88 @@ describe('env', () => {
     expect(durationToSeconds('15m')).toBe(900);
     expect(durationToSeconds('30d')).toBe(2592000);
     expect(() => durationToSeconds('15')).toThrow();
+  });
+
+  test('A2.5: NODE_ENV has no default (a deploy without it must not run as development)', () => {
+    expect(() => loadEnv([parts.base], { PORT: '4002' })).toThrow(/NODE_ENV/);
+  });
+
+  test('A11/A2.7: production requires an https ADMIN_APP_URL', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      CORS_ALLOWED_ORIGINS: 'https://admin.example.test',
+    };
+    expect(() => loadEnv([parts.base, parts.sessions], prod)).toThrow(/ADMIN_APP_URL/);
+    expect(() =>
+      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'http://admin.example.test' }),
+    ).toThrow(/ADMIN_APP_URL/);
+    expect(
+      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'https://admin.example.test' })
+        .ADMIN_APP_URL,
+    ).toBe('https://admin.example.test');
+    const dev = loadEnv([parts.base, parts.sessions], { ...base });
+    expect(dev.ADMIN_APP_URL).toBe('http://localhost:5174');
+  });
+
+  test('A2.8: token lifetimes are bounded; a refresh family has an absolute lifetime', () => {
+    const sign = { ...base, JWT_STAFF_PUBLIC_KEY_PATH: '/p' };
+    const load = (extra) => loadEnv([parts.base, parts.jwtVerify, parts.sessions], { ...sign, ...extra });
+    expect(() => load({ ACCESS_TOKEN_TTL: '0s' })).toThrow(/ACCESS_TOKEN_TTL/);
+    expect(() => load({ ACCESS_TOKEN_TTL: '30d' })).toThrow(/ACCESS_TOKEN_TTL/);
+    expect(() => load({ REFRESH_TOKEN_TTL: '400d' })).toThrow(/REFRESH_TOKEN_TTL/);
+    expect(() => load({ REFRESH_TOKEN_TTL: '30d', REFRESH_FAMILY_MAX_AGE: '7d' })).toThrow(
+      /REFRESH_FAMILY_MAX_AGE/,
+    );
+    const env = load({});
+    expect(env.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(env.REFRESH_FAMILY_MAX_AGE_SECONDS).toBe(90 * 86400);
+  });
+
+  test('A14/A2.6: .env is never read in production', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { loadDotEnv } = require('../src/env');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-env-')), '.env');
+    fs.writeFileSync(file, 'CBP_DOTENV_PROBE=1\n');
+    const saved = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      expect(loadDotEnv(file)).toBe(false);
+      process.env.NODE_ENV = 'test';
+      // (Jest sandboxes process.env, so the loaded value itself isn't visible here.)
+      expect(loadDotEnv(file)).toBe(true);
+    } finally {
+      process.env.NODE_ENV = saved;
+      delete process.env.CBP_DOTENV_PROBE;
+    }
+  });
+  test('A2.3: per-audience keys; the old single-key names are refused at boot', () => {
+    const staff = { ...base, JWT_STAFF_PUBLIC_KEY_PATH: '/sp', JWT_STAFF_PRIVATE_KEY_PATH: '/sk' };
+    expect(loadEnv([parts.base, parts.jwtVerify, parts.staffSigning], staff)).toMatchObject({
+      JWT_STAFF_PRIVATE_KEY_PATH: '/sk',
+    });
+    expect(() =>
+      loadEnv([parts.base, parts.jwtVerify, parts.staffSigning], { ...staff, JWT_PRIVATE_KEY_PATH: '/k' }),
+    ).toThrow(/JWT_PRIVATE_KEY_PATH" was renamed/);
+    expect(() => loadEnv([parts.base, parts.jwtVerify], { ...base, JWT_PUBLIC_KEY_PATH: '/p' })).toThrow(
+      /JWT_STAFF_PUBLIC_KEY_PATH/,
+    );
+    // booking: the customer pair, and no staff private key in its schema at all
+    const booking = loadEnv([parts.base, parts.jwtVerify, parts.customerKeys], {
+      ...base,
+      JWT_STAFF_PUBLIC_KEY_PATH: '/sp',
+      JWT_STAFF_PRIVATE_KEY_PATH: '/sk',
+      JWT_CUSTOMER_PUBLIC_KEY_PATH: '/cp',
+      JWT_CUSTOMER_PRIVATE_KEY_PATH: '/ck',
+    });
+    expect(booking).not.toHaveProperty('JWT_STAFF_PRIVATE_KEY_PATH');
+    expect(() =>
+      loadEnv([parts.base, parts.jwtVerify, parts.customerKeys], {
+        ...base,
+        JWT_STAFF_PUBLIC_KEY_PATH: '/sp',
+      }),
+    ).toThrow(/JWT_CUSTOMER_PRIVATE_KEY_PATH/);
   });
 });

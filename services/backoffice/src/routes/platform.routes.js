@@ -47,11 +47,12 @@ const { createPlatformController } = require('../controllers/platform.controller
  *           properties:
  *             admin:
  *               type: object
- *               required: [id, email, name]
+ *               required: [id, email, name, invited]
  *               properties:
  *                 id: { type: integer }
  *                 email: { type: string }
  *                 name: { type: string }
+ *                 invited: { type: boolean, description: 'always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13)' }
  *     CreateTenantRequest:
  *       type: object
  *       required: [code, name, admin]
@@ -65,11 +66,12 @@ const { createPlatformController } = require('../controllers/platform.controller
  *         domains: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, maxLength: 253, format: hostname } }
  *         admin:
  *           type: object
- *           required: [email, name, password]
+ *           required: [email, name]
+ *           additionalProperties: false
+ *           description: 'the first tenant_admin; they get an invite email and set their own password (A2.13)'
  *           properties:
  *             email: { type: string, format: email, maxLength: 254 }
  *             name: { type: string, minLength: 2, maxLength: 150 }
- *             password: { type: string, minLength: 1, maxLength: 200, description: 'policy: ≥ 10 chars, ≤ 72 bytes, not common' }
  *     TenantPage:
  *       type: object
  *       required: [items, page, pageSize, total]
@@ -89,7 +91,7 @@ function createPlatformRouter({ env, authenticate, tenantContext }) {
    * /api/admin/platform/tenants:
    *   post:
    *     tags: [Platform]
-   *     summary: Create a tenant with domains, system roles, default settings and its first tenant_admin (platform admin only).
+   *     summary: Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).
    *     requestBody:
    *       required: true
    *       content: { application/json: { schema: { $ref: '#/components/schemas/CreateTenantRequest' } } }

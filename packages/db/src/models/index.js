@@ -239,6 +239,8 @@ function defineModels(sequelize) {
     LockedUntilUtc: { type: DATETIME2() },
     LastLoginAtUtc: { type: DATETIME2() },
     PasswordChangedAtUtc: { type: DATETIME2() },
+    // Bumped to revoke every access token already issued (A6); never set from a request.
+    TokenVersion: { type: INTEGER, allowNull: false, defaultValue: 0 },
     RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,
@@ -294,6 +296,7 @@ function defineModels(sequelize) {
       TokenHash: { type: STRING(64), allowNull: false },
       FamilyId: { type: UUID, allowNull: false },
       ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+      FamilyExpiresAtUtc: { type: DATETIME2() },
       RevokedAtUtc: { type: DATETIME2() },
       RevokedReason: { type: STRING(20) },
       ReplacedById: { type: BIGINT },

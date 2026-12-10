@@ -4,26 +4,27 @@
 const mockQueries = [];
 let mockRoleRows = [];
 let mockCinemaRows = [];
+let mockUser;
+let mockPlatformAdmin = null;
 jest.mock('@cbp/db', () => ({
   withTransaction: async (ctx, fn) => fn(),
   QueryTypes: { SELECT: 'SELECT' },
   getSequelize: () => ({
     query: async (sql, { replacements }) => {
       mockQueries.push({ sql, replacements });
-      if (sql.includes('FROM dbo.[User]'))
-        return [{ Id: 7, Email: 'u@a.test', Name: 'U', Status: 'ACTIVE', TenantStatus: 'ACTIVE' }];
+      if (sql.includes('FROM dbo.[User]')) return mockUser ? [mockUser] : [];
       if (sql.includes('FROM dbo.UserRole')) return mockRoleRows;
       if (sql.includes('FROM dbo.UserCinema')) return mockCinemaRows;
       throw new Error(`unexpected SQL ${sql}`);
     },
   }),
 }));
-jest.mock('@cbp/db/system', () => ({}));
+jest.mock('@cbp/db/system', () => ({ loadPlatformAdmin: async () => mockPlatformAdmin }));
 
 const { loadStaffPrincipal } = require('../src/auth/principal');
 const { tenantContext } = require('../src/auth/middleware');
 
-const claims = { userId: 7, tenantId: 10, iat: 2000000000 };
+const claims = { userId: 7, tenantId: 10, iat: 2000000000, tokenVersion: 3 };
 const role = (name, isSystem = true) => ({
   RoleName: name,
   IsSystem: isSystem,
@@ -35,6 +36,15 @@ beforeEach(() => {
   mockQueries.length = 0;
   mockRoleRows = [];
   mockCinemaRows = [];
+  mockUser = {
+    Id: 7,
+    Email: 'u@a.test',
+    Name: 'U',
+    Status: 'ACTIVE',
+    TenantStatus: 'ACTIVE',
+    TokenVersion: 3,
+  };
+  mockPlatformAdmin = null;
 });
 
 test.each(['tenant_admin', 'accountant', 'report_viewer'])(
@@ -89,4 +99,33 @@ test('tenant_admin with any other role is tenant-wide; accountant + report_viewe
   expect((await loadStaffPrincipal(claims)).cinemaIds).toBeNull();
   mockRoleRows = [role('accountant'), role('report_viewer')];
   expect((await loadStaffPrincipal(claims)).cinemaIds).toBeNull();
+});
+
+describe('session checks on every request (A6)', () => {
+  test('tenant staff: a stale token version or a missing user → 401; inactive user or tenant → 403', async () => {
+    await expect(loadStaffPrincipal({ ...claims, tokenVersion: 2 })).rejects.toMatchObject({ status: 401 });
+    mockUser = null;
+    await expect(loadStaffPrincipal(claims)).rejects.toMatchObject({ status: 401 });
+    mockUser = { Id: 7, Status: 'INACTIVE', TenantStatus: 'ACTIVE', TokenVersion: 3 };
+    await expect(loadStaffPrincipal(claims)).rejects.toMatchObject({ status: 403, code: 'ACCOUNT_INACTIVE' });
+    mockUser = { Id: 7, Status: 'ACTIVE', TenantStatus: 'SUSPENDED', TokenVersion: 3 };
+    await expect(loadStaffPrincipal(claims)).rejects.toMatchObject({ status: 403 });
+  });
+
+  test('platform admin: current version → principal with no tenant permissions; stale → 401; inactive → 403', async () => {
+    const pa = { userId: 1, tenantId: null, tokenVersion: 0 };
+    await expect(loadStaffPrincipal(pa)).rejects.toMatchObject({ status: 401 }); // no such admin
+    mockPlatformAdmin = { Id: 1, Email: 'root@p.test', Name: 'Root', Status: 'ACTIVE', TokenVersion: 0 };
+    const p = await loadStaffPrincipal(pa);
+    expect(p).toMatchObject({
+      userId: 1,
+      tenantId: null,
+      isPlatformAdmin: true,
+      permissions: {},
+      cinemaIds: null,
+    });
+    await expect(loadStaffPrincipal({ ...pa, tokenVersion: 1 })).rejects.toMatchObject({ status: 401 });
+    mockPlatformAdmin = { ...mockPlatformAdmin, Status: 'INACTIVE' };
+    await expect(loadStaffPrincipal(pa)).rejects.toMatchObject({ status: 403 });
+  });
 });

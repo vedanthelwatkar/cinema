@@ -73,6 +73,8 @@ async function doRefresh(): Promise<RefreshResult> {
   try {
     const res = await fetch('/api/admin/auth/refresh', {
       method: 'POST',
+      // The server refuses cookie-only posts without it (a cross-site form can't send it).
+      headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });
@@ -137,6 +139,9 @@ async function withRefresh(url: string, init: RequestInit): Promise<Response> {
 async function send(url: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  // A bodiless POST (logout) still declares JSON: the server's cross-site guard requires it.
+  if (init.body === undefined && init.method === 'POST' && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json');
   return fetch(url, { ...init, headers, credentials: 'same-origin' });
 }
 

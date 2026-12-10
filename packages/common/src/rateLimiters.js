@@ -42,4 +42,17 @@ const uploadLimiter = (opts = {}) =>
     ...opts,
   });
 
-module.exports = { globalLimiter, loginLimiter, uploadLimiter };
+/**
+ * A2: 30 staff-user creations or edits / hour per principal. Email is unique platform-wide
+ * (D13), so a 409 on someone else's address tells an admin it exists somewhere; this caps how
+ * fast that can be probed. Mount after authenticate + tenantContext.
+ */
+const userWriteLimiter = (opts = {}) =>
+  limiter({
+    windowMs: 60 * MIN,
+    limit: 30,
+    keyGenerator: principalKey,
+    ...opts,
+  });
+
+module.exports = { globalLimiter, loginLimiter, uploadLimiter, userWriteLimiter };

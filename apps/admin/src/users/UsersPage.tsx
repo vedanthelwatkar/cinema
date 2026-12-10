@@ -149,7 +149,9 @@ function UserDrawer({
   };
 
   const saveDetails = async () => {
-    const v = await validated<{ name: string; email: string; mobile?: string }>(form);
+    const v = await validated<{ name: string; email: string; mobile?: string; currentPassword?: string }>(
+      form,
+    );
     if (!v) return;
     const body = { name: v.name, email: v.email, mobile: v.mobile || null };
     if (id === 'new') {
@@ -157,7 +159,14 @@ function UserDrawer({
       if (ok) onClose();
     } else if (user)
       // user is null until loaded; the form is disabled meanwhile (A86)
-      await run('User saved', () => api.updateUser(id, { ...body, rowVersion: user.rowVersion }));
+      // Your own email change needs your current password (the server checks it, A2.1).
+      await run('User saved', () =>
+        api.updateUser(id, {
+          ...body,
+          ...(self && v.currentPassword ? { currentPassword: v.currentPassword } : {}),
+          rowVersion: user.rowVersion,
+        }),
+      );
   };
 
   const details = (
@@ -171,6 +180,15 @@ function UserDrawer({
       <Form.Item name="mobile" label="Mobile">
         <Input />
       </Form.Item>
+      {self && (
+        <Form.Item
+          name="currentPassword"
+          label="Current password"
+          extra="Needed only to change your own email."
+        >
+          <Input.Password autoComplete="current-password" />
+        </Form.Item>
+      )}
       {id === 'new' && (
         <>
           <Form.Item label="Roles">
