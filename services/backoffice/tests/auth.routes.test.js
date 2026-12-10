@@ -3,6 +3,7 @@ jest.mock('@cbp/db/system');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
+const { open } = require('@cbp/common/secretBox');
 const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens, SAME_ORIGIN } = require('./helpers');
 
 const PASSWORD = 'correct horse battery';
@@ -359,8 +360,29 @@ describe('forgot / reset password', () => {
     expect(system.createPasswordReset).toHaveBeenCalledTimes(1);
     const arg = system.createPasswordReset.mock.calls[0][0];
     expect(arg).toMatchObject({ userId: 1, tenantId: 10, ttlMinutes: 30, to: 'admin@a.test' });
-    expect(arg.payload.resetUrl).toMatch(/\/reset-password\?token=[0-9a-f]{64}$/);
-    expect(arg.payload.resetUrl).not.toContain(arg.tokenHash); // only the hash is stored
+    const payload = JSON.parse(arg.payloadJson); // no key in this env: plain
+    expect(payload.resetUrl).toMatch(/\/reset-password\?token=[0-9a-f]{64}$/);
+    expect(payload.resetUrl).not.toContain(arg.tokenHash); // only the hash is stored
+  });
+
+  test('A10: with an encryption key the queued link is sealed (AES-256-GCM)', async () => {
+    const KEY = 'ef'.repeat(32);
+    const sealedApp = makeApp(makeEnv({ CREDENTIALS_ENCRYPTION_KEY: KEY }));
+    system.findUserForPasswordReset.mockResolvedValue({
+      Id: 1,
+      TenantId: 10,
+      Email: 'admin@a.test',
+      Name: 'A',
+      Status: 'ACTIVE',
+      TenantStatus: 'ACTIVE',
+    });
+    system.createPasswordReset.mockResolvedValue(true);
+    await request(sealedApp).post('/api/admin/auth/forgot-password').send({ email: 'admin@a.test' });
+    await new Promise((r) => setImmediate(r));
+    const { payloadJson } = system.createPasswordReset.mock.calls[0][0];
+    expect(payloadJson).toMatch(/^gcm1:/);
+    expect(payloadJson).not.toMatch(/token|reset-password/);
+    expect(JSON.parse(open(payloadJson, KEY)).resetUrl).toMatch(/token=[0-9a-f]{64}$/);
   });
 
   test('forgot-password answers before the account lookup finishes (no timing oracle)', async () => {

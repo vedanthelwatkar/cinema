@@ -348,10 +348,21 @@ function findUserForPasswordReset(email) {
 
 const RESET_TEMPLATES = Object.freeze(['PASSWORD_RESET', 'USER_INVITE']);
 
+const RESET_DAILY_CAP = 10;
+
 /**
  * Store a hashed single-use reset token and queue the email (D18) in one transaction.
  * templateKey: PASSWORD_RESET (forgot / admin-triggered) or USER_INVITE (new staff user sets
- * their first password through the same token flow).
+ * their first password through the same token flow). `payloadJson` arrives sealed by the caller
+ * (AES-256-GCM, A10): the link is a password for the next 30 minutes (24 h for invites).
+ *
+ * The insert happens only while, under an update lock on the User row (A30):
+ *   - the user is ACTIVE, of an ACTIVE tenant, and still has the address the link goes to, so an
+ *     email correction or deactivation that commits first wins, and one that comes second waits
+ *     and then voids this link;
+ *   - no unused link is newer than the cooldown (no inbox flooding);
+ *   - fewer than RESET_DAILY_CAP links were made in the last 24 hours (A2.14).
+ * Returns true when a link was queued.
  */
 function createPasswordReset({
   userId,
@@ -359,30 +370,45 @@ function createPasswordReset({
   tokenHash,
   ttlMinutes,
   to,
-  payload,
+  payloadJson,
   cooldownSeconds = 60,
+  dailyCap = RESET_DAILY_CAP,
   templateKey = 'PASSWORD_RESET',
 }) {
   if (!RESET_TEMPLATES.includes(templateKey)) throw new Error(`unknown reset template ${templateKey}`);
+  if (typeof payloadJson !== 'string') throw new Error('createPasswordReset needs the sealed payloadJson');
   return writeFor(tenantId, 'auth:reset-create', async () => {
-    // Per-account cooldown (no inbox flooding): skip while an unused token newer than the
-    // cooldown exists. UPDLOCK + HOLDLOCK serialises concurrent requests for the same user.
     const [created] = await select(
       `INSERT INTO dbo.PasswordResetToken (TenantId, UserId, TokenHash, ExpiresAtUtc)
        OUTPUT INSERTED.Id AS id
        SELECT :tenantId, :userId, :tokenHash, DATEADD(MINUTE, :ttl, SYSUTCDATETIME())
-       WHERE NOT EXISTS (
-         SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
-          WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
-            AND CreatedAtUtc > DATEADD(SECOND, 0 - :cooldown, SYSUTCDATETIME()))`,
-      { tenantId: tenantIdOf(tenantId), userId, tokenHash, ttl: ttlMinutes, cooldown: cooldownSeconds },
+         FROM dbo.[User] u WITH (UPDLOCK, ROWLOCK)
+        WHERE u.Id = :userId AND (u.TenantId = :tenantId OR (u.TenantId IS NULL AND :tenantId IS NULL))
+          AND u.Status = 'ACTIVE' AND u.Email = :to
+          AND (u.TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))
+          AND NOT EXISTS (
+            SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
+             WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
+               AND CreatedAtUtc > DATEADD(SECOND, 0 - :cooldown, SYSUTCDATETIME()))
+          AND (SELECT COUNT(*) FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
+                WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
+                  AND CreatedAtUtc > DATEADD(HOUR, -24, SYSUTCDATETIME())) < :dailyCap`,
+      {
+        tenantId: tenantIdOf(tenantId),
+        userId,
+        tokenHash,
+        ttl: ttlMinutes,
+        cooldown: cooldownSeconds,
+        dailyCap,
+        to,
+      },
     );
     if (!created) return false;
     await select(
       `INSERT INTO dbo.EmailOutbox (TenantId, [To], TemplateKey, PayloadJson)
        OUTPUT INSERTED.Id AS id
        VALUES (:tenantId, :to, :templateKey, :payload)`,
-      { tenantId: tenantIdOf(tenantId), to, templateKey, payload: JSON.stringify(payload) },
+      { tenantId: tenantIdOf(tenantId), to, templateKey, payload: payloadJson },
     );
     return true;
   });
@@ -493,6 +519,7 @@ function recordAuthAudit(entry) {
 }
 
 module.exports = {
+  RESET_DAILY_CAP,
   LOCKOUT_THRESHOLD,
   LOCKOUT_WINDOW_MINUTES,
   LOCKOUT_MINUTES,

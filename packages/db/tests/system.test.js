@@ -66,7 +66,7 @@ const tenantWrites = [
         tokenHash: 't',
         ttlMinutes: 30,
         to: 'a@b.c',
-        payload: {},
+        payloadJson: '{}',
       }),
   ],
   ['recordAuthAudit', () => system.recordAuthAudit({ tenantId: 10, userId: 1, action: 'X' })],

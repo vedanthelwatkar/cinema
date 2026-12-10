@@ -12,6 +12,7 @@ const {
   MAX_BYTES,
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
+const { seal } = require('@cbp/common/secretBox');
 const {
   UnauthenticatedError,
   ForbiddenError,
@@ -197,7 +198,10 @@ function createAuthService({ tokens, env }) {
       tokenHash: token.hash,
       ttlMinutes: RESET_TTL_MINUTES,
       to: user.Email,
-      payload: { name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES },
+      payloadJson: seal(
+        JSON.stringify({ name: user.Name, resetUrl, expiresInMinutes: RESET_TTL_MINUTES }),
+        env.CREDENTIALS_ENCRYPTION_KEY,
+      ),
     });
     if (queued && env.NODE_ENV === 'development') {
       // D18: no email worker until Week 5. Development only.

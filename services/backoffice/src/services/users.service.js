@@ -25,6 +25,7 @@ const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken } = require('@cbp/common/auth/tokens');
+const { seal } = require('@cbp/common/secretBox');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, ACTIONS } = require('@cbp/common/constants');
 const {
@@ -88,7 +89,7 @@ const restricted = (ctx) => ctx.cinemaIds !== null;
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
- * @param {{ env: { BCRYPT_COST: number, ADMIN_APP_URL: string } }} deps
+ * @param {{ env: { BCRYPT_COST: number, ADMIN_APP_URL: string, CREDENTIALS_ENCRYPTION_KEY?: string } }} deps
  */
 function createUsersService({ env }) {
   const m = () => getModels();
@@ -375,7 +376,11 @@ function createUsersService({ env }) {
       ttlMinutes: ttl,
       to: user.Email,
       templateKey,
-      payload: { name: user.Name, resetUrl: url, expiresInMinutes: ttl },
+      // A10: sealed; the link is a password until it expires.
+      payloadJson: seal(
+        JSON.stringify({ name: user.Name, resetUrl: url, expiresInMinutes: ttl }),
+        env.CREDENTIALS_ENCRYPTION_KEY,
+      ),
     });
   }
 

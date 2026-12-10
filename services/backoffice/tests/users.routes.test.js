@@ -157,7 +157,7 @@ describe('users: create', () => {
         to: 'new.user@a.test',
       }),
     );
-    expect(system.createPasswordReset.mock.calls[0][0].payload.resetUrl).toMatch(
+    expect(JSON.parse(system.createPasswordReset.mock.calls[0][0].payloadJson).resetUrl).toMatch(
       /\/set-password\?token=[0-9a-f]{64}$/,
     );
     const stored = M.User.rows.find((u) => u.Id === res.body.id);

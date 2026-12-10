@@ -369,4 +369,46 @@ describe('R10: reset and invite links die with the account or the tenant', () =>
       await setStatus('Tenant', tenantId, 'ACTIVE');
     }
   });
+
+  describe('creating a link (A30, A2.14)', () => {
+    const system = require('@cbp/db/system');
+    const create = (extra = {}) =>
+      system.createPasswordReset({
+        userId,
+        tenantId,
+        tokenHash: sha256(require('node:crypto').randomBytes(32).toString('hex')),
+        ttlMinutes: 30,
+        to: email,
+        payloadJson: '{}',
+        cooldownSeconds: 0,
+        ...extra,
+      });
+    const clear = () =>
+      withSystemContext('test:a30-clear', () =>
+        sql('DELETE FROM dbo.PasswordResetToken OUTPUT DELETED.Id AS id WHERE UserId = :u', { u: userId }),
+      );
+    beforeEach(clear);
+
+    test('only for the address the user has now, while user and tenant are active', async () => {
+      expect(await create({ to: 'someone-else@example.test' })).toBe(false); // email corrected meanwhile
+      await setStatus('[User]', userId, 'INACTIVE');
+      try {
+        expect(await create()).toBe(false);
+      } finally {
+        await setStatus('[User]', userId, 'ACTIVE');
+      }
+      await setStatus('Tenant', tenantId, 'SUSPENDED');
+      try {
+        expect(await create()).toBe(false);
+      } finally {
+        await setStatus('Tenant', tenantId, 'ACTIVE');
+      }
+      expect(await create()).toBe(true);
+    });
+
+    test('at most RESET_DAILY_CAP links per account per 24 hours', async () => {
+      for (let i = 0; i < system.RESET_DAILY_CAP; i += 1) expect(await create()).toBe(true);
+      expect(await create()).toBe(false);
+    });
+  });
 });

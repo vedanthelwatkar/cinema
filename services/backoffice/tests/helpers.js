@@ -24,7 +24,7 @@ const SAME_ORIGIN = { Origin: ADMIN_ORIGIN, 'Content-Type': 'application/json' }
 
 function makeEnv(extra = {}) {
   const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-uploads-'));
-  return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.upload], {
+  return loadEnv([parts.base, parts.db, parts.jwtVerify, parts.jwtSign, parts.upload, parts.credentials], {
     NODE_ENV: 'test',
     PORT: '1',
     CORS_ALLOWED_ORIGINS: ADMIN_ORIGIN,

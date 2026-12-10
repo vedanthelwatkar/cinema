@@ -167,6 +167,14 @@ WITH (STATE = ON);
   revoked after reset. A reset or invite link works only for an ACTIVE user of an ACTIVE
   tenant (checked on lookup and again, under an update lock, when it is consumed). The reset
   bumps `TokenVersion`, so it also kills live access tokens.
+- A link is created only under an update lock on the `User` row, while the user is ACTIVE, of an
+  ACTIVE tenant, and still has the address the email goes to (A30): an email correction or
+  deactivation that commits first prevents it, one that commits second voids it. At most one
+  unused link per 60 s and 10 links per account per 24 hours (A2.14).
+- The queued email's `PayloadJson` (it holds the link) is sealed with AES-256-GCM under
+  `CREDENTIALS_ENCRYPTION_KEY` (`@cbp/common/secretBox`, A10). Without a key (development) it
+  stays plain; production requires the key. The Week 5 email worker opens it, sends, and blanks
+  it; the purge job (audit PR-5) blanks unsent payloads once their link has expired.
 
 Staff routes (backoffice, `/api/admin/auth`): `POST login`, `POST refresh`,
 `POST logout`, `POST forgot-password`, `POST reset-password` (pre-login: validated
