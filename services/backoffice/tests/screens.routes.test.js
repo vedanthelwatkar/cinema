@@ -27,7 +27,11 @@ const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { INSERT_SEATS_SQL, SEAT_MAP_SQL } = require('../src/services/screenLayouts.service');
-const { INSERT_BLOCKS_SQL } = require('../src/services/seatBlocks.service');
+const {
+  INSERT_BLOCKS_SQL,
+  BLOCK_SEATS_SQL,
+  BLOCK_CLASHES_SQL,
+} = require('../src/services/seatBlocks.service');
 const { CATEGORY_IN_USE_SQL } = require('../src/masters/screenMasters');
 const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
 
@@ -82,6 +86,32 @@ function sqlHandler(sql, { replacements: p }, models) {
     const base = { ...l };
     if (!seats.length) return [{ ...base, SeatId: null }];
     return seats.map((s) => ({ ...base, ...s, Id: l.Id, SeatId: s.Id }));
+  }
+  if (sql === BLOCK_SEATS_SQL) {
+    const ids = new Set(JSON.parse(p.seatIds));
+    return models.Seat.rows
+      .filter(
+        (s) =>
+          s.TenantId === p.tenantId &&
+          s.ScreenId === p.screenId &&
+          s.ScreenLayoutId === p.layoutId &&
+          ids.has(s.Id),
+      )
+      .map((s) => ({ Id: s.Id, Label: s.Label }));
+  }
+  if (sql === BLOCK_CLASHES_SQL) {
+    const ids = new Set(JSON.parse(p.seatIds));
+    return models.SeatBlock.rows
+      .filter(
+        (b) =>
+          b.TenantId === p.tenantId &&
+          b.ScreenId === p.screenId &&
+          b.ReleasedAtUtc === null &&
+          ids.has(b.SeatId) &&
+          (b.ToUtc === null || new Date(b.ToUtc) > new Date(p.fromUtc)) &&
+          (p.toUtc === null || new Date(b.FromUtc) < new Date(p.toUtc)),
+      )
+      .map((b) => ({ Id: b.Id, SeatId: b.SeatId }));
   }
   if (sql === INSERT_BLOCKS_SQL) {
     const out = [];

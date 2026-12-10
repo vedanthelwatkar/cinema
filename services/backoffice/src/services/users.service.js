@@ -20,6 +20,8 @@ const {
   LOCK,
   literal,
   UniqueConstraintError,
+  getSequelize,
+  QueryTypes,
 } = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
@@ -36,6 +38,17 @@ const {
 const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
 const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
+
+// A53: the assignment list loads at most this many roles (and their permissions).
+const MAX_ASSIGNABLE_ROLES = 200;
+
+// A53: is there still an active tenant admin? One TOP 1 semi-join instead of every admin link
+// loaded into an IN list. READCOMMITTEDLOCK on BOTH tables (a model include would hint only the
+// main table): under RCSI a plain read could miss a demotion or deactivation committed just now.
+const ADMIN_REMAINS_SQL = `SELECT TOP 1 u.Id
+FROM dbo.UserRole ur WITH (READCOMMITTEDLOCK)
+JOIN dbo.[User] u WITH (READCOMMITTEDLOCK) ON u.TenantId = ur.TenantId AND u.Id = ur.UserId
+WHERE ur.TenantId = :tenantId AND ur.RoleId = :roleId AND u.Status = 'ACTIVE';`;
 
 const TENANT_ADMIN = 'tenant_admin';
 const USER_ATTRS = [
@@ -338,18 +351,10 @@ function createUsersService({ env }) {
 
   /** After the change, with locking reads: at least one active tenant_admin remains. */
   async function assertAdminRemains(ctx, adminRoleId) {
-    const links = await m().UserRole.findAll({
-      where: withTenant(ctx, { RoleId: adminRoleId }),
-      attributes: ['UserId'],
-      ...LOCK.COMMITTED,
+    const [active] = await getSequelize().query(ADMIN_REMAINS_SQL, {
+      replacements: { tenantId: ctx.tenantId, roleId: adminRoleId },
+      type: QueryTypes.SELECT,
     });
-    const active = links.length
-      ? await m().User.findOne({
-          where: withTenant(ctx, { Id: { [Op.in]: links.map((l) => l.UserId) }, Status: 'ACTIVE' }),
-          attributes: ['Id'],
-          ...LOCK.COMMITTED,
-        })
-      : null;
     if (!active)
       throw new ConflictError(
         CODES.CONFLICT,
@@ -657,10 +662,12 @@ function createUsersService({ env }) {
   /** Roles the caller may grant (for the assignment UI): holds every permission of the role. */
   async function assignableRoles(ctx) {
     return withTransaction(ctx, async () => {
+      // A53: bounded; a tenant has a handful of roles, MAX_ROLES is far above any real count.
       const roles = await m().Role.findAll({
         where: withTenant(ctx, {}),
         attributes: ['Id', 'Name', 'IsSystem'],
         order: [['Name', 'ASC']],
+        limit: MAX_ASSIGNABLE_ROLES,
       });
       const perms = await m().RolePermission.findAll({
         where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.Id).concat(-1) } }),
@@ -697,4 +704,4 @@ function createUsersService({ env }) {
   };
 }
 
-module.exports = { createUsersService, TENANT_ADMIN, INVITE_TTL_MINUTES };
+module.exports = { createUsersService, TENANT_ADMIN, INVITE_TTL_MINUTES, ADMIN_REMAINS_SQL };
