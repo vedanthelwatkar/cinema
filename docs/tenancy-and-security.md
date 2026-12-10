@@ -47,7 +47,12 @@ data takes `ctx` as its first argument.
   explicit `{ skipTenantCheck: 'reason' }` option, used by platform/jobs, grep-able.)
   A bulk `update` that sets `TenantId` to anything but the transaction's own tenant throws
   too, also under the system context and with `skipTenantCheck` (rows never move between
-  tenants); so does saving a loaded row whose `TenantId` was changed. Models keep their secret-column exclusion even with their own `defaultScope`.
+  tenants); so does saving a loaded row whose `TenantId` was changed.
+  The same checks wrap `aggregate` (`sum`/`min`/`max`/`count`) and `increment`/`decrement`,
+  which run no hooks of their own. Under the system context (Bypass, where RLS no longer
+  filters) every included tenant model must carry its own `TenantId` in `include.where`, or the
+  root query gives a `skipTenantCheck` reason (A3). Raw `sequelize.query` is not guarded: it
+  must carry `TenantId = :tenantId` (lint and review). Models keep their secret-column exclusion even with their own `defaultScope`.
 
 ### Layer 2 — SQL Server Row-Level Security
 Defence in depth in case layer 1 has a bug.

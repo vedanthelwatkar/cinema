@@ -222,3 +222,64 @@ describe('cinemaScope (UserCinema restriction)', () => {
     expect(inCinemaScope({}, 7)).toBe(false);
   });
 });
+
+describe('A3 / A1.2: includes, aggregates, increment', () => {
+  const include = (where) => ({ where: { TenantId: 1 }, include: [{ model: models.UserRole, where }] });
+
+  test('under the system context an included tenant model needs its own tenant filter', async () => {
+    await inScope({ tenantId: null, system: true }, async () => {
+      await expect(run(models.User, 'beforeFindAfterExpandIncludeAll', include(undefined))).rejects.toThrow(
+        /included UserRole lacks TenantId/,
+      );
+      await expect(
+        run(models.User, 'beforeFindAfterExpandIncludeAll', include({ TenantId: 1 })),
+      ).resolves.toBeUndefined();
+      await expect(
+        run(models.User, 'beforeFindAfterExpandIncludeAll', {
+          ...include(undefined),
+          skipTenantCheck: 'test',
+        }),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  test('nested includes are checked too', async () => {
+    await inScope({ tenantId: null, system: true }, async () => {
+      const opts = {
+        where: { TenantId: 1 },
+        include: [{ model: models.UserRole, where: { TenantId: 1 }, include: [{ model: models.Role }] }],
+      };
+      await expect(run(models.User, 'beforeFindAfterExpandIncludeAll', opts)).rejects.toThrow(
+        /included Role/,
+      );
+    });
+  });
+
+  test('in a tenant transaction RLS filters includes, so none is required', async () => {
+    await inScope({ tenantId: 1, system: false }, async () => {
+      await expect(
+        run(models.User, 'beforeFindAfterExpandIncludeAll', include(undefined)),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  // These throw before any SQL: without the guard they would try to connect instead.
+  test.each([
+    ['sum', () => models.Role.sum('Id', { where: { Id: 1 } })],
+    ['max', () => models.Role.max('Id', { where: { Id: 1 } })],
+    // eslint-disable-next-line no-restricted-syntax -- proving the runtime guard behind the lint rule
+    ['increment', () => models.Role.increment('Id', { where: { Id: 1 } })],
+    // eslint-disable-next-line no-restricted-syntax -- proving the runtime guard behind the lint rule
+    ['decrement', () => models.Role.decrement('Id', { where: { Id: 1 } })],
+  ])('%s without TenantId throws', async (_label, call) => {
+    await inScope({ tenantId: 1, system: false }, async () => {
+      await expect(call()).rejects.toThrow(TenantGuardError);
+    });
+  });
+
+  test('aggregate outside a transaction throws even with TenantId', async () => {
+    await expect(models.Role.sum('Id', { where: { TenantId: 1 } })).rejects.toThrow(
+      /no active withTransaction/,
+    );
+  });
+});

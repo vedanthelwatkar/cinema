@@ -64,6 +64,28 @@ function assertInstanceTenant(model, op, instance, column) {
 }
 
 /**
+ * A3 / A1.2: Sequelize runs find hooks on the root model only. Under the system context (Bypass)
+ * RLS no longer filters an included tenant model, so each one must carry its own tenant filter
+ * (include.where[column]), or the root query must give a skipTenantCheck reason. In a tenant
+ * transaction RLS still filters includes, so nothing more is required there.
+ */
+function assertIncludes(model, options) {
+  const s = scope();
+  if (!s || !s.system || (options && options[SKIP] !== undefined)) return;
+  const walk = (includes) => {
+    for (const inc of includes || []) {
+      const col = inc.model && inc.model.tenantColumn;
+      if (col && !(inc.where && typeof inc.where === 'object' && Object.hasOwn(inc.where, col)))
+        throw new TenantGuardError(
+          `${model.name}.find: included ${inc.model.name} lacks ${col} under the system context`,
+        );
+      walk(inc.include);
+    }
+  };
+  walk(options && options.include);
+}
+
+/**
  * @param {import('sequelize').ModelStatic<any>} model
  * @param {string} column 'TenantId' for tenant tables, 'Id' for Tenant itself
  */
@@ -79,6 +101,21 @@ function applyTenantGuard(model, column = 'TenantId') {
       assertTransaction(model, op, options);
       assertWhere(model, op, options, column);
     });
+  }
+  model.addHook('beforeFindAfterExpandIncludeAll', 'tenantGuardIncludes', (options) =>
+    assertIncludes(model, options),
+  );
+  // sum/min/max (and count) go through aggregate(); increment/decrement (static, and the instance
+  // methods, which call the static one) run an UPDATE with no hooks at all. Same rules (A3).
+  for (const name of ['aggregate', 'increment']) {
+    const original = model[name];
+    const optionsAt = name === 'aggregate' ? 2 : 1;
+    model[name] = async function guarded(...args) {
+      const options = args[optionsAt] || {};
+      assertTransaction(model, name, options);
+      assertWhere(model, name, options, column);
+      return original.apply(this, args);
+    };
   }
   // A bulk update never moves rows to another tenant (R15). RLS blocks it in a tenant
   // transaction; under the system context (Bypass) nothing else would, so it is refused here
