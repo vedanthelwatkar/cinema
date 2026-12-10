@@ -11,7 +11,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
 | Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts on a tenant only through `/platform/tenants/:id/*` |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
-| Anonymous visitor (customer app) | none | request host → `TenantDomain` (cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
+| Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
 
 **Never** accept a tenant id from the request body, query string or a custom

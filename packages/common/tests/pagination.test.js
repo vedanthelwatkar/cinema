@@ -46,6 +46,7 @@ describe('pagination', () => {
       'x',
       encodeCursor({ at: 'nope', id: 1 }),
       'e30',
+      Buffer.from(JSON.stringify(['2026-12-10T00:00:00.000Z', '1234567890123456'])).toString('base64url'),
       Buffer.from('[1]').toString('base64url'),
     ])
       expect(cs.validate({ cursor: bad }).error).toBeDefined();

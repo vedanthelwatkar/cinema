@@ -146,4 +146,21 @@ test('blocks write history; tenant B sees neither layouts nor blocks', async () 
   expect((await as(B.auth, request(app).get(`/api/admin/screens/${screen.id}/seat-blocks`))).status).toBe(
     404,
   );
+  // The raw-SQL paths (keyset history, OPENJSON seat lookups) are tenant-scoped too.
+  expect(
+    (await as(B.auth, request(app).get(`/api/admin/screens/${screen.id}/seats/${seatIds[0]}/history`)))
+      .status,
+  ).toBe(404);
+  const foreign = await as(B.auth, request(app).post(`/api/admin/screens/${screen.id}/seat-blocks`)).send({
+    seatIds,
+    reason: 'BROKEN',
+    fromUtc: new Date(Date.now() + 864e5).toISOString(),
+    toUtc: null,
+  });
+  expect(foreign.status).toBe(404);
+  // Keyset paging over the real index: one row per page, newest first, then the end.
+  const H = `/api/admin/screens/${screen.id}/seats/${seatIds[0]}/history`;
+  const p1 = await as(A.auth, request(app).get(H).query({ pageSize: 1 }));
+  expect(p1.body.items).toHaveLength(1);
+  expect(p1.body.nextCursor).toBeNull(); // one history row for this seat
 });

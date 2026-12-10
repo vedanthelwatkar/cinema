@@ -147,4 +147,14 @@ describe('A5.5: host → tenant cache', () => {
     await system.resolveTenantByHost('b');
     expect(hostReads()).toHaveLength(4);
   });
+
+  test('hosts are normalised before the cache and the query; junk never reaches either', async () => {
+    for (const v of ['A.Example', 'a.example:8443', 'a.example.', '  a.example  '])
+      await system.resolveTenantByHost(v);
+    expect(hostReads()).toHaveLength(1);
+    expect(hostReads()[0].replacements.host).toBe('a.example');
+    for (const bad of ['', 'a b', 'x'.repeat(254), 'a/b', null])
+      expect(await system.resolveTenantByHost(bad)).toBeNull();
+    expect(hostReads()).toHaveLength(1);
+  });
 });

@@ -54,11 +54,12 @@ function encodeCursor({ at, id }) {
   );
 }
 
-/** @returns {{ at: Date, id: number } | null} null when the text is not a cursor we issued */
+/** @returns {{ at: Date, id: number } | null} null when the text is not a cursor we issued (ids of up to
+ * 15 digits, so they stay exact JS numbers) */
 function decodeCursor(text) {
   try {
     const v = JSON.parse(Buffer.from(String(text), 'base64url').toString('utf8'));
-    if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !/^[1-9]\d{0,17}$/.test(v[1]))
+    if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !/^[1-9]\d{0,14}$/.test(v[1]))
       return null;
     const at = new Date(v[0]);
     if (Number.isNaN(at.getTime())) return null;

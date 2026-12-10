@@ -525,8 +525,24 @@ function clearHostCache({ max = HOST_CACHE_MAX, now = Date.now } = {}) {
   hostCache = { entries: new Map(), max, now };
 }
 
+/**
+ * One spelling per host, so case, a port, a trailing dot or padding can't each take a cache slot
+ * (or be cut to fit the column). null when it can't be a host name.
+ */
+function normaliseHost(raw) {
+  if (typeof raw !== 'string') return null;
+  const host = raw
+    .trim()
+    .toLowerCase()
+    .replace(/:\d{1,5}$/, '')
+    .replace(/\.$/, '');
+  return host && host.length <= 253 && /^[a-z0-9.-]+$/.test(host) ? host : null;
+}
+
 /** Customer app: request host → tenant (Week 5). null if the host is unknown or suspended. */
-async function resolveTenantByHost(host) {
+async function resolveTenantByHost(rawHost) {
+  const host = normaliseHost(rawHost);
+  if (!host) return null;
   const c = hostCache;
   const hit = c.entries.get(host);
   if (hit && hit.expiresAt > c.now()) {
@@ -539,7 +555,7 @@ async function resolveTenantByHost(host) {
     async () => {
       const [row] = await select(
         `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
-        WHERE d.Host = CAST(:host AS VARCHAR(254)) AND t.Status = 'ACTIVE'`,
+        WHERE d.Host = CAST(:host AS VARCHAR(255)) AND t.Status = 'ACTIVE'`,
         { host },
       );
       return row ? row.TenantId : null;
@@ -605,6 +621,7 @@ module.exports = {
   loadPlatformAdmin,
   resolveTenantByHost,
   clearHostCache,
+  normaliseHost,
   HOST_CACHE_TTL_MS,
   recordAuthAudit,
 };
