@@ -12,8 +12,12 @@
 //     response + DONE in that SAME transaction. Required-key routes must use it: a 2xx that
 //     bypasses it is logged at error level, and fails the request under NODE_ENV=test. On
 //     optional-key routes a response that did not go through it is finalised when it is ended,
-//     before it is sent: a 5xx deletes the row (only while still IN_PROGRESS) so the client may
-//     retry; a 2xx/4xx is stored as DONE.
+//     before it is sent, in a transaction of its own (never the handler's, A4.20): a 5xx deletes
+//     the row (only while still IN_PROGRESS) so the client may retry, waiting at most
+//     releaseWaitMs before the 5xx goes out (A52); a 2xx/4xx is stored as DONE. A non-JSON body
+//     is stored as "not replayable" (409 on replay, never a 2xx with a null body; A33).
+//     On required-key routes a client that disconnects before any answer releases the key: the
+//     handler's respondIdempotent then finds no IN_PROGRESS row and does not run (A33).
 //  4. An expired row, or an IN_PROGRESS row older than the abandon threshold, is reclaimed with a
 //     compare-and-set DELETE. A request whose handler is still inside its business transaction
 //     holds the row lock, so the DELETE waits, finds the row DONE and deletes nothing: the
@@ -24,7 +28,14 @@
 // sees the committed row. Either way it hits the unique constraint, reads IN_PROGRESS and gets
 // 409, so exactly one handler runs.
 const { createHash } = require('node:crypto');
-const { withTransaction, getSequelize, QueryTypes, UniqueConstraintError } = require('@cbp/db');
+const {
+  withTransaction,
+  withDetachedTransaction,
+  getSequelize,
+  QueryTypes,
+  UniqueConstraintError,
+  isDeadlock,
+} = require('@cbp/db');
 const { ValidationError, ConflictError, CODES } = require('./errors');
 const { logger } = require('./logger');
 
@@ -36,7 +47,9 @@ let staleSecondsDefault = 300;
 // NODE_ENV=test: a required-key route answering 2xx without respondIdempotent fails loudly.
 let strictFinalize = false;
 const MAX_CLAIM_ATTEMPTS = 3;
-const MAX_STORED_BODY = 64 * 1024;
+const MAX_STORED_BODY = 64 * 1024; // UTF-8 bytes (A52)
+// A52: the longest a 5xx waits for its key release before it is sent; the release goes on behind.
+const RELEASE_WAIT_MS = 2000;
 
 /**
  * Key-order-independent JSON, otherwise as JSON.stringify: a Date (validate() has already
@@ -138,13 +151,19 @@ async function claim(ctx, rec) {
     if (existing.Expired || existing.Stale) {
       // Whether it is reclaimed or not (0 rows: finalised or retried meanwhile), the next
       // attempt re-reads and decides again. Attempts are bounded.
-      await withTransaction(ctx, () =>
-        q(
-          RECLAIM_SQL,
-          { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
-          QueryTypes.DELETE,
-        ),
-      );
+      try {
+        await withTransaction(ctx, () =>
+          q(
+            RECLAIM_SQL,
+            { tenantId: rec.tenantId, id: existing.Id, staleSeconds: rec.staleSeconds },
+            QueryTypes.DELETE,
+          ),
+        );
+      } catch (err) {
+        // A deadlock with the purge job deleting the same expired row (it walks the ExpiresAtUtc
+        // index first, we the clustered key): the next attempt re-reads and finds it gone.
+        if (!isDeadlock(err)) throw err;
+      }
       continue;
     }
     if (existing.RequestHash !== rec.hash) {
@@ -154,18 +173,14 @@ async function claim(ctx, rec) {
       );
     }
     if (existing.Status === 'DONE') {
-      if (existing.ResponseBody === TOO_LARGE)
+      if (existing.ResponseBody === TOO_LARGE || existing.ResponseBody === NOT_JSON)
         throw new ConflictError(
           CODES.IDEMPOTENCY_RESPONSE_UNAVAILABLE,
-          'This request already succeeded, but its response is too large to replay. Read the resource instead.',
+          'This request already succeeded, but its response cannot be replayed. Read the resource instead.',
           { originalStatus: existing.ResponseCode },
         );
-      return {
-        replay: {
-          code: existing.ResponseCode,
-          body: existing.ResponseBody ? JSON.parse(existing.ResponseBody) : null,
-        },
-      };
+      // A52: the stored text goes out as is; no parse and re-stringify on the replay path.
+      return { replay: { code: existing.ResponseCode, text: existing.ResponseBody } };
     }
     throw inProgress();
   }
@@ -175,11 +190,16 @@ async function claim(ctx, rec) {
 // A body too large to store is stored as this marker; its replay is a 409, never the original
 // 2xx status with a body that isn't the original's.
 const TOO_LARGE = '{"__idempotencyTooLarge":true}';
+// A33: a body that wasn't sent through res.json (text, CSV, a file) is not stored at all.
+const NOT_JSON = '{"__idempotencyNotJson":true}';
 
 function serialise(body) {
   const s = JSON.stringify(body === undefined ? null : body);
-  return s.length > MAX_STORED_BODY ? TOO_LARGE : s;
+  return Buffer.byteLength(s, 'utf8') > MAX_STORED_BODY ? TOO_LARGE : s;
 }
+
+const hasBody = (chunk) =>
+  chunk !== undefined && chunk !== null && typeof chunk !== 'function' && chunk.length > 0;
 
 /** Store DONE inside the current (business) transaction. */
 async function storeDone(handle, code, body) {
@@ -201,15 +221,14 @@ function configureIdempotency({ staleSeconds, nodeEnv }) {
   if (nodeEnv !== undefined) strictFinalize = nodeEnv === 'test';
 }
 
-const NOT_FINALISED = 'IDEMPOTENCY_NOT_FINALISED';
-
 /**
  * @param {{ required?: boolean, scope?: string, staleSeconds?: number }} [opts]
  *   required: reject requests without the header (booking/payment/partner/stock flows)
  *   scope: override the default "<METHOD> <route pattern>"
  *   staleSeconds: override the abandon threshold (tests only)
+ *   releaseWaitMs: override how long a 5xx waits for its key release (tests only)
  */
-function idempotency({ required = true, scope, staleSeconds } = {}) {
+function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = RELEASE_WAIT_MS } = {}) {
   return async function idempotencyMiddleware(req, res, next) {
     try {
       const key = req.get('idempotency-key');
@@ -231,7 +250,8 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
         tenantId: ctx.tenantId,
         principalKey: principalKeyOf(ctx),
         scope: (
-          scope || `${req.method} ${req.routerBase || ''}${req.route ? req.route.path : req.path}`
+          scope ||
+          `${req.method} ${req.routerBase || req.baseUrl || ''}${req.route ? req.route.path : req.path}`
         ).slice(0, 150),
         key: key.toLowerCase(),
         hash: requestHash(req.method, req.originalUrl, req.body),
@@ -241,28 +261,37 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
       const result = await claim(ctx, rec);
       if (result.replay) {
         res.set('Idempotent-Replayed', 'true');
-        return res.status(result.replay.code).json(result.replay.body);
+        res.status(result.replay.code);
+        if (result.replay.text === null || result.replay.text === undefined) return res.end();
+        return res.type('application/json').send(result.replay.text);
       }
 
       const handle = { id: result.id, tenantId: ctx.tenantId, finalized: false };
       req.idempotency = handle;
       let captured;
+      let viaJson = false;
       let ending = false;
       const route = rec.scope;
       const bypassed = () => required && !handle.finalized && res.statusCode >= 200 && res.statusCode < 300;
+      const notFinalised = () => {
+        // Test builds: make the route's own tests fail instead of shipping a write whose DONE is
+        // stored outside its business transaction (A33: res.json, res.send and res.end alike).
+        logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+        res.status(500);
+        return {
+          error: {
+            code: CODES.IDEMPOTENCY_NOT_FINALISED,
+            message: `${route} must use respondIdempotent()`,
+            requestId: req.id,
+          },
+        };
+      };
       const json = res.json.bind(res);
       res.json = (body) => {
         if (ending) return res.end();
-        if (bypassed() && strictFinalize) {
-          // Test builds: make the route's own tests fail instead of shipping a write whose DONE
-          // is stored outside its business transaction.
-          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
-          res.status(500);
-          captured = { error: { code: NOT_FINALISED, message: `${route} must use respondIdempotent()` } };
-          return json(captured);
-        }
-        captured = body;
-        return json(body);
+        captured = bypassed() && strictFinalize ? notFinalised() : body;
+        viaJson = true;
+        return json(captured);
       };
       // Fallback finalisation (responses that didn't go through respondIdempotent): runs when
       // the response is ended (res.json/res.send/res.end all end here) and BEFORE it is sent, so
@@ -281,34 +310,70 @@ function idempotency({ required = true, scope, staleSeconds } = {}) {
         if (handle.finalized) return end(...args);
         ending = true;
         res.locals.responseEnding = true;
-        const headers = res.getHeaders();
         if (bypassed()) {
-          logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+          if (strictFinalize) {
+            captured = notFinalised();
+            viaJson = true;
+            const text = JSON.stringify(captured);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Length', Buffer.byteLength(text));
+            args = [text];
+          } else {
+            logger.error('idempotent write answered without respondIdempotent', { route, requestId: req.id });
+          }
         }
+        const headers = res.getHeaders();
         handle.finalized = true;
         const code = res.statusCode;
-        const work =
-          code >= 500
-            ? withTransaction(ctx, () =>
-                q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
-              )
-            : withTransaction(ctx, () =>
-                q(
-                  DONE_SQL,
-                  { tenantId: ctx.tenantId, id: handle.id, code, body: serialise(captured) },
-                  QueryTypes.UPDATE,
-                ),
-              );
-        work
-          .catch((err) => logger.error('idempotency finalise failed', { err, requestId: req.id }))
-          .finally(() => {
-            res.statusCode = code;
-            for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
-            for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
-            end(...args);
-          });
+        // A 499 (the client left before an answer) is not an answer either: release like a 5xx, so
+        // the client's retry runs instead of replaying "you left" for 24 h.
+        const release = code >= 500 || code === 499;
+        let stored = null; // an empty answer (204, res.end()) replays as an empty answer
+        if (viaJson) stored = serialise(captured);
+        else if (hasBody(args[0])) stored = NOT_JSON;
+        // A4.20: a transaction of its own, never the handler's (which may still roll back), and
+        // outside the request signal (the deadline may have passed; the client may be gone).
+        const work = release
+          ? withDetachedTransaction(ctx, () =>
+              q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
+            )
+          : withDetachedTransaction(ctx, () =>
+              q(DONE_SQL, { tenantId: ctx.tenantId, id: handle.id, code, body: stored }, QueryTypes.UPDATE),
+            );
+        const logged = work.catch((err) =>
+          logger.error('idempotency finalise failed', { err, requestId: req.id }),
+        );
+        // A52: a 5xx is not held hostage by a slow release (the pool is likely why it failed);
+        // the release goes on behind it, and stale reclaim covers it if it never lands.
+        let timer;
+        const bounded = release
+          ? Promise.race([logged, new Promise((r) => (timer = setTimeout(r, releaseWaitMs)))])
+          : logged;
+        bounded.finally(() => {
+          clearTimeout(timer);
+          res.statusCode = code;
+          for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
+          for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+          end(...args);
+        });
         return res;
       };
+      // A33: a required-key client that leaves before any answer: release the key now instead of
+      // leaving it IN_PROGRESS until stale. Safe because required routes write through
+      // respondIdempotent: its business transaction holds the row (UPDLOCK), so this DELETE waits
+      // for it and then finds DONE; a handler that hasn't started finds no row and doesn't run.
+      // Optional-key routes may write without that lock, so theirs waits for stale reclaim.
+      if (required) {
+        res.once('close', () => {
+          if (handle.finalized || ending) return;
+          handle.finalized = true;
+          withDetachedTransaction(ctx, () =>
+            q(RELEASE_SQL, { tenantId: ctx.tenantId, id: handle.id }, QueryTypes.DELETE),
+          ).catch((err) =>
+            logger.error('idempotency release after disconnect failed', { err, requestId: req.id }),
+          );
+        });
+      }
       next();
     } catch (err) {
       next(err);

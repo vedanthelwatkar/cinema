@@ -11,6 +11,7 @@
 const { QueryTypes } = require('sequelize');
 const { namespace, als } = require('./cls');
 const state = require('./state');
+const { checkRequestSignal, withoutRequestSignal } = require('./requestSignal');
 
 const SET_SQL =
   "EXEC sp_set_session_context @key = N'TenantId', @value = :tenantId; " +
@@ -62,6 +63,8 @@ async function run(scope, fn) {
     if (!same) throw new Error('Nested transaction with a different tenant/system scope is not allowed');
     return fn(currentTransaction());
   }
+  // A5.2: no new transaction for a request past its deadline or whose client has gone.
+  checkRequestSignal();
   const hooks = [];
   // D51: system scopes run on the system login's pool (the only service login whose Bypass counts).
   const db = scope.system ? state.systemSequelize() : state.sequelize();
@@ -93,7 +96,9 @@ async function run(scope, fn) {
 /** Run a hook outside any transaction context; a failure only logs (e.g. a file delete). */
 async function runHook(fn) {
   try {
-    await als.exit(() => fn());
+    // Outside the transaction's CLS AND the request signal: the hook's own transaction (e.g. a
+    // file cleanup) must run even if the client left or the deadline passed by commit time.
+    await als.exit(() => withoutRequestSignal(() => fn()));
   } catch (err) {
     state.logger().warn('after-commit hook failed', { err: err && err.message });
   }
@@ -127,13 +132,31 @@ function withTransaction(ctx, fn) {
 /**
  * Run fn with the RLS Bypass key set. Every call is logged with its reason.
  * @param {string} reason short, grep-able reason, e.g. 'auth:login-lookup'
+ * @param {{ level?: 'info'|'debug' }} [opts] A56: hot, routine lookups (host → tenant) log at debug
  */
-function withSystemContext(reason, fn) {
+function withSystemContext(reason, fn, { level = 'info' } = {}) {
   if (typeof reason !== 'string' || !reason.trim()) {
     return Promise.reject(new Error('withSystemContext requires a reason'));
   }
-  state.logger().info('rls bypass', { reason });
+  state.logger()[level === 'debug' ? 'debug' : 'info']('rls bypass', { reason });
   return run({ tenantId: null, system: true, reason }, fn);
 }
 
-module.exports = { withTransaction, withSystemContext, currentTransaction, activeScope, afterCommit };
+/**
+ * A4.20: a NEW tenant transaction even when one is open around the caller, and outside the
+ * request signal (it runs after the client has gone or the deadline has passed). For bookkeeping
+ * that must commit on its own, such as finalising or releasing an idempotency key from res.end:
+ * joining the handler's transaction would tie the key to a commit or rollback it can't see.
+ */
+function withDetachedTransaction(ctx, fn) {
+  return als.exit(() => withoutRequestSignal(() => withTransaction(ctx, fn)));
+}
+
+module.exports = {
+  withTransaction,
+  withSystemContext,
+  withDetachedTransaction,
+  currentTransaction,
+  activeScope,
+  afterCommit,
+};

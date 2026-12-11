@@ -12,10 +12,11 @@ jest.mock('@cbp/db', () => ({
   getSequelize: () => ({
     query: async (sql, { replacements }) => {
       mockQueries.push({ sql, replacements });
-      if (sql.includes('FROM dbo.[User]')) return mockUser ? [mockUser] : [];
-      if (sql.includes('FROM dbo.UserRole')) return mockRoleRows;
-      if (sql.includes('FROM dbo.UserCinema')) return mockCinemaRows;
-      throw new Error(`unexpected SQL ${sql}`);
+      if (!sql.includes('FROM dbo.[User]')) throw new Error(`unexpected SQL ${sql}`);
+      // One statement (A5.1): roles and cinemas come back as FOR JSON columns, NULL when empty.
+      if (!mockUser) return [];
+      const json = (rows) => (rows.length ? JSON.stringify(rows) : null);
+      return [{ ...mockUser, RolesJson: json(mockRoleRows), CinemasJson: json(mockCinemaRows) }];
     },
   }),
 }));
@@ -48,12 +49,13 @@ beforeEach(() => {
 });
 
 test.each(['tenant_admin', 'accountant', 'report_viewer'])(
-  '%s is tenant-wide: no UserCinema query',
+  '%s is tenant-wide: cinemaIds null even with cinema rows; one query (A5.1)',
   async (r) => {
     mockRoleRows = [role(r)];
+    mockCinemaRows = [{ CinemaId: 3 }];
     const p = await loadStaffPrincipal(claims);
     expect(p.cinemaIds).toBeNull();
-    expect(mockQueries.some((q) => q.sql.includes('UserCinema'))).toBe(false);
+    expect(mockQueries).toHaveLength(1);
   },
 );
 
@@ -62,8 +64,9 @@ test('a cinema manager gets their cinemas, tenant-filtered', async () => {
   mockCinemaRows = [{ CinemaId: 3 }, { CinemaId: 5 }];
   const p = await loadStaffPrincipal(claims);
   expect(p.cinemaIds).toEqual([3, 5]);
-  const q = mockQueries.find((x) => x.sql.includes('UserCinema'));
-  expect(q.sql).toMatch(/uc\.TenantId = :tenantId AND uc\.UserId = :userId/);
+  const [q] = mockQueries;
+  expect(q.sql).toMatch(/uc\.TenantId = u\.TenantId AND uc\.UserId = u\.Id/);
+  expect(q.sql).toMatch(/u\.TenantId = :tenantId AND u\.Id = :userId/);
   expect(q.replacements).toEqual({ tenantId: 10, userId: 7 });
 });
 
@@ -129,3 +132,7 @@ describe('session checks on every request (A6)', () => {
     await expect(loadStaffPrincipal(pa)).rejects.toMatchObject({ status: 403 });
   });
 });
+
+test.todo(
+  'Week 5 (customer auth): a customer token whose ver is behind Customer.TokenVersion is refused (TODO in src/auth/principal.js)',
+);

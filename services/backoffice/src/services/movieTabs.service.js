@@ -431,7 +431,14 @@ function createMovieTabs(movies) {
           SortOrder: it.sortOrder,
         })),
       );
-      const after = { trailerUrl, items: await loadMedia(ctx, movieId) };
+      // A57: the media as written, in loadMedia()'s order (type, sort order, then insertion
+      // order, which the stable sort keeps): no re-read of the rows just inserted.
+      const written = items
+        .map((it) => ({ mediaType: it.mediaType, filePath: it.filePath, sortOrder: it.sortOrder }))
+        .sort((a, b) =>
+          a.mediaType === b.mediaType ? a.sortOrder - b.sortOrder : a.mediaType < b.mediaType ? -1 : 1,
+        );
+      const after = { trailerUrl, items: written };
       const kept = new Set(items.map((it) => it.filePath));
       await dropUnreferencedAfterCommit(
         ctx,

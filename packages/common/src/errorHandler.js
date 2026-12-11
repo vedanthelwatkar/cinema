@@ -1,7 +1,7 @@
 'use strict';
 // Standard error body: { error: { code, message, details?, requestId } }.
 // Never leaks stacks, SQL text or internal ids; unknown errors are logged and become 500 INTERNAL.
-const { AppError, CODES } = require('./errors');
+const { AppError, ServiceBusyError, CODES } = require('./errors');
 const { logger } = require('./logger');
 
 function joiDetails(joiError) {
@@ -23,6 +23,11 @@ function toAppError(err) {
   }
   if (err && err.type === 'entity.too.large') {
     return new AppError(413, CODES.PAYLOAD_TOO_LARGE, 'Request body too large.');
+  }
+  // A5.2: no pool connection within DB_POOL_ACQUIRE_MS. The pool is saturated: shed the request
+  // with a retryable 503 instead of a 500.
+  if (err && err.name === 'SequelizeConnectionAcquireTimeoutError') {
+    return new ServiceBusyError('The service is busy. Try again shortly.', { reason: 'DB_POOL' });
   }
   // multer
   if (err && err.name === 'MulterError') {
@@ -58,6 +63,7 @@ function errorHandler({ log = logger } = {}) {
 
     // responseEnding: the idempotency fallback holds the first answer back while it stores it.
     if (res.headersSent || res.locals.responseEnding) return;
+    if (appErr.retryAfterSeconds) res.set('Retry-After', String(appErr.retryAfterSeconds));
     const body = { code: appErr.code, message: appErr.message };
     if (appErr.details !== undefined) body.details = appErr.details;
     body.requestId = req.id;

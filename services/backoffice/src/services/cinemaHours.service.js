@@ -46,20 +46,19 @@ function createCinemaHours(master) {
       const { CinemaOperatingHours } = getModels();
       const before = await load(ctx, cinemaId);
       await CinemaOperatingHours.destroy({ where: withTenant(ctx, { CinemaId: cinemaId }) });
-      if (items.length)
-        await CinemaOperatingHours.bulkCreate(
-          items.map((i) => ({
-            TenantId: ctx.tenantId,
-            CinemaId: cinemaId,
-            DayOfWeek: i.dayOfWeek,
-            IsClosed: i.isClosed,
-            OpensAt: i.isClosed ? null : `${i.opensAt}:00`,
-            ClosesAt: i.isClosed ? null : `${i.closesAt}:00`,
-            CreatedBy: ctx.userId,
-            UpdatedBy: ctx.userId,
-          })),
-        );
-      const after = await load(ctx, cinemaId);
+      const rows = items.map((i) => ({
+        TenantId: ctx.tenantId,
+        CinemaId: cinemaId,
+        DayOfWeek: i.dayOfWeek,
+        IsClosed: i.isClosed,
+        OpensAt: i.isClosed ? null : `${i.opensAt}:00`,
+        ClosesAt: i.isClosed ? null : `${i.closesAt}:00`,
+        CreatedBy: ctx.userId,
+        UpdatedBy: ctx.userId,
+      }));
+      if (rows.length) await CinemaOperatingHours.bulkCreate(rows);
+      // A57: the week as written, in load()'s order: no re-read of the rows just inserted.
+      const after = rows.map(toDto).sort((a, b) => a.dayOfWeek - b.dayOfWeek);
       await audit(ctx, {
         action: 'MASTER_UPDATED',
         entity: 'CinemaOperatingHours',

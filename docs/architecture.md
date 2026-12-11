@@ -77,10 +77,24 @@ even if the client scales out:
 | `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice worker | 5 min | move shows past start+grace to CLOSED; compute show tax |
-| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys |
+| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys (24 h TTL) |
+| `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
+| `purgePasswordResetTokens` | booking worker | daily | delete reset/invite links 7 days past expiry |
+| `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
 Run as separate processes: `npm run worker -w services/booking`. The client can
 use Windows services / pm2 / NSSM — their call.
+
+How jobs are built (A5.7, A59, A73, D62):
+- `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
+  `src/jobs/*.js` with unit tests and integration tests; `src/jobs/runner.js` runs each on its
+  interval, never overlapping itself in one process, and logs each run (`job done` / `job failed`).
+- Purges delete `TOP (4000)` per batch (under SQL Server's ~5000-lock escalation point, so a batch
+  never takes a table lock on IdempotencyKey), one short `withSystemContext` transaction per batch, on an
+  index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email), at most 200 batches a
+  run, so a backlog is worked off over several runs without long locks or log growth.
+- Every batch first takes `sp_getapplock` (`@LockOwner = 'Transaction'`, `@LockTimeout = 0`): if
+  another instance holds the job, this one skips instead of queueing (A60).
 
 ## Environment variables (validated in `@cbp/common/env`)
 
@@ -97,7 +111,10 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
-| `DB_POOL_MAX` | default 20 per process (`DB_POOL_MIN` 0, `DB_POOL_ACQUIRE_MS` 30000, `DB_POOL_IDLE_MS` 10000) |
+| `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
+| `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
+| `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |
+| `RATE_LIMIT_PER_IP_PER_MIN` | per process, 300 (booking 1200, partner 6000); see tenancy-and-security.md → Rate limiting (A44) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |
 | `JWT_STAFF_PUBLIC_KEY_PATH` | every service (verify staff tokens) |
@@ -117,10 +134,34 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
 | `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
-| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS` or boot fails |
+| `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |
 
 Gateway credentials are **per tenant, in the database, encrypted** — never env vars.
+
+## Capacity (A5.2, A5.8, D59)
+
+- **Connections:** Σ over processes of `DB_POOL_MAX` (plus each process's system pool, which only
+  login lookups, platform routes and jobs use) must stay below what SQL Server serves comfortably:
+  keep it under about half of `max worker threads` (default 576 on an 8-core box) so the server
+  keeps workers for itself and the reporting login. Example: 2 × booking (40) + 1 × partner (40)
+  + backoffice, inventory, reporting (15 each) = 165 app connections.
+- **In flight:** `MAX_IN_FLIGHT_REQUESTS` ≈ 5–10 × `DB_POOL_MAX`: a request holds a connection
+  only while a transaction runs, so more requests than connections can be in flight; past the
+  limit they are shed at once instead of queuing until the client gives up and retries.
+- **Round trips:** every transaction costs BEGIN + context set + context clear + COMMIT around
+  its statements. A staff request reloads its principal in one statement (5 round trips in
+  all); `roundTrips.int.test.js` pins the budgets.
+- **Thread pool (A5.11):** libuv's pool (default 4 threads) serves file system calls, `crypto`
+  and `sharp`. bcrypt runs on its own worker threads (`BCRYPT_THREADS`), and sharp is capped at
+  2 concurrent encodes (`sharp.concurrency(2)`, D50). Set `UV_THREADPOOL_SIZE=8` in the
+  backoffice service's environment (it handles uploads and document checks), so two encodes
+  never starve file reads; it must be set in the environment before the process starts. Other
+  services keep the default.
+- **Shedding:** 503 `SERVICE_BUSY` with `Retry-After` and `details.reason` `IN_FLIGHT`,
+  `DB_POOL` or `DEADLINE`; the client retries with the same `Idempotency-Key`.
+- Pool statistics for the Week 8 load test are read from the load-test harness (SQL Server DMVs),
+  not exposed by the services.
 
 ## Deployment handover (client deploys)
 

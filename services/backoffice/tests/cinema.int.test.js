@@ -3,7 +3,8 @@
 // tenants apart, and UserCinema restricts a cinema_manager who logs in for real.
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
-const { closeDb, withSystemContext } = require('@cbp/db');
+const { closeDb, withSystemContext, getSequelize } = require('@cbp/db');
+const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql } = require('./intSetup');
 
 let app;
@@ -110,14 +111,26 @@ test('UserCinema: assigned cinemas only; none assigned → sees nothing; cannot 
 test("operating hours round-trip through TIME(0); another tenant's cinema → 404", async () => {
   const co = await companyFor(A, 'AAAAA2222A');
   const c = await cinemaFor(A, co.id, 'INT04');
-  const res = await as(A.auth, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
-    rowVersion: c.rowVersion,
-    items: [
-      { dayOfWeek: 5, opensAt: '09:30', closesAt: '01:00' },
-      { dayOfWeek: 7, isClosed: true },
-    ],
-  });
+  const counter = startQueryCounter(getSequelize());
+  let res;
+  try {
+    res = await as(A.auth, request(app).put(`${BASE}/${c.id}/operating-hours`)).send({
+      rowVersion: c.rowVersion,
+      items: [
+        { dayOfWeek: 5, opensAt: '09:30', closesAt: '01:00' },
+        { dayOfWeek: 7, isClosed: true },
+      ],
+    });
+  } finally {
+    counter.stop();
+  }
   expect(res.status).toBe(200);
+  // A54/R20: touching the parent is one UPDATE … OUTPUT; no read of the cinema before or after.
+  const cinemaSql = counter.queries.filter((q) => /\[Cinema\]/.test(q) && !/OperatingHour/.test(q));
+  expect(cinemaSql.filter((q) => q.startsWith('UPDATE'))).toHaveLength(1);
+  expect(cinemaSql.find((q) => q.startsWith('UPDATE'))).toMatch(/OUTPUT INSERTED\.\[RowVersion\]/);
+  expect(cinemaSql.filter((q) => q.startsWith('SELECT') && /\[RowVersion\]/.test(q))).toHaveLength(0);
+  expect(res.body.rowVersion).not.toBe(c.rowVersion);
   expect(res.body.items[0]).toEqual({ dayOfWeek: 5, isClosed: false, opensAt: '09:30', closesAt: '01:00' });
   expect((await as(B.auth, request(app).get(`${BASE}/${c.id}/operating-hours`))).status).toBe(404);
 });

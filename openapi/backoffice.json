@@ -6894,21 +6894,18 @@
             },
             "type": "array"
           },
-          "page": {
-            "type": "integer"
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
           },
           "pageSize": {
-            "type": "integer"
-          },
-          "total": {
             "type": "integer"
           }
         },
         "required": [
           "items",
-          "page",
           "pageSize",
-          "total"
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -9123,7 +9120,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -9667,7 +9663,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -9808,7 +9803,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -9947,7 +9941,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10077,7 +10070,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10207,7 +10199,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10337,7 +10328,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10467,7 +10457,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10599,7 +10588,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10731,7 +10719,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -10879,7 +10866,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -11009,7 +10995,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -11153,7 +11138,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -11533,7 +11517,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -11913,7 +11896,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -12284,7 +12266,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -12655,7 +12636,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -13419,7 +13399,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -13799,7 +13778,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -14278,7 +14256,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -14662,7 +14639,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -15033,7 +15009,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -15404,7 +15379,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -15788,7 +15762,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -16161,7 +16134,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -16541,7 +16513,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -17878,7 +17849,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -18260,7 +18230,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -18640,7 +18609,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -19011,7 +18979,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -19382,7 +19349,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -19753,7 +19719,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -20124,7 +20089,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -20497,7 +20461,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -20870,7 +20833,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -21259,7 +21221,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -21630,7 +21591,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -22186,7 +22146,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -23024,7 +22983,6 @@
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -23560,7 +23518,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -24141,7 +24098,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -24422,17 +24378,6 @@
           },
           {
             "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "maximum": 100000,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
             "name": "pageSize",
             "required": false,
             "schema": {
@@ -24444,16 +24389,10 @@
           },
           {
             "in": "query",
-            "name": "sort",
+            "name": "cursor",
             "required": false,
             "schema": {
-              "default": "-atUtc",
-              "enum": [
-                "atUtc",
-                "-atUtc",
-                "id",
-                "-id"
-              ],
+              "maxLength": 200,
               "type": "string"
             }
           }
@@ -24482,7 +24421,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Status history of one seat, newest first (Screens:read)",
+        "summary": "Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read)",
         "tags": [
           "Screens"
         ]
@@ -24534,7 +24473,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -25410,7 +25348,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }
@@ -25746,7 +25683,6 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 100000,
               "minimum": 1,
               "type": "integer"
             }

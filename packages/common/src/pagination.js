@@ -4,6 +4,9 @@ const Joi = require('joi');
 
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
+// A5.6: SQL Server reads and discards every skipped row, so a deep OFFSET is a full scan paid per
+// request. page × pageSize stays within this; deeper lists use a keyset cursor (cursorQuery).
+const MAX_OFFSET_ROWS = 10000;
 
 /**
  * Joi keys for a list endpoint's query.
@@ -17,7 +20,12 @@ function listQuery(sortMap, defaultSort) {
     throw new Error('listQuery: default sort not in allow-list');
   const allowed = keys.flatMap((k) => [k, `-${k}`]);
   return {
-    page: Joi.number().integer().min(1).max(100000).default(1),
+    page: Joi.number()
+      .integer()
+      .min(1)
+      .max(Joi.ref('pageSize', { adjust: (size) => Math.floor(MAX_OFFSET_ROWS / size) }))
+      .default(1)
+      .messages({ 'number.max': `"page" × "pageSize" must be at most ${MAX_OFFSET_ROWS}` }),
     pageSize: Joi.number().integer().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
     sort: Joi.string()
       .valid(...allowed)
@@ -37,8 +45,52 @@ function toFindOptions({ page, pageSize, sort }, sortMap, tieBreaker = 'Id') {
   return { limit: pageSize, offset: (page - 1) * pageSize, order };
 }
 
+// A49: keyset paging for append-only, newest-first lists (seat status history): the cursor is the
+// last row's (time, id); the next page is a seek, not an OFFSET, and costs the same at any depth.
+/** @param {{ at: Date, id: number|string }} row */
+function encodeCursor({ at, id }) {
+  return Buffer.from(JSON.stringify([at instanceof Date ? at.toISOString() : at, String(id)])).toString(
+    'base64url',
+  );
+}
+
+/** @returns {{ at: Date, id: number } | null} null when the text is not a cursor we issued (ids of up to
+ * 15 digits, so they stay exact JS numbers) */
+function decodeCursor(text) {
+  try {
+    const v = JSON.parse(Buffer.from(String(text), 'base64url').toString('utf8'));
+    if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !/^[1-9]\d{0,14}$/.test(v[1]))
+      return null;
+    const at = new Date(v[0]);
+    if (Number.isNaN(at.getTime())) return null;
+    return { at, id: Number(v[1]) };
+  } catch {
+    return null;
+  }
+}
+
+/** Joi keys for a keyset list: ?pageSize=25&cursor=<opaque>. cursor validates to { at, id }. */
+function cursorQuery() {
+  return {
+    pageSize: Joi.number().integer().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+    cursor: Joi.string()
+      .max(200)
+      .custom((value, helpers) => decodeCursor(value) || helpers.error('any.invalid')),
+  };
+}
+
 function pageResult(items, total, { page, pageSize }) {
   return { items, page, pageSize, total };
 }
 
-module.exports = { listQuery, toFindOptions, pageResult, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE };
+module.exports = {
+  listQuery,
+  toFindOptions,
+  pageResult,
+  cursorQuery,
+  encodeCursor,
+  decodeCursor,
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  MAX_OFFSET_ROWS,
+};

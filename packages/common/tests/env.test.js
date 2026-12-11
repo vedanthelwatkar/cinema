@@ -179,4 +179,40 @@ describe('env', () => {
       }),
     ).toThrow(/JWT_CUSTOMER_PRIVATE_KEY_PATH/);
   });
+
+  test('A45/A48: pool defaults, per-service defaults, and timeouts that fit inside the abandon window', () => {
+    const db = { DB_HOST: 'h', DB_NAME: 'n', DB_USER: 'u', DB_PASSWORD: 'p' };
+    const env = loadEnv([parts.base, parts.db], { ...base, ...db });
+    expect(env).toMatchObject({
+      DB_POOL_MAX: 15,
+      DB_POOL_MIN: 2,
+      DB_POOL_ACQUIRE_MS: 5000,
+      DB_POOL_IDLE_MS: 60000,
+      DB_CONNECT_TIMEOUT_MS: 10000,
+      MAX_IN_FLIGHT_REQUESTS: 200,
+      RATE_LIMIT_PER_IP_PER_MIN: 300,
+    });
+    const booking = loadEnv(
+      [parts.base, parts.db],
+      { ...base, ...db, DB_POOL_MIN: '1' },
+      {
+        defaults: { DB_POOL_MAX: 40, DB_POOL_MIN: 5 },
+      },
+    );
+    expect(booking).toMatchObject({ DB_POOL_MAX: 40, DB_POOL_MIN: 1 }); // the environment wins
+    // 2 × 9 s + 10 s + 10 s = 38 s ≥ 30 s: a slow attempt could outlive its key.
+    const tight = {
+      ...base,
+      ...db,
+      IDEMPOTENCY_STALE_SECONDS: '30',
+      DB_POOL_ACQUIRE_MS: '9000',
+      DB_REQUEST_TIMEOUT_MS: '10000',
+      OUTBOUND_TIMEOUT_MS: '10000',
+      HTTP_REQUEST_TIMEOUT_MS: '10000',
+    };
+    expect(() => loadEnv([parts.base, parts.db], tight)).toThrow(/DB_POOL_ACQUIRE_MS/);
+    expect(loadEnv([parts.base, parts.db], { ...tight, DB_POOL_ACQUIRE_MS: '4000' }).DB_POOL_ACQUIRE_MS).toBe(
+      4000,
+    );
+  });
 });

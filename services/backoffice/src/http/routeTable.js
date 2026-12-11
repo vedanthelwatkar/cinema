@@ -108,4 +108,15 @@ const pageOf = (name) => ({
   },
 });
 
-module.exports = { routeTable, pageOf, toOpenApiPath };
+/** A49: a keyset page; pass nextCursor back as ?cursor= until it is null. */
+const cursorPageOf = (name) => ({
+  type: 'object',
+  required: ['items', 'pageSize', 'nextCursor'],
+  properties: {
+    items: { type: 'array', items: ref(name) },
+    pageSize: { type: 'integer' },
+    nextCursor: { type: 'string', nullable: true },
+  },
+});
+
+module.exports = { routeTable, pageOf, cursorPageOf, toOpenApiPath };

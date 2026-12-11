@@ -18,12 +18,19 @@
 
 ## Middleware order (every service)
 ```
-requestId → helmet → cors → Cache-Control: no-store → (raw body for webhooks) → /health
+requestId → helmet → cors → Cache-Control: no-store → /health
+→ concurrency gate (503 past MAX_IN_FLIGHT_REQUESTS) → request deadline signal → (raw body for webhooks)
 → rateLimit (before any body is parsed) → express.json(limit) → hpp → authenticate → tenantContext → authorize(module, action)
 → validate({ params, query, body }) → idempotency (where required)
 → controller → service (inside withTransaction for tenant data)
 → errorHandler
 ```
+Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
+(the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
+`DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
+transaction). Nothing was written by the step that refused, so the request can be retried with
+the same `Idempotency-Key` (D59).
+
 JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for named paths only
 (backoffice: the seat layout draft, 300 KB).
 
@@ -49,9 +56,13 @@ Error codes are constants in `@cbp/common/errors/codes.js`; the frontends switch
 on `code`, never on `message`.
 
 ## Pagination
-`?page=1&pageSize=25` (max 100) → `{ items, page, pageSize, total }`.
-For very large tables (ledger, logs) use keyset: `?after=<cursor>&limit=50` →
-`{ items, nextCursor }`.
+`?page=1&pageSize=25` (max 100) → `{ items, page, pageSize, total }`. `page × pageSize` may not
+exceed 10 000 (400 otherwise, A5.6): SQL Server reads and discards every skipped row, so deep
+offsets are refused rather than paid for.
+For append-only or very large lists (seat status history, ledger, logs) use keyset (A49):
+`?pageSize=25&cursor=<opaque>` → `{ items, pageSize, nextCursor }`; pass `nextCursor` back as
+`cursor` until it is `null`. The cursor is the last row's (time, id), base64url; no total is
+counted (`cursorQuery`/`encodeCursor` in `@cbp/common/pagination`).
 
 Sorting: `?sort=name` or `?sort=-createdAt`, mapped through an allow-list per endpoint.
 
@@ -84,17 +95,39 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    **Every write route uses `respondIdempotent`.** The finish-handler fallback below is for
    optional-key routes only. On a required-key route, a 2xx that did not go through
    `respondIdempotent` is logged at error level with the route; under `NODE_ENV=test`
-   the request fails with 500 `IDEMPOTENCY_NOT_FINALISED`, so the route's own tests catch it.
+   the request fails with 500 `IDEMPOTENCY_NOT_FINALISED` (standard error body with
+   `requestId`), whether it answered with `res.json`, `res.send` or `res.end` (A33), so the
+   route's own tests catch it.
    Fallback (optional-key routes, and errors on any route): the response is finalised when
    the handler ends it and **before** it is sent (a wrapped `res.end`), so an immediate retry
-   never races the write and a client that disconnects doesn't leave the key IN_PROGRESS. A
-   2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
-   client can retry. A 204 replays as an empty 204. The first answer wins: if the handler
-   answers again or throws after answering, the later response is dropped (the error handler
-   sees `res.locals.responseEnding`), so the client gets exactly what was stored.
-   Bodies over 64 KB are not stored: the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE`
-   (`details.originalStatus`; the request did succeed, read the resource), never the original
-   2xx with a different body.
+   never races the write. It runs in a transaction of its own, never one the handler still
+   has open (A4.20: that one may roll back after the answer), and outside the request deadline.
+   A 2xx/4xx is stored as DONE; a 5xx deletes the row (only while still IN_PROGRESS) so the
+   client can retry, and is sent after at most 2 s even if the delete is slow (A52; the delete
+   goes on, and stale reclaim covers it if it never lands). A 204 replays as an empty 204. The
+   first answer wins: if the handler answers again or throws after answering, the later
+   response is dropped (the error handler sees `res.locals.responseEnding`), so the client gets
+   exactly what was stored. A replay sends the stored JSON text as is.
+   Bodies over 64 KB of UTF-8, and bodies not sent as JSON (text, CSV, files), are not stored:
+   the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE` (`details.originalStatus`; the request
+   did succeed, read the resource), never the original 2xx with a different body.
+   Client gone before any answer (A33): on a required-key route the key is released at once.
+   That is safe because those routes write through `respondIdempotent`: if its transaction is
+   running, the release waits on the row lock and then finds DONE; if it hasn't started, it
+   finds no row and refuses to run. On optional-key routes the key waits for the abandon
+   threshold (their writes may not hold the lock). A 499 (the request was refused because its
+   client had already left) is released like a 5xx, never stored.
+   **Rules this depends on, for every required-key handler:**
+   - every database write happens inside `respondIdempotent`'s `fn` (one transaction); a write
+     in a transaction of its own before it is not protected by the row lock, and a disconnect
+     plus an immediate retry would run it again;
+   - work before `respondIdempotent` (validation, an outbound call such as creating a gateway
+     order) must be safe to repeat: a disconnect releases the key at once, not only after the
+     abandon threshold;
+   - optional-key handlers that write in more than one outermost transaction are not
+     protected between them: the deadline can refuse the second after the first committed, and
+     the retry runs the first again. Keep such writes in one transaction or require the key.
+   The scope is `METHOD + mount path + route pattern` (`routerBase`, else `baseUrl`).
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and
 `respondIdempotent`'s lock (validation, outbound calls such as a payment gateway or SMTP)

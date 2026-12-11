@@ -65,6 +65,12 @@ const parts = {
     HTTP_REQUEST_TIMEOUT_MS: underStale().default(30000),
     DB_REQUEST_TIMEOUT_MS: underStale().default(30000),
     OUTBOUND_TIMEOUT_MS: underStale().default(15000),
+    // A5.2: requests handled at once per process; more get 503 + Retry-After before their body
+    // is read. Size it to roughly 2-5 times DB_POOL_MAX (docs/architecture.md → Capacity).
+    MAX_IN_FLIGHT_REQUESTS: Joi.number().integer().min(1).max(10000).default(200),
+    // A44: the per-IP limit in front of every route (booking and partner raise it: NAT'd POS
+    // terminals and channel partners).
+    RATE_LIMIT_PER_IP_PER_MIN: Joi.number().integer().min(10).max(100000).default(300),
   },
   db: {
     DB_HOST: Joi.string().required(),
@@ -77,10 +83,15 @@ const parts = {
     // elsewhere, without it, system transactions use DB_USER (fine for a db_owner dev login).
     DB_SYSTEM_USER: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required() }),
     DB_SYSTEM_PASSWORD: Joi.string().when('DB_SYSTEM_USER', { is: Joi.exist(), then: Joi.required() }),
-    DB_POOL_MAX: Joi.number().integer().min(1).max(200).default(20),
-    DB_POOL_MIN: Joi.number().integer().min(0).max(50).default(0),
-    DB_POOL_ACQUIRE_MS: Joi.number().integer().min(1000).max(120000).default(30000),
-    DB_POOL_IDLE_MS: Joi.number().integer().min(1000).max(600000).default(10000),
+    // A48/A5.8: the defaults suit backoffice/inventory/reporting; booking and partner raise them
+    // through loadEnv's per-service defaults (their src/config.js). Sizing: docs/architecture.md.
+    DB_POOL_MAX: Joi.number().integer().min(1).max(200).default(15),
+    // Warm connections, so a burst after a quiet minute doesn't pay for many TLS logins at once.
+    DB_POOL_MIN: Joi.number().integer().min(0).max(50).default(2),
+    // A5.2: waiting longer for a connection only queues overload; 503 + Retry-After instead.
+    DB_POOL_ACQUIRE_MS: Joi.number().integer().min(500).max(30000).default(5000),
+    DB_POOL_IDLE_MS: Joi.number().integer().min(1000).max(600000).default(60000),
+    DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(10000),
     DB_ENCRYPT: Joi.boolean().default(true),
     DB_TRUST_SERVER_CERTIFICATE: Joi.boolean().default(false),
   },
@@ -153,10 +164,13 @@ const parts = {
  * Validate `source` against the union of the given schema parts.
  * @param {Array<object>} schemaParts e.g. [parts.base, parts.db]
  * @param {object} [source] defaults to process.env
+ * @param {{ defaults?: Record<string, string|number> }} [opts] per-service defaults
  * @returns {Readonly<object>}
  */
-function loadEnv(schemaParts, source = process.env) {
+function loadEnv(schemaParts, source = process.env, { defaults = {} } = {}) {
   const keys = Object.assign({}, ...schemaParts);
+  // Per-service defaults (e.g. booking's larger pool); anything set in the environment wins.
+  source = { ...defaults, ...source };
   const schema = Joi.object(keys).unknown(true);
   const { value, error } = schema.validate(source, { abortEarly: false, convert: true });
   if (error) {
@@ -176,6 +190,20 @@ function loadEnv(schemaParts, source = process.env) {
     );
     err.code = 'INVALID_ENV';
     throw err;
+  }
+  // A45: a request that waits for a pool connection twice (claim + business transaction), runs a
+  // statement and calls out must still finish well before its idempotency key counts as
+  // abandoned; otherwise a retry could reclaim the key while the first attempt is still working.
+  if (picked.DB_POOL_ACQUIRE_MS && picked.IDEMPOTENCY_STALE_SECONDS) {
+    const worst =
+      2 * picked.DB_POOL_ACQUIRE_MS + (picked.DB_REQUEST_TIMEOUT_MS || 0) + (picked.OUTBOUND_TIMEOUT_MS || 0);
+    if (worst >= picked.IDEMPOTENCY_STALE_SECONDS * 1000) {
+      const err = new Error(
+        'Invalid environment configuration:\n - 2 × DB_POOL_ACQUIRE_MS + DB_REQUEST_TIMEOUT_MS + OUTBOUND_TIMEOUT_MS must be below IDEMPOTENCY_STALE_SECONDS',
+      );
+      err.code = 'INVALID_ENV';
+      throw err;
+    }
   }
   picked.CORS_ALLOWED_ORIGINS_LIST = (picked.CORS_ALLOWED_ORIGINS || '')
     .split(',')

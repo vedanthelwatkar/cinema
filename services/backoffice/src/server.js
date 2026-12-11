@@ -30,6 +30,7 @@ assertDatabase({ strict: env.NODE_ENV === 'production' }).then(
       env,
       logger,
       onShutdown: async () => {
+        await app.locals.drain(); // queued forgot-password work (A55)
         await closeHashPool();
         await closeDb();
       },

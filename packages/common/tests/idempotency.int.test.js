@@ -135,3 +135,25 @@ test('a retry after the abandon threshold, while the first request is still in i
   }
   expect(await rowsFor(key)).toEqual([{ TenantId: A.id, Status: 'DONE' }]);
 });
+
+test('A33: a client that leaves while the business transaction runs does not lose the write: the release waits, finds DONE, and a retry replays', async () => {
+  const key = randomUUID();
+  const server = app.listen(0);
+  try {
+    // /slow holds its business transaction for 2.5 s; the client gives up after 500 ms.
+    await request(server)
+      .post('/slow')
+      .set('Idempotency-Key', key)
+      .send({ n: 2 })
+      .timeout(500)
+      .catch(() => {});
+    await new Promise((r) => setTimeout(r, 3000));
+    expect(runs).toBe(1);
+    expect(await rowsFor(key)).toEqual([{ TenantId: A.id, Status: 'DONE' }]);
+    const retry = await request(server).post('/slow').set('Idempotency-Key', key).send({ n: 2 });
+    expect([retry.status, retry.headers['idempotent-replayed']]).toEqual([201, 'true']);
+    expect(runs).toBe(1);
+  } finally {
+    server.close();
+  }
+});

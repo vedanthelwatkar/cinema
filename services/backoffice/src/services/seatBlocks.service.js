@@ -15,7 +15,7 @@
 // Neither table exists yet; see the TODOs below and the test.todo in seatBlocks.routes.test.js.
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { SEAT_STATUS } = require('@cbp/common/constants');
 const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 
@@ -30,6 +30,20 @@ const BLOCK_ATTRS = [
   'ReleasedAtUtc',
   'CreatedAtUtc',
 ];
+
+// A53: up to 1000 seat ids go in as ONE JSON parameter (OPENJSON), not an IN list of up to 1000
+// parameters: one cached plan whatever the count, and far from the 2100-parameter limit.
+// Seats of the current layout only; UPDLOCK serialises blocks of the same seats.
+const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
+WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId
+  AND s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds));`;
+
+// Overlap with an unreleased block: existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
+const BLOCK_CLASHES_SQL = `SELECT b.Id, b.SeatId FROM dbo.SeatBlock b
+WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL
+  AND b.SeatId IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
+  AND (b.ToUtc IS NULL OR b.ToUtc > :fromUtc)
+  AND (:toUtc IS NULL OR b.FromUtc < :toUtc);`;
 
 const INSERT_BLOCKS_SQL = `DECLARE @ins TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL);
 INSERT INTO dbo.SeatBlock (TenantId, ScreenId, SeatId, Reason, FromUtc, ToUtc, Note, CreatedBy)
@@ -126,15 +140,10 @@ function createSeatBlocks(screens) {
         throw new ConflictError(CODES.CONFLICT, 'Publish a seat layout for this screen first.', {
           reason: 'NO_LAYOUT',
         });
-      // Seats of the current layout only; UPDLOCK serialises blocks of the same seats.
-      const seats = await m().Seat.findAll({
-        where: withTenant(ctx, {
-          ScreenId: screenId,
-          ScreenLayoutId: current.Id,
-          Id: { [Op.in]: input.seatIds },
-        }),
-        attributes: ['Id', 'Label'],
-        ...LOCK.UPDATE,
+      const seatIdsJson = JSON.stringify(input.seatIds);
+      const seats = await getSequelize().query(BLOCK_SEATS_SQL, {
+        replacements: { tenantId: ctx.tenantId, screenId, layoutId: current.Id, seatIds: seatIdsJson },
+        type: QueryTypes.SELECT,
       });
       const found = new Map(seats.map((s) => [Number(s.Id), s.Label]));
       const missing = input.seatIds
@@ -148,12 +157,15 @@ function createSeatBlocks(screens) {
         }));
       if (missing.length) throw new ValidationError('Request validation failed.', missing);
 
-      // Overlap with an unreleased block: existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
-      const overlap = { ReleasedAtUtc: null, [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: fromUtc } }] };
-      if (toUtc) overlap.FromUtc = { [Op.lt]: toUtc };
-      const clashes = await m().SeatBlock.findAll({
-        where: withTenant(ctx, { ScreenId: screenId, SeatId: { [Op.in]: input.seatIds }, ...overlap }),
-        attributes: ['Id', 'SeatId'],
+      const clashes = await getSequelize().query(BLOCK_CLASHES_SQL, {
+        replacements: {
+          tenantId: ctx.tenantId,
+          screenId,
+          seatIds: seatIdsJson,
+          fromUtc,
+          toUtc: toUtc || null,
+        },
+        type: QueryTypes.SELECT,
       });
       if (clashes.length)
         throw new ConflictError(CODES.CONFLICT, 'Some seats are already blocked in this period.', {
@@ -297,13 +309,25 @@ function createSeatBlocks(screens) {
         attributes: ['Id', 'Label'],
       });
       if (!seat) throw new NotFoundError();
-      const { rows, count } = await m().SeatStatusHistory.findAndCountAll({
-        where: withTenant(ctx, { SeatId: seatId }),
+      // A49: keyset on (AtUtc, Id) DESC: a seek on IX_SeatStatusHistory_TenantId_SeatId_AtUtc at
+      // any depth, and no COUNT. One extra row says whether there is a next page.
+      const { cursor, pageSize } = query;
+      const where = { SeatId: seatId };
+      if (cursor)
+        where[Op.or] = [{ AtUtc: { [Op.lt]: cursor.at } }, { AtUtc: cursor.at, Id: { [Op.lt]: cursor.id } }];
+      const found = await m().SeatStatusHistory.findAll({
+        where: withTenant(ctx, where),
         attributes: ['Id', 'SeatBlockId', 'OldStatus', 'NewStatus', 'Reason', 'Note', 'ByUserId', 'AtUtc'],
-        ...toFindOptions(query, { atUtc: 'AtUtc', id: 'Id' }),
+        order: [
+          ['AtUtc', 'DESC'],
+          ['Id', 'DESC'],
+        ],
+        limit: pageSize + 1,
       });
-      return pageResult(
-        rows.map((r) => ({
+      const rows = found.slice(0, pageSize);
+      const last = rows.at(-1);
+      return {
+        items: rows.map((r) => ({
           id: Number(r.Id),
           seatId: Number(seatId),
           seatLabel: seat.Label,
@@ -315,13 +339,13 @@ function createSeatBlocks(screens) {
           byUserId: r.ByUserId || null,
           atUtc: iso(r.AtUtc),
         })),
-        count,
-        query,
-      );
+        pageSize,
+        nextCursor: found.length > pageSize ? encodeCursor({ at: last.AtUtc, id: last.Id }) : null,
+      };
     });
   }
 
   return { list, create, release, history };
 }
 
-module.exports = { createSeatBlocks, INSERT_BLOCKS_SQL };
+module.exports = { createSeatBlocks, INSERT_BLOCKS_SQL, BLOCK_SEATS_SQL, BLOCK_CLASHES_SQL };

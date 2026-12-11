@@ -133,15 +133,19 @@ function createRolesService() {
     return r;
   }
 
+  /** Compare-and-set; returns the new { RowVersion, UpdatedAtUtc } (OUTPUT INSERTED, A54). */
   async function casRole(ctx, id, rowVersion, values) {
-    const [n] = await m().Role.update(
+    const [n, rows] = await m().Role.update(
       { ...values, UpdatedBy: ctx.userId },
       {
         where: withTenant(ctx, { Id: id, IsSystem: false, RowVersion: Buffer.from(rowVersion, 'base64') }),
         fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
+        returning: ['RowVersion', 'UpdatedAtUtc'],
       },
     );
     if (n !== 1) throw stale();
+    const out = typeof rows[0].get === 'function' ? rows[0].get({ plain: true }) : rows[0];
+    return { RowVersion: out.RowVersion, UpdatedAtUtc: out.UpdatedAtUtc };
   }
 
   async function writePerms(ctx, roleId, perms) {
@@ -156,6 +160,7 @@ function createRolesService() {
         CanDelete: actions.includes(ACTIONS.delete),
       }));
     if (rows.length) await m().RolePermission.bulkCreate(rows);
+    return permsFromRows(rows); // what a re-read would return (A54: no re-read)
   }
 
   const duplicate = () =>
@@ -190,10 +195,11 @@ function createRolesService() {
     assertWithinCaller(ctx, input.permissions);
     try {
       return await withTransaction(ctx, async () => {
-        await writable(ctx, id, input.rowVersion);
-        const before = await detail(ctx, id);
+        const role = await writable(ctx, id, input.rowVersion);
+        // A54/R20: the role is already loaded; only its permissions are read.
+        const before = toDto(role, (await permsOf(ctx, [id])).get(id));
         assertWithinCaller(ctx, before.permissions);
-        await casRole(ctx, id, input.rowVersion, { Name: input.name });
+        const out = await casRole(ctx, id, input.rowVersion, { Name: input.name });
         // A31: after the CAS (X lock on the role), with a locking read: an assignment of this
         // role to the caller that committed meanwhile is seen here, and a later one waits on
         // our lock (it reads the role with HOLD) and then sees the new permissions.
@@ -204,8 +210,8 @@ function createRolesService() {
         });
         if (mine) throw new ForbiddenError("You can't change a role you hold.");
         await m().RolePermission.destroy({ where: withTenant(ctx, { RoleId: id }) });
-        await writePerms(ctx, id, input.permissions);
-        const after = await detail(ctx, id);
+        const written = await writePerms(ctx, id, input.permissions);
+        const after = toDto({ ...role, Name: input.name, ...out }, written);
         await audit(ctx, { action: 'ROLE_UPDATED', entity: 'Role', entityId: id, before, after });
         return after;
       });
@@ -218,8 +224,8 @@ function createRolesService() {
   async function remove(ctx, id, { rowVersion }) {
     assertTenantWide(ctx);
     return withTransaction(ctx, async () => {
-      await writable(ctx, id, rowVersion);
-      const before = await detail(ctx, id);
+      const role = await writable(ctx, id, rowVersion);
+      const before = toDto(role, (await permsOf(ctx, [id])).get(id));
       assertWithinCaller(ctx, before.permissions);
       // CAS first (X lock), then look for holders with a locking read (D40).
       await casRole(ctx, id, rowVersion, {});

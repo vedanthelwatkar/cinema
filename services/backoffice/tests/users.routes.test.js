@@ -67,8 +67,26 @@ function user(Id, TenantId, Email, { roles = [], cinemas = [], Status = 'ACTIVE'
 }
 
 let app;
+const { ADMIN_REMAINS_SQL } = require('../src/services/users.service');
+const sqlSeen = [];
+
 beforeEach(() => {
   for (const mdl of Object.values(M)) mdl.rows.length = 0;
+  sqlSeen.length = 0;
+  // A53: the raw TOP 1 "an active tenant admin remains" check, over the fake tables.
+  db.__setSql((sql, { replacements: p }, models) => {
+    sqlSeen.push(sql);
+    if (sql !== ADMIN_REMAINS_SQL) throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
+    const hit = models.UserRole.rows.find(
+      (ur) =>
+        ur.TenantId === p.tenantId &&
+        ur.RoleId === p.roleId &&
+        models.User.rows.some(
+          (u) => u.TenantId === ur.TenantId && u.Id === ur.UserId && u.Status === 'ACTIVE',
+        ),
+    );
+    return hit ? [{ Id: hit.UserId }] : [];
+  });
   system.createPasswordReset.mockClear();
   system.createPasswordReset.mockResolvedValue(true);
   system.beginLoginAttempt.mockClear();
@@ -419,9 +437,11 @@ describe('users: update, status, reset', () => {
     expect(M.User.rows.find((r) => r.Id === 9).Status).toBe('ACTIVE');
     expect(M.RefreshToken.rows[0].RevokedAtUtc).toBeNull();
     const hints = db.__log.filter((l) => l.hint).map((l) => `${l.model}:${l.hint}`);
-    expect(hints).toEqual(
-      expect.arrayContaining(['Role:UPDLOCK', 'UserRole:READCOMMITTEDLOCK', 'User:READCOMMITTEDLOCK']),
-    );
+    expect(hints).toEqual(expect.arrayContaining(['Role:UPDLOCK']));
+    // A53: one TOP 1 statement, locking reads on both tables.
+    expect(sqlSeen).toEqual([ADMIN_REMAINS_SQL]);
+    expect(ADMIN_REMAINS_SQL.match(/WITH \(READCOMMITTEDLOCK\)/g)).toHaveLength(2);
+    expect(ADMIN_REMAINS_SQL).toMatch(/^SELECT TOP 1 /);
   });
 
   test('reset-password queues a reset email (202); inactive → 409; cooldown → 409; no Users:edit → 403', async () => {

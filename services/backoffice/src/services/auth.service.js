@@ -3,6 +3,7 @@
 // through @cbp/db/system (D13); nothing here takes a tenant id from the request.
 const { randomUUID } = require('node:crypto');
 const system = require('@cbp/db/system');
+const { withoutRequestSignal } = require('@cbp/db');
 const {
   passwordProblems,
   hashPassword,
@@ -25,6 +26,7 @@ const { logger } = require('@cbp/common/logger');
 const { PRINCIPAL_TYPES } = require('@cbp/common/constants');
 
 const INVALID_LOGIN = 'Invalid email or password.';
+const MAX_PENDING_RESETS = 100;
 
 /**
  * @param {object} deps
@@ -240,11 +242,25 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
    * Always the same answer, returned before any account-dependent work runs, so neither the
    * body nor the response time tells whether the account exists. Errors are logged only.
    */
+  // A55: the work after the 202 is tracked: at most MAX_PENDING_RESETS at once (more are dropped
+  // with a warning; the answer is the same either way), and shutdown waits for them (drain).
+  // It runs without the request's signal (A5.2): the client has its answer and may be gone.
+  const pending = new Set();
   async function forgotPassword({ email }, meta) {
-    issueReset(email, meta).catch((err) =>
-      logger.error('forgot-password processing failed', { err, requestId: meta.requestId }),
-    );
+    if (pending.size >= MAX_PENDING_RESETS) {
+      logger.warn('forgot-password dropped: too many pending', { requestId: meta.requestId });
+    } else {
+      const job = withoutRequestSignal(() => issueReset(email, meta))
+        .catch((err) => logger.error('forgot-password processing failed', { err, requestId: meta.requestId }))
+        .finally(() => pending.delete(job));
+      pending.add(job);
+    }
     return { message: 'If the account exists, a reset link has been sent.' };
+  }
+
+  /** Wait for queued forgot-password work (graceful shutdown, before the pool closes). */
+  async function drain() {
+    await Promise.allSettled([...pending]);
   }
 
   async function resetPassword({ token, newPassword }, meta) {
@@ -284,7 +300,16 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     };
   }
 
-  return { login, refresh, logout, forgotPassword, resetPassword, me };
+  return {
+    login,
+    refresh,
+    logout,
+    forgotPassword,
+    resetPassword,
+    me,
+    drain,
+    pendingResets: () => pending.size,
+  };
 }
 
-module.exports = { createAuthService, RESET_TTL_MINUTES };
+module.exports = { createAuthService, RESET_TTL_MINUTES, MAX_PENDING_RESETS };

@@ -1,7 +1,7 @@
 'use strict';
 // Shared Express app skeleton. Middleware order (docs/api-conventions.md):
-// requestId → helmet → cors → no-store → (raw body for webhooks) → /health → rateLimit
-// → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
+// requestId → helmet → cors → no-store → /health → concurrency gate → deadline signal
+// → (raw body for webhooks) → rateLimit → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
 // → errorHandler
 const express = require('express');
 const helmet = require('helmet');
@@ -12,6 +12,7 @@ const { requestId } = require('../requestId');
 const { requestLogger } = require('./requestLogger');
 const { pinQuery } = require('../validate');
 const { globalLimiter } = require('../rateLimiters');
+const { concurrencyGate, requestDeadline } = require('./loadShedding');
 const { configureIdempotency } = require('../idempotency');
 const { errorHandler, notFoundHandler } = require('../errorHandler');
 
@@ -72,10 +73,20 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {} }) {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  if (webhooks) webhooks(app);
+  // Liveness answers even under load: shedding a probe would get a busy process restarted.
   healthRoute(app);
+  // A5.2/A45: shed load before any body is read; give every request a deadline its data access
+  // checks before starting new work.
+  app.use(concurrencyGate({ maxInFlight: env.MAX_IN_FLIGHT_REQUESTS || 200 }));
+  app.use(requestDeadline({ timeoutMs: env.HTTP_REQUEST_TIMEOUT_MS || 30000 }));
+  if (webhooks) webhooks(app);
   // A16: a rate-limited client is refused before its body is read and parsed.
-  app.use(globalLimiter(limits.global));
+  app.use(
+    globalLimiter({
+      ...(env.RATE_LIMIT_PER_IP_PER_MIN ? { limit: env.RATE_LIMIT_PER_IP_PER_MIN } : {}),
+      ...limits.global,
+    }),
+  );
   // A body parsed by a path-specific parser is not parsed again by the default one.
   for (const [path, limit] of Object.entries(jsonLimits)) app.use(path, express.json({ limit }));
   app.use(express.json({ limit: '100kb' }));

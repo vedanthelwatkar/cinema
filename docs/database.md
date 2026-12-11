@@ -248,7 +248,10 @@ files with it. CI fails if they drift from the migrations.
 
 - `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
-  `IX_IdempotencyKey_ExpiresAtUtc` (purge) and filtered `IX_EmailOutbox_NextAttemptAtUtc` (sender).
+  `IX_IdempotencyKey_ExpiresAtUtc`, `IX_RefreshToken_ExpiresAtUtc`, `IX_PasswordResetToken_ExpiresAtUtc`
+  and filtered `IX_EmailOutbox_UpdatedAtUtc_Done` (purges, D62) and filtered
+  `IX_EmailOutbox_NextAttemptAtUtc` (sender). IdempotencyKey's PK and ExpiresAtUtc index use
+  `OPTIMIZE_FOR_SEQUENTIAL_KEY = ON` (insert hot spot, A5.7).
   FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
   `IX_CompanyGst_StateId`, `IX_Company_*Id`, …) don't lead with TenantId either; they exist only
   for the FK check on the global row. Global masters are never hard-deleted, so they are optional:

@@ -283,6 +283,8 @@ function createScreenLayouts(screens) {
           [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: now } }],
         }),
         attributes: ['SeatId'],
+        // A53: enough to name the seats in the 409; the count of blocks doesn't change the answer.
+        limit: 100,
         ...LOCK.COMMITTED,
       });
       if (active.length) {

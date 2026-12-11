@@ -19,8 +19,12 @@ const TEXT_SECRETS = [
   [/(Truncated value: ')(?:[^']|'')*'/g, `$1${REDACTED}'`],
   [/\b[0-9a-fA-F]{64,}\b/g, REDACTED],
 ];
+// A56: one test decides whether any pattern can match, so ordinary strings (ids, routes,
+// methods) skip the five replaces.
+const MAYBE_SECRET = /bearer|eyJ|[?&](?:token|key|code|sig)|Truncated value|[0-9a-fA-F]{64}/i;
 /** @param {string} text */
 function scrub(text) {
+  if (!MAYBE_SECRET.test(text)) return text;
   let out = text;
   for (const [re, by] of TEXT_SECRETS) out = out.replace(re, by);
   return out;
@@ -62,19 +66,34 @@ const redactFormat = winston.format((info) => {
   if (typeof info.message === 'string') info.message = scrub(info.message);
   for (const key of Object.keys(info)) {
     if (key === 'level' || key === 'message') continue;
-    info[key] = isSensitive(key) ? REDACTED : redact(info[key]);
+    const v = info[key];
+    if (isSensitive(key)) info[key] = REDACTED;
+    else if (v !== null && (typeof v === 'object' || typeof v === 'string')) info[key] = redact(v);
+    // A56: numbers, booleans, null and undefined pass through untouched.
   }
   return info;
 });
 
 function createLogger({ level = 'info', service, silent = false, transports } = {}) {
-  return winston.createLogger({
+  // A56: winston runs the format chain even for a level the logger will drop; this gate drops
+  // the line first, so a debug log on a hot path costs nothing in production.
+  let self;
+  const levelGate = winston.format((info) =>
+    self.silent || !self.isLevelEnabled(info.level) ? false : info,
+  );
+  self = winston.createLogger({
     level,
     silent,
     defaultMeta: service ? { service } : undefined,
-    format: winston.format.combine(redactFormat(), winston.format.timestamp(), winston.format.json()),
+    format: winston.format.combine(
+      levelGate(),
+      redactFormat(),
+      winston.format.timestamp(),
+      winston.format.json(),
+    ),
     transports: transports || [new winston.transports.Console()],
   });
+  return self;
 }
 
 // Silent under tests unless TEST_LOG=1 (e.g. `TEST_LOG=1 LOG_LEVEL=debug npm run test:integration`

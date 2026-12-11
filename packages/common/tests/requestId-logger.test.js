@@ -47,6 +47,33 @@ describe('logger redaction', () => {
     return { log, lines };
   }
 
+  test('A56: a line below the logger level is dropped before redaction runs; primitives pass through', () => {
+    const lines = [];
+    const stream = new Writable({
+      write(chunk, enc, cb) {
+        lines.push(JSON.parse(chunk.toString()));
+        cb();
+      },
+    });
+    const log = createLogger({ level: 'info', transports: [new winston.transports.Stream({ stream })] });
+    let reads = 0;
+    const deep = {
+      get x() {
+        reads += 1;
+        return 1;
+      },
+    };
+    log.debug('hot path', { deep });
+    expect(reads).toBe(0);
+    expect(lines).toHaveLength(0);
+    log.info('kept', { deep, n: 3, ok: true, none: null, route: '/api/v1/x/:id' });
+    expect(reads).toBe(1);
+    expect(lines[0]).toMatchObject({ n: 3, ok: true, none: null, route: '/api/v1/x/:id', deep: { x: 1 } });
+    log.silent = true;
+    log.info('muted', { deep });
+    expect(reads).toBe(1);
+  });
+
   test('redacts password, token, authorization, cookie, *secret* and *Encrypted at any depth', () => {
     const { log, lines } = capture();
     log.info('x', {

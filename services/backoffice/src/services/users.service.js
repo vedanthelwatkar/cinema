@@ -20,6 +20,8 @@ const {
   LOCK,
   literal,
   UniqueConstraintError,
+  getSequelize,
+  QueryTypes,
 } = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
@@ -36,6 +38,17 @@ const {
 const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
 const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
+
+// A53: the assignment list loads at most this many roles (and their permissions).
+const MAX_ASSIGNABLE_ROLES = 200;
+
+// A53: is there still an active tenant admin? One TOP 1 semi-join instead of every admin link
+// loaded into an IN list. READCOMMITTEDLOCK on BOTH tables (a model include would hint only the
+// main table): under RCSI a plain read could miss a demotion or deactivation committed just now.
+const ADMIN_REMAINS_SQL = `SELECT TOP 1 u.Id
+FROM dbo.UserRole ur WITH (READCOMMITTEDLOCK)
+JOIN dbo.[User] u WITH (READCOMMITTEDLOCK) ON u.TenantId = ur.TenantId AND u.Id = ur.UserId
+WHERE ur.TenantId = :tenantId AND ur.RoleId = :roleId AND u.Status = 'ACTIVE';`;
 
 const TENANT_ADMIN = 'tenant_admin';
 const USER_ATTRS = [
@@ -185,14 +198,20 @@ function createUsersService({ env }) {
     });
   }
 
+  /** A4: a cinema-restricted caller sees only the cinemas they share with the user; the others
+   * would name cinemas that are 404 to them. */
+  const dtoOf = (ctx, row, roles, cinemaIds) =>
+    toDto(row, roles, restricted(ctx) ? cinemaIds.filter((c) => ctx.cinemaIds.includes(c)) : cinemaIds);
+
   async function detail(ctx, id) {
     const row = await findVisible(ctx, id);
     const roles = await rolesOf(ctx, [id]);
-    // A4: a cinema-restricted caller sees only the cinemas they share with the user; the others
-    // would name cinemas that are 404 to them.
-    const all = await cinemasOf(ctx, id);
-    return toDto(row, roles.get(id), restricted(ctx) ? all.filter((c) => ctx.cinemaIds.includes(c)) : all);
+    return dtoOf(ctx, row, roles.get(id), await cinemasOf(ctx, id));
   }
+
+  /** A54/R20: the row after a CAS, from what was loaded plus the CAS's own OUTPUT (no re-read). */
+  const plainOf = (row) => (typeof row.get === 'function' ? row.get({ plain: true }) : row);
+  const afterCas = (row, values, out) => ({ ...plainOf(row), ...values, ...out });
 
   function get(ctx, id) {
     return withTransaction(ctx, () => detail(ctx, id));
@@ -338,18 +357,10 @@ function createUsersService({ env }) {
 
   /** After the change, with locking reads: at least one active tenant_admin remains. */
   async function assertAdminRemains(ctx, adminRoleId) {
-    const links = await m().UserRole.findAll({
-      where: withTenant(ctx, { RoleId: adminRoleId }),
-      attributes: ['UserId'],
-      ...LOCK.COMMITTED,
+    const [active] = await getSequelize().query(ADMIN_REMAINS_SQL, {
+      replacements: { tenantId: ctx.tenantId, roleId: adminRoleId },
+      type: QueryTypes.SELECT,
     });
-    const active = links.length
-      ? await m().User.findOne({
-          where: withTenant(ctx, { Id: { [Op.in]: links.map((l) => l.UserId) }, Status: 'ACTIVE' }),
-          attributes: ['Id'],
-          ...LOCK.COMMITTED,
-        })
-      : null;
     if (!active)
       throw new ConflictError(
         CODES.CONFLICT,
@@ -358,15 +369,19 @@ function createUsersService({ env }) {
       );
   }
 
+  /** Compare-and-set; returns the new { RowVersion, UpdatedAtUtc } (OUTPUT INSERTED, A54). */
   async function casUser(ctx, id, rv, values) {
-    const [n] = await m().User.update(
+    const [n, rows] = await m().User.update(
       { ...values, UpdatedBy: ctx.userId },
       {
         where: withTenant(ctx, { Id: id, RowVersion: Buffer.from(rv, 'base64') }),
         fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
+        returning: ['RowVersion', 'UpdatedAtUtc'],
       },
     );
     if (n !== 1) throw stale();
+    const out = plainOf(rows[0]);
+    return { RowVersion: out.RowVersion, UpdatedAtUtc: out.UpdatedAtUtc };
   }
 
   const duplicateEmail = () =>
@@ -474,13 +489,16 @@ function createUsersService({ env }) {
           id === ctx.userId ? { row: await findVisible(ctx, id), roles: [] } : await writableTarget(ctx, id);
         const { row } = target;
         assertRowVersion(row, input.rowVersion);
-        const before = await detail(ctx, id);
+        // A54/R20: the target is already loaded; only a self-edit still needs its roles/cinemas.
+        const roles = id === ctx.userId ? (await rolesOf(ctx, [id])).get(id) : target.roles;
+        const cinemaIds = id === ctx.userId ? await cinemasOf(ctx, id) : target.cinemaIds;
+        const before = dtoOf(ctx, row, roles, cinemaIds);
         const emailChanged = input.email.toLowerCase() !== String(row.Email).toLowerCase();
         // A2.1: a tenant admin's address is theirs to change: a peer re-emailing it and then
         // sending a reset would take the account over.
         if (emailChanged && target.roles.some((r) => r.isSystem && r.name === 'tenant_admin'))
           throw new ForbiddenError('Only a tenant admin changes their own email.');
-        await casUser(ctx, id, input.rowVersion, {
+        const out = await casUser(ctx, id, input.rowVersion, {
           Email: input.email,
           Name: input.name,
           Mobile: input.mobile,
@@ -514,7 +532,8 @@ function createUsersService({ env }) {
             },
           );
         }
-        const after = await detail(ctx, id);
+        const changed = { Email: input.email, Name: input.name, Mobile: input.mobile };
+        const after = dtoOf(ctx, afterCas(row, changed, out), roles, cinemaIds);
         await audit(ctx, { action: 'USER_UPDATED', entity: 'User', entityId: id, before, after });
         return after;
       });
@@ -586,16 +605,16 @@ function createUsersService({ env }) {
     notSelf(ctx, id, 'roles');
     return withTransaction(ctx, async () => {
       const adminRoleId = await lockAdminRole(ctx);
-      const { row, roles: current } = await writableTarget(ctx, id);
+      const { row, roles: current, cinemaIds } = await writableTarget(ctx, id);
       assertRowVersion(row, rowVersion);
       const currentIds = current.map((r) => r.id);
-      if (sameSet(currentIds, roleIds)) return detail(ctx, id);
+      if (sameSet(currentIds, roleIds)) return dtoOf(ctx, row, current, cinemaIds);
       const next = await loadRoles(ctx, roleIds);
       const added = next.filter((r) => !currentIds.includes(r.id));
       const removed = current.filter((r) => !roleIds.includes(r.id));
       await assertCanGrant(ctx, [...added, ...removed]);
-      const before = await detail(ctx, id);
-      await casUser(ctx, id, rowVersion, {});
+      const before = dtoOf(ctx, row, current, cinemaIds);
+      const out = await casUser(ctx, id, rowVersion, {});
       if (removed.length)
         await m().UserRole.destroy({
           where: withTenant(ctx, { UserId: id, RoleId: { [Op.in]: removed.map((r) => r.id) } }),
@@ -606,7 +625,8 @@ function createUsersService({ env }) {
         );
       if (adminRoleId && removed.some((r) => r.id === adminRoleId))
         await assertAdminRemains(ctx, adminRoleId);
-      const after = await detail(ctx, id);
+      const roles = [...next].sort((a, b) => a.name.localeCompare(b.name));
+      const after = dtoOf(ctx, afterCas(row, {}, out), roles, cinemaIds);
       await audit(ctx, {
         action: 'USER_ROLES_REPLACED',
         entity: 'User',
@@ -621,9 +641,9 @@ function createUsersService({ env }) {
   async function replaceCinemas(ctx, id, { rowVersion, cinemaIds }) {
     notSelf(ctx, id, 'cinemas');
     return withTransaction(ctx, async () => {
-      const { row, cinemaIds: current } = await writableTarget(ctx, id);
+      const { row, roles, cinemaIds: current } = await writableTarget(ctx, id);
       assertRowVersion(row, rowVersion);
-      if (sameSet(current, cinemaIds)) return detail(ctx, id);
+      if (sameSet(current, cinemaIds)) return dtoOf(ctx, row, roles, current);
       if (restricted(ctx) && !cinemaIds.length)
         throw fieldError(
           'body.cinemaIds',
@@ -633,7 +653,7 @@ function createUsersService({ env }) {
       const added = cinemaIds.filter((c) => !current.includes(c));
       const removed = current.filter((c) => !cinemaIds.includes(c));
       await assertCinemas(ctx, cinemaIds, current);
-      await casUser(ctx, id, rowVersion, {});
+      const out = await casUser(ctx, id, rowVersion, {});
       if (removed.length)
         await m().UserCinema.destroy({
           where: withTenant(ctx, { UserId: id, CinemaId: { [Op.in]: removed } }),
@@ -642,7 +662,12 @@ function createUsersService({ env }) {
         await m().UserCinema.bulkCreate(
           added.map((CinemaId) => ({ TenantId: ctx.tenantId, UserId: id, CinemaId, CreatedBy: ctx.userId })),
         );
-      const after = await detail(ctx, id);
+      const after = dtoOf(
+        ctx,
+        afterCas(row, {}, out),
+        roles,
+        [...cinemaIds].sort((a, b) => a - b),
+      );
       await audit(ctx, {
         action: 'USER_CINEMAS_REPLACED',
         entity: 'User',
@@ -657,10 +682,12 @@ function createUsersService({ env }) {
   /** Roles the caller may grant (for the assignment UI): holds every permission of the role. */
   async function assignableRoles(ctx) {
     return withTransaction(ctx, async () => {
+      // A53: bounded; a tenant has a handful of roles, MAX_ROLES is far above any real count.
       const roles = await m().Role.findAll({
         where: withTenant(ctx, {}),
         attributes: ['Id', 'Name', 'IsSystem'],
         order: [['Name', 'ASC']],
+        limit: MAX_ASSIGNABLE_ROLES,
       });
       const perms = await m().RolePermission.findAll({
         where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.Id).concat(-1) } }),
@@ -697,4 +724,4 @@ function createUsersService({ env }) {
   };
 }
 
-module.exports = { createUsersService, TENANT_ADMIN, INVITE_TTL_MINUTES };
+module.exports = { createUsersService, TENANT_ADMIN, INVITE_TTL_MINUTES, ADMIN_REMAINS_SQL };

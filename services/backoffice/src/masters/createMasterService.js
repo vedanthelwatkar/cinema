@@ -327,10 +327,21 @@ function createMasterService(config) {
    */
   async function touch(ctx, id, rv, values = {}) {
     const rowVersion = Buffer.from(rv, 'base64');
-    const row = await findById(ctx, id, ['Id', 'RowVersion']);
-    if (!rowVersion.equals(rowVersionOf(row))) throw stale();
-    await casUpdate(ctx, id, rowVersion, values);
-    return rowVersionOf(await findById(ctx, id, ['Id', 'RowVersion'])).toString('base64');
+    // A54/R20: one statement on the happy path: compare-and-set, and the new RowVersion comes
+    // back through OUTPUT INSERTED. Only a miss reads again, to tell 404 from 409 stale.
+    const [n, rows] = await model().update(
+      { ...values, UpdatedBy: ctx.userId },
+      {
+        where: baseWhere(ctx, { Id: id, RowVersion: rowVersion }),
+        fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
+        returning: ['RowVersion'],
+      },
+    );
+    if (n !== 1) {
+      await findById(ctx, id, ['Id']);
+      throw stale();
+    }
+    return rowVersionOf(rows[0]).toString('base64');
   }
 
   return { config, list, get, create, update, setActive, touch, findById, baseWhere, read, write };
