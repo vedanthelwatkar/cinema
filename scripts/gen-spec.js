@@ -7,11 +7,12 @@ const components = require('../packages/common/src/http/openapi');
 
 const service = process.argv[2];
 const root = path.resolve(__dirname, '..');
-const dir = path.join(root, 'services', service);
-if (!service || !fs.existsSync(dir)) {
+// A plain service folder name only (checked before it is used in a path).
+if (!/^[a-z][a-z0-9-]*$/.test(service || '') || !fs.existsSync(path.join(root, 'services', service))) {
   console.error('usage: gen-spec.js <service>');
   process.exit(1);
 }
+const dir = path.join(root, 'services', service);
 
 const spec = swaggerJsdoc({
   definition: {
