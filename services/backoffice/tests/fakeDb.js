@@ -5,6 +5,13 @@
 // the constraint, RowVersion bumped on every write. Calls are counted for query-count tests.
 // withTransaction/withSystemContext roll every model back when the outermost fn throws, and
 // __log records each call with its lock hint (call-order tests for the LOCK pattern).
+// A61: like the real tenant guard (packages/db/src/tenantGuard.js), every model call throws
+// outside withTransaction/withSystemContext; on a tenant model `where` must carry TenantId (or a
+// skipTenantCheck reason under withSystemContext) matching the transaction's tenant; create
+// values must carry that tenant; update may not change it. Global masters are unguarded, as in
+// the real models. Which models are tenant-owned is read
+// from the real model definitions (fake-only models default to TenantId unless listed in
+// opts.global). Raw SQL with no __setSql handler throws instead of returning [].
 // The real-database versions of these tests are *.int.test.js.
 
 /**
@@ -15,6 +22,53 @@
 function createFakeDb(specs, opts = {}) {
   const assoc = opts.assoc || {};
   const { Op, UniqueConstraintError, QueryTypes, literal } = require('sequelize');
+  const { AsyncLocalStorage } = require('node:async_hooks');
+  const als = new AsyncLocalStorage();
+  const realColumns = tenantColumns();
+  const global = new Set(opts.global || []);
+  const columnOf = (name) =>
+    global.has(name) ? null : Object.hasOwn(realColumns, name) ? realColumns[name] : 'TenantId';
+  // A route turns a thrown guard error into a 500, which a test expecting an error status could
+  // miss; every violation is also recorded and fails the test that caused it (afterEach below).
+  const violations = [];
+  const fail = (msg) => {
+    const err = new Error(`fakeDb: ${msg}`);
+    err.name = 'TenantGuardError';
+    violations.push(err.message);
+    throw err;
+  };
+  if (typeof afterEach === 'function' && !opts.allowViolations)
+    afterEach(() => {
+      const seen = violations.splice(0);
+      if (seen.length) throw new Error(`fakeDb guard violations in this test:\n${seen.join('\n')}`);
+    });
+  /** Mirrors assertTransaction + assertWhere + the create/update checks of the real guard. */
+  function guard(name, op, { where, options, values } = {}) {
+    // Global masters carry no guard in the real models either (no TenantId, no RLS).
+    const col = columnOf(name);
+    if (!col) return;
+    const s = als.getStore();
+    if (!s) fail(`${name}.${op} outside withTransaction/withSystemContext`);
+    if (where !== undefined) {
+      const reason = options && options.skipTenantCheck;
+      if (reason !== undefined) {
+        if (typeof reason !== 'string' || !reason.trim())
+          fail(`${name}.${op}: skipTenantCheck needs a reason`);
+        if (!s.system) fail(`${name}.${op}: skipTenantCheck outside withSystemContext`);
+      } else {
+        if (!where || !Object.hasOwn(where, col) || where[col] === undefined)
+          fail(`${name}.${op}: where lacks ${col}; use withTenant(ctx, where)`);
+        if (!s.system && where[col] !== s.tenantId)
+          fail(`${name}.${op}: ${col} does not match the transaction's tenant`);
+      }
+    }
+    if (values && op === 'update') {
+      if (Object.hasOwn(values, col) && (s.system || values[col] !== s.tenantId))
+        fail(`${name}.update: ${col} cannot be changed`);
+    } else if (values && !s.system && values[col] !== s.tenantId) {
+      fail(`${name}.${op}: row ${col} does not match the transaction's tenant`);
+    }
+  }
   const Literal = literal('x').constructor;
   const calls = { n: 0 };
   const log = [];
@@ -91,7 +145,9 @@ function createFakeDb(specs, opts = {}) {
     return {
       name,
       rows,
-      async findAndCountAll({ where, limit, offset, order, include }) {
+      async findAndCountAll(options) {
+        const { where, limit, offset, order, include } = options;
+        guard(name, 'findAndCountAll', { where, options });
         calls.n += 2; // COUNT + SELECT
         note(name, 'findAndCountAll');
         const hit = rows.filter((r) => matches(r, where) && includeOk(name, r, include));
@@ -103,6 +159,7 @@ function createFakeDb(specs, opts = {}) {
       },
       async findOne(opts) {
         const { where } = opts;
+        guard(name, 'findOne', { where, options: opts });
         calls.n += 1;
         note(name, 'findOne', opts);
         const hit = rows.filter((x) => matches(x, where) && includeOk(name, x, opts.include));
@@ -115,6 +172,7 @@ function createFakeDb(specs, opts = {}) {
       },
       async findAll(opts) {
         const { where, order } = opts;
+        guard(name, 'findAll', { where, options: opts });
         calls.n += 1;
         note(name, 'findAll', opts);
         const hit = rows.filter((r) => matches(r, where) && includeOk(name, r, opts.include));
@@ -124,7 +182,9 @@ function createFakeDb(specs, opts = {}) {
         }
         return hit.map(wrap);
       },
-      async destroy({ where }) {
+      async destroy(options) {
+        const { where } = options;
+        guard(name, 'destroy', { where, options });
         calls.n += 1;
         note(name, 'destroy');
         const before = rows.length;
@@ -132,6 +192,7 @@ function createFakeDb(specs, opts = {}) {
         return before - rows.length;
       },
       async bulkCreate(list) {
+        for (const values of list) guard(name, 'bulkCreate', { values });
         calls.n += 1;
         note(name, 'bulkCreate');
         const out = [];
@@ -145,6 +206,7 @@ function createFakeDb(specs, opts = {}) {
         return out;
       },
       async create(values) {
+        guard(name, 'create', { values });
         calls.n += 1;
         note(name, 'create');
         const now = new Date();
@@ -153,7 +215,9 @@ function createFakeDb(specs, opts = {}) {
         rows.push(row);
         return wrap(row);
       },
-      async update(values, { where, returning }) {
+      async update(values, options) {
+        const { where, returning } = options;
+        guard(name, 'update', { where, options, values });
         calls.n += 1;
         note(name, 'update');
         const hit = rows.filter((r) => matches(r, where));
@@ -179,14 +243,19 @@ function createFakeDb(specs, opts = {}) {
   let depth = 0;
   let hooks = [];
   /** Outermost transaction: snapshot every table, restore it if fn throws (rollback). */
-  async function inTxn(fn) {
-    if (depth > 0) return fn();
+  async function inTxn(store, fn) {
+    const cur = als.getStore();
+    // A nested tenant transaction joins only its own tenant (the real one would run under the
+    // outer session context).
+    if (cur && !cur.system && !store.system && cur.tenantId !== store.tenantId)
+      fail(`nested withTransaction for tenant ${store.tenantId} inside tenant ${cur.tenantId}`);
+    if (depth > 0) return als.run(store, fn);
     const snap = Object.values(models).map((m) => [m.rows, m.rows.map((r) => ({ ...r }))]);
     depth += 1;
     hooks = [];
     let result;
     try {
-      result = await fn();
+      result = await als.run(store, fn);
     } catch (err) {
       for (const [rows, copy] of snap) rows.splice(0, rows.length, ...copy);
       hooks = [];
@@ -212,16 +281,30 @@ function createFakeDb(specs, opts = {}) {
     __models: models,
     __txns: txns,
     __log: log,
+    __violations: violations,
     getModels: () => models,
-    // Raw SQL: tests install a handler (sql, options, models) → rows; default returns [].
+    // Raw SQL: tests install a handler (sql, options, models) → rows. Without one, a query is a
+    // test bug (A61): it throws rather than returning [] and passing by accident.
     __setSql: (fn) => {
       sqlHandler = fn;
     },
     getSequelize: () => ({
       query: async (sql, options = {}) => {
+        const s = als.getStore();
+        if (!s) fail('raw query outside withTransaction/withSystemContext');
+        const r = options.replacements || options.bind;
+        if (
+          !s.system &&
+          r &&
+          typeof r === 'object' &&
+          Object.hasOwn(r, 'tenantId') &&
+          r.tenantId !== s.tenantId
+        )
+          fail("raw query :tenantId does not match the transaction's tenant");
+        if (!sqlHandler) fail(`unexpected raw query with no __setSql handler: ${String(sql).slice(0, 80)}`);
         calls.n += 1;
         note('sql', 'query', { tableHint: null });
-        return sqlHandler ? sqlHandler(sql, options, models) : [];
+        return sqlHandler(sql, options, models);
       },
     }),
     withTenant: (ctx, where) => ({ ...where, TenantId: ctx.tenantId }),
@@ -242,14 +325,14 @@ function createFakeDb(specs, opts = {}) {
     })(),
     withTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
-      return inTxn(fn);
+      return inTxn({ tenantId: ctx.tenantId, system: false }, fn);
     },
     // A4.20: the fake has no CLS to leave; a detached transaction is just another transaction.
     withDetachedTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
-      return inTxn(fn);
+      return als.run(undefined, () => inTxn({ tenantId: ctx.tenantId, system: false }, fn));
     },
-    withSystemContext: async (reason, fn) => inTxn(fn),
+    withSystemContext: async (reason, fn) => inTxn({ tenantId: null, system: true }, fn),
     afterCommit: async (fn) => {
       if (depth > 0) hooks.push(fn);
       else
@@ -258,6 +341,25 @@ function createFakeDb(specs, opts = {}) {
           .catch(() => {});
     },
   };
+}
+
+/** Model name → tenant column ('TenantId', or 'Id' for Tenant; absent for global masters), read
+ * from the real definitions on a Sequelize instance that never connects. */
+let cachedColumns;
+function tenantColumns() {
+  if (cachedColumns) return cachedColumns;
+  const { Sequelize } = require('sequelize');
+  const { defineModels } = require('../../../packages/db/src/models');
+  const s = new Sequelize('fake', 'fake', 'fake', { dialect: 'mssql', logging: false });
+  defineModels(s);
+  cachedColumns = Object.fromEntries(
+    Object.values(s.models)
+      .filter((m) => m.tenantColumn)
+      .map((m) => [m.name, m.tenantColumn]),
+  );
+  // Global masters are known too: an empty entry means "no tenant column".
+  for (const m of Object.values(s.models)) if (!m.tenantColumn) cachedColumns[m.name] = null;
+  return cachedColumns;
 }
 
 module.exports = { createFakeDb };

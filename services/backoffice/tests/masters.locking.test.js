@@ -2,15 +2,18 @@
 // F1 locking pattern, call order against the fake DB (docs/database.md → Querying rules).
 // The two-connection race against SQL Server is masters.locking.int.test.js.
 jest.mock('@cbp/db', () =>
-  require('./fakeDb').createFakeDb({
-    Parent: {},
-    Child: {},
-    Planet: {},
-    Brand: {},
-    Cinema: {},
-    Company: {},
-    CompanyGst: {},
-  }),
+  require('./fakeDb').createFakeDb(
+    {
+      Parent: {},
+      Child: {},
+      Planet: {},
+      Brand: {},
+      Cinema: {},
+      Company: {},
+      CompanyGst: {},
+    },
+    { global: ['Planet'] },
+  ),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -118,12 +121,16 @@ test('a lockedChecks refusal rolls the update back', async () => {
 test('brand → company lock and the PAN lock read children with READCOMMITTEDLOCK', async () => {
   M.Cinema.rows.push({ Id: 3, TenantId: 10, BrandId: 2, CompanyId: 1, GstinOverride: null });
   await expect(
-    brandLocks(ctx, { companyId: 9 }, { op: 'update', existing: { Id: 2, CompanyId: 1 } }),
+    db.withTransaction(ctx, () =>
+      brandLocks(ctx, { companyId: 9 }, { op: 'update', existing: { Id: 2, CompanyId: 1 } }),
+    ),
   ).rejects.toMatchObject({ status: 400 });
   expect(ops()).toEqual(['Cinema.findOne:READCOMMITTEDLOCK']);
   db.__log.length = 0;
   await expect(
-    companyLocks(ctx, { pan: 'BBBBB2222B' }, { op: 'update', existing: { Id: 1, Pan: 'AAAAA1111A' } }),
+    db.withTransaction(ctx, () =>
+      companyLocks(ctx, { pan: 'BBBBB2222B' }, { op: 'update', existing: { Id: 1, Pan: 'AAAAA1111A' } }),
+    ),
   ).resolves.toBeUndefined();
   expect(ops()).toEqual(['CompanyGst.findOne:READCOMMITTEDLOCK', 'Cinema.findOne:READCOMMITTEDLOCK']);
 });
