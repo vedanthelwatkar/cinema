@@ -106,7 +106,7 @@ function createScreenSettings(screens) {
   async function assertRuleRefs(ctx, items) {
     const catIds = [...new Set(items.map((i) => i.seatCategoryId))];
     const chIds = [...new Set(items.map((i) => i.salesChannelId))];
-    // Sequential: one connection per transaction.
+    // Sequential: a transaction owns one connection, which runs one query at a time (A32).
     const cats = await m().SeatCategory.findAll({
       where: withTenant(ctx, { Id: { [Op.in]: catIds }, IsActive: true }),
       attributes: ['Id'],

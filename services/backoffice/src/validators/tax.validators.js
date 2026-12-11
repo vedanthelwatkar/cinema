@@ -13,6 +13,7 @@ const {
   LBET_RATE_MODES,
   LBET_METHODS,
   FILM_TYPES,
+  TAX_DISPLAY_STATUS,
 } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
@@ -95,7 +96,7 @@ const policies = {
     query: {
       scope: valid(TAX_SCOPES),
       stateId: f.id(),
-      status: Joi.string().valid('DRAFT', 'SCHEDULED', 'ACTIVE', 'EXPIRED'),
+      status: Joi.string().valid(...Object.values(TAX_DISPLAY_STATUS)),
       ...listQuery(POLICY_SORT, '-effectiveFrom'),
     },
   },

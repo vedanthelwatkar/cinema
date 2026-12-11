@@ -1,9 +1,15 @@
 'use strict';
 // /api/admin/tax — tax policies (versioned drafts → published), show tax rules (append-only per
-// cinema) and the simulator (docs/tax-engine.md → Admin features). Permission module Tax:
+// cinema) and the simulator (docs/tax-engine.md → Admin API). Permission module Tax:
 // read for lists, details and the simulator (it changes nothing); edit for every write
 // including publish (approval workflows are out of scope).
-const { MODULES, ACTIONS, TAX_SCOPES, TAX_POLICY_STATUS } = require('@cbp/common/constants');
+const {
+  MODULES,
+  ACTIONS,
+  TAX_SCOPES,
+  TAX_POLICY_STATUS,
+  TAX_DISPLAY_STATUS,
+} = require('@cbp/common/constants');
 const { routeTable, pageOf } = require('../http/routeTable');
 const { createTaxService } = require('../services/tax.service');
 const v = require('../validators/tax.validators');
@@ -162,7 +168,7 @@ const policyProps = {
   name: str,
   version: int,
   status: { type: 'string', enum: Object.values(TAX_POLICY_STATUS) },
-  displayStatus: { type: 'string', enum: ['DRAFT', 'SCHEDULED', 'ACTIVE', 'EXPIRED'] },
+  displayStatus: { type: 'string', enum: Object.values(TAX_DISPLAY_STATUS) },
   effectiveFromUtc: dt,
   effectiveToUtc: ndt,
   dateBasis: str,

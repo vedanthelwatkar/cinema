@@ -3,8 +3,8 @@
 // ScreenCategory_Layout 3–4). Permission module Screens; cinema-scoped through the screen's
 // CinemaId (out of scope = 404, D38). A screen never moves to another cinema (its layouts and
 // shows belong there). Capacity is read-only: publishing a layout sets it to the seat count.
-// Sub-resources: supported formats (services/screenFormats.service.js), layouts, seat blocks,
-// online seat rules (routes/screens.routes.js).
+// Sub-resources: supported formats and online seat rules (services/screenSettings.service.js),
+// layouts and seat blocks (routes/screens.routes.js).
 const Joi = require('joi');
 const { fieldError, ConflictError, CODES } = require('@cbp/common/errors');
 const {

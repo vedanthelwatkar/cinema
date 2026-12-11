@@ -2,7 +2,7 @@
 // Joi schemas for /api/admin/users and /api/admin/roles (stripUnknown via validate()).
 const Joi = require('joi');
 const { listQuery } = require('@cbp/common/pagination');
-const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { MODULES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
 const idParam = { id: f.id().required() };
@@ -30,7 +30,7 @@ const users = {
     query: {
       ...listQuery(USER_SORT, 'name'),
       q: Joi.string().trim().max(100).allow(''),
-      status: Joi.string().valid('ACTIVE', 'INACTIVE'),
+      status: Joi.string().valid(...Object.values(USER_STATUS)),
       roleId: f.id(),
       cinemaId: f.id(),
     },

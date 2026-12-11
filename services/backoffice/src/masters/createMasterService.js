@@ -289,9 +289,9 @@ function createMasterService(config) {
       const existing = existingRow.get({ plain: true });
       if (!rowVersion.equals(rowVersionOf(existingRow))) throw staleWrite();
       if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
+      // Reactivation: refs read with HOLDLOCK BEFORE the CAS, in the same order a ref's own
+      // deactivation takes them (A4.19): no lock cycle between the two.
       if (active) await checkCurrentRefs(ctx, existing);
-      // Refs read with HOLDLOCK BEFORE the CAS, in the same order a ref's own deactivation
-      // takes them (A4.19): no lock cycle between the two.
       if (active && config.beforeActivate) await config.beforeActivate(ctx, {}, { op, existing });
       // CAS first: the X lock makes concurrent child writers (LOCK.HOLD on this row) wait, and
       // the check below then sees every child that committed before us.

@@ -27,7 +27,12 @@ const {
 const { isoOrNull } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
-const { TAX_SCOPES, TAX_POLICY_STATUS, LBET_RATE_MODES } = require('@cbp/common/constants');
+const {
+  TAX_SCOPES,
+  TAX_POLICY_STATUS,
+  TAX_DISPLAY_STATUS,
+  LBET_RATE_MODES,
+} = require('@cbp/common/constants');
 const tax = require('@cbp/tax');
 
 const m = () => getModels();
@@ -102,26 +107,27 @@ const RULE_ATTRS = [
 
 /** Draft / Scheduled / Active / Expired, derived from the dates (no job flips it). */
 function displayStatus(row, now = Date.now()) {
-  if (row.Status === TAX_POLICY_STATUS.DRAFT) return 'DRAFT';
-  if (new Date(row.EffectiveFromUtc).getTime() > now) return 'SCHEDULED';
-  if (row.EffectiveToUtc && new Date(row.EffectiveToUtc).getTime() <= now) return 'EXPIRED';
-  return 'ACTIVE';
+  const S = TAX_DISPLAY_STATUS;
+  if (row.Status === TAX_POLICY_STATUS.DRAFT) return S.DRAFT;
+  if (new Date(row.EffectiveFromUtc).getTime() > now) return S.SCHEDULED;
+  if (row.EffectiveToUtc && new Date(row.EffectiveToUtc).getTime() <= now) return S.EXPIRED;
+  return S.ACTIVE;
 }
 
 function statusWhere(status, now) {
   const P = TAX_POLICY_STATUS.PUBLISHED;
   switch (status) {
-    case 'DRAFT':
+    case TAX_DISPLAY_STATUS.DRAFT:
       return { Status: TAX_POLICY_STATUS.DRAFT };
-    case 'SCHEDULED':
+    case TAX_DISPLAY_STATUS.SCHEDULED:
       return { Status: P, EffectiveFromUtc: { [Op.gt]: now } };
-    case 'ACTIVE':
+    case TAX_DISPLAY_STATUS.ACTIVE:
       return {
         Status: P,
         EffectiveFromUtc: { [Op.lte]: now },
         [Op.or]: [{ EffectiveToUtc: null }, { EffectiveToUtc: { [Op.gt]: now } }],
       };
-    case 'EXPIRED':
+    case TAX_DISPLAY_STATUS.EXPIRED:
       return { Status: P, EffectiveToUtc: { [Op.lte]: now } };
     default:
       return {};

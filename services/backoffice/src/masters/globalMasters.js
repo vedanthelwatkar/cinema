@@ -4,7 +4,7 @@
 // (/api/admin/platform/masters/<key>, under withSystemContext, audited). Field lists follow the
 // global-masters migration and D19.
 const Joi = require('joi');
-const { TIME_FORMATS, UOM_DIMENSIONS } = require('@cbp/common/constants');
+const { TIME_FORMATS, UOM_DIMENSIONS, IANA_ZONE } = require('@cbp/common/constants');
 const { ValidationError } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
@@ -134,7 +134,7 @@ const GLOBAL_MASTERS = [
     fields: {
       ianaName: {
         column: 'IanaName',
-        schema: pattern(/^(UTC|[A-Z][A-Za-z_]+(\/[A-Z][A-Za-z0-9_+-]+){1,2})$/, 'IANA zone name', 64),
+        schema: pattern(IANA_ZONE, 'IANA zone name', 64),
         required: true,
         search: true,
         sort: true,

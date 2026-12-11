@@ -12,7 +12,7 @@
 //
 // Week 4 (ShowSeat): backoffice.md also asks to refuse a block while bookings exist in its range
 // (listing them) and to flip affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE.
-// Neither table exists yet; see the TODOs below and the test.todo in seatBlocks.routes.test.js.
+// Neither table exists yet; see the TODOs below and the test.todos in screens.routes.test.js.
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
 const { isoOrNull } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');

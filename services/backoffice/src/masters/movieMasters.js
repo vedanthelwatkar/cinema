@@ -131,7 +131,7 @@ async function movieRefsActive(ctx, input, { op, existing }) {
   const { getModels, withTenant, LOCK, Op } = require('@cbp/db');
   const m = getModels();
   const where = withTenant(ctx, { MovieId: existing.Id });
-  // Sequential: one connection per transaction (tedious runs one request at a time).
+  // Sequential: a transaction owns one connection, which runs one query at a time (A32).
   const links = await m.MovieDistributor.findAll({ where, attributes: ['DistributorId', 'FilmTerritoryId'] });
   const credits = await m.MovieCredit.findAll({ where, attributes: ['PersonId'] });
   // Every referenced row is read (and share-locked to commit), active or not.

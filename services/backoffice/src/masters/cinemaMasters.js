@@ -19,7 +19,7 @@ const ref = (column, model, scope, extra = {}) => ({
   ...extra,
 });
 
-/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (6). */
+/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (TENANT_SETTING_DEFAULTS). */
 async function tenantBusinessDayStart(ctx) {
   const { TenantSetting } = getModels();
   const row = await TenantSetting.findOne({
@@ -27,7 +27,9 @@ async function tenantBusinessDayStart(ctx) {
     attributes: ['Value'],
   });
   const n = Number(row ? row.Value : TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
-  return Number.isInteger(n) && n >= 0 && n <= 23 ? n : 6;
+  return Number.isInteger(n) && n >= 0 && n <= 23
+    ? n
+    : Number(TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
 }
 
 async function cinemaRules(ctx, input, { op, existing }) {

@@ -5,8 +5,8 @@ const { createRouter } = require('@cbp/common/http/createRouter');
 const { validate } = require('@cbp/common/validate');
 const { authorize } = require('@cbp/common/auth/middleware');
 const { uploadLimiter } = require('@cbp/common/rateLimiters');
+// ENABLED_ENTITIES is kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
 const { ENTITY_CONFIG, ENABLED_ENTITIES, uploadMiddleware, storeUpload } = require('@cbp/common/upload');
-// Kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
 const { ValidationError } = require('@cbp/common/errors');
 const schemas = require('../validators/upload.validators');
 
