@@ -1,8 +1,8 @@
 {
-  "_comment": "Minimum unit-test coverage (%) per workspace. Raise these as coverage grows; never lower them without a decision in docs/decisions.md. Basis: every src file except entrypoints, boot config and test helpers (jest.config.base.js collectCoverageFrom, D44).",
+  "_comment": "Minimum unit-test coverage (%) per workspace. Raise these as coverage grows; never lower them without a decision in docs/decisions.md. Basis: every src file except entrypoints, boot config and test helpers (jest.config.base.js collectCoverageFrom, D44). \"empty\": true only while a workspace has no source (A8.8): .github/scripts/coverage.js fails a missing summary otherwise, and fails the mark once source exists.",
   "packages/common": { "lines": 95, "statements": 90, "functions": 95, "branches": 80 },
   "packages/db": { "lines": 75, "statements": 75, "functions": 65, "branches": 65 },
-  "packages/booking-core": { "lines": 80, "statements": 80, "functions": 80, "branches": 70 },
+  "packages/booking-core": { "empty": true, "lines": 80, "statements": 80, "functions": 80, "branches": 70 },
   "packages/tax": { "lines": 90, "statements": 90, "functions": 90, "branches": 85 },
   "services/backoffice": { "lines": 95, "statements": 90, "functions": 90, "branches": 80 },
   "services/booking": { "lines": 85, "statements": 85, "functions": 85, "branches": 75 },
