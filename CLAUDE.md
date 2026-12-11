@@ -177,7 +177,9 @@ however small. Detail and the "why" live in the linked docs.
 
 ### 6. API & code
 - Every route: `authenticate` → `authorize(module, action)` → `validate(schema)`
-  → controller → service. Controllers stay thin; rules live in services.
+  → controller → service. The controller is the route handler (a `controllers/` module or the
+  inline handler in a route table, D64): it only calls one service and sends the result; rules
+  live in services.
 - Frontends hold **no business rules**. Every rule is enforced in a service.
 - Errors use the shared `AppError` classes and the standard error body
   (`{ error: { code, message, details?, requestId } }`). No stack traces in responses.

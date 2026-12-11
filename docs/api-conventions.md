@@ -25,6 +25,11 @@ requestId → helmet → cors → Cache-Control: no-store → /health
 → controller → service (inside withTransaction for tenant data)
 → errorHandler
 ```
+**Controller** means the route handler (D64): auth and platform have `controllers/` modules;
+everywhere else the handler is the inline function in the route table or router, and it does
+only what a controller does: pass `req.ctx`, params, query and body to **one** service call and
+send its result with the status (streaming a file the service resolved counts as sending). No rule, query or branching on data lives in a handler; a
+handler that needs more becomes a service function.
 Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
