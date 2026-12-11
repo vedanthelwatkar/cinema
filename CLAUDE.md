@@ -104,6 +104,12 @@ make pipe                        # every CI gate locally + summary (SKIP=secrets
 npm test                         # all workspaces
 npm test -w services/booking     # one workspace
 npm run lint                     # eslint + prettier check
+npm run format                   # prettier --write on the whole repo
+npm run test:integration         # integration tests (needs DB_* env; SQL Server)
+npm run typecheck | npm run build  # every workspace that has the script
+npm run keys:generate            # dev RS256 key pairs into ./.keys (gitignored)
+npm run worker                   # booking background worker
+npm run platform:create-admin    # first platform_admin user
 npm run gen:spec && npm run gen:api   # regenerate OpenAPI + frontend clients
 ```
 
