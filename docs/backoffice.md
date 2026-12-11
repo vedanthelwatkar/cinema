@@ -8,15 +8,22 @@ fields than the draft DB has; use the mockup field list, our naming conventions,
 and drop anything the scope excludes.
 
 ## Tenant & users
-- `POST /platform/tenants` — create tenant + first `tenant_admin` + seed system
-  roles, default settings, email templates. Platform admin only. Audited. The first admin
+- `POST /platform/tenants` — create tenant (code, name, default time zone, support email,
+  primary/secondary colours, up to 10 customer-app hosts) + first `tenant_admin` + seed system
+  roles and default settings (email templates are **not** seeded yet: Week 5, D28). Platform
+  admin only. Audited. `GET /platform/tenants` lists them and `GET /platform/tenants/:id` reads
+  one with its domains and settings. The first admin
   is invited (A2.13, D57): the request carries their email and name only (`admin.password` →
   400), a `USER_INVITE` link (24 h) is queued in the same transaction, and they set their own
   password; the platform admin never knows it.
-- `TenantDomain` management (which hosts serve which tenant's customer app).
-- Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
-- Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation
-  policy, business-day start hour default, booking-code prefix.
+- **Not built yet** (A6.7; roadmap Week 5):
+  - `TenantDomain` management after creation (add/remove hosts); today the hosts are set
+    only in `POST /platform/tenants`.
+  - Tenant branding API: logo upload (the `tenant-logo` upload entity stays disabled until
+    then) and changing the colours (used by the `apps/web` theme).
+  - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking, cancellation
+    policy, business-day start hour default, booking-code prefix. The defaults are seeded
+    at tenant creation and read by the services; nothing edits them yet.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /
   deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,

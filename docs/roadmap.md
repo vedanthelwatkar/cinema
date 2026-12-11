@@ -61,6 +61,7 @@ OpenAPI + (where relevant) admin screen.
 
 ## Week 5 — customer app, vouchers, email
 - [ ] Tenant resolution by host; branding endpoint
+- [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`), TenantSetting edit
 - [ ] Customer sign-up/login/reset (email + password)
 - [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings, cancel
 - [ ] Cancellation policy + refunds (gateway refund + polling job)

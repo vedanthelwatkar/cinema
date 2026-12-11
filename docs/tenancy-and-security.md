@@ -325,15 +325,18 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `company-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
   `product`, `company-document`). The entity decides the folder and permission.
-  An entity is enabled only once its owning module ships (D29): `tenant-logo`
-  (`Settings:edit`); `company-logo`, `brand` and `company-document` (`Masters:edit`,
-  Week 2); `movie-poster`, `movie-still` and `person` (`Movies:edit`, Weeks 2–3).
-  Others (`cinema`, `product`) → 400. Platform admins → 403 (no tenant).
+  An entity is enabled only once its owning module ships (D29): `company-logo`, `brand` and
+  `company-document` (`Masters:edit`, Week 2); `movie-poster`, `movie-still` and `person`
+  (`Movies:edit`, Weeks 2–3). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
+  `tenant-logo` (`Settings:edit` once the tenant branding API that stores it ships, Week 5;
+  A6.7), `cinema`, `product`. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
   before validation.
 - Type decided by **magic number** (JPEG, PNG, WebP; PDF only for documents).
   Extension and MIME from the browser are ignored. **No SVG** (stored XSS).
-  Wrong type or undecodable → 415 `UNSUPPORTED_MEDIA_TYPE`; too large → 413.
+  Wrong type, or a known magic number with a body that does not decode → 415
+  `UNSUPPORTED_MEDIA_TYPE`; too large → 413 `PAYLOAD_TOO_LARGE`; over the per-user upload
+  budget → 429.
 - A record may only reference its own tenant's files: `assertOwnUploadPath(ctx,
   path, entity)` → 404 for another tenant's or a malformed path. Ownership is checked
   first, so the answer never reveals whether another tenant's file exists. A new reference

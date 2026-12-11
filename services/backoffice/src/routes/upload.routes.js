@@ -63,9 +63,9 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
    * /api/admin/uploads/{entity}:
    *   post:
    *     tags: [Uploads]
-   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
+   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
    *     parameters:
-   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo, company-logo, brand, company-document, movie-poster, movie-still, person] } }
+   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [company-logo, brand, company-document, movie-poster, movie-still, person] } }
    *     requestBody:
    *       required: true
    *       content:
