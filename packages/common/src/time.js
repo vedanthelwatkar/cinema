@@ -55,4 +55,7 @@ function businessDate(utc, timeZone, startHour = 6) {
   return d.toISOString().slice(0, 10);
 }
 
-module.exports = { nowUtc, toIsoUtc, addSeconds, localParts, businessDate };
+/** ISO string of a date or date-like value, or null for null/undefined (DTO fields). */
+const isoOrNull = (v) => (v ? new Date(v).toISOString() : null);
+
+module.exports = { isoOrNull, nowUtc, toIsoUtc, addSeconds, localParts, businessDate };

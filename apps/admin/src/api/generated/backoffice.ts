@@ -2436,7 +2436,7 @@ export interface CreateTenantRequest {
   /**
      * IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones
      * @maxLength 64
-     * @pattern ^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]*){1,2})$
+     * @pattern ^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]+){1,2})$
      */
   defaultTimeZone?: string;
   /**
@@ -2728,8 +2728,42 @@ export interface DistributorUpdate {
   stateId?: number | null;
 }
 
+export type ErrorBodyErrorCode = typeof ErrorBodyErrorCode[keyof typeof ErrorBodyErrorCode];
+
+
+export const ErrorBodyErrorCode = {
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
+  FORBIDDEN: 'FORBIDDEN',
+  ACCOUNT_INACTIVE: 'ACCOUNT_INACTIVE',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  STALE_WRITE: 'STALE_WRITE',
+  DUPLICATE: 'DUPLICATE',
+  IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
+  IDEMPOTENCY_IN_PROGRESS: 'IDEMPOTENCY_IN_PROGRESS',
+  IDEMPOTENCY_RESPONSE_UNAVAILABLE: 'IDEMPOTENCY_RESPONSE_UNAVAILABLE',
+  IDEMPOTENCY_NOT_FINALISED: 'IDEMPOTENCY_NOT_FINALISED',
+  SEATS_UNAVAILABLE: 'SEATS_UNAVAILABLE',
+  PRICE_MISMATCH: 'PRICE_MISMATCH',
+  SHOW_OVERLAP: 'SHOW_OVERLAP',
+  INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
+  UNPROCESSABLE: 'UNPROCESSABLE',
+  HOLD_EXPIRED: 'HOLD_EXPIRED',
+  SHOW_NOT_OPEN: 'SHOW_NOT_OPEN',
+  CANCELLATION_WINDOW_CLOSED: 'CANCELLATION_WINDOW_CLOSED',
+  VOUCHER_INVALID: 'VOUCHER_INVALID',
+  INVALID_RESET_TOKEN: 'INVALID_RESET_TOKEN',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
+  RATE_LIMITED: 'RATE_LIMITED',
+  SERVICE_BUSY: 'SERVICE_BUSY',
+  INTERNAL: 'INTERNAL',
+} as const;
+
 export type ErrorBodyError = {
-  code: string;
+  code: ErrorBodyErrorCode;
+  /** Field errors for VALIDATION_ERROR; otherwise an object, e.g. { reason } for CONFLICT, UNPROCESSABLE and SERVICE_BUSY, { field } for DUPLICATE (docs/api-conventions.md → Errors) */
   details?: unknown;
   message: string;
   requestId: string;
@@ -37897,7 +37931,7 @@ export type postApiAdminUploadsEntityResponseError = (postApiAdminUploadsEntityR
 
 export type postApiAdminUploadsEntityResponse = (postApiAdminUploadsEntityResponseSuccess | postApiAdminUploadsEntityResponseError)
 
-export const getPostApiAdminUploadsEntityUrl = (entity: 'tenant-logo' | 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',) => {
+export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',) => {
 
 
 
@@ -37906,9 +37940,9 @@ export const getPostApiAdminUploadsEntityUrl = (entity: 'tenant-logo' | 'company
 }
 
 /**
- * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
+ * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
  */
-export const postApiAdminUploadsEntity = async (entity: 'tenant-logo' | 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',
+export const postApiAdminUploadsEntity = async (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',
     postApiAdminUploadsEntityBody: PostApiAdminUploadsEntityBody, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminUploadsEntityResponse> => {
     const formData = new FormData();
 formData.append(`file`, postApiAdminUploadsEntityBody.file);
@@ -37958,9 +37992,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminUploadsEntityMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>>
     export type PostApiAdminUploadsEntityMutationBody = PostApiAdminUploadsEntityBody
     export type PostApiAdminUploadsEntityMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse
-    export type PostApiAdminUploadsEntityMutationVariables = {entity: 'tenant-logo' | 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person';data: PostApiAdminUploadsEntityBody}
+    export type PostApiAdminUploadsEntityMutationVariables = {entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person';data: PostApiAdminUploadsEntityBody}
 
-    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit. */
+    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit. */
 export const usePostApiAdminUploadsEntity = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>, TError,PostApiAdminUploadsEntityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -52,17 +52,18 @@ Node processes must **not** be reachable directly — only through the proxy
 that needs to change it calls the owner's **service module** (shared code in-process,
 not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confirm.
 
-To make that possible, the booking business logic lives in
+To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
-`services/booking` and `services/partner`. Keep HTTP concerns out of it.
+`services/booking` and `services/partner`. Keep HTTP concerns out of it. Today the package is an
+empty placeholder (no `src`, marked `empty` in the coverage thresholds); its code lands in Week 4.
 
 ## Packages
 
 | Package | Contents |
 | --- | --- |
-| `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT), views for reporting |
+| `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
-| `@cbp/booking-core` | availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
+| `@cbp/booking-core` | **Week 4, not built yet:** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup. Unit-tested heavily |
 
 ## Background jobs
@@ -109,8 +110,8 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
-| `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
-| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
+| `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login. **Planned** (Week 7, reporting service); not in `@cbp/common/env` yet |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); Joi-validated by `packages/db/config/config.js` (sequelize-cli) and read by the integration scripts, **not** by `@cbp/common/env`; never used by a running service |
 | `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
 | `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
 | `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |

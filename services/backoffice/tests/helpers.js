@@ -26,8 +26,16 @@ const ADMIN_ORIGIN = 'http://admin.test';
 /** What the admin app sends on the cookie-only routes (A7). */
 const SAME_ORIGIN = { Origin: ADMIN_ORIGIN, 'Content-Type': 'application/json' };
 
+// A70: every upload root made in a test file is removed after that file.
+const uploadRoots = [];
+if (typeof afterAll === 'function')
+  afterAll(() => {
+    for (const dir of uploadRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
 function makeEnv(extra = {}) {
   const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-uploads-'));
+  uploadRoots.push(uploadRoot);
   return loadEnv(
     [
       parts.base,
@@ -148,6 +156,32 @@ const principals = {
     cinemaIds: null,
   },
 };
+// A70: shared principals are frozen; a test changes one only through overridePrincipal /
+// withPrincipal, which loadPrincipal applies by userId and which are always undone.
+const deepFreeze = (o) => {
+  for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v);
+  return Object.freeze(o);
+};
+deepFreeze(principals);
+const overrides = new Map();
+
+/** Change what loadPrincipal returns for p until the returned restore() runs. */
+function overridePrincipal(p, changes) {
+  const previous = overrides.get(p.userId);
+  overrides.set(p.userId, { ...previous, ...changes });
+  return () => (previous ? overrides.set(p.userId, previous) : overrides.delete(p.userId));
+}
+
+/** Run fn with p changed, then undo the change even if fn throws. */
+async function withPrincipal(p, changes, fn) {
+  const restore = overridePrincipal(p, changes);
+  try {
+    return await fn();
+  } finally {
+    restore();
+  }
+}
+
 const ADMIN_A = principals[1];
 const BOX_A = principals[2];
 const PLATFORM = principals[3];
@@ -159,11 +193,18 @@ const HR_A = principals[11];
 async function loadPrincipal(claims) {
   const p = principals[claims.userId];
   if (!p || p.tenantId !== claims.tenantId) throw new UnauthenticatedError();
-  return p;
+  const changes = overrides.get(p.userId);
+  return changes ? { ...p, ...changes } : p;
 }
 
 const bearer = (p) =>
   `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token}`;
+
+/** A69: assert the status of a refused request and return its error body ({ code, details }). */
+function refused(res, status) {
+  expect({ status: res.status, body: res.body }).toMatchObject({ status, body: { error: {} } });
+  return res.body.error;
+}
 
 const generous = { limit: 100000 };
 /** Write a placeholder file at a stored path under env.UPLOAD_ROOT (records must name real files). */
@@ -199,6 +240,9 @@ module.exports = {
   makeEnv,
   makeApp,
   bearer,
+  refused,
+  overridePrincipal,
+  withPrincipal,
   ADMIN_A,
   BOX_A,
   MGR_A,

@@ -65,8 +65,20 @@ class ServiceBusyError extends AppError {
   }
 }
 
+// A6.12: the shared builders for the errors every service raises the same way.
+/** 400 VALIDATION_ERROR with field details (`[{ path, message, type }]`). */
+const invalid = (details) => new ValidationError('Request validation failed.', details);
+/** 400 VALIDATION_ERROR for one field. */
+const fieldError = (path, message, type = 'any.invalid') => invalid([{ path, message, type }]);
+/** 409 STALE_WRITE: the rowVersion the client sent is no longer current. */
+const staleWrite = () =>
+  new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload it and try again.');
+
 module.exports = {
   CODES,
+  invalid,
+  fieldError,
+  staleWrite,
   ServiceBusyError,
   AppError,
   ValidationError,

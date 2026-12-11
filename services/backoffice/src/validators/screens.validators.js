@@ -41,12 +41,16 @@ const seat = Joi.object({
   coupleGroup: Joi.number().integer().min(1).max(500).allow(null).default(null),
 });
 
+// A6.8: the one sort allow-list per resource; the services import these.
+const LAYOUT_SORT = Object.freeze({ version: 'Version', id: 'Id' });
+const BLOCK_SORT = Object.freeze({ fromUtc: 'FromUtc', createdAt: 'CreatedAtUtc', id: 'Id' });
+
 const layoutParam = { id: f.id().required(), layoutId: f.id().required() };
 
 const layouts = {
   list: {
     params: screenParam,
-    query: listQuery({ version: 'Version', id: 'Id' }, '-version'),
+    query: listQuery(LAYOUT_SORT, '-version'),
   },
   get: { params: layoutParam },
   saveDraft: {
@@ -68,7 +72,7 @@ const blocks = {
   list: {
     params: screenParam,
     query: {
-      ...listQuery({ fromUtc: 'FromUtc', createdAt: 'CreatedAtUtc', id: 'Id' }, '-fromUtc'),
+      ...listQuery(BLOCK_SORT, '-fromUtc'),
       active: Joi.boolean().description('true: not released and not ended'),
       seatId: bigId(),
     },
@@ -124,4 +128,4 @@ const rules = {
   },
 };
 
-module.exports = { formats, layouts, blocks, rules, seat };
+module.exports = { formats, layouts, blocks, rules, seat, LAYOUT_SORT, BLOCK_SORT };

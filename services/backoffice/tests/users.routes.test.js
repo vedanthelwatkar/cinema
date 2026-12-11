@@ -31,7 +31,18 @@ const db = require('@cbp/db');
 const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { MODULES } = require('@cbp/common/constants');
-const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A, SITE_A, HR_A } = require('./helpers');
+const {
+  makeApp,
+  makeEnv,
+  bearer,
+  refused,
+  ADMIN_A,
+  BOX_A,
+  ADMIN_B,
+  MGR_A,
+  SITE_A,
+  HR_A,
+} = require('./helpers');
 
 const U = '/api/admin/users';
 const R = '/api/admin/roles';
@@ -249,7 +260,7 @@ describe('users: update, status, reset', () => {
     const ok = await as(ADMIN_A, request(app).put(`${U}/7`)).send(body);
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ email: 'ravi.k@a.test', name: 'Ravi K' });
-    expect((await as(ADMIN_A, request(app).put(`${U}/7`)).send(body)).body.error.code).toBe('STALE_WRITE');
+    expect(refused(await as(ADMIN_A, request(app).put(`${U}/7`)).send(body), 409).code).toBe('STALE_WRITE');
     expect((await as(ADMIN_B, request(app).put(`${U}/7`)).send(body)).status).toBe(404);
     const pune = (await get(ADMIN_A, 8)).body;
     expect(
@@ -483,9 +494,9 @@ describe('users: roles and cinemas tabs', () => {
     const last = await put(ADMIN_A, 9, 'roles', { rowVersion: nine.rowVersion, roleIds: [] });
     expect(last.body.error.details).toEqual({ reason: 'LAST_ADMIN' });
     expect(M.UserRole.rows.some((r) => r.UserId === 9 && r.RoleId === 1)).toBe(true);
-    expect((await put(ADMIN_A, 7, 'roles', { rowVersion: u.rowVersion, roleIds: [4] })).body.error.code).toBe(
-      'STALE_WRITE',
-    );
+    expect(
+      refused(await put(ADMIN_A, 7, 'roles', { rowVersion: u.rowVersion, roleIds: [4] }), 409).code,
+    ).toBe('STALE_WRITE');
     expect((await put(ADMIN_B, 7, 'roles', { rowVersion: u.rowVersion, roleIds: [] })).status).toBe(404);
   });
 

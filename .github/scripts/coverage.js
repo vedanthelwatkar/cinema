@@ -2,7 +2,9 @@
 'use strict';
 // Runs each workspace's unit suite with coverage (Jest; Vitest for workspaces that use it, e.g.
 // apps/admin) and enforces .github/coverage-thresholds.json.
-// A workspace with no source files yet (coverage "Unknown") passes with a notice.
+// A8.8: a workspace with no coverage summary or a missing figure FAILS, unless the thresholds file
+// marks it `"empty": true` (no source yet); a workspace marked empty that does have figures fails
+// too, so the mark is removed (and the thresholds enforced) as soon as code lands.
 // Writes a markdown summary to $GITHUB_STEP_SUMMARY when present.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,6 +27,7 @@ for (const [ws, min] of Object.entries(thresholds)) {
   const out = path.join(process.env.COVERAGE_DIR || path.join(root, 'coverage'), ws);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, ws, 'package.json'), 'utf8'));
   const usesVitest = Boolean({ ...pkg.dependencies, ...pkg.devDependencies }.vitest);
+  const empty = min.empty === true;
   const args = usesVitest
     ? [
         'vitest',
@@ -38,7 +41,7 @@ for (const [ws, min] of Object.entries(thresholds)) {
         'jest',
         '--ci',
         '--silent',
-        '--passWithNoTests',
+        ...(empty ? ['--passWithNoTests'] : []),
         '--coverage',
         '--coverageReporters=json-summary',
         '--coverageReporters=lcov',
@@ -52,9 +55,22 @@ for (const [ws, min] of Object.entries(thresholds)) {
   }
   const file = path.join(out, 'coverage-summary.json');
   const total = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).total : null;
+  const measured = keys.some((k) => typeof total?.[k]?.pct === 'number');
+  if (empty) {
+    if (measured) {
+      failed = true;
+      console.log(`::error::${ws} is marked "empty" but now has source: remove the mark`);
+      rows.push([ws, 'marked empty but has source', '', '', '']);
+    } else rows.push([ws, 'empty (no source yet)', '', '', '']);
+    continue;
+  }
   const cells = keys.map((k) => {
     const pct = total?.[k]?.pct;
-    if (typeof pct !== 'number') return 'n/a';
+    if (typeof pct !== 'number') {
+      failed = true;
+      console.log(`::error::${ws} has no ${k} coverage figure (no summary written?)`);
+      return '❌ n/a';
+    }
     const ok = pct >= min[k];
     if (!ok) {
       failed = true;

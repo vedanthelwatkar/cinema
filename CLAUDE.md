@@ -104,6 +104,12 @@ make pipe                        # every CI gate locally + summary (SKIP=secrets
 npm test                         # all workspaces
 npm test -w services/booking     # one workspace
 npm run lint                     # eslint + prettier check
+npm run format                   # prettier --write on the whole repo
+npm run test:integration         # integration tests (needs DB_* env; SQL Server)
+npm run typecheck | npm run build  # every workspace that has the script
+npm run keys:generate            # dev RS256 key pairs into ./.keys (gitignored)
+npm run worker                   # booking background worker
+npm run platform:create-admin    # first platform_admin user
 npm run gen:spec && npm run gen:api   # regenerate OpenAPI + frontend clients
 ```
 
@@ -177,7 +183,9 @@ however small. Detail and the "why" live in the linked docs.
 
 ### 6. API & code
 - Every route: `authenticate` → `authorize(module, action)` → `validate(schema)`
-  → controller → service. Controllers stay thin; rules live in services.
+  → controller → service. The controller is the route handler (a `controllers/` module or the
+  inline handler in a route table, D64): it only calls one service and sends the result; rules
+  live in services.
 - Frontends hold **no business rules**. Every rule is enforced in a service.
 - Errors use the shared `AppError` classes and the standard error body
   (`{ error: { code, message, details?, requestId } }`). No stack traces in responses.

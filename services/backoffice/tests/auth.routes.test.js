@@ -217,6 +217,19 @@ describe('POST /api/admin/auth/login', () => {
     );
   });
 
+  test('A71: an INACTIVE user with the right password gets the wrong-password 401, no session', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow({ Status: 'INACTIVE' }));
+    const res = await request(app)
+      .post('/api/admin/auth/login')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHENTICATED');
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(system.recordAuthAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { reason: 'inactive' } }),
+    );
+  });
+
   test('401 for "<stored 72-byte password>+suffix" (bcrypt would truncate)', async () => {
     const long = 'x'.repeat(30) + 'correct horse battery staple and more words!!';
     const exact = long.slice(0, 72);
@@ -358,7 +371,15 @@ describe('POST /api/admin/auth/refresh', () => {
     expect(
       (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
         .status,
-    ).toBe(403);
+    ).toBe(403); // A71: a suspended tenant's staff cannot refresh either, and nothing is rotated.
+    system.findRefreshToken.mockResolvedValueOnce({ ...live, TenantStatus: 'SUSPENDED' });
+    const suspended = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
+    expect(suspended.status).toBe(403);
+    expect(suspended.body.error.code).toBe('ACCOUNT_INACTIVE');
+    expect(system.rotateRefreshToken).not.toHaveBeenCalled();
   });
 
   test('logout spam does not use up the refresh budget (separate limiters)', async () => {
@@ -408,6 +429,15 @@ describe('POST /api/admin/auth/logout', () => {
       expect.objectContaining({ action: 'LOGOUT' }), // A35: logout is audited
     );
     expect(system.revokeRefreshToken.mock.calls[0][0]).not.toBe(RT); // stored hashed
+    expect(cookieOf(res)).toMatch(/^cbp_rt=;/);
+  });
+});
+
+describe('POST /api/admin/auth/logout without a cookie (A71)', () => {
+  test('204 and a cleared cookie; nothing to revoke', async () => {
+    const res = await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN);
+    expect(res.status).toBe(204);
+    expect(system.revokeRefreshToken).not.toHaveBeenCalled();
     expect(cookieOf(res)).toMatch(/^cbp_rt=;/);
   });
 });

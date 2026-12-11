@@ -152,13 +152,11 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
   overlap highlighted from server validation), week view, add/edit show drawer
   with price card + tax preview, copy-paste day, bulk copy wizard with result list
-- Tax: policy list, stepper editor, simulator, show tax master
 - Vouchers: list, form, bulk generate, usage
 - Bookings: search by code/phone/email, detail, staff cancel + refund
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs
-- Users & roles: users, role permission grid, cinema assignment
 - Settings: tenant branding, domains, payment gateway (write-only secrets),
   email templates, cancellation policy
 - Platform (platform_admin only): tenants list, create tenant, global masters

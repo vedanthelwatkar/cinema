@@ -25,6 +25,11 @@ requestId → helmet → cors → Cache-Control: no-store → /health
 → controller → service (inside withTransaction for tenant data)
 → errorHandler
 ```
+**Controller** means the route handler (D64): auth and platform have `controllers/` modules;
+everywhere else the handler is the inline function in the route table or router, and it does
+only what a controller does: pass `req.ctx`, params, query and body to **one** service call and
+send its result with the status (streaming a file the service resolved counts as sending). No rule, query or branching on data lives in a handler; a
+handler that needs more becomes a service function.
 Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
@@ -40,20 +45,47 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
              "details": { "seatIds": [1203, 1204] }, "requestId": "req_7f3c…" } }
 ```
 
-| HTTP | When | Example codes |
+| HTTP | When | Codes |
 | --- | --- | --- |
-| 400 | validation | `VALIDATION_ERROR` (details = field errors) |
+| 400 | validation; bad reset link | `VALIDATION_ERROR` (details = field errors), `INVALID_RESET_TOKEN` |
 | 401 | no/invalid credentials | `UNAUTHENTICATED` |
 | 403 | authenticated but not permitted (same tenant) | `FORBIDDEN`, `ACCOUNT_INACTIVE` |
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
-| 409 | state conflict | `SEATS_UNAVAILABLE`, `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
-| 422 | valid shape, broken business rule | `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
-| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (image encoding slots full) |
+| 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
+| 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
+| 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`); Week 4+: `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
 | 429 | rate limited | `RATE_LIMITED` |
-| 500 | bug | `INTERNAL` (message generic; details only in logs) |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`; or image encoding slots full) |
+| 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 
-Error codes are constants in `@cbp/common/errors/codes.js`; the frontends switch
-on `code`, never on `message`.
+`CLIENT_CLOSED` is logged when the client hangs up first; it is never sent (A5.2).
+
+`CONFLICT` reasons (`details.reason`; the frontends switch on it):
+
+| Reason | When |
+| --- | --- |
+| `IN_USE` | deactivating a master, role or seat category something active still uses |
+| `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
+| `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
+| `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |
+| `INACTIVE` | sending a password reset to a user who is not active |
+| `COOLDOWN` | a reset email for that user was queued less than a minute ago |
+| `NO_LAYOUT` | blocking seats on a screen with no published layout |
+| `OVERLAP` | a seat block overlaps an active one; a tax version or show-tax rule starts on or before the current one |
+| `ACTIVE_BLOCKS` | publishing a layout that drops seats with active blocks (`details.seats`) |
+| `DRAFT_EXISTS` | a second draft tax policy for the same scope |
+| `BACKDATED` | a tax version or show-tax rule that starts in the past |
+| `BASIS_CHANGE` | publishing a tax version whose date basis (SHOW/SALE) differs from the current one (D46) |
+| `PUBLISHED` | editing or discarding a published tax version |
+| `PUBLISH_BLOCKED` | GST slabs leave a gap or overlap, or LBET is incomplete (`details.problems`) |
+| `RELEASED` / `ENDED` | releasing a seat block that was already released / has ended |
+
+Error codes are constants in `@cbp/common/errors` (`packages/common/src/errors/codes.js`); the
+frontends switch on `code` (and `details.reason`), never on `message`. The OpenAPI `ErrorBody`
+schema lists the codes as an enum generated from that file, so the generated clients carry them.
+`packages/common/tests/errorCodes.docs.test.js` fails when a code or a `reason` literal in a
+service is missing from these tables.
 
 ## Pagination
 `?page=1&pageSize=25` (max 100) → `{ items, page, pageSize, total }`. `page × pageSize` may not

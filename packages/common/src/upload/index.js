@@ -75,7 +75,8 @@ const encodeGate = createGate(MAX_ENCODES, ENCODE_WAIT_MS);
 
 /** Entity → kind + permission. Only entities with a permission are enabled. */
 const ENTITY_CONFIG = Object.freeze({
-  'tenant-logo': { kind: 'image', permission: [MODULES.Settings, ACTIONS.edit] },
+  // A6.7: disabled until the tenant branding API that stores it ships (roadmap, Week 5).
+  'tenant-logo': { kind: 'image', permission: null },
   'company-logo': { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
   brand: { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
   cinema: { kind: 'image', permission: null },

@@ -186,7 +186,9 @@ function calculate({ sellingPricePaise: P, filmType, languageId = null, india, s
       (d.tmc ? byType.TMC.netPaise : 0) -
       (d.cess ? byType.CESS.netPaise : 0);
     if (base < 0)
-      throw new TaxError('PRICE_BELOW_CHARGES', 'The LBET base is negative for this price.', { base });
+      throw new TaxError('PRICE_BELOW_CHARGES', 'The LBET base is negative for this price.', {
+        basePaise: base,
+      });
     const amount =
       L.method === LBET_METHODS.INCLUSIVE
         ? mulDiv(base, rate, 10000 + rate, mode)

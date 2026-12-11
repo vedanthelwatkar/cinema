@@ -23,19 +23,23 @@ const {
   getSequelize,
   QueryTypes,
 } = require('@cbp/db');
-const system = require('@cbp/db/system');
-const { audit } = require('@cbp/common/audit');
-const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
-const { toFindOptions, pageResult } = require('@cbp/common/pagination');
-const { TENANT_WIDE_ROLES, ACTIONS } = require('@cbp/common/constants');
 const {
+  fieldError,
+  staleWrite,
   NotFoundError,
   ForbiddenError,
   ConflictError,
   ValidationError,
   CODES,
 } = require('@cbp/common/errors');
-const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
+const { isoOrNull } = require('@cbp/common/time');
+const { escapeLike } = require('@cbp/common/pagination');
+const system = require('@cbp/db/system');
+const { audit } = require('@cbp/common/audit');
+const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { TENANT_WIDE_ROLES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
+const { rowVersionOf } = require('../masters/createMasterService');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
 const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
 
@@ -63,17 +67,7 @@ const USER_ATTRS = [
   'CreatedAtUtc',
   'UpdatedAtUtc',
 ];
-const SORT = {
-  name: 'Name',
-  email: 'Email',
-  createdAt: 'CreatedAtUtc',
-  lastLogin: 'LastLoginAtUtc',
-  id: 'Id',
-};
-
-const iso = (v) => (v ? new Date(v).toISOString() : null);
-const fieldError = (path, message, type = 'any.invalid') =>
-  new ValidationError('Request validation failed.', [{ path, message, type }]);
+const { USER_SORT: SORT } = require('../validators/users.validators');
 
 function toDto(u, roles, cinemaIds) {
   const r = typeof u.get === 'function' ? u.get({ plain: true }) : u;
@@ -83,13 +77,13 @@ function toDto(u, roles, cinemaIds) {
     name: r.Name,
     mobile: r.Mobile || null,
     status: r.Status,
-    lastLoginAtUtc: iso(r.LastLoginAtUtc),
-    lockedUntilUtc: iso(r.LockedUntilUtc),
+    lastLoginAtUtc: isoOrNull(r.LastLoginAtUtc),
+    lockedUntilUtc: isoOrNull(r.LockedUntilUtc),
     roles,
     ...(cinemaIds ? { cinemaIds } : {}),
     rowVersion: rowVersionOf(r).toString('base64'),
-    createdAtUtc: iso(r.CreatedAtUtc),
-    updatedAtUtc: iso(r.UpdatedAtUtc),
+    createdAtUtc: isoOrNull(r.CreatedAtUtc),
+    updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
   };
 }
 
@@ -258,7 +252,7 @@ function createUsersService({ env }) {
   }
 
   function assertRowVersion(row, rv) {
-    if (!Buffer.from(rv, 'base64').equals(rowVersionOf(row))) throw stale();
+    if (!Buffer.from(rv, 'base64').equals(rowVersionOf(row))) throw staleWrite();
   }
 
   /**
@@ -379,7 +373,7 @@ function createUsersService({ env }) {
         returning: ['RowVersion', 'UpdatedAtUtc'],
       },
     );
-    if (n !== 1) throw stale();
+    if (n !== 1) throw staleWrite();
     const out = plainOf(rows[0]);
     return { RowVersion: out.RowVersion, UpdatedAtUtc: out.UpdatedAtUtc };
   }
@@ -420,7 +414,7 @@ function createUsersService({ env }) {
           Name: input.name,
           Mobile: input.mobile,
           PasswordHash: placeholder,
-          Status: 'ACTIVE',
+          Status: USER_STATUS.ACTIVE,
           IsPlatformAdmin: false,
           FailedLoginCount: 0,
           CreatedBy: ctx.userId,
@@ -549,7 +543,7 @@ function createUsersService({ env }) {
       const adminRoleId = active ? null : await lockAdminRole(ctx);
       const { row, existing } = await writableTarget(ctx, id);
       assertRowVersion(row, rowVersion);
-      const status = active ? 'ACTIVE' : 'INACTIVE';
+      const status = active ? USER_STATUS.ACTIVE : USER_STATUS.INACTIVE;
       // A6: deactivation ends the access tokens already issued, not only the refresh tokens.
       await casUser(ctx, id, rowVersion, {
         Status: status,
@@ -589,7 +583,7 @@ function createUsersService({ env }) {
         id === ctx.userId
           ? { existing: (await findVisible(ctx, id)).get({ plain: true }) }
           : await writableTarget(ctx, id);
-      if (existing.Status !== 'ACTIVE')
+      if (existing.Status !== USER_STATUS.ACTIVE)
         throw new ConflictError(CODES.CONFLICT, 'Activate the user first.', { reason: 'INACTIVE' });
       const queued = await queueReset(ctx, existing, 'PASSWORD_RESET');
       if (!queued)

@@ -4,9 +4,9 @@
 // by UserCinema see only their cinemas (scopeWhere → cinemaScope, out of scope = 404) and
 // can't create new ones (D38). Operating hours are a sub-resource (services/cinemaHours.service.js).
 const Joi = require('joi');
+const { fieldError, ForbiddenError } = require('@cbp/common/errors');
 const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
 const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
-const { ValidationError, ForbiddenError } = require('@cbp/common/errors');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const { assertCityInState } = require('./companyMasters');
@@ -18,10 +18,8 @@ const ref = (column, model, scope, extra = {}) => ({
   ref: { model, scope },
   ...extra,
 });
-const fail = (path, message, type = 'any.invalid') =>
-  new ValidationError('Request validation failed.', [{ path, message, type }]);
 
-/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (6). */
+/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (TENANT_SETTING_DEFAULTS). */
 async function tenantBusinessDayStart(ctx) {
   const { TenantSetting } = getModels();
   const row = await TenantSetting.findOne({
@@ -29,7 +27,9 @@ async function tenantBusinessDayStart(ctx) {
     attributes: ['Value'],
   });
   const n = Number(row ? row.Value : TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
-  return Number.isInteger(n) && n >= 0 && n <= 23 ? n : 6;
+  return Number.isInteger(n) && n >= 0 && n <= 23
+    ? n
+    : Number(TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
 }
 
 async function cinemaRules(ctx, input, { op, existing }) {
@@ -46,18 +46,18 @@ async function cinemaRules(ctx, input, { op, existing }) {
       attributes: ['Id'],
       ...LOCK.HOLD,
     });
-    if (!brand) throw fail('body.brandId', 'does not belong to the selected company', 'ref.mismatch');
+    if (!brand) throw fieldError('body.brandId', 'does not belong to the selected company', 'ref.mismatch');
   }
 
   if (input.gstinOverride) {
     if (!india.isGstin(input.gstinOverride))
-      throw fail('body.gstinOverride', 'check digit does not match', 'gstin.checksum');
+      throw fieldError('body.gstinOverride', 'check digit does not match', 'gstin.checksum');
     const state = await models.State.findOne({
       where: { Id: input.stateId },
       attributes: ['Id', 'GstStateCode'],
     });
     if (!state || !state.GstStateCode || india.gstinStateCode(input.gstinOverride) !== state.GstStateCode)
-      throw fail(
+      throw fieldError(
         'body.gstinOverride',
         `must start with the cinema state's GST code (${(state && state.GstStateCode) || 'none set'})`,
         'gstin.state',
@@ -68,21 +68,21 @@ async function cinemaRules(ctx, input, { op, existing }) {
       ...LOCK.HOLD,
     });
     if (!company || india.gstinPan(input.gstinOverride) !== company.Pan)
-      throw fail('body.gstinOverride', "must contain the operating company's PAN", 'gstin.pan');
+      throw fieldError('body.gstinOverride', "must contain the operating company's PAN", 'gstin.pan');
   }
 
   if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
     input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
 
   if ((input.latitude === null) !== (input.longitude === null))
-    throw fail(
+    throw fieldError(
       input.latitude === null ? 'body.latitude' : 'body.longitude',
       'set both coordinates or neither',
       'any.required',
     );
 
   if (input.fssaiExpiresOn && !input.fssaiNumber)
-    throw fail('body.fssaiNumber', 'is required when an FSSAI expiry date is set', 'any.required');
+    throw fieldError('body.fssaiNumber', 'is required when an FSSAI expiry date is set', 'any.required');
 }
 
 const CINEMA = defineMaster({
@@ -149,8 +149,8 @@ const CINEMA = defineMaster({
   beforeWrite: cinemaRules,
   // Screens read their cinema with LOCK.HOLD, so this check (after the CAS) sees every one (R7).
   usedBy: [{ model: 'Screen', column: 'CinemaId', label: 'screen' }],
-  // TODO(Week 4, roadmap "Cinema deactivation rule"): also refuse while the cinema has future
-  // published shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the pending test in
+  // TODO(Week 4, roadmap "Show-dependent rules"): also refuse while the cinema has future published
+  // shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the test.todo in
   // tests/cinema.routes.test.js tracks it.
 });
 

@@ -16,23 +16,28 @@ const {
   inCinemaScope,
   UniqueConstraintError,
 } = require('@cbp/db');
-const { audit } = require('@cbp/common/audit');
-const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const {
+  invalid,
+  staleWrite,
   NotFoundError,
   ConflictError,
-  ValidationError,
   UnprocessableError,
   CODES,
 } = require('@cbp/common/errors');
-const { TAX_SCOPES, TAX_POLICY_STATUS, LBET_RATE_MODES } = require('@cbp/common/constants');
+const { isoOrNull } = require('@cbp/common/time');
+const { audit } = require('@cbp/common/audit');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const {
+  TAX_SCOPES,
+  TAX_POLICY_STATUS,
+  TAX_DISPLAY_STATUS,
+  LBET_RATE_MODES,
+} = require('@cbp/common/constants');
 const tax = require('@cbp/tax');
 
 const m = () => getModels();
 const num = (v) => (v === null || v === undefined ? null : Number(v));
-const iso = (d) => (d ? new Date(d).toISOString() : null);
 const rv = (row) => (row.RowVersion ? Buffer.from(row.RowVersion).toString('base64') : null);
-const invalid = (details) => new ValidationError('Request validation failed.', details);
 /**
  * A unique-index refusal on policy writes, mapped by constraint name (A37, A4.24): the draft
  * index means the scope has a draft; a version collision means another publish/create won the
@@ -54,16 +59,13 @@ function policyUniqueError(err) {
     const field = POLICY_CHILD_UNIQUE[child];
     return new ConflictError(CODES.DUPLICATE, `Two ${field} entries have the same key.`, { field });
   }
-  return stale();
+  return staleWrite();
 }
 
-const stale = () =>
-  new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload and try again.');
 // A published version may not take effect before this (no retroactive tax changes).
 const BACKDATE_GRACE_MS = 5 * 60 * 1000;
 
-const POLICY_SORT = { effectiveFrom: 'EffectiveFromUtc', version: 'Version', name: 'Name', id: 'Id' };
-const RULE_SORT = { effectiveFrom: 'EffectiveFromUtc', id: 'Id' };
+const { POLICY_SORT, RULE_SORT } = require('../validators/tax.validators');
 const POLICY_ATTRS = [
   'Id',
   'Scope',
@@ -105,26 +107,27 @@ const RULE_ATTRS = [
 
 /** Draft / Scheduled / Active / Expired, derived from the dates (no job flips it). */
 function displayStatus(row, now = Date.now()) {
-  if (row.Status === TAX_POLICY_STATUS.DRAFT) return 'DRAFT';
-  if (new Date(row.EffectiveFromUtc).getTime() > now) return 'SCHEDULED';
-  if (row.EffectiveToUtc && new Date(row.EffectiveToUtc).getTime() <= now) return 'EXPIRED';
-  return 'ACTIVE';
+  const S = TAX_DISPLAY_STATUS;
+  if (row.Status === TAX_POLICY_STATUS.DRAFT) return S.DRAFT;
+  if (new Date(row.EffectiveFromUtc).getTime() > now) return S.SCHEDULED;
+  if (row.EffectiveToUtc && new Date(row.EffectiveToUtc).getTime() <= now) return S.EXPIRED;
+  return S.ACTIVE;
 }
 
 function statusWhere(status, now) {
   const P = TAX_POLICY_STATUS.PUBLISHED;
   switch (status) {
-    case 'DRAFT':
+    case TAX_DISPLAY_STATUS.DRAFT:
       return { Status: TAX_POLICY_STATUS.DRAFT };
-    case 'SCHEDULED':
+    case TAX_DISPLAY_STATUS.SCHEDULED:
       return { Status: P, EffectiveFromUtc: { [Op.gt]: now } };
-    case 'ACTIVE':
+    case TAX_DISPLAY_STATUS.ACTIVE:
       return {
         Status: P,
         EffectiveFromUtc: { [Op.lte]: now },
         [Op.or]: [{ EffectiveToUtc: null }, { EffectiveToUtc: { [Op.gt]: now } }],
       };
-    case 'EXPIRED':
+    case TAX_DISPLAY_STATUS.EXPIRED:
       return { Status: P, EffectiveToUtc: { [Op.lte]: now } };
     default:
       return {};
@@ -152,16 +155,16 @@ function policyDto(r, now) {
     version: r.Version,
     status: r.Status,
     displayStatus: displayStatus(r, now),
-    effectiveFromUtc: iso(r.EffectiveFromUtc),
-    effectiveToUtc: iso(r.EffectiveToUtc),
+    effectiveFromUtc: isoOrNull(r.EffectiveFromUtc),
+    effectiveToUtc: isoOrNull(r.EffectiveToUtc),
     dateBasis: r.DateBasis,
     roundingMode: r.RoundingMode,
     description: r.Description ?? null,
-    publishedAtUtc: iso(r.PublishedAtUtc),
+    publishedAtUtc: isoOrNull(r.PublishedAtUtc),
     publishedBy: r.PublishedBy ?? null,
     rowVersion: rv(r),
-    createdAtUtc: iso(r.CreatedAtUtc),
-    updatedAtUtc: iso(r.UpdatedAtUtc),
+    createdAtUtc: isoOrNull(r.CreatedAtUtc),
+    updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
   };
 }
 
@@ -170,10 +173,10 @@ const ruleDto = (r) => ({
   cinemaId: r.CinemaId,
   version: r.Version,
   amountPaise: num(r.AmountPaise),
-  effectiveFromUtc: iso(r.EffectiveFromUtc),
-  effectiveToUtc: iso(r.EffectiveToUtc),
+  effectiveFromUtc: isoOrNull(r.EffectiveFromUtc),
+  effectiveToUtc: isoOrNull(r.EffectiveToUtc),
   remarks: r.Remarks ?? null,
-  createdAtUtc: iso(r.CreatedAtUtc),
+  createdAtUtc: isoOrNull(r.CreatedAtUtc),
   createdBy: r.CreatedBy ?? null,
 });
 
@@ -470,7 +473,7 @@ function createTaxService() {
         }),
       },
     );
-    if (n !== 1) throw stale();
+    if (n !== 1) throw staleWrite();
   }
 
   function updatePolicy(ctx, id, body) {
@@ -688,7 +691,7 @@ function createTaxService() {
           UpdatedBy: ctx.userId,
         });
       } catch (err) {
-        if (err instanceof UniqueConstraintError) throw stale();
+        if (err instanceof UniqueConstraintError) throw staleWrite();
         throw err;
       }
       const out = ruleDto(

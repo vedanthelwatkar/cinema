@@ -59,7 +59,7 @@ const { createPlatformController } = require('../controllers/platform.controller
  *       properties:
  *         code: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,29}$' }
  *         name: { type: string, minLength: 2, maxLength: 150 }
- *         defaultTimeZone: { type: string, maxLength: 64, pattern: '^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]*){1,2})$', default: Asia/Kolkata, description: 'IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones' }
+ *         defaultTimeZone: { type: string, maxLength: 64, pattern: '^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]+){1,2})$', default: Asia/Kolkata, description: 'IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones' }
  *         supportEmail: { type: string, format: email, maxLength: 254 }
  *         primaryColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
  *         secondaryColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }

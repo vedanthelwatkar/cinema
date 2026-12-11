@@ -24,7 +24,7 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+const { makeApp, bearer, refused, withPrincipal, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
 
 const BASE = '/api/admin/tax';
 const M = db.__models;
@@ -32,6 +32,17 @@ const as = (p, req) => req.set('Authorization', bearer(p));
 const seed = (r) => ({ IsActive: true, CreatedAtUtc: new Date(), UpdatedAtUtc: new Date(), ...r });
 const DAY = 86400000;
 const future = (days) => new Date(Date.now() + days * DAY).toISOString();
+// A70: business dates relative to today (UTC midnight), so the order "v1 start < backdated <
+// now < show" holds whenever the suite runs. Format-check literals below stay fixed on purpose.
+const day = (n) => {
+  const d = new Date(Date.now() + n * DAY);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.toISOString().replace('.000Z', 'Z');
+};
+const V1_FROM = day(-200);
+const BEFORE_V1 = day(-230);
+const BACKDATED = day(-100);
+const SHOW_AT = day(9).replace('T00:00:00Z', 'T13:30:00Z');
 const SPEC_SLABS = [
   { fromPaise: 0, toPaise: 10500, cgstBp: 250, sgstBp: 250 },
   { fromPaise: 11800, toPaise: null, cgstBp: 900, sgstBp: 900 },
@@ -60,7 +71,7 @@ beforeEach(() => {
 const india = (extra = {}) => ({
   scope: 'INDIA',
   name: 'India GST',
-  effectiveFromUtc: '2026-04-01T00:00:00Z',
+  effectiveFromUtc: V1_FROM,
   slabs: SPEC_SLABS,
   ...extra,
 });
@@ -68,7 +79,7 @@ const kerala = (extra = {}) => ({
   scope: 'STATE',
   stateId: 18,
   name: 'Kerala',
-  effectiveFromUtc: '2026-04-01T00:00:00Z',
+  effectiveFromUtc: V1_FROM,
   components: [
     { componentType: 'SERVICE_CHARGE', amountPaise: 900, amountBasis: 'GROSS' },
     { componentType: 'TMC', amountPaise: 300, amountBasis: 'NET' },
@@ -126,10 +137,10 @@ describe('tax policies', () => {
       expect.objectContaining({ action: 'TAX_POLICY_PUBLISHED' }),
     );
     // Immutable: edit, publish again and discard are refused.
-    expect((await update(ADMIN_A, pub.body, content(india()))).body.error.details).toMatchObject({
+    expect(refused(await update(ADMIN_A, pub.body, content(india())), 409).details).toMatchObject({
       reason: 'PUBLISHED',
     });
-    expect((await publish(ADMIN_A, pub.body)).body.error.details).toMatchObject({ reason: 'PUBLISHED' });
+    expect(refused(await publish(ADMIN_A, pub.body), 409).details).toMatchObject({ reason: 'PUBLISHED' });
     const del = await as(
       ADMIN_A,
       request(app).delete(
@@ -148,13 +159,13 @@ describe('tax policies', () => {
     expect(v2.status).toBe(201);
     expect(v2.body).toMatchObject({ version: 2, status: 'DRAFT', name: 'India GST 2027', slabs: p1.slabs });
     // Starts before v1 → OVERLAP.
-    expect((await publish(ADMIN_A, v2.body)).body.error.details).toMatchObject({ reason: 'OVERLAP' });
+    expect(refused(await publish(ADMIN_A, v2.body), 409).details).toMatchObject({ reason: 'OVERLAP' });
     const past = await update(
       ADMIN_A,
       v2.body,
-      content(india({ name: 'x', effectiveFromUtc: '2026-06-01T00:00:00Z', slabs: p1.slabs })),
+      content(india({ name: 'x', effectiveFromUtc: BACKDATED, slabs: p1.slabs })),
     );
-    expect((await publish(ADMIN_A, past.body)).body.error.details).toMatchObject({ reason: 'BACKDATED' });
+    expect(refused(await publish(ADMIN_A, past.body), 409).details).toMatchObject({ reason: 'BACKDATED' });
     const from = future(30);
     const later = await update(
       ADMIN_A,
@@ -272,7 +283,7 @@ describe('tax policies', () => {
       { type: 'MISSING_FILM_TYPE_RATE', filmType: 'HOLLYWOOD' },
       { type: 'MISSING_FILM_TYPE_RATE', filmType: 'OTHERS' },
     ]);
-    expect((await publish(ADMIN_A, d.body)).body.error.details.reason).toBe('PUBLISH_BLOCKED');
+    expect(refused(await publish(ADMIN_A, d.body), 409).details.reason).toBe('PUBLISH_BLOCKED');
     for (const [body, path] of [
       [india({ components: kerala().components }), 'body.components'],
       [india({ lbet: kerala().lbet }), 'body.lbet.enabled'],
@@ -288,7 +299,7 @@ describe('tax policies', () => {
       expect(r.body.error.details.map((x) => x.path)).toContain(path);
     }
     // A draft has no end of its own: only a successor's publish closes a version (no gaps).
-    const open = await create(ADMIN_A, kerala({ stateId: 33, effectiveToUtc: '2027-01-01T00:00:00Z' }));
+    const open = await create(ADMIN_A, kerala({ stateId: 33, effectiveToUtc: day(400) }));
     expect(open.status).toBe(201);
     expect(open.body.effectiveToUtc).toBeNull();
     for (const body of [
@@ -325,7 +336,7 @@ describe('tax policies', () => {
       content(kerala({ effectiveFromUtc: future(30), dateBasis: 'SALE', components: v2.components })),
     );
     expect(sale.status).toBe(200);
-    expect((await publish(ADMIN_A, sale.body)).body.error.details).toMatchObject({ reason: 'BASIS_CHANGE' });
+    expect(refused(await publish(ADMIN_A, sale.body), 409).details).toMatchObject({ reason: 'BASIS_CHANGE' });
     const show = await update(
       ADMIN_A,
       sale.body,
@@ -396,17 +407,17 @@ describe('show tax rules', () => {
     const r1 = await add(ADMIN_A, {
       cinemaId: 100,
       amountPaise: 10000,
-      effectiveFromUtc: '2026-04-01T00:00:00Z',
+      effectiveFromUtc: V1_FROM,
     });
     expect(r1.status).toBe(201);
     expect(r1.body).toMatchObject({ version: 1, amountPaise: 10000, effectiveToUtc: null });
     expect(
-      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: '2026-03-01T00:00:00Z' })).body
-        .error.details.reason,
+      refused(await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BEFORE_V1 }), 409).details
+        .reason,
     ).toBe('OVERLAP');
     expect(
-      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: '2026-06-01T00:00:00Z' })).body
-        .error.details.reason,
+      refused(await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BACKDATED }), 409).details
+        .reason,
     ).toBe('BACKDATED');
     const from = future(10);
     const r2 = await add(ADMIN_A, {
@@ -432,9 +443,8 @@ describe('show tax rules', () => {
   });
 
   test('cinema-restricted staff see and add only their cinemas', async () => {
-    await add(ADMIN_A, { cinemaId: 200, amountPaise: 7500, effectiveFromUtc: '2026-04-01T00:00:00Z' });
-    ADMIN_A.cinemaIds = [100];
-    try {
+    await add(ADMIN_A, { cinemaId: 200, amountPaise: 7500, effectiveFromUtc: V1_FROM });
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
       expect((await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules`))).body.items).toEqual([]);
       expect((await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules?cinemaId=200`))).body.items).toEqual(
         [],
@@ -445,9 +455,7 @@ describe('show tax rules', () => {
       expect(
         (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: future(5) })).status,
       ).toBe(201);
-    } finally {
-      ADMIN_A.cinemaIds = null;
-    }
+    });
   });
 });
 
@@ -462,7 +470,7 @@ describe('simulator', () => {
     await as(ADMIN_A, request(app).post(`${BASE}/show-tax-rules`)).send({
       cinemaId: 100,
       amountPaise: 10000,
-      effectiveFromUtc: '2026-04-01T00:00:00Z',
+      effectiveFromUtc: V1_FROM,
     });
     return { i, k };
   }
@@ -473,7 +481,7 @@ describe('simulator', () => {
       cinemaId: 100,
       movieId: 7,
       sellingPricePaise: 20000,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
     });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({
@@ -495,7 +503,7 @@ describe('simulator', () => {
       cinemaId: 200,
       filmType: 'REGIONAL',
       sellingPricePaise: 20000,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
     });
     expect(tn.body).toMatchObject({ policies: { state: null }, lbet: { applied: false }, showTax: null });
   });
@@ -514,7 +522,7 @@ describe('simulator', () => {
       cinemaId: 100,
       filmType: 'OTHERS',
       sellingPricePaise: 20000,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
       draftPolicyId: changed.body.id,
     });
     expect(r.body.lbet.rateBp).toBe(1000);
@@ -522,7 +530,7 @@ describe('simulator', () => {
     const wrongState = await sim(ADMIN_A, {
       cinemaId: 200,
       sellingPricePaise: 1,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
       draftPolicyId: changed.body.id,
     });
     expect(wrongState.status).toBe(400);
@@ -537,34 +545,33 @@ describe('simulator', () => {
       cinemaId: 100,
       filmType: 'OTHERS',
       sellingPricePaise: 500,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
     });
     expect(cheap.status).toBe(422);
     expect(cheap.body.error.details.reason).toBe('PRICE_BELOW_CHARGES');
     for (const body of [
-      { cinemaId: 300, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' },
-      { cinemaId: 100, movieId: 999, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' },
+      { cinemaId: 300, sellingPricePaise: 100, showAtUtc: SHOW_AT },
+      { cinemaId: 100, movieId: 999, sellingPricePaise: 100, showAtUtc: SHOW_AT },
       {
         cinemaId: 100,
         movieId: 7,
         filmType: 'OTHERS',
         sellingPricePaise: 100,
-        showAtUtc: '2026-12-20T13:30:00Z',
+        showAtUtc: SHOW_AT,
       },
-      { cinemaId: 100, sellingPricePaise: -1, showAtUtc: '2026-12-20T13:30:00Z' },
+      { cinemaId: 100, sellingPricePaise: -1, showAtUtc: SHOW_AT },
       { cinemaId: 100, sellingPricePaise: 100 },
     ])
       expect((await sim(ADMIN_A, body)).status).toBe(400);
-    expect(
-      (await sim(ADMIN_B, { cinemaId: 100, sellingPricePaise: 100, showAtUtc: '2026-12-20T13:30:00Z' }))
-        .status,
-    ).toBe(400);
+    expect((await sim(ADMIN_B, { cinemaId: 100, sellingPricePaise: 100, showAtUtc: SHOW_AT })).status).toBe(
+      400,
+    );
     expect(
       (
         await sim(ADMIN_B, {
           cinemaId: 100,
           sellingPricePaise: 100,
-          showAtUtc: '2026-12-20T13:30:00Z',
+          showAtUtc: SHOW_AT,
           draftPolicyId: changed.body.id,
         })
       ).status,
@@ -575,7 +582,7 @@ describe('simulator', () => {
       const r = await sim(ADMIN_B, {
         cinemaId: 300,
         sellingPricePaise: 100,
-        showAtUtc: '2026-12-20T13:30:00Z',
+        showAtUtc: SHOW_AT,
         ...extra,
       });
       expect(r.status).toBe(400);
@@ -586,7 +593,7 @@ describe('simulator', () => {
     const notDraft = await sim(ADMIN_A, {
       cinemaId: 100,
       sellingPricePaise: 20000,
-      showAtUtc: '2026-12-20T13:30:00Z',
+      showAtUtc: SHOW_AT,
       draftPolicyId: pubId,
     });
     expect(notDraft.status).toBe(400);
@@ -595,29 +602,26 @@ describe('simulator', () => {
 
   test('cinema-restricted staff simulate only their cinemas', async () => {
     await published();
-    ADMIN_A.cinemaIds = [100];
-    try {
-      const body = { sellingPricePaise: 20000, filmType: 'OTHERS', showAtUtc: '2026-12-20T13:30:00Z' };
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+      const body = { sellingPricePaise: 20000, filmType: 'OTHERS', showAtUtc: SHOW_AT };
       expect((await sim(ADMIN_A, { cinemaId: 200, ...body })).status).toBe(400);
       expect((await sim(ADMIN_A, { cinemaId: 100, ...body })).status).toBe(200);
-    } finally {
-      ADMIN_A.cinemaIds = null;
-    }
+    });
   });
 });
 
 describe('unique refusals on policy writes are told apart by constraint (A37, A4.24)', () => {
   const { UniqueConstraintError } = require('sequelize');
   const { policyUniqueError } = require('../src/services/tax.service');
-  const refused = (name) =>
+  const mapped = (name) =>
     policyUniqueError(
       new UniqueConstraintError({ parent: { message: `Violation of UNIQUE KEY constraint '${name}'.` } }),
     );
   test('draft, version race and child rows map to different answers', () => {
-    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
-    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
-    const slab = refused('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
+    expect(mapped('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
+    expect(mapped('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
+    const slab = mapped('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
     expect([slab.code, slab.details.field]).toEqual(['DUPLICATE', 'slabs']);
-    expect(refused('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
+    expect(mapped('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
   });
 });

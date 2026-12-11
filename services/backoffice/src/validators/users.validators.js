@@ -2,19 +2,20 @@
 // Joi schemas for /api/admin/users and /api/admin/roles (stripUnknown via validate()).
 const Joi = require('joi');
 const { listQuery } = require('@cbp/common/pagination');
-const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { MODULES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
 const idParam = { id: f.id().required() };
 const ids = (max) => Joi.array().items(f.id()).max(max).unique().default([]);
-const USER_SORT = {
+// A6.8: the one sort allow-list per resource; the services import these.
+const USER_SORT = Object.freeze({
   name: 'Name',
   email: 'Email',
   createdAt: 'CreatedAtUtc',
   lastLogin: 'LastLoginAtUtc',
   id: 'Id',
-};
-const ROLE_SORT = { name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' };
+});
+const ROLE_SORT = Object.freeze({ name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' });
 const MAX_ROLES = 20;
 const MAX_CINEMAS = 500;
 
@@ -29,7 +30,7 @@ const users = {
     query: {
       ...listQuery(USER_SORT, 'name'),
       q: Joi.string().trim().max(100).allow(''),
-      status: Joi.string().valid('ACTIVE', 'INACTIVE'),
+      status: Joi.string().valid(...Object.values(USER_STATUS)),
       roleId: f.id(),
       cinemaId: f.id(),
     },

@@ -2,11 +2,12 @@
 // Generic masters against real SQL Server (RLS on): the M1 cases on a real master (Area),
 // system sales channels seeded at tenant creation, and the FilmTerritory state mapping.
 const request = require('supertest');
-const { closeDb, getSequelize } = require('@cbp/db');
+const { closeDb, getSequelize, withSystemContext } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql } = require('./intSetup');
 
 let app;
+let platform;
 let A;
 let B;
 let city;
@@ -16,6 +17,7 @@ const as = (t, req) => req.set('Authorization', t.auth);
 beforeAll(async () => {
   ({
     app,
+    platform,
     tenants: [A, B],
   } = await setup(2));
   [city] = await sql('SELECT TOP 1 Id FROM dbo.City WHERE IsActive = 1 ORDER BY Id');
@@ -119,12 +121,8 @@ test('film territory states: replace in one transaction under RLS; tenant B 404'
   expect(asB.status).toBe(404);
 });
 
+// A70: the platform admin from the one setup() above (a second setup() opened a second pool).
 describe('global masters', () => {
-  let platform;
-  beforeAll(async () => {
-    ({ platform } = await setup(0));
-  });
-
   test('tenant staff read cities filtered by state; platform edits under Bypass are audited with no tenant', async () => {
     const [mh] = await sql("SELECT Id FROM dbo.State WHERE Code = 'MH'");
     const cities = await as(
@@ -138,11 +136,17 @@ describe('global masters', () => {
       .set('Authorization', platform)
       .send({ name: `Genre ${Date.now()}`, sortOrder: 99 });
     expect(genre.status).toBe(201);
-    const audits = await sql(
-      "SELECT TenantId FROM dbo.AuditLog WHERE Entity = 'Genre' AND EntityId = :id AND Action = 'MASTER_CREATED'",
-      { id: String(genre.body.id) },
-    );
-    expect(audits).toEqual([]); // NULL-tenant rows are invisible without Bypass (fail closed)
+    const audited = () =>
+      sql(
+        "SELECT TenantId FROM dbo.AuditLog WHERE Entity = 'Genre' AND EntityId = :id AND Action = 'MASTER_CREATED'",
+        { id: String(genre.body.id) },
+      );
+    // A6.3: the platform edit is audited once, with no tenant; RLS hides that row from a plain
+    // read (fail closed) and only the system context sees it.
+    expect(await withSystemContext('test:read-platform-audit', () => audited())).toEqual([
+      { TenantId: null },
+    ]);
+    expect(await audited()).toEqual([]);
     expect(
       (await as(A, request(app).post('/api/admin/platform/masters/genres')).send({ name: 'X' })).status,
     ).toBe(403);

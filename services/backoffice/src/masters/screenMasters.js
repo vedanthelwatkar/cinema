@@ -3,9 +3,10 @@
 // ScreenCategory_Layout 3–4). Permission module Screens; cinema-scoped through the screen's
 // CinemaId (out of scope = 404, D38). A screen never moves to another cinema (its layouts and
 // shows belong there). Capacity is read-only: publishing a layout sets it to the seat count.
-// Sub-resources: supported formats (services/screenFormats.service.js), layouts, seat blocks,
-// online seat rules (routes/screens.routes.js).
+// Sub-resources: supported formats and online seat rules (services/screenSettings.service.js),
+// layouts and seat blocks (routes/screens.routes.js).
 const Joi = require('joi');
+const { fieldError, ConflictError, CODES } = require('@cbp/common/errors');
 const {
   getSequelize,
   getModels,
@@ -16,21 +17,18 @@ const {
   LOCK,
 } = require('@cbp/db');
 const { MODULES, SCREEN_TYPES, CHANNEL_TYPES } = require('@cbp/common/constants');
-const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
-const fail = (path, message, type) =>
-  new ValidationError('Request validation failed.', [{ path, message, type }]);
 const meters = () => Joi.number().positive().max(999.99).precision(2);
 
 async function screenRules(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
   // checkRefs already proved the cinema is an active one of this tenant (LOCK.HOLD).
   if (!inCinemaScope(ctx, input.cinemaId))
-    throw fail('body.cinemaId', 'does not exist or is inactive', 'ref.invalid');
+    throw fieldError('body.cinemaId', 'does not exist or is inactive', 'ref.invalid');
   if (existing && existing.CinemaId !== input.cinemaId)
-    throw fail('body.cinemaId', 'a screen cannot move to another cinema', 'any.immutable');
+    throw fieldError('body.cinemaId', 'a screen cannot move to another cinema', 'any.immutable');
 }
 
 const SCREEN = defineMaster({

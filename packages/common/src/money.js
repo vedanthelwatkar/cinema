@@ -2,12 +2,9 @@
 // Money is integer paise everywhere. Rates are basis points (9% = 900).
 // Rounding for tax is pending the client's worked examples (Q4); callers pass the mode explicitly.
 
-const ROUNDING = Object.freeze({
-  HALF_UP: 'HALF_UP', // .5 away from zero
-  HALF_EVEN: 'HALF_EVEN', // banker's
-  DOWN: 'DOWN', // toward zero
-  UP: 'UP', // away from zero
-});
+// HALF_UP .5 away from zero, HALF_EVEN banker's, DOWN toward zero, UP away from zero.
+// A6.12: one definition; the tax policy column and this module use the same constant.
+const { TAX_ROUNDING: ROUNDING } = require('./constants');
 
 function assertPaise(value, name = 'amount') {
   if (typeof value !== 'number' || !Number.isInteger(value)) {

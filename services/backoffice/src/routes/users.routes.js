@@ -2,7 +2,7 @@
 // /api/admin/users (module Users) and /api/admin/roles (module Roles). Routes and OpenAPI come
 // from one table each (http/routeTable.js); rules live in services/users.service.js and
 // services/roles.service.js (docs/backoffice.md → Tenant & users, D41).
-const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { MODULES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
 const { routeTable, pageOf } = require('../http/routeTable');
 const { createUsersService } = require('../services/users.service');
 const { createRolesService } = require('../services/roles.service');
@@ -219,7 +219,7 @@ const userProps = {
   email: str,
   name: str,
   mobile: nstr,
-  status: { type: 'string', enum: ['ACTIVE', 'INACTIVE'] },
+  status: { type: 'string', enum: Object.values(USER_STATUS) },
   lastLoginAtUtc: { ...nstr, format: 'date-time' },
   lockedUntilUtc: { ...nstr, format: 'date-time' },
   roles: { type: 'array', items: { $ref: '#/components/schemas/RoleRef' } },

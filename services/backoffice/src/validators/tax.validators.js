@@ -13,6 +13,7 @@ const {
   LBET_RATE_MODES,
   LBET_METHODS,
   FILM_TYPES,
+  TAX_DISPLAY_STATUS,
 } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
@@ -21,6 +22,14 @@ const params = { id: f.id().required() };
 // Published versions are immutable and each next one must start later, so a far-future start
 // (2099) would block every later version of that scope or cinema. Two years covers any budget
 // or notified change announced in advance (A19, D48).
+// A6.8: the one sort allow-list per resource; tax.service imports these.
+const POLICY_SORT = Object.freeze({
+  effectiveFrom: 'EffectiveFromUtc',
+  version: 'Version',
+  name: 'Name',
+  id: 'Id',
+});
+const RULE_SORT = Object.freeze({ effectiveFrom: 'EffectiveFromUtc', id: 'Id' });
 const MAX_DAYS_AHEAD = 731;
 const effectiveFrom = () =>
   f
@@ -87,11 +96,8 @@ const policies = {
     query: {
       scope: valid(TAX_SCOPES),
       stateId: f.id(),
-      status: Joi.string().valid('DRAFT', 'SCHEDULED', 'ACTIVE', 'EXPIRED'),
-      ...listQuery(
-        { effectiveFrom: 'EffectiveFromUtc', version: 'Version', name: 'Name', id: 'Id' },
-        '-effectiveFrom',
-      ),
+      status: Joi.string().valid(...Object.values(TAX_DISPLAY_STATUS)),
+      ...listQuery(POLICY_SORT, '-effectiveFrom'),
     },
   },
   get: { params },
@@ -116,7 +122,7 @@ const showTaxRules = {
   list: {
     query: {
       cinemaId: f.id(),
-      ...listQuery({ effectiveFrom: 'EffectiveFromUtc', id: 'Id' }, '-effectiveFrom'),
+      ...listQuery(RULE_SORT, '-effectiveFrom'),
     },
   },
   create: {
@@ -143,6 +149,8 @@ const simulate = {
 };
 
 module.exports = {
+  POLICY_SORT,
+  RULE_SORT,
   MAX_DAYS_AHEAD,
   policies,
   showTaxRules,

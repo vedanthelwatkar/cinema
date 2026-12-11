@@ -166,7 +166,7 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed; `(TenantId, SalesChannelId)` index for the FK
 - `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes); `(TenantId, CinemaId)` index for the FK
 - Migration `202612091010-movies-tax-hardening` adds the two FK indexes, the Distributor GSTIN CHECK, the TaxPolicy CHECKs below and renames the two filtered unique indexes to the `UQ_` prefix
-- `MovieTaxExemption` (MovieId, StateId, FromDate, ToDate, Type FREE/REBATE, Percent): with the tax engine (docs/tax-engine.md), not in this migration
+- `MovieTaxExemption`: not built; see Tax below (D45h, Q7)
 
 ### Scheduling & pricing
 - `PriceCard` (TenantId, Name) + `PriceCardLine` (SeatCategoryId, Format, PricePaise) — templates
@@ -320,8 +320,10 @@ files with it. CI fails if they drift from the migrations.
    `{"$gt": …}`-style payloads). Joi strips unknown keys and validates scalar types.
 7. Heavy reads (seat maps, reports) may use hand-written parameterised SQL —
    faster and clearer than a deep ORM include.
-8. **Query-count tests:** `@cbp/db/test/queryCounter` hooks Sequelize's `beforeQuery` (D21);
-   each list endpoint test asserts a fixed number of queries regardless of page size.
+8. **Query-count tests:** `@cbp/db/test/queryCounter` hooks Sequelize's `afterQuery` (D21);
+   every paginated list has a real-SQL test (`services/backoffice/tests/lists.int.test.js`, A6.2)
+   asserting the same statements for `pageSize=1` and `pageSize=100`, and that file fails when a
+   paginated GET in the spec has no such test.
 9. **"Parent must be active / child must not exist" checks are lock-based** (D40). The
    database runs `READ_COMMITTED_SNAPSHOT`: a plain read sees a snapshot and takes no locks,
    so "deactivate a parent" and "create a child that references it" could both commit. Every

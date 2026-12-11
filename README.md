@@ -12,7 +12,7 @@ reporting, partner) on one Microsoft SQL Server database.
 - Node.js 22 LTS
 - SQL Server 2019+ (Developer edition is fine locally)
 
-## Getting started (once the code is scaffolded)
+## Getting started
 ```bash
 npm install
 cp services/booking/.env.example services/booking/.env   # repeat per service; loaded by the dev scripts

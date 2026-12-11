@@ -23,7 +23,7 @@ const {
   CODES,
 } = require('@cbp/common/errors');
 const { logger } = require('@cbp/common/logger');
-const { PRINCIPAL_TYPES } = require('@cbp/common/constants');
+const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/constants');
 
 const INVALID_LOGIN = 'Invalid email or password.';
 const MAX_PENDING_RESETS = 100;
@@ -109,7 +109,10 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     if (!user) await refuse('unknown_account');
     if (!attempt.allowed) await refuse('locked');
     if (!ok) await refuse('bad_password');
-    if (user.Status !== 'ACTIVE' || (!user.IsPlatformAdmin && user.TenantStatus !== 'ACTIVE')) {
+    if (
+      user.Status !== USER_STATUS.ACTIVE ||
+      (!user.IsPlatformAdmin && user.TenantStatus !== TENANT_STATUS.ACTIVE)
+    ) {
       // Same 401 as a wrong password: a distinct answer would confirm the password is right.
       await audit('LOGIN_FAILED', { reason: 'inactive' });
       throw new UnauthenticatedError(INVALID_LOGIN);
@@ -173,7 +176,10 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       Boolean(row.IsPlatformAdmin) !== (row.TenantId === null)
     )
       throw new UnauthenticatedError();
-    if (row.UserStatus !== 'ACTIVE' || (!row.IsPlatformAdmin && row.TenantStatus !== 'ACTIVE')) {
+    if (
+      row.UserStatus !== USER_STATUS.ACTIVE ||
+      (!row.IsPlatformAdmin && row.TenantStatus !== TENANT_STATUS.ACTIVE)
+    ) {
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
     }
     const next = newOpaqueToken();
@@ -221,7 +227,11 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
 
   async function issueReset(email, meta) {
     const user = await system.findUserForPasswordReset(email);
-    if (!user || user.Status !== 'ACTIVE' || (user.TenantId !== null && user.TenantStatus !== 'ACTIVE'))
+    if (
+      !user ||
+      user.Status !== USER_STATUS.ACTIVE ||
+      (user.TenantId !== null && user.TenantStatus !== TENANT_STATUS.ACTIVE)
+    )
       return;
     const link = buildResetLink(env, { name: user.Name, templateKey: 'PASSWORD_RESET' });
     const queued = await system.createPasswordReset({

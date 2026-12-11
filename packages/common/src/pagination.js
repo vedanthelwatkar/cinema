@@ -83,7 +83,13 @@ function pageResult(items, total, { page, pageSize }) {
   return { items, page, pageSize, total };
 }
 
+/** SQL Server LIKE has no backslash escape: wrap the wildcards %, _ and [ in brackets. */
+function escapeLike(s) {
+  return s.replace(/[%_[]/g, (c) => `[${c}]`);
+}
+
 module.exports = {
+  escapeLike,
   listQuery,
   toFindOptions,
   pageResult,

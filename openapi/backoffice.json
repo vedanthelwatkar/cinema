@@ -3456,7 +3456,7 @@
             "default": "Asia/Kolkata",
             "description": "IANA name of an active row of the TimeZone master (checked by the server, 400 otherwise); not a fixed list, platform admins add zones",
             "maxLength": 64,
-            "pattern": "^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]*){1,2})$",
+            "pattern": "^(UTC|[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]+){1,2})$",
             "type": "string"
           },
           "domains": {
@@ -3915,9 +3915,40 @@
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "VALIDATION_ERROR",
+                  "UNAUTHENTICATED",
+                  "FORBIDDEN",
+                  "ACCOUNT_INACTIVE",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "STALE_WRITE",
+                  "DUPLICATE",
+                  "IDEMPOTENCY_KEY_REUSED",
+                  "IDEMPOTENCY_IN_PROGRESS",
+                  "IDEMPOTENCY_RESPONSE_UNAVAILABLE",
+                  "IDEMPOTENCY_NOT_FINALISED",
+                  "SEATS_UNAVAILABLE",
+                  "PRICE_MISMATCH",
+                  "SHOW_OVERLAP",
+                  "INSUFFICIENT_STOCK",
+                  "UNPROCESSABLE",
+                  "HOLD_EXPIRED",
+                  "SHOW_NOT_OPEN",
+                  "CANCELLATION_WINDOW_CLOSED",
+                  "VOUCHER_INVALID",
+                  "INVALID_RESET_TOKEN",
+                  "PAYLOAD_TOO_LARGE",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "RATE_LIMITED",
+                  "SERVICE_BUSY",
+                  "INTERNAL"
+                ],
                 "type": "string"
               },
-              "details": {},
+              "details": {
+                "description": "Field errors for VALIDATION_ERROR; otherwise an object, e.g. { reason } for CONFLICT, UNPROCESSABLE and SERVICE_BUSY, { field } for DUPLICATE (docs/api-conventions.md → Errors)"
+              },
               "message": {
                 "type": "string"
               },
@@ -25605,7 +25636,6 @@
             "required": true,
             "schema": {
               "enum": [
-                "tenant-logo",
                 "company-logo",
                 "brand",
                 "company-document",
@@ -25667,7 +25697,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.",
         "tags": [
           "Uploads"
         ]

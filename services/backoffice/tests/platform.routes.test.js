@@ -33,6 +33,19 @@ describe('POST /platform/tenants', () => {
     });
   });
 
+  test('A6.12: tenant colours follow the Brand rule: trimmed and stored as upper-case #RRGGBB', async () => {
+    service.createTenant.mockResolvedValue({ id: 7, code: 'acme-cinemas' });
+    const res = await request(app)
+      .post(BASE)
+      .set('Authorization', bearer(PLATFORM))
+      .send({ ...body(), primaryColor: ' #a1b2c3 ', secondaryColor: '#FFaa00' });
+    expect(res.status).toBe(201);
+    expect(service.createTenant.mock.calls[0][1]).toMatchObject({
+      primaryColor: '#A1B2C3',
+      secondaryColor: '#FFAA00',
+    });
+  });
+
   test('A2.13: the platform admin no longer sets the first admin’s password → 400', async () => {
     const res = await request(app)
       .post(BASE)

@@ -6,7 +6,8 @@ const sharp = require('sharp');
 const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
 const { assertOwnUploadPath, resolveStoredPath, parseStoredPath, detectType } = require('@cbp/common/upload');
 
-const URL = '/api/admin/uploads/tenant-logo';
+// company-logo: an enabled image entity (Masters:edit); tenant-logo is disabled (A6.7).
+const URL = '/api/admin/uploads/company-logo';
 let png;
 let env;
 let app;
@@ -28,7 +29,7 @@ test('201: PNG is re-encoded to three WebP variants under the caller tenant fold
   expect(res.status).toBe(201);
   expect(Object.keys(res.body.paths).sort()).toEqual(['lg', 'md', 'thumb']);
   for (const rel of Object.values(res.body.paths)) {
-    expect(rel).toMatch(/^10\/tenant-logo\/[0-9a-f]{32}-(thumb|md|lg)\.webp$/);
+    expect(rel).toMatch(/^10\/company-logo\/[0-9a-f]{32}-(thumb|md|lg)\.webp$/);
     const abs = resolveStoredPath(env.UPLOAD_ROOT, rel);
     expect(detectType(fs.readFileSync(abs))).toBe('webp');
   }
@@ -60,23 +61,22 @@ test('polyglot: valid PNG header + trailing HTML is accepted only as a re-encode
     .post(URL)
     .set('Authorization', bearer(ADMIN_A))
     .attach('file', poly, 'logo.png');
-  if (res.status === 201) {
-    for (const rel of Object.values(res.body.paths)) {
-      const bytes = fs.readFileSync(resolveStoredPath(env.UPLOAD_ROOT, rel));
-      expect(bytes.includes(Buffer.from('<script>'))).toBe(false);
-    }
-  } else {
-    expect([400, 415]).toContain(res.status);
+  // A6.14: no conditional assertions. sharp decodes the PNG and ignores the trailer.
+  expect(res.status).toBe(201);
+  for (const rel of Object.values(res.body.paths)) {
+    const bytes = fs.readFileSync(resolveStoredPath(env.UPLOAD_ROOT, rel));
+    expect(bytes.includes(Buffer.from('<script>'))).toBe(false);
   }
 });
 
-test('400: PNG magic number with a corrupt body', async () => {
+test('415: PNG magic number with a corrupt body', async () => {
   const broken = Buffer.concat([png.subarray(0, 16), Buffer.alloc(64, 0)]);
   const res = await request(app)
     .post(URL)
     .set('Authorization', bearer(ADMIN_A))
     .attach('file', broken, 'logo.png');
-  expect([400, 415]).toContain(res.status);
+  expect(res.status).toBe(415);
+  expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
 });
 
 test('413: larger than MAX_UPLOAD_MB', async () => {
@@ -106,6 +106,13 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
         .attach('file', png, 'a.png')
     ).status,
   ).toBe(400);
+  // A6.7: tenant-logo stays disabled until the branding API that stores it ships.
+  const logo = await request(app)
+    .post('/api/admin/uploads/tenant-logo')
+    .set('Authorization', bearer(ADMIN_A))
+    .attach('file', png, 'a.png');
+  expect(logo.status).toBe(400);
+  expect(logo.body.error.details[0]).toMatchObject({ path: 'params.entity', type: 'any.only' });
   for (const entity of ['constructor', '__proto__', 'toString', 'hasOwnProperty'])
     expect(
       (
@@ -117,7 +124,16 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
     ).toBe(400);
 });
 
-test('401 without a token; 403 without Settings:edit; 403 for a platform admin (no tenant)', async () => {
+test('A76: the entity is validated before the per-entity permission (400, not 403, for a bad entity)', async () => {
+  const res = await request(app)
+    .post('/api/admin/uploads/product')
+    .set('Authorization', bearer(BOX_A))
+    .attach('file', png, 'a.png');
+  expect(res.status).toBe(400);
+  expect(res.body.error.details[0]).toMatchObject({ path: 'params.entity' });
+});
+
+test('401 without a token; 403 without Masters:edit; 403 for a platform admin (no tenant)', async () => {
   expect((await request(app).post(URL).attach('file', png, 'a.png')).status).toBe(401);
   expect(
     (await request(app).post(URL).set('Authorization', bearer(BOX_A)).attach('file', png, 'a.png')).status,
@@ -127,14 +143,14 @@ test('401 without a token; 403 without Settings:edit; 403 for a platform admin (
   ).toBe(403);
 });
 
-test('tenant B referencing tenant A upload path → 404; traversal and malformed paths → 404 / null', async () => {
+test('assertOwnUploadPath: tenant B naming tenant A’s stored path → 404; wrong entity, traversal and malformed paths → 404 / null', async () => {
   const res = await request(app)
     .post(URL)
     .set('Authorization', bearer(ADMIN_A))
     .attach('file', png, 'logo.png');
   const rel = res.body.paths.md;
-  expect(assertOwnUploadPath({ tenantId: 10 }, rel, 'tenant-logo')).toMatchObject({ tenantId: 10 });
-  expect(() => assertOwnUploadPath({ tenantId: ADMIN_B.tenantId }, rel, 'tenant-logo')).toThrow(
+  expect(assertOwnUploadPath({ tenantId: 10 }, rel, 'company-logo')).toMatchObject({ tenantId: 10 });
+  expect(() => assertOwnUploadPath({ tenantId: ADMIN_B.tenantId }, rel, 'company-logo')).toThrow(
     expect.objectContaining({ status: 404 }),
   );
   expect(() => assertOwnUploadPath({ tenantId: 10 }, rel, 'cinema')).toThrow(
@@ -208,5 +224,35 @@ describe('company and brand uploads (Masters:edit)', () => {
         .map((s) => s.trim())
         .sort(),
     ).toEqual([...ENABLED_ENTITIES].sort());
+  });
+});
+
+describe('movie uploads (Movies:edit) and the upload limiter (A71)', () => {
+  test.each(['movie-poster', 'movie-still', 'person'])(
+    '%s: WebP variants under the tenant folder; 403 with Movies:read only',
+    async (entity) => {
+      const ok = await request(app)
+        .post(`/api/admin/uploads/${entity}`)
+        .set('Authorization', bearer(ADMIN_A))
+        .attach('file', png, 'p.png');
+      expect(ok.status).toBe(201);
+      expect(ok.body.paths.md).toMatch(new RegExp(`^10/${entity}/[0-9a-f]{32}-md\\.webp$`));
+      const denied = await request(app)
+        .post(`/api/admin/uploads/${entity}`)
+        .set('Authorization', bearer(BOX_A))
+        .attach('file', png, 'p.png');
+      expect(denied.status).toBe(403);
+      expect(denied.body.error.code).toBe('FORBIDDEN');
+    },
+  );
+
+  test('429 RATE_LIMITED once the per-user upload budget is spent', async () => {
+    const limited = makeApp(env, { upload: { limit: 1 } });
+    const send = () =>
+      request(limited).post(URL).set('Authorization', bearer(ADMIN_A)).attach('file', png, 'a.png');
+    expect((await send()).status).toBe(201);
+    const over = await send();
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
   });
 });

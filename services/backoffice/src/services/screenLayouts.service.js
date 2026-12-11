@@ -18,11 +18,13 @@ const {
   LOCK,
   UniqueConstraintError,
 } = require('@cbp/db');
+const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
+const { isoOrNull } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { LAYOUT_SORT } = require('../validators/screens.validators');
 const { LAYOUT_STATUS } = require('@cbp/common/constants');
-const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { stale, rowVersionOf } = require('../masters/createMasterService');
+const { rowVersionOf } = require('../masters/createMasterService');
 const { layoutProblems } = require('./layoutRules');
 
 const LAYOUT_ATTRS = [
@@ -66,8 +68,6 @@ const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent,
    AND (:wide = 1 OR sc.CinemaId IN (:cinemaIds))
  ORDER BY s.GridY, s.GridX;`;
 
-const iso = (v) => (v ? new Date(v).toISOString() : null);
-
 function layoutDto(r, seats) {
   return {
     id: r.Id,
@@ -77,10 +77,10 @@ function layoutDto(r, seats) {
     isCurrent: Boolean(r.IsCurrent),
     grid: { rows: r.GridRows, cols: r.GridCols },
     seatCount: r.SeatCount,
-    publishedAtUtc: iso(r.PublishedAtUtc),
+    publishedAtUtc: isoOrNull(r.PublishedAtUtc),
     rowVersion: rowVersionOf(r).toString('base64'),
-    createdAtUtc: iso(r.CreatedAtUtc),
-    updatedAtUtc: iso(r.UpdatedAtUtc),
+    createdAtUtc: isoOrNull(r.CreatedAtUtc),
+    updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
     ...(seats ? { seats } : {}),
   };
 }
@@ -126,7 +126,7 @@ function createScreenLayouts(screens) {
       const { rows, count } = await m().ScreenLayout.findAndCountAll({
         where: withTenant(ctx, { ScreenId: screenId }),
         attributes: LAYOUT_ATTRS,
-        ...toFindOptions(query, { version: 'Version', id: 'Id' }),
+        ...toFindOptions(query, LAYOUT_SORT),
       });
       return pageResult(
         rows.map((r) => layoutDto(plain(r))),
@@ -175,7 +175,7 @@ function createScreenLayouts(screens) {
         let layoutId;
         let action;
         if (rowVersion === null) {
-          if (existing) throw stale(); // someone else started a draft: reload it
+          if (existing) throw staleWrite(); // someone else started a draft: reload it
           const last = await m().ScreenLayout.findOne({
             where: withTenant(ctx, { ScreenId: screenId }),
             attributes: ['Version'],
@@ -208,7 +208,7 @@ function createScreenLayouts(screens) {
               fields: ['GridRows', 'GridCols', 'SeatCount', 'UpdatedBy', 'UpdatedAtUtc'],
             },
           );
-          if (n !== 1) throw stale();
+          if (n !== 1) throw staleWrite();
           layoutId = existing.Id;
           await m().Seat.destroy({ where: withTenant(ctx, { ScreenLayoutId: layoutId }) });
           action = 'LAYOUT_DRAFT_SAVED';
@@ -233,7 +233,7 @@ function createScreenLayouts(screens) {
       });
     } catch (err) {
       // Two "new draft" saves at once: the filtered unique index lets one through.
-      if (err instanceof UniqueConstraintError) throw stale();
+      if (err instanceof UniqueConstraintError) throw staleWrite();
       throw err;
     }
   }
@@ -243,7 +243,7 @@ function createScreenLayouts(screens) {
       await screens.findById(ctx, screenId, ['Id']);
       const draft = await draftOf(ctx, screenId);
       if (!draft) throw new NotFoundError();
-      if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw stale();
+      if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
       // Old current off first (filtered unique index), then the draft on, compare-and-set; a
       // lost race rolls both back.
       await m().ScreenLayout.update(
@@ -270,7 +270,7 @@ function createScreenLayouts(screens) {
           fields: ['Status', 'IsCurrent', 'PublishedAtUtc', 'PublishedBy', 'UpdatedBy', 'UpdatedAtUtc'],
         },
       );
-      if (n !== 1) throw stale();
+      if (n !== 1) throw staleWrite();
       // Seat blocks point at the old layout's seats: refuse while any is active (release, publish,
       // block again). The old current row is X-locked above, and seat-block create reads it
       // with HOLDLOCK, so a block can't slip in against the old layout meanwhile; a locking read
@@ -309,7 +309,8 @@ function createScreenLayouts(screens) {
         entityId: draft.Id,
         after: { screenId, version: draft.Version, seatCount: draft.SeatCount },
       });
-      // TODO(Week 4, ShowSeat): only shows created after this use the new version (booking-engine.md).
+      // TODO(Week 4, ShowSeat; roadmap + test.todo in screens.routes.test.js): only shows created
+      // after this use the new version (booking-engine.md).
       return seatMap(ctx, screenId, draft.Id);
     });
   }
@@ -317,11 +318,14 @@ function createScreenLayouts(screens) {
   async function discard(ctx, screenId, { rowVersion }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
-      // Update lock on the layout first, as saveDraft and publish take it, then the seats: the
-      // same order everywhere, so a discard racing a save can't deadlock (R8).
+      // Layout row first, then its seats: the order every layout write follows, so a discard
+      // racing a save or a publish can't deadlock (R8, A6.11). saveDraft and discard read the
+      // draft with LOCK.UPDATE; publish reads it plainly but its first statements are UPDATEs that
+      // X-lock the layout rows, and its only seat read (the labels for ACTIVE_BLOCKS) is a plain
+      // snapshot read that takes no lock, so it never holds a seat while waiting on a layout.
       const draft = await draftOf(ctx, screenId, LOCK.UPDATE);
       if (!draft) throw new NotFoundError();
-      if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw stale();
+      if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
       await m().Seat.destroy({ where: withTenant(ctx, { ScreenLayoutId: draft.Id }) });
       const n = await m().ScreenLayout.destroy({
         where: withTenant(ctx, {
@@ -330,7 +334,7 @@ function createScreenLayouts(screens) {
           RowVersion: Buffer.from(rowVersion, 'base64'),
         }),
       });
-      if (n !== 1) throw stale();
+      if (n !== 1) throw staleWrite();
       await audit(ctx, {
         action: 'LAYOUT_DRAFT_DISCARDED',
         entity: 'ScreenLayout',

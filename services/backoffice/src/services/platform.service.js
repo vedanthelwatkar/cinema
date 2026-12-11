@@ -2,6 +2,7 @@
 // Platform administration (cross-tenant). Every function runs under withSystemContext (RLS
 // Bypass, reason logged) and is audited. Callers must be platform admins (route middleware).
 const { withSystemContext, getModels, Op, UniqueConstraintError } = require('@cbp/db');
+const { escapeLike } = require('@cbp/common/pagination');
 const { audit } = require('@cbp/common/audit');
 const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
 const { buildResetLink } = require('./resetLinks');
@@ -240,11 +241,6 @@ async function createTenant(ctx, input, { env }) {
     if (err instanceof UniqueConstraintError) throw duplicateError(err);
     throw err;
   }
-}
-
-/** SQL Server LIKE has no backslash escape: wrap wildcards in brackets. */
-function escapeLike(s) {
-  return s.replace(/[%_[]/g, (c) => `[${c}]`);
 }
 
 async function listTenants(ctx, query) {

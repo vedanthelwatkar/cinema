@@ -206,6 +206,15 @@ const MOVIE_MEDIA_TYPES = Object.freeze({ POSTER: 'POSTER', BANNER: 'BANNER', ST
 // Tax policies (docs/tax-engine.md; CHECKs in migration 202612091000-tax-policies).
 const TAX_SCOPES = Object.freeze({ INDIA: 'INDIA', STATE: 'STATE' });
 const TAX_POLICY_STATUS = Object.freeze({ DRAFT: 'DRAFT', PUBLISHED: 'PUBLISHED' });
+// What the admin list shows for a policy: DRAFT, or PUBLISHED split by its effective range.
+const TAX_DISPLAY_STATUS = Object.freeze({
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+});
+// A6.12: one IANA zone name rule for tenant defaults and the TimeZone master.
+const IANA_ZONE = /^(UTC|[A-Z][A-Za-z_]+(\/[A-Z][A-Za-z0-9_+-]+){1,2})$/;
 const TAX_DATE_BASIS = Object.freeze({ SHOW: 'SHOW', SALE: 'SALE' });
 const TAX_ROUNDING = Object.freeze({ HALF_UP: 'HALF_UP', HALF_EVEN: 'HALF_EVEN', DOWN: 'DOWN', UP: 'UP' });
 const TAX_COMPONENT_TYPES = Object.freeze({ SERVICE_CHARGE: 'SERVICE_CHARGE', TMC: 'TMC', CESS: 'CESS' });
@@ -223,6 +232,8 @@ module.exports = {
   FILM_TYPES,
   TAX_SCOPES,
   TAX_POLICY_STATUS,
+  TAX_DISPLAY_STATUS,
+  IANA_ZONE,
   TAX_DATE_BASIS,
   TAX_ROUNDING,
   TAX_COMPONENT_TYPES,

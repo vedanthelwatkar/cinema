@@ -3,9 +3,9 @@
 // Company's GST registrations, contacts and documents are sub-resources
 // (services/company.service.js), each saved in its own transaction like a mockup tab.
 const Joi = require('joi');
+const { fieldError, NotFoundError } = require('@cbp/common/errors');
 const { getModels, withTenant, Op, LOCK } = require('@cbp/db');
 const { COMPANY_TYPES } = require('@cbp/common/constants');
-const { ValidationError, NotFoundError } = require('@cbp/common/errors');
 const { assertOwnUploadPath } = require('@cbp/common/upload');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
@@ -18,8 +18,6 @@ const ref = (column, model, scope, extra = {}) => ({
   ref: { model, scope },
   ...extra,
 });
-const fail = (path, message, type = 'any.invalid') =>
-  new ValidationError('Request validation failed.', [{ path, message, type }]);
 
 /** Stored image path on the record: own tenant, right entity, an image variant (else 404, D29). */
 function assertOwnImage(ctx, rel, entity) {
@@ -33,10 +31,10 @@ async function assertCityInState(ctx, input, cityKey, stateKey) {
   const cityId = input[cityKey];
   if (cityId === null || cityId === undefined) return;
   if (input[stateKey] === null || input[stateKey] === undefined)
-    throw fail(`body.${stateKey}`, 'is required when a city is set', 'any.required');
+    throw fieldError(`body.${stateKey}`, 'is required when a city is set', 'any.required');
   const { City } = getModels();
   const city = await City.findOne({ where: { Id: cityId, StateId: input[stateKey] }, attributes: ['Id'] });
-  if (!city) throw fail(`body.${cityKey}`, 'does not belong to the selected state', 'ref.mismatch');
+  if (!city) throw fieldError(`body.${cityKey}`, 'does not belong to the selected state', 'ref.mismatch');
 }
 
 const ADDRESS = ['AddressLine1', 'AddressLine2', 'StateId', 'CityId', 'Pincode'];
@@ -47,7 +45,7 @@ async function companyRules(ctx, input, { op, existing }) {
   if (input.cin) {
     const ok = input.companyType === COMPANY_TYPES.LLP ? india.isLlpin(input.cin) : india.isCin(input.cin);
     if (!ok)
-      throw fail(
+      throw fieldError(
         'body.cin',
         input.companyType === COMPANY_TYPES.LLP
           ? 'must be an LLPIN (AAA-9999)'
@@ -85,7 +83,7 @@ async function companyLocks(ctx, input, { op, existing }) {
         ...LOCK.COMMITTED,
       });
   if (gst || cinema)
-    throw fail(
+    throw fieldError(
       'body.pan',
       'cannot change while GST registrations or cinema GSTIN overrides use it; remove them first',
       'any.locked',
@@ -152,7 +150,8 @@ const COMPANY = defineMaster({
   lockedChecks: companyLocks,
 });
 
-const brandInUse = () => fail('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
+const brandInUse = () =>
+  fieldError('body.companyId', 'cannot change while cinemas use this brand', 'any.locked');
 
 /** Cinemas reference (TenantId, CompanyId, BrandId): is any cinema on this brand? */
 async function brandHasCinema(ctx, brandId) {

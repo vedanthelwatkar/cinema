@@ -8,15 +8,22 @@ fields than the draft DB has; use the mockup field list, our naming conventions,
 and drop anything the scope excludes.
 
 ## Tenant & users
-- `POST /platform/tenants` — create tenant + first `tenant_admin` + seed system
-  roles, default settings, email templates. Platform admin only. Audited. The first admin
+- `POST /platform/tenants` — create tenant (code, name, default time zone, support email,
+  primary/secondary colours, up to 10 customer-app hosts) + first `tenant_admin` + seed system
+  roles and default settings (email templates are **not** seeded yet: Week 5, D28). Platform
+  admin only. Audited. `GET /platform/tenants` lists them and `GET /platform/tenants/:id` reads
+  one with its domains and settings. The first admin
   is invited (A2.13, D57): the request carries their email and name only (`admin.password` →
   400), a `USER_INVITE` link (24 h) is queued in the same transaction, and they set their own
   password; the platform admin never knows it.
-- `TenantDomain` management (which hosts serve which tenant's customer app).
-- Tenant branding: logo upload, primary/secondary colours (used by `apps/web` theme).
-- Tenant settings (`TenantSetting`): hold TTL, max seats per booking, cancellation
-  policy, business-day start hour default, booking-code prefix.
+- **Not built yet** (A6.7; roadmap Week 5):
+  - `TenantDomain` management after creation (add/remove hosts); today the hosts are set
+    only in `POST /platform/tenants`.
+  - Tenant branding API: logo upload (the `tenant-logo` upload entity stays disabled until
+    then) and changing the colours (used by the `apps/web` theme).
+  - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking, cancellation
+    policy, business-day start hour default, booking-code prefix. The defaults are seeded
+    at tenant creation and read by the services; nothing edits them yet.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /
   deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,
@@ -188,7 +195,7 @@ out of scope = 404), D42.
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
-  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, the same order as save and publish, so the two can't deadlock); `GET /:id/layouts`
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
   lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.

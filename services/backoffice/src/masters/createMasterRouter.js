@@ -1,6 +1,8 @@
 'use strict';
 // Generic master routes. Every route: authenticate → tenantContext → authorize → validate →
-// controller → service. The OpenAPI for these routes is generated from the same config
+// handler → service. The inline handler IS the controller (D64): it only moves req.ctx /
+// params / query / body into one service call and the result into the response; every rule is
+// in the service. The OpenAPI for these routes is generated from the same config
 // (masters/openapi.js), so the spec cannot drift from the validator.
 //
 //   GET    /                 list (page, pageSize, sort, q, isActive, filters)

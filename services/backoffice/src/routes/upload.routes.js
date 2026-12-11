@@ -1,32 +1,24 @@
 'use strict';
-// POST /api/admin/uploads/:entity — authenticate → tenantContext → authorize (per entity,
-// checked at mount) → validate → per-user rate limit → multer (memory) → controller.
+// POST /api/admin/uploads/:entity — authenticate → tenantContext → validate (the entity) →
+// authorize (per entity, A76) → per-user rate limit → multer (memory) → controller.
 const { createRouter } = require('@cbp/common/http/createRouter');
 const { validate } = require('@cbp/common/validate');
 const { authorize } = require('@cbp/common/auth/middleware');
 const { uploadLimiter } = require('@cbp/common/rateLimiters');
+// ENABLED_ENTITIES is kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
 const { ENTITY_CONFIG, ENABLED_ENTITIES, uploadMiddleware, storeUpload } = require('@cbp/common/upload');
-// Kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
-const { ValidationError } = require('@cbp/common/errors');
 const schemas = require('../validators/upload.validators');
 
-/** Per-entity permission. Each authorize() call validates its module/action at mount time. */
+/**
+ * Per-entity permission. Each authorize() call validates its module/action at mount time. Runs
+ * AFTER validate (A76): the permission depends on the entity, so the entity is checked first
+ * (400 for an unknown or disabled one) and this only looks it up.
+ */
 function authorizeEntity() {
   // A Map, not an object: "constructor" or "__proto__" must not resolve to an inherited value.
   const checks = new Map(ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]));
   return function authorizeEntityMiddleware(req, res, next) {
-    const check = checks.get(req.params.entity);
-    if (!check)
-      return next(
-        new ValidationError('Unknown or disabled upload entity.', [
-          {
-            path: 'params.entity',
-            message: `must be one of ${ENABLED_ENTITIES.join(', ')}`,
-            type: 'any.only',
-          },
-        ]),
-      );
-    return check(req, res, next);
+    return checks.get(req.params.entity)(req, res, next);
   };
 }
 
@@ -63,9 +55,9 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
    * /api/admin/uploads/{entity}:
    *   post:
    *     tags: [Uploads]
-   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - tenant-logo Settings:edit; company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
+   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
    *     parameters:
-   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [tenant-logo, company-logo, brand, company-document, movie-poster, movie-still, person] } }
+   *       - { in: path, name: entity, required: true, schema: { type: string, enum: [company-logo, brand, company-document, movie-poster, movie-still, person] } }
    *     requestBody:
    *       required: true
    *       content:
@@ -88,8 +80,8 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
     '/:entity',
     authenticate,
     tenantContext,
-    authorizeEntity(),
     validate(schemas.upload),
+    authorizeEntity(),
     uploadLimiter(limits.upload),
     uploadMiddleware(env.MAX_UPLOAD_MB),
     async (req, res) => {

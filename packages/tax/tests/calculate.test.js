@@ -175,6 +175,10 @@ describe('state components and LBET', () => {
     );
     const lbetOnly = { components: state.components, lbet: kerala.lbet };
     expect(() => calculate({ sellingPricePaise: 3000, india, state: lbetOnly })).toThrow(TaxError);
+    // A79: the negative LBET base is reported in paise under a *Paise key, like every amount.
+    expect(() => calculate({ sellingPricePaise: 3000, india, state: lbetOnly })).toThrow(
+      expect.objectContaining({ code: 'PRICE_BELOW_CHARGES', details: { basePaise: expect.any(Number) } }),
+    );
     expect(() => calculate({ sellingPricePaise: 10.5, india })).toThrow(TypeError);
     expect(() => calculate({ sellingPricePaise: -1, india })).toThrow(
       expect.objectContaining({ code: 'BAD_PRICE' }),
