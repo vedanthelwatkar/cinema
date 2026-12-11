@@ -17,13 +17,22 @@ in_list "${ACTOR:?}" || err "Run triggered by '$ACTOR', who is not an allowed ac
 [ -z "${PR_AUTHOR:-}" ] || in_list "$PR_AUTHOR" || err "Pull request opened by '$PR_AUTHOR', who is not an allowed account"
 
 git rev-parse --quiet --verify "$HEAD^{commit}" >/dev/null || { echo "::error::Unknown head revision: $HEAD"; exit 1; }
-if [ -n "$BASE" ] && git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null; then range="$BASE..$HEAD"; else range="-1 $HEAD"; fi
+# No base (manual run) or an all-zero one (first push): the whole history. A base that is given
+# but unknown means history was rewritten (force-push): fail rather than check only the tip (A106).
+if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]]; then
+  range=("$HEAD")
+elif git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null; then
+  range=("$BASE..$HEAD")
+else
+  echo "::error::Base revision $BASE is not in this history (force-push?). Force-pushes to master are not allowed."
+  exit 1
+fi
 count=0
-# shellcheck disable=SC2086
-for sha in $(git rev-list $range); do
+DOMAIN="${DOMAIN,,}"
+while IFS= read -r sha; do
   count=$((count + 1))
   ae="$(git log -1 --format=%ae "$sha")"; ce="$(git log -1 --format=%ce "$sha")"
   [[ "${ae,,}" == *"@$DOMAIN" ]] || err "Commit ${sha:0:7}: author email is not @$DOMAIN"
   [[ "${ce,,}" == *"@$DOMAIN" || "$ce" == "noreply@github.com" ]] || err "Commit ${sha:0:7}: committer email is not @$DOMAIN"
-done
+done < <(git rev-list "${range[@]}")
 [ "$errors" -eq 0 ] && echo "Access OK: actor allowed, $count commit(s) from @$DOMAIN" || exit 1

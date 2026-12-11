@@ -5,8 +5,10 @@
 #
 # Differences from CI:
 # - The base is origin/master (fetched first) and the head is your current HEAD.
-# - secrets and sast need Docker. They scan the committed files only (a clean export of HEAD),
-#   never local files such as .env.integration.
+# - access checks the commit emails only (the GitHub actor and PR author exist only in CI).
+# - secrets and sast need Docker. They scan the commits and the committed files only (a clean
+#   export of HEAD), never local files such as .env.integration.
+# - .env.integration is read as plain KEY=VALUE lines, never run as shell code (A96).
 # - integration creates a fresh throwaway database (<DB_NAME>_pipe) when .env.integration has
 #   DB_ADMIN_USER / DB_ADMIN_PASSWORD, then migrates it twice, checks db/ and runs the integration
 #   tests on it, as CI does. Without them it uses DB_NAME as it is, which can hide drift.
@@ -34,8 +36,24 @@ export_head() { # clean copy of the committed files, for the scanners
   [ -n "$EXPORT" ] && return 0
   EXPORT="$(mktemp -d)" && git archive HEAD | tar -x -C "$EXPORT"
 }
+# KEY=VALUE lines into the environment without shell evaluation: values keep $, #, `, ; and
+# spaces as written. Blank lines and lines starting with # are skipped; one pair of surrounding
+# quotes is removed.
+load_env_file() {
+  local line key val
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in '' | '#'*) continue ;; esac
+    key="${line%%=*}"
+    val="${line#*=}"
+    [[ "$line" == *=* && "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "$1: skipped a line that is not KEY=VALUE"; continue; }
+    if [[ "$val" =~ ^\"(.*)\"$ || "$val" =~ ^\'(.*)\'$ ]]; then val="${BASH_REMATCH[1]}"; fi
+    export "$key=$val"
+  done <"$1"
+}
 need_docker() { command -v docker >/dev/null || { echo "Docker is not available (or SKIP=$1)."; return 1; }; }
 
+access() { ALLOWED_ACTORS=local ACTOR=local bash .github/scripts/access-check.sh "$(git merge-base "$BASE" HEAD)" HEAD; }
 hygiene() { bash .github/scripts/hygiene.sh "$(git merge-base "$BASE" HEAD)" HEAD "$BRANCH"; }
 files() { bash .github/scripts/files-check.sh "$BASE" HEAD; }
 rebase() { bash .github/scripts/rebase-check.sh "$BASE" HEAD; }
@@ -45,20 +63,23 @@ secrets() {
   need_docker secrets && export_head || return 1
   local img=ghcr.io/gitleaks/gitleaks:v8.30.1
   echo "Commits $BASE..HEAD"
-  git log -p "$BASE..HEAD" | docker run --rm -i "$img" stdin --redact --verbose --no-banner --exit-code 1 || return 1
+  # Same mode as CI (git history, read-only mount): gitleaks reads the commits, not the work tree.
+  docker run --rm -v "$PWD:/repo:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+    "$img" git /repo --log-opts="$BASE..HEAD" --redact --verbose --no-banner --exit-code 1 || return 1
   echo "Committed files"
   docker run --rm -v "$EXPORT:/repo:ro" "$img" dir /repo --redact --verbose --no-banner --exit-code 1
 }
-deps() { npm audit --omit=dev --audit-level=high; }
+deps() { npm audit --audit-level=high; }
 sast() {
   need_docker sast && export_head || return 1
   docker run --rm -v "$EXPORT:/src:ro" -w /src semgrep/semgrep:1.188.0 \
     semgrep scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
-    --severity ERROR --error --metrics off \
+    --severity ERROR --severity WARNING --error --metrics off \
+    --exclude-rule ajinabraham.njsscan.dos.regex_dos.regex_dos \
     --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**'
 }
 tenancy() { node .github/scripts/tenancy-check.js .; }
-unit() { node .github/scripts/coverage.js && npm test -w apps/admin --if-present; }
+unit() { node .github/scripts/coverage.js && npm test -w apps/web --if-present; }
 frontend() { npm run typecheck && npm run build -w apps/web -w apps/admin; }
 api_drift() {
   npm run gen:spec && npm run gen:api || return 1
@@ -72,7 +93,7 @@ api_drift() {
 integration() {
   [ -f .env.integration ] || { echo "No .env.integration (see .env.integration.example), or SKIP=integration."; return 1; }
   (
-    set -a; . ./.env.integration; set +a
+    load_env_file .env.integration
     if [ -n "${DB_ADMIN_USER:-}" ] && [ -n "${DB_ADMIN_PASSWORD:-}" ]; then
       # Fresh throwaway database, as in CI: leftovers in a long-lived test database (e.g. from
       # migration re-runs in the tests) would otherwise end up in the schema export unnoticed.
@@ -87,8 +108,11 @@ integration() {
     npm run db:migrate || exit 1
     second="$(npm run db:migrate 2>&1)"; printf '%s\n' "$second"
     grep -q ': migrating' <<<"$second" && { echo "Second migration run was not a no-op"; exit 1; }
+    npm run db:seed && npm run db:seed || { echo "Seeding failed or is not re-runnable"; exit 1; }
     npm run db:export || exit 1
-    git diff --quiet -- db/ || { git diff --stat -- db/; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
+    local changed
+    changed="$(git status --porcelain -- db/)"
+    [ -z "$changed" ] || { printf '%s\n' "$changed"; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
     npm run test:integration
   )
 }
@@ -101,6 +125,7 @@ gate() { # gate <name> <function>
   if "$2"; then RESULTS+=(PASS); else RESULTS+=(FAIL); fi
 }
 
+gate access access
 gate hygiene hygiene
 gate files files
 gate rebase rebase
