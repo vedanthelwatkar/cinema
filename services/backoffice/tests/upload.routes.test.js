@@ -124,6 +124,15 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
     ).toBe(400);
 });
 
+test('A76: the entity is validated before the per-entity permission (400, not 403, for a bad entity)', async () => {
+  const res = await request(app)
+    .post('/api/admin/uploads/product')
+    .set('Authorization', bearer(BOX_A))
+    .attach('file', png, 'a.png');
+  expect(res.status).toBe(400);
+  expect(res.body.error.details[0]).toMatchObject({ path: 'params.entity' });
+});
+
 test('401 without a token; 403 without Masters:edit; 403 for a platform admin (no tenant)', async () => {
   expect((await request(app).post(URL).attach('file', png, 'a.png')).status).toBe(401);
   expect(

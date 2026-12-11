@@ -324,7 +324,8 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `company-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
-  `product`, `company-document`). The entity decides the folder and permission.
+  `product`, `company-document`). The entity decides the folder and permission, so it is
+  validated first and the permission is checked for it next (A76).
   An entity is enabled only once its owning module ships (D29): `company-logo`, `brand` and
   `company-document` (`Masters:edit`, Week 2); `movie-poster`, `movie-still` and `person`
   (`Movies:edit`, Weeks 2–3). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
