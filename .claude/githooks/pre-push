@@ -3,7 +3,7 @@
 # clean branch names, and no direct pushes to master (merge through a PR instead).
 . "$(dirname "$0")/lib.sh"
 remote="$1"
-names="$(other_names_regex)"
+names="$(other_names_regex)" || exit 1
 Z=0000000000000000000000000000000000000000
 while read -r local_ref local_sha remote_ref remote_sha; do
   branch="${remote_ref#refs/heads/}"
@@ -12,8 +12,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     continue
   fi
   case "$branch" in master|main) fail "Direct push to $branch is blocked. Push a branch and merge via a pull request." ;; esac
-  printf '%s\n' "$branch" | grep -qiE "$TOOL_WORDS" && fail "Branch name mentions the coding tooling: $branch"
-  [ -n "$names" ] && printf '%s\n' "$branch" | grep -qiE "$names" && fail "Branch name names another employer/client: $branch"
+  matches "$TOOL_WORDS" "$branch" && fail "Branch name mentions the coding tooling: $branch"
+  matches "$names" "$branch" && fail "Branch name names another employer/client: $branch"
   # Only commits that aren't on the remote yet (also right for rebased / force-pushed branches).
   range=("$local_sha" --not "--remotes=$remote")
   while read -r sha; do

@@ -7,7 +7,8 @@
 - `CLAUDE.md` and `.claude/` (skills, agents, rules, `settings.json`) are **tracked on
   purpose**, so the tooling comes with every clone, master included.
 - `.claude/progress/`, `.claude/settings.local.json` and `.claude/rules/*.local.md` stay
-  local: they are excluded via `.git/info/exclude` (not `.gitignore`). Never commit them.
+  local: `.claude/.gitignore` lists them (the root `.gitignore` can't name this folder), and
+  `.git/info/exclude` repeats them. Never commit them.
 - Outside `CLAUDE.md` and `.claude/`, no committed file mentions Claude or Anthropic.
   Before every commit, grep the staged files (binaries included) **excluding those two
   paths** for `claude|anthropic` and stop if anything matches.

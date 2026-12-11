@@ -19,7 +19,7 @@ if [ -n "$hooks" ] && [ -f "$hooks/ci-env.sh" ]; then
   . "$hooks/ci-env.sh"
   set +e
 else
-  echo "Git hooks are not enabled (see README, 'After cloning'); hygiene and files checks will fail."
+  echo "Git hooks are not enabled (run npm install: its prepare script enables them); hygiene and files checks will fail."
 fi
 
 git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }

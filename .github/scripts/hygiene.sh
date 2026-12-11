@@ -1,44 +1,76 @@
 #!/usr/bin/env bash
-# Pull-request hygiene: commit identity, commit messages, branch name and forbidden words.
+# Pull-request hygiene: commit identity, commit messages, branch name, PR title and description,
+# and forbidden words in every commit's changed files (not only the final tree: with merge commits,
+# a word added and removed again inside the PR still lands in master's history).
 # Usage: hygiene.sh <base-sha> <head-sha> <branch-name>
-# The forbidden-words regex comes from the HYGIENE_PATTERN repository variable so the words
-# themselves never appear in the repo. It is never printed.
+# PR_TITLE / PR_BODY (optional, from the event) are checked like commit messages, minus the
+# single-line rule. The forbidden-words regex comes from the HYGIENE_PATTERN repository variable
+# so the words themselves never appear in the repo. It is never printed.
+# Fails closed: an invalid pattern or a git grep error is an error, never "no match".
 set -euo pipefail
 BASE="$1" HEAD="$2" BRANCH="$3"
 git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null || { echo "::error::Unknown base revision: $BASE"; exit 1; }
 git rev-parse --quiet --verify "$HEAD^{commit}" >/dev/null || { echo "::error::Unknown head revision: $HEAD"; exit 1; }
 DOMAIN="${ALLOWED_EMAIL_DOMAIN:-gmail.com}"
+DOMAIN="${DOMAIN,,}"
+TRAILERS='^(co-authored-by:|generated with)'
 errors=0
 err() { echo "::error::$*"; errors=$((errors + 1)); }
 
 [ -n "${HYGIENE_PATTERN:-}" ] || { echo "::error::Repository variable HYGIENE_PATTERN is not set (Settings → Secrets and variables → Actions → Variables)."; exit 1; }
+valid_ere() { local rc=0; printf '' | grep -E -e "$1" >/dev/null 2>&1 || rc=$?; [ "$rc" -le 1 ]; }
+valid_ere "$HYGIENE_PATTERN" || { echo "::error::HYGIENE_PATTERN is not a valid extended regex."; exit 1; }
+if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
+  valid_ere "$HYGIENE_PATTERN_ALL_FILES" || { echo "::error::HYGIENE_PATTERN_ALL_FILES is not a valid extended regex."; exit 1; }
+fi
 
-for sha in $(git rev-list "$BASE..$HEAD"); do
+# has <regex> <text>: true on a match (patterns were validated above, so 1 means no match).
+has() { printf '%s\n' "$2" | grep -qiE -e "$1"; }
+
+# grep_tree <regex> <commit> <paths...>: files in that commit matching; exits on a git grep error.
+grep_tree() {
+  local re="$1" sha="$2" rc=0
+  shift 2
+  git grep -a -i -l -E -e "$re" "$sha" -- "$@" || rc=$?
+  [ "$rc" -le 1 ] || { echo "::error::git grep failed (exit $rc) on ${sha:0:7}"; exit 1; }
+}
+
+excludes=(); set -f; for t in ${TOOLING_PATHS:-}; do excludes+=(":(exclude)$t" ":(exclude)$t/**"); done; set +f
+
+count=0
+while IFS= read -r sha; do
+  count=$((count + 1))
   short="${sha:0:7}"
   ae="$(git log -1 --format=%ae "$sha")"; ce="$(git log -1 --format=%ce "$sha")"
-  [[ "$ae" == *"@$DOMAIN" ]] || err "Commit $short: author email is not @$DOMAIN"
-  [[ "$ce" == *"@$DOMAIN" || "$ce" == "noreply@github.com" ]] || err "Commit $short: committer email is not @$DOMAIN"
+  [[ "${ae,,}" == *"@$DOMAIN" ]] || err "Commit $short: author email is not @$DOMAIN"
+  [[ "${ce,,}" == *"@$DOMAIN" || "$ce" == "noreply@github.com" ]] || err "Commit $short: committer email is not @$DOMAIN"
   msg="$(git log -1 --format=%B "$sha" | sed '/^[[:space:]]*$/d')"
   [ "$(printf '%s\n' "$msg" | wc -l)" -le 1 ] || err "Commit $short: message must be a single line"
-  printf '%s\n' "$msg" | grep -qiE '^(co-authored-by:|generated with)' && err "Commit $short: attribution/trailer line"
-  printf '%s\n' "$msg" | grep -qiE "$HYGIENE_PATTERN" && err "Commit $short: message contains a forbidden word"
+  has "$TRAILERS" "$msg" && err "Commit $short: attribution/trailer line"
+  has "$HYGIENE_PATTERN" "$msg" && err "Commit $short: message contains a forbidden word"
+
+  # Files this commit adds or changes. Tooling paths (TOOLING_PATHS, space-separated) may name the
+  # tool itself, but never other organisations: the second pattern covers every file.
+  mapfile -t files < <(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$sha" -- . "${excludes[@]}")
+  if [ "${#files[@]}" -gt 0 ]; then
+    hits="$(grep_tree "$HYGIENE_PATTERN" "$sha" "${files[@]}")"
+    while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden word in ${f#"$sha":}"; done <<<"$hits"
+  fi
+  if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
+    mapfile -t all < <(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$sha")
+    if [ "${#all[@]}" -gt 0 ]; then
+      hits="$(grep_tree "$HYGIENE_PATTERN_ALL_FILES" "$sha" "${all[@]}")"
+      while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden name in ${f#"$sha":}"; done <<<"$hits"
+    fi
+  fi
+done < <(git rev-list --no-merges "$BASE..$HEAD")
+
+has "$HYGIENE_PATTERN" "$BRANCH" && err "Branch name contains a forbidden word"
+for part in PR_TITLE PR_BODY; do
+  text="${!part:-}"
+  [ -n "$text" ] || continue
+  has "$TRAILERS" "$text" && err "Pull request ${part#PR_}: attribution/trailer line"
+  has "$HYGIENE_PATTERN" "$text" && err "Pull request ${part#PR_}: contains a forbidden word"
 done
 
-printf '%s\n' "$BRANCH" | grep -qiE "$HYGIENE_PATTERN" && err "Branch name contains a forbidden word"
-
-# Changed files must not contain forbidden words (binaries included), except the tooling paths listed
-# (space-separated) in the TOOLING_PATHS repository variable, which may name the tool itself.
-excludes=(); set -f; for t in ${TOOLING_PATHS:-}; do excludes+=(":(exclude)$t" ":(exclude)$t/**"); done; set +f
-mapfile -t files < <(git diff --name-only --diff-filter=ACMR "$BASE...$HEAD" -- . "${excludes[@]}")
-if [ "${#files[@]}" -gt 0 ]; then
-  while IFS= read -r f; do err "Forbidden word in ${f#"$HEAD":}"; done < <(git grep -a -i -l -E "$HYGIENE_PATTERN" "$HEAD" -- "${files[@]}")
-fi
-# Tooling folder may mention the tool, but never other organisations: second pattern, optional.
-if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
-  mapfile -t all < <(git diff --name-only --diff-filter=ACMR "$BASE...$HEAD")
-  if [ "${#all[@]}" -gt 0 ]; then
-    while IFS= read -r f; do err "Forbidden name in ${f#"$HEAD":}"; done < <(git grep -a -i -l -E "$HYGIENE_PATTERN_ALL_FILES" "$HEAD" -- "${all[@]}")
-  fi
-fi
-
-[ "$errors" -eq 0 ] && echo "Hygiene OK ($(git rev-list --count "$BASE..$HEAD") commits checked)" || exit 1
+[ "$errors" -eq 0 ] && echo "Hygiene OK ($count commits checked)" || exit 1
