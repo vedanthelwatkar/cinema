@@ -1,5 +1,10 @@
 'use strict';
 // Shared OpenAPI components used by every service spec (scripts/gen-spec.js).
+const CODES = require('../errors/codes');
+
+// A6.5: the codes a response can carry (CLIENT_CLOSED is only logged, never sent).
+const SENT_CODES = Object.values(CODES).filter((c) => c !== CODES.CLIENT_CLOSED);
+
 module.exports = {
   securitySchemes: {
     bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -13,9 +18,12 @@ module.exports = {
           type: 'object',
           required: ['code', 'message', 'requestId'],
           properties: {
-            code: { type: 'string' },
+            code: { type: 'string', enum: SENT_CODES },
             message: { type: 'string' },
-            details: {},
+            details: {
+              description:
+                'Field errors for VALIDATION_ERROR; otherwise an object, e.g. { reason } for CONFLICT, UNPROCESSABLE and SERVICE_BUSY, { field } for DUPLICATE (docs/api-conventions.md → Errors)',
+            },
             requestId: { type: 'string' },
           },
         },
