@@ -309,7 +309,8 @@ function createScreenLayouts(screens) {
         entityId: draft.Id,
         after: { screenId, version: draft.Version, seatCount: draft.SeatCount },
       });
-      // TODO(Week 4, ShowSeat): only shows created after this use the new version (booking-engine.md).
+      // TODO(Week 4, ShowSeat; roadmap + test.todo in screens.routes.test.js): only shows created
+      // after this use the new version (booking-engine.md).
       return seatMap(ctx, screenId, draft.Id);
     });
   }

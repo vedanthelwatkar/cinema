@@ -149,8 +149,8 @@ const CINEMA = defineMaster({
   beforeWrite: cinemaRules,
   // Screens read their cinema with LOCK.HOLD, so this check (after the CAS) sees every one (R7).
   usedBy: [{ model: 'Screen', column: 'CinemaId', label: 'screen' }],
-  // TODO(Week 4, roadmap "Cinema deactivation rule"): also refuse while the cinema has future
-  // published shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the pending test in
+  // TODO(Week 4, roadmap "Show-dependent rules"): also refuse while the cinema has future published
+  // shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the test.todo in
   // tests/cinema.routes.test.js tracks it.
 });
 

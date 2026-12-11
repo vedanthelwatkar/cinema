@@ -49,6 +49,7 @@ OpenAPI + (where relevant) admin screen.
 ## Week 4 — scheduling + booking engine
 - [ ] Price cards; Show create/edit with overlap check under applock; tax preview
 - [ ] Publish show → ShowSeat bulk insert; cancel/unpublish rules
+- [ ] Show-dependent rules left as TODO + `test.todo` in Weeks 2–3 (A74): cinema deactivation refused while future published shows exist (cinemaMasters.js); movie deactivation refused (409 `IN_USE`) while future non-cancelled shows use it (movieMasters.js); a published layout version applies only to shows created after it (screenLayouts.service.js); seat block release flips future ShowSeat rows BLOCKED → AVAILABLE (seatBlocks.service.js)
 - [ ] Seat blocks × ShowSeat: publish copies active SeatBlocks into ShowSeat as BLOCKED; block/release flips future ShowSeat rows in one UPDATE; block refused (409 with bookings) when a booked seat falls in range (see Week 2–3 note)
 - [ ] Copy-paste day, bulk copy (result list)
 - [ ] Day/week schedule UI
@@ -61,7 +62,7 @@ OpenAPI + (where relevant) admin screen.
 ## Week 5 — customer app, vouchers, email
 - [ ] Tenant resolution by host; branding endpoint
 - [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`), TenantSetting edit
-- [ ] Customer sign-up/login/reset (email + password)
+- [ ] Customer sign-up/login/reset (email + password); the customer principal loader compares the token's `ver` with `Customer.TokenVersion` (TODO + `test.todo` in `@cbp/common/auth/principal`, A5.11)
 - [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings, cancel
 - [ ] Cancellation policy + refunds (gateway refund + polling job)
 - [ ] Vouchers: CRUD, bulk generate, redemption in booking-core under applock

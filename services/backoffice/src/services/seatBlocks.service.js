@@ -280,7 +280,8 @@ function createSeatBlocks(screens) {
           ],
         },
       );
-      // TODO(Week 4, ShowSeat): BLOCKED → AVAILABLE for future shows this block covered.
+      // TODO(Week 4, ShowSeat; roadmap + test.todo in screens.routes.test.js): BLOCKED → AVAILABLE
+      // for future shows this block covered.
       const labels = await labelsOf(ctx, [Number(block.SeatId)]);
       await audit(ctx, {
         action: 'SEAT_UNBLOCKED',

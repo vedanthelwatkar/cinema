@@ -661,6 +661,8 @@ describe('seat blocks and history', () => {
 
   test.todo('Week 4: a block over a range with bookings is refused, listing the bookings (needs ShowSeat)');
   test.todo('Week 4: blocking flips affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE');
+  test.todo('Week 4: releasing a block flips its future ShowSeat rows BLOCKED → AVAILABLE (needs ShowSeat)');
+  test.todo('Week 4: publishing a layout leaves existing shows on their version; only new shows use it');
 });
 
 describe('online seat rules', () => {
