@@ -4,7 +4,9 @@
 check_email "Author"    "$(git var GIT_AUTHOR_IDENT    | sed -E 's/.*<([^>]*)>.*/\1/')"
 check_email "Committer" "$(git var GIT_COMMITTER_IDENT | sed -E 's/.*<([^>]*)>.*/\1/')"
 
-mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR)
+# NUL-separated: names with spaces, quotes or non-ASCII bytes arrive as they are, not C-quoted.
+# T (type change, e.g. symlink → file) counts as a change.
+mapfile -d '' -t STAGED < <(git diff --cached --name-only -z --diff-filter=ACMRT)
 [ "${#STAGED[@]}" -eq 0 ] && exit 0
 names="$(other_names_regex)" || exit 1
 

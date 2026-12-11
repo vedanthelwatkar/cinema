@@ -58,12 +58,15 @@ describe('scratch-db', () => {
 });
 
 describe('integration database name', () => {
-  test.each(['cbp_test', 'cbp_pipe', 'x_scratch', 'TestDb'])('%s is allowed', (DB_NAME) => {
+  test.each(['cbp_test', 'cbp_pipe', 'x_scratch', 'Test_Db', 'cbp_test_pipe'])('%s is allowed', (DB_NAME) => {
     expect(integrationDbProblem({ DB_NAME })).toBeNull();
   });
 
-  test.each(['cbp', 'cinema_prod', '', undefined])('%p is refused unless allowed', (DB_NAME) => {
-    expect(integrationDbProblem({ DB_NAME })).toMatch(/does not look like a test database/);
-    expect(integrationDbProblem({ DB_NAME, INTEGRATION_ALLOW_ANY_DB: 'true' })).toBeNull();
-  });
+  test.each(['cbp', 'cinema_prod', 'cbp_latest', 'cinema_pipeline', 'contest_prod', '', undefined])(
+    '%p is refused unless allowed',
+    (DB_NAME) => {
+      expect(integrationDbProblem({ DB_NAME })).toMatch(/does not look like a test database/);
+      expect(integrationDbProblem({ DB_NAME, INTEGRATION_ALLOW_ANY_DB: 'true' })).toBeNull();
+    },
+  );
 });

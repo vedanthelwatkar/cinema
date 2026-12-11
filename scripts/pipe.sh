@@ -94,6 +94,8 @@ integration() {
   [ -f .env.integration ] || { echo "No .env.integration (see .env.integration.example), or SKIP=integration."; return 1; }
   (
     load_env_file .env.integration
+    # Refuse a database not named as a test one before migrating or seeding it (A104).
+    node -e "const p = require('./scripts/db/guards').integrationDbProblem(process.env); if (p) { console.error(p); process.exit(1); }" || exit 1
     if [ -n "${DB_ADMIN_USER:-}" ] && [ -n "${DB_ADMIN_PASSWORD:-}" ]; then
       # Fresh throwaway database, as in CI: leftovers in a long-lived test database (e.g. from
       # migration re-runs in the tests) would otherwise end up in the schema export unnoticed.

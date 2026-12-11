@@ -4,7 +4,9 @@
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const SCRATCH_NAME = /^[A-Za-z][A-Za-z0-9_]{0,55}_(pipe|scratch)$/;
-const TEST_DB_NAME = /(test|pipe|scratch)/i;
+// A whole word at the end or start of the name (cbp_test, test_cbp, cbp_test_pipe), never inside
+// another word (cbp_latest, cinema_pipeline).
+const TEST_DB_NAME = /(^|_)(test|pipe|scratch)(_|$)/i;
 
 /**
  * Problems that stop scratch-db.js. It drops databases with ROLLBACK IMMEDIATE as an admin login,
@@ -41,8 +43,8 @@ const encryptOption = (env) => String(env.DB_ENCRYPT).toLowerCase() !== 'false';
 function integrationDbProblem(env) {
   if (env.INTEGRATION_ALLOW_ANY_DB === 'true' || TEST_DB_NAME.test(env.DB_NAME || '')) return null;
   return (
-    `DB_NAME "${env.DB_NAME || ''}" does not look like a test database (its name must contain ` +
-    'test, pipe or scratch). Set INTEGRATION_ALLOW_ANY_DB=true only if you are sure.'
+    `DB_NAME "${env.DB_NAME || ''}" does not look like a test database (its name must have test, ` +
+    'pipe or scratch as a _-separated part). Set INTEGRATION_ALLOW_ANY_DB=true only if you are sure.'
   );
 }
 

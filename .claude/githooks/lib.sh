@@ -20,7 +20,7 @@ valid_ere() { printf '' | grep -E -e "$1" >/dev/null 2>&1; [ $? -le 1 ]; }
 other_names_regex() {
   [ -f "$LOCAL_NAMES_FILE" ] || fail "Missing $LOCAL_NAMES_FILE. Recreate it on this clone (CLAUDE.md, 'After cloning')."
   local names
-  names="$(grep -E '^- ' "$LOCAL_NAMES_FILE" | sed -E 's/^- +//; s/ +$//' | grep -v '^$' |
+  names="$(tr -d '\r' <"$LOCAL_NAMES_FILE" | grep -E '^- ' | sed -E 's/^- +//; s/[[:space:]]+$//' | grep -v '^$' |
     sed -e 's/\\/\\\\/g' -e 's/[.*+?(){}|$[]/[&]/g' -e 's/\^/\\^/g' | paste -sd'|' -)"
   [ -n "$names" ] || fail "$LOCAL_NAMES_FILE lists no names (expected '- Name' lines)."
   valid_ere "$names" || fail "The names in $LOCAL_NAMES_FILE do not form a valid pattern."
@@ -29,8 +29,8 @@ other_names_regex() {
 
 # matches <regex> <text>: 0 match, 1 no match, fails on a grep error.
 matches() {
-  printf '%s\n' "$2" | grep -qiE -e "$1"
-  local rc=$?
+  local rc=0
+  grep -qiE -e "$1" <<<"$2" || rc=$?
   [ "$rc" -le 1 ] || fail "Pattern check failed (grep exit $rc)."
   return "$rc"
 }
@@ -39,7 +39,8 @@ matches() {
 git_grep_files() {
   local re="$1" out rc
   shift
-  out="$(git grep --cached -a -i -l -E -e "$re" -- "$@")"
+  # Literal pathspecs: a file named ':x' or with quotes in its name is matched as itself.
+  out="$(GIT_LITERAL_PATHSPECS=1 git grep --cached -a -i -l -E -e "$re" -- "$@")"
   rc=$?
   [ "$rc" -le 1 ] || fail "git grep failed (exit $rc)."
   printf '%s' "$out"

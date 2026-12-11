@@ -19,7 +19,7 @@ and on every push to `master`. Merge only when the **ci-passed** check is green.
 | test | frontend | typecheck and production build for web and admin |
 | test | API drift | regenerated OpenAPI specs and clients must equal what is committed |
 | integration | SQL Server | fresh SQL Server 2022, logins script with the four logins (cbp_system included, so system transactions run as in production), migrations twice (second must be a no-op), seed twice, `db/` drift (new files count), integration suite (RLS, locking, idempotency) |
-| gate | ci-passed | every job must succeed. Skipped counts as failed, except the PR-only checks (hygiene, files, rebase, docs) on a push to `master`. A run on `master` is never cancelled by a newer push |
+| gate | ci-passed | every job must succeed. Skipped counts as failed, except the PR-only checks (hygiene, files, rebase, docs) on a push to `master` (never on a manual run). A run on `master` is never cancelled by a newer push |
 
 Reproduce locally with `make pipe` (every gate, summary at the end), or one at a time: `npm run lint`, `node .github/scripts/coverage.js`, `node .github/scripts/tenancy-check.js .`,
 `bash .github/scripts/files-check.sh origin/master HEAD`, `bash .github/scripts/rebase-check.sh origin/master HEAD`,

@@ -25,17 +25,21 @@ if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
 fi
 
 # has <regex> <text>: true on a match (patterns were validated above, so 1 means no match).
-has() { printf '%s\n' "$2" | grep -qiE -e "$1"; }
+# A here-string, not a pipe: with pipefail, grep -q stopping early would make printf's SIGPIPE
+# look like "no match" on a long PR description.
+has() { grep -qiE -e "$1" <<<"$2"; }
 
 # grep_tree <regex> <commit> <paths...>: files in that commit matching; exits on a git grep error.
 grep_tree() {
   local re="$1" sha="$2" rc=0
   shift 2
-  git grep -a -i -l -E -e "$re" "$sha" -- "$@" || rc=$?
+  GIT_LITERAL_PATHSPECS=1 git grep -a -i -l -E -e "$re" "$sha" -- "$@" || rc=$?
   [ "$rc" -le 1 ] || { echo "::error::git grep failed (exit $rc) on ${sha:0:7}"; exit 1; }
 }
 
-excludes=(); set -f; for t in ${TOOLING_PATHS:-}; do excludes+=(":(exclude)$t" ":(exclude)$t/**"); done; set +f
+# Tooling paths (TOOLING_PATHS, space-separated) are filtered here rather than with pathspec magic,
+# so every other path can be passed literally.
+tooling() { local t; set -f; for t in ${TOOLING_PATHS:-}; do [[ "$1" == "$t" || "$1" == "$t"/* ]] && { set +f; return 0; }; done; set +f; return 1; }
 
 count=0
 while IFS= read -r sha; do
@@ -51,13 +55,14 @@ while IFS= read -r sha; do
 
   # Files this commit adds or changes. Tooling paths (TOOLING_PATHS, space-separated) may name the
   # tool itself, but never other organisations: the second pattern covers every file.
-  mapfile -t files < <(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$sha" -- . "${excludes[@]}")
+  # NUL-separated (names arrive unquoted); T (type change) counts as a change.
+  mapfile -d '' -t all < <(git diff-tree --no-commit-id --name-only -r -z --diff-filter=ACMRT "$sha")
+  files=(); for f in "${all[@]}"; do tooling "$f" || files+=("$f"); done
   if [ "${#files[@]}" -gt 0 ]; then
     hits="$(grep_tree "$HYGIENE_PATTERN" "$sha" "${files[@]}")"
     while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden word in ${f#"$sha":}"; done <<<"$hits"
   fi
   if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
-    mapfile -t all < <(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$sha")
     if [ "${#all[@]}" -gt 0 ]; then
       hits="$(grep_tree "$HYGIENE_PATTERN_ALL_FILES" "$sha" "${all[@]}")"
       while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden name in ${f#"$sha":}"; done <<<"$hits"

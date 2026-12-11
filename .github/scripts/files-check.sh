@@ -49,7 +49,8 @@ check() { # $1 path, $2 commit
 count=0
 while IFS= read -r sha; do
   count=$((count + 1))
-  while IFS= read -r f; do check "$f" "$sha"; done < <(git diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$sha")
+  # NUL-separated (names arrive unquoted); T (type change, e.g. symlink → file) counts as a change.
+  while IFS= read -r -d '' f; do check "$f" "$sha"; done < <(git diff-tree --no-commit-id --name-only -r -z --diff-filter=ACMRT "$sha")
 done < <(git rev-list --no-merges "$BASE..$HEAD")
 
 [ "$errors" -eq 0 ] && echo "No forbidden or oversized files ($count commits checked)" || exit 1

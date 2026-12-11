@@ -28,7 +28,7 @@ Before pushing, run every CI gate locally with `make pipe` (summary at the end).
 `make itest` and `make lint` run single steps; `make help` lists them all.
 For the integration gate to use a fresh throwaway database (as CI does), set `DB_ADMIN_USER` and
 `DB_ADMIN_PASSWORD` in `.env.integration` (see `.env.integration.example`). The integration suite
-runs only on a database whose name contains `test`, `pipe` or `scratch`, and the throwaway database
+runs only on a database whose name has `test`, `pipe` or `scratch` as a `_`-separated part, and the throwaway database
 script only creates or drops `*_pipe` / `*_scratch` databases on this machine.
 
 The database must exist before `packages/db/scripts/create-logins.sql` runs, because the script
