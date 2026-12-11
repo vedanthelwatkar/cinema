@@ -56,14 +56,15 @@ const noStringSql = [
 
 // SQL assembled before the call (A93): a SQL-looking template with expressions, or a SQL-looking
 // string joined with + to a non-literal, anywhere in source and scripts (tests may build SQL from
-// fixed table names). Static pieces joined together are fine.
+// fixed table names). Static pieces joined together are fine. A direct argument of query() is left
+// to the rules above, so a line is reported once.
 const noSqlAnywhere = [
   {
-    selector: `TemplateLiteral[expressions.length>0] > TemplateElement:first-child[value.raw=${SQL_START}]`,
+    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query'], TaggedTemplateExpression) > TemplateLiteral[expressions.length>0] > TemplateElement:first-child[value.raw=${SQL_START}]`,
     message: 'No SQL built from template literals: use replacements/bind.',
   },
   {
-    selector: `BinaryExpression[operator='+'][left.type='Literal'][left.value=${SQL_START}][right.type!='Literal']`,
+    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query']) > BinaryExpression[operator='+'][left.type='Literal'][left.value=${SQL_START}][right.type!='Literal']`,
     message: 'No SQL built by string concatenation: use replacements/bind.',
   },
 ];

@@ -23,6 +23,8 @@ test.each([
   ['SQL template in a variable', 'const sql = `SELECT * FROM T WHERE Id = ${id}`;', /template literals/],
   ['SQL concatenation in a variable', "const sql = 'DELETE FROM T WHERE Id = ' + id;", /concatenation/],
   ['unscoped', 'M.unscoped();', /unscoped bypass/],
+  ['SQL template passed to a helper', 'run(qi, `SELECT * FROM T WHERE Id = ${id}`);', /template literals/],
+  ['SQL concatenation passed to a helper', "exec('UPDATE T SET A = ' + v);", /concatenation/],
 ])('flags %s', async (_, code, re) => {
   expect((await messages(code)).join('\n')).toMatch(re);
 });
