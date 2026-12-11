@@ -81,6 +81,7 @@ function createMasterService(config) {
     // second wall behind requirePlatformAdmin(): a mis-mounted route is a 403, not a 500 (A3.1)
     if (!ctx.isPlatformAdmin)
       throw new ForbiddenError('Only platform administrators can change global masters.');
+    // tenancy-check: allow global masters, platform admins only (checked just above)
     return withSystemContext(`platform:masters:${config.key}:${op}`, fn);
   }
 

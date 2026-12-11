@@ -14,7 +14,7 @@ and on every push to `master`. Merge only when the **ci-passed** check is green.
 | security | secret scan | gitleaks over the new commits (the PR's, the pushed range, or the whole history on a manual run) and over the current files, read-only; no allow-list, so fix the content instead |
 | security | dependency audit | `npm audit --audit-level=high`, dev dependencies included (the build and codegen tools run in CI and on developer machines) |
 | security | static analysis | semgrep JavaScript, Node.js and OWASP Top 10 rules, read-only mount; ERROR and WARNING findings fail. One rule is excluded, with the reason in decision D69 |
-| security | tenancy rules | every `TenantId` table gets RLS in its migration; tenant never taken from the request; no `${}`-built SQL; guard bypasses only in platform-admin code with a reason |
+| security | tenancy rules | every `TenantId` table (CREATE TABLE, `queryInterface.createTable`, ALTER TABLE ADD) gets RLS in its migration (`addTenantRls` or `createTenantTable`); tenant never taken from the request (property, `?.`, destructuring, `req.get`/`req.header`); no SQL built with `${}` or `+`; RLS Bypass only in `packages/db`; `withSystemContext` only in `packages/db`, jobs and platform-admin code; `skipTenantCheck` only in platform-admin code with a reason. Heuristics, tested in `packages/db/tests/tenancyCheck.test.js` |
 | test | unit + coverage | all Jest suites and the admin Vitest suite with per-workspace floors from `.github/coverage-thresholds.json`; the web app's tests once it has any |
 | test | frontend | typecheck and production build for web and admin |
 | test | API drift | regenerated OpenAPI specs and clients must equal what is committed |
