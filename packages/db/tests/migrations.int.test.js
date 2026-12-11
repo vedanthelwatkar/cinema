@@ -75,48 +75,10 @@ test('down() refuses to drop a table holding rows', async () => {
   );
 });
 
-test('db-settings fails fast, changing nothing, while another session is connected', async () => {
-  // D43: NO_WAIT / LOCK_TIMEOUT do not bound the RCSI switch, so the migration bounds it
-  // client-side. Needs this file's pool closed and no parallel test files (maxWorkers: 1).
-  const mig = list('migrations').find((m) => m.name.includes('db-settings')).mod;
-  const rcsi = async (s) =>
-    (
-      await s.query('SELECT is_read_committed_snapshot_on AS v FROM sys.databases WHERE name = DB_NAME()', {
-        type: QueryTypes.SELECT,
-      })
-    )[0].v;
-  await sequelize.close();
-  sequelize = null;
-  const s = migratorSequelize();
-  const holder = migratorSequelize();
-  let failure;
-  try {
-    await s.query('ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH NO_WAIT');
-    await holder.query('SELECT 1');
-    const started = Date.now();
-    await expect(mig.up(s.getQueryInterface())).rejects.toThrow(/close every other connection/);
-    expect(Date.now() - started).toBeLessThan(10000);
-    expect(await rcsi(s)).toBe(false);
-  } catch (err) {
-    failure = err;
-  }
-  await holder.close();
-  try {
-    await mig.up(s.getQueryInterface()); // alone again: switches RCSI back on
-  } catch (err) {
-    // Loud: later test files in this run would otherwise test locking without RCSI. (An
-    // earlier assertion failure, if any, is in `failure`; the restore error matters more.)
-    throw new Error(`TEST DB LEFT WITH RCSI OFF: ${err.message}`, { cause: err });
-  }
-  if (failure) throw failure;
-  expect(await rcsi(s)).toBe(true);
-  await s.close();
-});
-
 describe('A1/A4.4: colour rules are replaced atomically, checked under Bypass', () => {
   const colour = list('migrations').find((m) => m.name.includes('tenant-colour-checks')).mod;
   const { runBypassed } = require('../src/migrationHelpers');
-  let db; // own pool: the db-settings test above closes the shared one
+  let db; // own pool, as every describe block has (the db-settings block closes the shared one)
   beforeAll(() => {
     db = migratorSequelize();
   });
@@ -210,5 +172,50 @@ describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
     }
     const qi = db.getQueryInterface();
     for (const m of list('migrations')) await m.mod.up(qi, Sequelize);
+  });
+});
+
+// Last in the file: this test needs every other connection closed, so the shared pool is closed
+// in this block's hook (not inside a test) and nothing after it uses the pool (A70).
+describe('db-settings (runs last: closes the shared pool)', () => {
+  beforeAll(async () => {
+    await sequelize.close();
+    sequelize = null;
+  });
+
+  test('db-settings fails fast, changing nothing, while another session is connected', async () => {
+    // D43: NO_WAIT / LOCK_TIMEOUT do not bound the RCSI switch, so the migration bounds it
+    // client-side. Needs this file's pool closed and no parallel test files (maxWorkers: 1).
+    const mig = list('migrations').find((m) => m.name.includes('db-settings')).mod;
+    const rcsi = async (s) =>
+      (
+        await s.query('SELECT is_read_committed_snapshot_on AS v FROM sys.databases WHERE name = DB_NAME()', {
+          type: QueryTypes.SELECT,
+        })
+      )[0].v;
+    const s = migratorSequelize();
+    const holder = migratorSequelize();
+    let failure;
+    try {
+      await s.query('ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH NO_WAIT');
+      await holder.query('SELECT 1');
+      const started = Date.now();
+      await expect(mig.up(s.getQueryInterface())).rejects.toThrow(/close every other connection/);
+      expect(Date.now() - started).toBeLessThan(10000);
+      expect(await rcsi(s)).toBe(false);
+    } catch (err) {
+      failure = err;
+    }
+    await holder.close();
+    try {
+      await mig.up(s.getQueryInterface()); // alone again: switches RCSI back on
+    } catch (err) {
+      // Loud: later test files in this run would otherwise test locking without RCSI. (An
+      // earlier assertion failure, if any, is in `failure`; the restore error matters more.)
+      throw new Error(`TEST DB LEFT WITH RCSI OFF: ${err.message}`, { cause: err });
+    }
+    if (failure) throw failure;
+    expect(await rcsi(s)).toBe(true);
+    await s.close();
   });
 });

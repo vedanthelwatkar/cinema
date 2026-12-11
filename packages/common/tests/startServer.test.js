@@ -8,11 +8,19 @@ const { startServer } = require('../src/http/startServer');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
 
-function setup(handler) {
+// A70: no sleeps. `arrived` resolves when the handler runs, `exited` with the exit code.
+function setup(handler, graceMs = 2000) {
   const app = express();
-  app.get('/slow', handler);
+  let arrive;
+  const arrived = new Promise((r) => (arrive = r));
+  app.get('/slow', (req, res) => {
+    arrive();
+    handler(req, res);
+  });
   const proc = new EventEmitter();
-  proc.exit = jest.fn();
+  let exit;
+  const exited = new Promise((r) => (exit = r));
+  proc.exit = jest.fn((code) => exit(code));
   const onShutdown = jest.fn(async () => {});
   const server = startServer({
     app,
@@ -20,9 +28,9 @@ function setup(handler) {
     logger,
     onShutdown,
     proc,
-    graceMs: 2000,
+    graceMs,
   });
-  return { server, proc, onShutdown };
+  return { server, proc, onShutdown, arrived, exited };
 }
 
 const listening = (server) => new Promise((r) => (server.listening ? r() : server.once('listening', r)));
@@ -40,7 +48,7 @@ test('timeouts: request from env, headers at most the request timeout, keep-aliv
 
 test('SIGTERM lets the in-flight request finish, then closes the DB and exits 0', async () => {
   let release;
-  const { server, proc, onShutdown } = setup((req, res) => {
+  const { server, proc, onShutdown, arrived, exited } = setup((req, res) => {
     release = () => res.end('done');
   });
   await listening(server);
@@ -52,13 +60,32 @@ test('SIGTERM lets the in-flight request finish, then closes the DB and exits 0'
       res.on('end', () => resolve(b));
     });
   });
-  await new Promise((r) => setTimeout(r, 50));
+  await arrived;
   proc.emit('SIGTERM');
   proc.emit('SIGINT'); // a second signal doesn't start a second shutdown
   expect(proc.exit).not.toHaveBeenCalled();
   release();
   expect(await body).toBe('done');
-  await new Promise((r) => setTimeout(r, 50));
+  expect(await exited).toBe(0);
   expect(onShutdown).toHaveBeenCalledTimes(1);
-  expect(proc.exit).toHaveBeenCalledWith(0);
+  expect(proc.exit).toHaveBeenCalledTimes(1);
+});
+
+test('A71: a request still open after graceMs forces exit 1 without waiting for it', async () => {
+  let res;
+  const { server, proc, onShutdown, arrived, exited } = setup((req, r) => (res = r), 100);
+  await listening(server);
+  const { port } = server.address();
+  const req = http.get({ port, path: '/slow', agent: false });
+  req.on('error', () => {});
+  await arrived;
+  proc.emit('SIGTERM');
+  expect(await exited).toBe(1);
+  expect(onShutdown).not.toHaveBeenCalled();
+  expect(logger.error).toHaveBeenCalledWith('shutdown grace period over; exiting with requests still open', {
+    graceMs: 100,
+  });
+  res.end();
+  req.destroy();
+  await new Promise((r) => (server.listening ? server.once('close', r) : r()));
 });

@@ -30,7 +30,16 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
 const request = require('supertest');
 const db = require('@cbp/db');
-const { makeApp, bearer, ADMIN_A, ADMIN_B, BOX_A, MGR_A } = require('./helpers');
+const {
+  makeApp,
+  bearer,
+  overridePrincipal,
+  withPrincipal,
+  ADMIN_A,
+  ADMIN_B,
+  BOX_A,
+  MGR_A,
+} = require('./helpers');
 
 const BASE = '/api/admin/cinemas';
 const as = (p, req) => req.set('Authorization', bearer(p));
@@ -58,6 +67,7 @@ const cinema = (extra = {}) => ({
 });
 
 let app;
+let restoreMgr;
 beforeEach(() => {
   for (const m of Object.values(db.__models)) m.rows.length = 0;
   const M = db.__models;
@@ -82,9 +92,10 @@ beforeEach(() => {
   );
   M.CinemaType.rows.push(seed({ Id: 1, TenantId: 20, Name: 'B type', Code: 'T' }));
   M.TenantSetting.rows.push({ Id: 1, TenantId: 10, Key: 'BUSINESS_DAY_START_HOUR', Value: '5' });
-  MGR_A.cinemaIds = [];
+  restoreMgr = overridePrincipal(MGR_A, { cinemaIds: [] });
   app = makeApp();
 });
+afterEach(() => restoreMgr());
 
 async function create(extra, p = ADMIN_A) {
   const res = await as(p, request(app).post(BASE)).send(cinema(extra));
@@ -207,17 +218,18 @@ describe('cinema scope (UserCinema)', () => {
   test('a restricted user sees and edits only assigned cinemas; cannot create', async () => {
     const mine = await create();
     const other = await create({ code: 'PUN01', name: 'Uttam Pune' });
-    MGR_A.cinemaIds = [mine.id];
-    const list = await as(MGR_A, request(app).get(BASE));
-    expect(list.body.items.map((i) => i.id)).toEqual([mine.id]);
-    expect((await as(MGR_A, request(app).get(`${BASE}/${other.id}`))).status).toBe(404);
-    const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
-      ...cinema({ name: 'Mine' }),
-      rowVersion: mine.rowVersion,
+    await withPrincipal(MGR_A, { cinemaIds: [mine.id] }, async () => {
+      const list = await as(MGR_A, request(app).get(BASE));
+      expect(list.body.items.map((i) => i.id)).toEqual([mine.id]);
+      expect((await as(MGR_A, request(app).get(`${BASE}/${other.id}`))).status).toBe(404);
+      const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
+        ...cinema({ name: 'Mine' }),
+        rowVersion: mine.rowVersion,
+      });
+      expect(put.status).toBe(200);
+      const post = await as(MGR_A, request(app).post(BASE)).send(cinema({ code: 'NEW', name: 'New' }));
+      expect(post.status).toBe(403);
     });
-    expect(put.status).toBe(200);
-    const post = await as(MGR_A, request(app).post(BASE)).send(cinema({ code: 'NEW', name: 'New' }));
-    expect(post.status).toBe(403);
   });
 
   test('tenant-wide users (cinemaIds null) see every cinema', async () => {

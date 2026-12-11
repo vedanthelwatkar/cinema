@@ -44,7 +44,16 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, makeEnv, plantUpload, bearer, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+const {
+  makeApp,
+  makeEnv,
+  plantUpload,
+  bearer,
+  withPrincipal,
+  ADMIN_A,
+  ADMIN_B,
+  BOX_A,
+} = require('./helpers');
 
 const BASE = '/api/admin/movies';
 const M = db.__models;
@@ -728,9 +737,8 @@ describe('movie tabs', () => {
         })
       ).status,
     ).toBe(400);
-    // The same admin restricted to cinema 100 (loadPrincipal returns this object).
-    ADMIN_A.cinemaIds = [100];
-    try {
+    // The same admin restricted to cinema 100 (overridden by userId, undone after the block).
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
       const g = await tab(ADMIN_A, m.id, 'cinema-intervals');
       expect(g.body.items.map((x) => x.cinemaId)).toEqual([100]);
       const out = await put(ADMIN_A, m.id, 'cinema-intervals', {
@@ -743,9 +751,7 @@ describe('movie tabs', () => {
         items: [{ cinemaId: 100, intervalMinutes: 30 }],
       });
       expect(ok.status).toBe(200);
-    } finally {
-      ADMIN_A.cinemaIds = null;
-    }
+    });
     // Pune's override is untouched.
     expect(M.MovieCinemaSetting.rows.map((x) => [x.CinemaId, x.IntervalMinutes]).sort()).toEqual([
       [100, 30],
