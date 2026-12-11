@@ -25,7 +25,7 @@ const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
-const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
+const { makeApp, bearer, ADMIN_A, BOX_A, MGR_A, ADMIN_B, PLATFORM } = require('./helpers');
 
 const SAMPLE = {
   areas: { cityId: 1, pincode: '400053' },
@@ -300,13 +300,22 @@ describe('master-specific rules', () => {
       expect(db.__models.FilmTerritoryState.rows.map((r) => r.StateId)).toEqual([1]);
     });
 
-    test('tenant B → 404 on GET and PUT; Masters:read users can GET but not PUT', async () => {
+    test('tenant B → 404 on GET and PUT; Masters:read users can GET but not PUT; no Masters → 403', async () => {
       expect((await as(ADMIN_B, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(404);
       const put = await as(ADMIN_B, request(app).put(`${BASE}/${ft.id}/states`)).send({
         rowVersion: ft.rowVersion,
         stateIds: [1],
       });
       expect(put.status).toBe(404);
+      // A69: MGR_A holds Masters:read only.
+      const read = await as(MGR_A, request(app).get(`${BASE}/${ft.id}/states`));
+      expect(read.status).toBe(200);
+      const denied = await as(MGR_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+        rowVersion: read.body.rowVersion,
+        stateIds: [1],
+      });
+      expect(denied.status).toBe(403);
+      expect(denied.body.error.code).toBe('FORBIDDEN');
       expect((await as(BOX_A, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(403);
     });
   });

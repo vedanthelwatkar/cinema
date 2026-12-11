@@ -200,6 +200,12 @@ async function loadPrincipal(claims) {
 const bearer = (p) =>
   `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token}`;
 
+/** A69: assert the status of a refused request and return its error body ({ code, details }). */
+function refused(res, status) {
+  expect({ status: res.status, body: res.body }).toMatchObject({ status, body: { error: {} } });
+  return res.body.error;
+}
+
 const generous = { limit: 100000 };
 /** Write a placeholder file at a stored path under env.UPLOAD_ROOT (records must name real files). */
 function plantUpload(env, rel, data = 'stored') {
@@ -234,6 +240,7 @@ module.exports = {
   makeEnv,
   makeApp,
   bearer,
+  refused,
   overridePrincipal,
   withPrincipal,
   ADMIN_A,

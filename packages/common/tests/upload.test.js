@@ -163,37 +163,38 @@ describe('storeUpload', () => {
 });
 
 describe('uploadMiddleware', () => {
+  // A69: the real error handler, so the status and code are what a client gets.
+  const { errorHandler } = require('../src/errorHandler');
+  const quiet = { info: () => {}, error: () => {}, warn: () => {} };
   const app = (maxMb) => {
     const a = express();
     a.post('/u', u.uploadMiddleware(maxMb), (req, res) => res.json({ size: req.file ? req.file.size : 0 }));
-    a.use((err, req, res, next) => res.status(413).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    a.use(errorHandler({ log: quiet }));
     return a;
   };
+  const refusal = (res) => ({ status: res.status, code: res.body.error && res.body.error.code });
 
   test('one file in memory, within the size limit', async () => {
     const res = await request(app(1)).post('/u').attach('file', Buffer.alloc(1000, 1), 'a.png');
+    expect(res.status).toBe(200);
     expect(res.body).toEqual({ size: 1000 });
   });
 
-  test('over the limit, extra files or extra fields are refused', async () => {
-    expect(
-      (
-        await request(app(1))
-          .post('/u')
-          .attach('file', Buffer.alloc(1024 * 1024 + 1, 1), 'a.png')
-      ).body.code,
-    ).toBe('LIMIT_FILE_SIZE');
-    expect(
-      (
-        await request(app(1))
-          .post('/u')
-          .attach('file', Buffer.alloc(10, 1), 'a.png')
-          .attach('file', Buffer.alloc(10, 1), 'b.png')
-      ).status,
-    ).toBe(413);
-    expect(
-      (await request(app(1)).post('/u').field('x', '1').attach('file', Buffer.alloc(10, 1), 'a.png')).status,
-    ).toBe(413);
+  test('over the limit → 413 PAYLOAD_TOO_LARGE; extra files or fields → 400 VALIDATION_ERROR', async () => {
+    const big = await request(app(1))
+      .post('/u')
+      .attach('file', Buffer.alloc(1024 * 1024 + 1, 1), 'a.png');
+    expect(refusal(big)).toEqual({ status: 413, code: 'PAYLOAD_TOO_LARGE' });
+    const two = await request(app(1))
+      .post('/u')
+      .attach('file', Buffer.alloc(10, 1), 'a.png')
+      .attach('file', Buffer.alloc(10, 1), 'b.png');
+    expect(refusal(two)).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
+    const field = await request(app(1))
+      .post('/u')
+      .field('x', '1')
+      .attach('file', Buffer.alloc(10, 1), 'a.png');
+    expect(refusal(field)).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
   });
 });
 

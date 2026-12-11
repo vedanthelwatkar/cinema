@@ -24,7 +24,7 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, bearer, withPrincipal, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
+const { makeApp, bearer, refused, withPrincipal, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
 
 const BASE = '/api/admin/tax';
 const M = db.__models;
@@ -137,10 +137,10 @@ describe('tax policies', () => {
       expect.objectContaining({ action: 'TAX_POLICY_PUBLISHED' }),
     );
     // Immutable: edit, publish again and discard are refused.
-    expect((await update(ADMIN_A, pub.body, content(india()))).body.error.details).toMatchObject({
+    expect(refused(await update(ADMIN_A, pub.body, content(india())), 409).details).toMatchObject({
       reason: 'PUBLISHED',
     });
-    expect((await publish(ADMIN_A, pub.body)).body.error.details).toMatchObject({ reason: 'PUBLISHED' });
+    expect(refused(await publish(ADMIN_A, pub.body), 409).details).toMatchObject({ reason: 'PUBLISHED' });
     const del = await as(
       ADMIN_A,
       request(app).delete(
@@ -159,13 +159,13 @@ describe('tax policies', () => {
     expect(v2.status).toBe(201);
     expect(v2.body).toMatchObject({ version: 2, status: 'DRAFT', name: 'India GST 2027', slabs: p1.slabs });
     // Starts before v1 → OVERLAP.
-    expect((await publish(ADMIN_A, v2.body)).body.error.details).toMatchObject({ reason: 'OVERLAP' });
+    expect(refused(await publish(ADMIN_A, v2.body), 409).details).toMatchObject({ reason: 'OVERLAP' });
     const past = await update(
       ADMIN_A,
       v2.body,
       content(india({ name: 'x', effectiveFromUtc: BACKDATED, slabs: p1.slabs })),
     );
-    expect((await publish(ADMIN_A, past.body)).body.error.details).toMatchObject({ reason: 'BACKDATED' });
+    expect(refused(await publish(ADMIN_A, past.body), 409).details).toMatchObject({ reason: 'BACKDATED' });
     const from = future(30);
     const later = await update(
       ADMIN_A,
@@ -283,7 +283,7 @@ describe('tax policies', () => {
       { type: 'MISSING_FILM_TYPE_RATE', filmType: 'HOLLYWOOD' },
       { type: 'MISSING_FILM_TYPE_RATE', filmType: 'OTHERS' },
     ]);
-    expect((await publish(ADMIN_A, d.body)).body.error.details.reason).toBe('PUBLISH_BLOCKED');
+    expect(refused(await publish(ADMIN_A, d.body), 409).details.reason).toBe('PUBLISH_BLOCKED');
     for (const [body, path] of [
       [india({ components: kerala().components }), 'body.components'],
       [india({ lbet: kerala().lbet }), 'body.lbet.enabled'],
@@ -336,7 +336,7 @@ describe('tax policies', () => {
       content(kerala({ effectiveFromUtc: future(30), dateBasis: 'SALE', components: v2.components })),
     );
     expect(sale.status).toBe(200);
-    expect((await publish(ADMIN_A, sale.body)).body.error.details).toMatchObject({ reason: 'BASIS_CHANGE' });
+    expect(refused(await publish(ADMIN_A, sale.body), 409).details).toMatchObject({ reason: 'BASIS_CHANGE' });
     const show = await update(
       ADMIN_A,
       sale.body,
@@ -412,11 +412,11 @@ describe('show tax rules', () => {
     expect(r1.status).toBe(201);
     expect(r1.body).toMatchObject({ version: 1, amountPaise: 10000, effectiveToUtc: null });
     expect(
-      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BEFORE_V1 })).body.error.details
+      refused(await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BEFORE_V1 }), 409).details
         .reason,
     ).toBe('OVERLAP');
     expect(
-      (await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BACKDATED })).body.error.details
+      refused(await add(ADMIN_A, { cinemaId: 100, amountPaise: 1, effectiveFromUtc: BACKDATED }), 409).details
         .reason,
     ).toBe('BACKDATED');
     const from = future(10);
@@ -613,15 +613,15 @@ describe('simulator', () => {
 describe('unique refusals on policy writes are told apart by constraint (A37, A4.24)', () => {
   const { UniqueConstraintError } = require('sequelize');
   const { policyUniqueError } = require('../src/services/tax.service');
-  const refused = (name) =>
+  const mapped = (name) =>
     policyUniqueError(
       new UniqueConstraintError({ parent: { message: `Violation of UNIQUE KEY constraint '${name}'.` } }),
     );
   test('draft, version race and child rows map to different answers', () => {
-    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
-    expect(refused('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
-    const slab = refused('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
+    expect(mapped('UQ_TaxPolicy_TenantId_Scope_StateId_Draft').details.reason).toBe('DRAFT_EXISTS');
+    expect(mapped('UQ_TaxPolicy_TenantId_Scope_StateId_Version').code).toBe('STALE_WRITE');
+    const slab = mapped('UQ_TaxPolicyGstSlab_TenantId_TaxPolicyId_FromPaise');
     expect([slab.code, slab.details.field]).toEqual(['DUPLICATE', 'slabs']);
-    expect(refused('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
+    expect(mapped('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
   });
 });
