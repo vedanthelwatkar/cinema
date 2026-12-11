@@ -109,8 +109,8 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `PORT` | per service |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
-| `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login |
-| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); never used by a running service |
+| `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login. **Planned** (Week 7, reporting service); not in `@cbp/common/env` yet |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | migrations/seeders only (`cbp_migrator`, DDL rights); Joi-validated by `packages/db/config/config.js` (sequelize-cli) and read by the integration scripts, **not** by `@cbp/common/env`; never used by a running service |
 | `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
 | `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
 | `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |

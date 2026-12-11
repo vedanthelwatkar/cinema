@@ -113,7 +113,7 @@ Let `P` = selling price (paise), GST rate `g` = CGST + SGST bp of the slab conta
    `base = P − (DeductCgst ? cgst) − (DeductSgst ? sgst) − (DeductServiceCharge ? sc.net) − (DeductTmc ? tmc.net) − (DeductCess ? cess.net)`.
    INCLUSIVE: `round(base × rate / (10000 + rate))`. EXCLUSIVE: `round(base × rate / 10000)`.
    Kerala = deduct all five; Tamil Nadu = all but CESS — configuration, not code.
-4. **Net ticket value** = `P − cgst − sgst − Σ component.net − lbet`. Negative → `PRICE_BELOW_CHARGES`
+4. **Net ticket value** = `P − cgst − sgst − Σ component.net − lbet`. Negative → `PRICE_BELOW_CHARGES` (the API answers 422 `UNPROCESSABLE` with that `reason`)
    (the price can't carry its charges; the simulator and price cards show it as a 400).
 5. Breakup: `{ sellingPricePaise, rounding, gst: { cgstBp, sgstBp, cgstPaise, sgstPaise },
    components: [{ type, basis, netPaise, grossPaise, gstPaise }], lbet: { applied, basePaise,
