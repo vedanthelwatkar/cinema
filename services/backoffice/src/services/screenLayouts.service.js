@@ -20,6 +20,7 @@ const {
 } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { LAYOUT_SORT } = require('../validators/screens.validators');
 const { LAYOUT_STATUS } = require('@cbp/common/constants');
 const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { stale, rowVersionOf } = require('../masters/createMasterService');
@@ -126,7 +127,7 @@ function createScreenLayouts(screens) {
       const { rows, count } = await m().ScreenLayout.findAndCountAll({
         where: withTenant(ctx, { ScreenId: screenId }),
         attributes: LAYOUT_ATTRS,
-        ...toFindOptions(query, { version: 'Version', id: 'Id' }),
+        ...toFindOptions(query, LAYOUT_SORT),
       });
       return pageResult(
         rows.map((r) => layoutDto(plain(r))),

@@ -63,13 +63,7 @@ const USER_ATTRS = [
   'CreatedAtUtc',
   'UpdatedAtUtc',
 ];
-const SORT = {
-  name: 'Name',
-  email: 'Email',
-  createdAt: 'CreatedAtUtc',
-  lastLogin: 'LastLoginAtUtc',
-  id: 'Id',
-};
+const { USER_SORT: SORT } = require('../validators/users.validators');
 
 const iso = (v) => (v ? new Date(v).toISOString() : null);
 const fieldError = (path, message, type = 'any.invalid') =>

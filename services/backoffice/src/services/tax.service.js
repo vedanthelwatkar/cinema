@@ -62,8 +62,7 @@ const stale = () =>
 // A published version may not take effect before this (no retroactive tax changes).
 const BACKDATE_GRACE_MS = 5 * 60 * 1000;
 
-const POLICY_SORT = { effectiveFrom: 'EffectiveFromUtc', version: 'Version', name: 'Name', id: 'Id' };
-const RULE_SORT = { effectiveFrom: 'EffectiveFromUtc', id: 'Id' };
+const { POLICY_SORT, RULE_SORT } = require('../validators/tax.validators');
 const POLICY_ATTRS = [
   'Id',
   'Scope',

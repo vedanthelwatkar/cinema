@@ -16,6 +16,7 @@
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
+const { BLOCK_SORT } = require('../validators/screens.validators');
 const { SEAT_STATUS } = require('@cbp/common/constants');
 const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 
@@ -101,7 +102,7 @@ function createSeatBlocks(screens) {
       const { rows, count } = await m().SeatBlock.findAndCountAll({
         where: withTenant(ctx, where),
         attributes: BLOCK_ATTRS,
-        ...toFindOptions(query, { fromUtc: 'FromUtc', createdAt: 'CreatedAtUtc', id: 'Id' }),
+        ...toFindOptions(query, BLOCK_SORT),
       });
       const labels = await labelsOf(ctx, [...new Set(rows.map((r) => Number(r.SeatId)))]);
       return pageResult(

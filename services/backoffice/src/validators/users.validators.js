@@ -7,14 +7,15 @@ const f = require('../masters/fields');
 
 const idParam = { id: f.id().required() };
 const ids = (max) => Joi.array().items(f.id()).max(max).unique().default([]);
-const USER_SORT = {
+// A6.8: the one sort allow-list per resource; the services import these.
+const USER_SORT = Object.freeze({
   name: 'Name',
   email: 'Email',
   createdAt: 'CreatedAtUtc',
   lastLogin: 'LastLoginAtUtc',
   id: 'Id',
-};
-const ROLE_SORT = { name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' };
+});
+const ROLE_SORT = Object.freeze({ name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' });
 const MAX_ROLES = 20;
 const MAX_CINEMAS = 500;
 

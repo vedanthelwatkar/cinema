@@ -17,7 +17,7 @@ const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterServ
 
 const ROLE_ATTRS = ['Id', 'Name', 'IsSystem', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
 const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'];
-const SORT = { name: 'Name', createdAt: 'CreatedAtUtc', id: 'Id' };
+const { ROLE_SORT: SORT } = require('../validators/users.validators');
 
 function permsFromRows(rows) {
   const out = {};
