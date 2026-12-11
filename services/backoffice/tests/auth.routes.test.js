@@ -371,7 +371,7 @@ describe('POST /api/admin/auth/refresh', () => {
     expect(
       (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', `cbp_rt=${RT}`))
         .status,
-    ).toBe(403);    // A71: a suspended tenant's staff cannot refresh either, and nothing is rotated.
+    ).toBe(403); // A71: a suspended tenant's staff cannot refresh either, and nothing is rotated.
     system.findRefreshToken.mockResolvedValueOnce({ ...live, TenantStatus: 'SUSPENDED' });
     const suspended = await request(app)
       .post('/api/admin/auth/refresh')
