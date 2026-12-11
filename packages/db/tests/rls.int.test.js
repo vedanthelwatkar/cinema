@@ -238,7 +238,7 @@ describe('D13 / F3: pre-tenant auth writes for tenant users run under RLS', () =
           { replacements: { b: B.id }, type: QueryTypes.INSERT },
         ),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/block predicate/i); // A6.14: refused by RLS, not some other error
   });
 });
 

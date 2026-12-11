@@ -16,14 +16,17 @@ describe('env', () => {
     expect(() => loadEnv([parts.base, parts.db], { PORT: 'abc' })).toThrow(
       /Invalid environment configuration/,
     );
+    // A6.14: no try/catch that passes when nothing throws.
+    let err;
     try {
       loadEnv([parts.base, parts.db], { PORT: 'abc' });
-    } catch (err) {
-      expect(err.code).toBe('INVALID_ENV');
-      expect(err.message).toMatch(/PORT/);
-      expect(err.message).toMatch(/DB_HOST/);
-      expect(err.message).toMatch(/DB_PASSWORD/);
+    } catch (e) {
+      err = e;
     }
+    expect(err).toMatchObject({ code: 'INVALID_ENV' });
+    expect(err.message).toMatch(/PORT/);
+    expect(err.message).toMatch(/DB_HOST/);
+    expect(err.message).toMatch(/DB_PASSWORD/);
   });
 
   test('production forbids a wildcard CORS origin and requires the encryption key', () => {

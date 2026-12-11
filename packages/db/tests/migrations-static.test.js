@@ -78,7 +78,7 @@ describe('migrations: conventions', () => {
     expect(typeof m.down).toBe('function');
   });
 
-  test('timestamps are unique and ordered', () => {
+  test('timestamps are unique (files run in stamp order because they sort by it)', () => {
     const stamps = files.map((f) => f.slice(0, 12));
     expect(new Set(stamps).size).toBe(stamps.length);
   });

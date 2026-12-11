@@ -134,7 +134,7 @@ test('401 without a token; 403 without Masters:edit; 403 for a platform admin (n
   ).toBe(403);
 });
 
-test('tenant B referencing tenant A upload path → 404; traversal and malformed paths → 404 / null', async () => {
+test('assertOwnUploadPath: tenant B naming tenant A’s stored path → 404; wrong entity, traversal and malformed paths → 404 / null', async () => {
   const res = await request(app)
     .post(URL)
     .set('Authorization', bearer(ADMIN_A))

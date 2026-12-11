@@ -68,10 +68,22 @@ test('two admins deactivating each other at once: exactly one wins, one active a
   expect(n).toBe(1);
 });
 
-test('list filters by role and cinema page correctly over the semi-joins; tenant B sees none of A', async () => {
+test('the role filter and status/search filters page over the semi-joins; tenant B sees none of A', async () => {
   const viewer = await staff(B, 'report_viewer', 'viewer');
-  const admins = await as(B.auth, request(app).get('/api/admin/users').query({ roleId: 999999 }));
-  expect(admins.body.items).toEqual([]);
+  const none = await as(B.auth, request(app).get('/api/admin/users').query({ roleId: 999999 }));
+  expect(none.status).toBe(200);
+  expect(none.body.items).toEqual([]);
+  // A6.14: a real role id returns exactly its holders, counted over the semi-join.
+  const [role] = await withSystemContext('test:role-id', () =>
+    sql("SELECT Id FROM dbo.Role WHERE TenantId = :t AND Name = 'report_viewer' AND IsSystem = 1", {
+      t: B.id,
+    }),
+  );
+  const viewers = await as(
+    B.auth,
+    request(app).get('/api/admin/users').query({ roleId: role.Id, pageSize: 1 }),
+  );
+  expect(viewers.body).toMatchObject({ total: 1, items: [{ id: viewer.id }] });
   const all = await as(B.auth, request(app).get('/api/admin/users').query({ pageSize: 1 }));
   expect(all.body.total).toBe(2);
   expect(all.body.items).toHaveLength(1);
