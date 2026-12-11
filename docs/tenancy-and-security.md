@@ -9,7 +9,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Principal | How it authenticates | Tenant comes from |
 | --- | --- | --- |
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
-| Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts on a tenant only through `/platform/tenants/:id/*` |
+| Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts only through `/api/admin/platform/*`: tenants (create, list, get) and the global masters |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
 | Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |

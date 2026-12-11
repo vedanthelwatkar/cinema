@@ -52,17 +52,18 @@ Node processes must **not** be reachable directly — only through the proxy
 that needs to change it calls the owner's **service module** (shared code in-process,
 not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confirm.
 
-To make that possible, the booking business logic lives in
+To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
-`services/booking` and `services/partner`. Keep HTTP concerns out of it.
+`services/booking` and `services/partner`. Keep HTTP concerns out of it. Today the package is an
+empty placeholder (no `src`, marked `empty` in the coverage thresholds); its code lands in Week 4.
 
 ## Packages
 
 | Package | Contents |
 | --- | --- |
-| `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT), views for reporting |
+| `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
-| `@cbp/booking-core` | availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
+| `@cbp/booking-core` | **Week 4, not built yet:** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup. Unit-tested heavily |
 
 ## Background jobs
