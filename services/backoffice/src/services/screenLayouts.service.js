@@ -317,8 +317,11 @@ function createScreenLayouts(screens) {
   async function discard(ctx, screenId, { rowVersion }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
-      // Update lock on the layout first, as saveDraft and publish take it, then the seats: the
-      // same order everywhere, so a discard racing a save can't deadlock (R8).
+      // Layout row first, then its seats: the order every layout write follows, so a discard
+      // racing a save or a publish can't deadlock (R8, A6.11). saveDraft and discard read the
+      // draft with LOCK.UPDATE; publish reads it plainly but its first statements are UPDATEs that
+      // X-lock the layout rows, and its only seat read (the labels for ACTIVE_BLOCKS) is a plain
+      // snapshot read that takes no lock, so it never holds a seat while waiting on a layout.
       const draft = await draftOf(ctx, screenId, LOCK.UPDATE);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();

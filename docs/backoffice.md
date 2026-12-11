@@ -195,7 +195,7 @@ out of scope = 404), D42.
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
-  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, the same order as save and publish, so the two can't deadlock); `GET /:id/layouts`
+  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
   lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.
