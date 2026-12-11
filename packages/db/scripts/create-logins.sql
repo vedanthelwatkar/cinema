@@ -56,6 +56,8 @@ IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'cbp_system')
 BEGIN
   ALTER ROLE db_datareader ADD MEMBER cbp_system;
   ALTER ROLE db_datawriter ADD MEMBER cbp_system;
+  -- Same EXECUTE scope as cbp_app; re-running narrows older, wider grants.
+  REVOKE EXECUTE TO cbp_system;
   GRANT EXECUTE ON SCHEMA::dbo TO cbp_system;
 END
 GO

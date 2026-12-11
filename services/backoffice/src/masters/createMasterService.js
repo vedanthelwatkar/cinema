@@ -11,6 +11,7 @@
 // holds the X lock) and read children with LOCK.COMMITTED; a hit throws and rolls back.
 const {
   withTransaction,
+  // tenancy-check: allow imported for global masters only (platform admins, checked where it is called)
   withSystemContext,
   withTenant,
   getModels,

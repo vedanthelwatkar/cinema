@@ -228,6 +228,7 @@ async function main() {
       const keys = x.keys.map((k) => `${br(k.col)}${k.desc ? ' DESC' : ''}`).join(', ');
       let s = `CREATE ${x.is_unique ? 'UNIQUE ' : ''}${x.kind} INDEX ${br(x.name)} ON ${full(t.sch, t.tbl)} (${keys})`;
       if (x.includes.length) s += ` INCLUDE (${x.includes.map(br).join(', ')})`;
+      // eslint-disable-next-line no-restricted-syntax -- DDL text written to db/backup/schema.sql, never executed here
       if (x.filter) s += ` WHERE ${x.filter}`;
       out.push(`${s};`);
     }

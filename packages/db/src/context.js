@@ -69,6 +69,7 @@ async function run(scope, fn) {
   // D51: system scopes run on the system login's pool (the only service login whose Bypass counts).
   const db = scope.system ? state.systemSequelize() : state.sequelize();
   const result = await db.transaction(async (t) => {
+    // eslint-disable-next-line no-restricted-syntax -- the scope's after-commit callback list, not Sequelize's hooks option
     namespace.set('dbScope', Object.freeze({ ...scope, transaction: t, hooks }));
     let result;
     try {

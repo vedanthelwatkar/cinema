@@ -6,6 +6,8 @@ const prettier = require('eslint-config-prettier');
 // SQL must never be built from strings (docs/database.md → Querying rules #4): a template literal
 // with expressions, string concatenation, or a tagged template passed to `.query(` fails lint.
 const SQL_START = '/^\\s*(SELECT|INSERT|UPDATE|DELETE|MERGE|EXEC)\\s/i';
+// Clause fragments appended to a query (` AND Title LIKE …`), upper case only so prose doesn't match.
+const SQL_CLAUSE = '/^\\s*(FROM|WHERE|AND|OR|SET|VALUES|JOIN|ORDER BY|GROUP BY|HAVING)\\s/';
 const noStringSql = [
   'error',
   {
@@ -29,13 +31,13 @@ const noStringSql = [
     message: 'No SQL built by string concatenation: use replacements/bind.',
   },
   {
-    selector: "CallExpression[callee.property.name='literal'][arguments.0.type!='Literal']",
+    selector:
+      "CallExpression:matches([callee.property.name='literal'], [callee.name='literal'])[arguments.0.type!='Literal']",
     message: 'Sequelize.literal() only with a constant string; values go through replacements/bind.',
   },
   // Paths that skip the tenant guard hooks (packages/db/src/tenantGuard.js).
   {
-    selector:
-      "Property[shorthand=false]:matches([key.name='hooks'], [key.value='hooks']):not([value.value=true])",
+    selector: "Property:matches([key.name='hooks'], [key.value='hooks']):not([value.value=true])",
     message: '`hooks` other than true skips the tenant guard. Not allowed.',
   },
   {
@@ -45,12 +47,17 @@ const noStringSql = [
   },
   {
     selector:
-      "CallExpression[callee.property.name='scope']:matches([arguments.length=0], [arguments.0.type='Literal'][arguments.0.raw='null'])",
-    message: 'scope() / scope(null) drop the default scope (secret columns) like unscoped(). Not allowed.',
+      "CallExpression[callee.property.name='scope']:matches([arguments.length=0], [arguments.0.raw='null'], [arguments.0.raw='false'], [arguments.0.raw='0'], [arguments.0.raw=\"''\"], [arguments.0.raw='\"\"'], [arguments.0.type='Identifier'][arguments.0.name='undefined'], [arguments.0.type='ArrayExpression'][arguments.0.elements.length=0])",
+    message:
+      'scope() with no scope (none, null, false, 0, empty string or empty array) drops the default scope (secret columns) like unscoped(). Not allowed.',
   },
   {
-    selector: "Property:matches([key.name='truncate'], [key.value='truncate'])[value.value=true]",
-    message: "`truncate: true` deletes every tenant's rows and skips the guard. Not allowed.",
+    selector: "Property:matches([key.name='truncate'], [key.value='truncate']):not([value.value=false])",
+    message: "`truncate` deletes every tenant's rows and skips the guard. Not allowed.",
+  },
+  {
+    selector: "CallExpression[callee.property.name='truncate']",
+    message: "Model.truncate() deletes every tenant's rows and skips the guard. Not allowed.",
   },
 ];
 
@@ -60,12 +67,17 @@ const noStringSql = [
 // to the rules above, so a line is reported once.
 const noSqlAnywhere = [
   {
-    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query'], TaggedTemplateExpression) > TemplateLiteral[expressions.length>0] > TemplateElement:first-child[value.raw=${SQL_START}]`,
+    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query'], TaggedTemplateExpression) > TemplateLiteral[expressions.length>0] > TemplateElement:first-child:matches([value.raw=${SQL_START}], [value.raw=${SQL_CLAUSE}])`,
     message: 'No SQL built from template literals: use replacements/bind.',
   },
   {
-    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query']) > BinaryExpression[operator='+'][left.type='Literal'][left.value=${SQL_START}][right.type!='Literal']`,
+    selector: `:not(CallExpression[callee.property.name='query'], CallExpression[callee.name='query']) > BinaryExpression[operator='+'][left.type='Literal']:matches([left.value=${SQL_START}], [left.value=${SQL_CLAUSE}])[right.type!='Literal']`,
     message: 'No SQL built by string concatenation: use replacements/bind.',
+  },
+  {
+    // sql += ' AND x = ' + v / sql += `…${v}`: appending a dynamic piece to a query string.
+    selector: `AssignmentExpression[operator='+=']:matches([right.type='BinaryExpression'], [right.type='TemplateLiteral'][right.expressions.length>0], [right.type='Identifier'])[left.name=/sql|query|where/i]`,
+    message: 'No SQL built by appending (+=) dynamic pieces: use replacements/bind.',
   },
 ];
 
