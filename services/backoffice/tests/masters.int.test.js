@@ -136,7 +136,7 @@ describe('global masters', () => {
       .set('Authorization', platform)
       .send({ name: `Genre ${Date.now()}`, sortOrder: 99 });
     expect(genre.status).toBe(201);
-    const audited = (q) =>
+    const audited = () =>
       sql(
         "SELECT TenantId FROM dbo.AuditLog WHERE Entity = 'Genre' AND EntityId = :id AND Action = 'MASTER_CREATED'",
         { id: String(genre.body.id) },
