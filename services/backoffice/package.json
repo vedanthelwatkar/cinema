@@ -10,6 +10,9 @@
     "platform:create-admin": "node scripts/create-platform-admin.js"
   },
   "dependencies": {
-    "@cbp/tax": "*"
+    "@cbp/common": "*",
+    "@cbp/db": "*",
+    "@cbp/tax": "*",
+    "joi": "^18.3.2"
   }
 }

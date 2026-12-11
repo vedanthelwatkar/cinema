@@ -9,5 +9,8 @@
     "gen:spec": "node ../../scripts/gen-spec.js booking",
     "worker": "node src/worker.js"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@cbp/common": "*",
+    "@cbp/db": "*"
+  }
 }
