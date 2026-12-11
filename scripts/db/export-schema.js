@@ -193,7 +193,11 @@ async function main() {
   if (db.si) out.push('ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;');
   go();
   for (const s of userSchemas) {
-    out.push(`IF SCHEMA_ID(N'${s.name}') IS NULL EXEC(N'CREATE SCHEMA ${br(s.name)} AUTHORIZATION [dbo]');`);
+    // Quotes doubled: the name sits in an N'' literal, and the CREATE inside EXEC(N'…') (A107).
+    const lit = (v) => String(v).replace(/'/g, "''");
+    out.push(
+      `IF SCHEMA_ID(N'${lit(s.name)}') IS NULL EXEC(N'CREATE SCHEMA ${lit(br(s.name))} AUTHORIZATION [dbo]');`,
+    );
     go();
   }
   for (const m of modules) {
@@ -300,7 +304,7 @@ async function main() {
       d.push('', '  indexes {');
       for (const x of idx) {
         const cols2 = x.keys.map((k) => k.col);
-        const settings = [`name: '${x.name}'`];
+        const settings = [`name: '${dq(x.name)}'`];
         if (x.pk) settings.unshift('pk');
         else if (x.is_unique) settings.unshift('unique');
         const notes = [];
