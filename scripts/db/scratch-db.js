@@ -5,22 +5,20 @@
 //   node scripts/db/scratch-db.js create <name>   CREATE DATABASE + packages/db/scripts/create-logins.sql
 //   node scripts/db/scratch-db.js drop <name>
 // Connects as DB_ADMIN_USER / DB_ADMIN_PASSWORD (a login allowed to create databases) on DB_HOST:DB_PORT.
+// Refuses names not ending in _pipe / _scratch and hosts other than this machine (scripts/db/guards.js).
 // Existing logins are reused; only the database users are created in the new database.
 const fs = require('node:fs');
 const path = require('node:path');
 const { Sequelize } = require('sequelize');
 
+const { scratchDbProblems, encryptOption } = require('./guards');
+
 const [action, name] = process.argv.slice(2);
-if (!['create', 'drop'].includes(action) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name || '')) {
-  console.error('usage: scratch-db.js create|drop <database-name>');
-  process.exit(2);
-}
 const env = process.env;
-for (const k of ['DB_HOST', 'DB_ADMIN_USER', 'DB_ADMIN_PASSWORD']) {
-  if (!env[k]) {
-    console.error(`${k} is not set (see .env.integration.example)`);
-    process.exit(2);
-  }
+const problems = scratchDbProblems(action, name, env);
+if (problems.length) {
+  console.error(`usage: scratch-db.js create|drop <name>_pipe|<name>_scratch\n- ${problems.join('\n- ')}`);
+  process.exit(2);
 }
 
 // The name is a bound parameter quoted by SQL Server itself (QUOTENAME); no SQL is built in JS.
@@ -40,7 +38,7 @@ function connect(database) {
     logging: false,
     dialectOptions: {
       options: {
-        encrypt: env.DB_ENCRYPT === 'true',
+        encrypt: encryptOption(env),
         trustServerCertificate: env.DB_TRUST_SERVER_CERTIFICATE === 'true',
       },
     },
