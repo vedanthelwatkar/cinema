@@ -68,9 +68,40 @@
           "error": {
             "properties": {
               "code": {
+                "enum": [
+                  "VALIDATION_ERROR",
+                  "UNAUTHENTICATED",
+                  "FORBIDDEN",
+                  "ACCOUNT_INACTIVE",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "STALE_WRITE",
+                  "DUPLICATE",
+                  "IDEMPOTENCY_KEY_REUSED",
+                  "IDEMPOTENCY_IN_PROGRESS",
+                  "IDEMPOTENCY_RESPONSE_UNAVAILABLE",
+                  "IDEMPOTENCY_NOT_FINALISED",
+                  "SEATS_UNAVAILABLE",
+                  "PRICE_MISMATCH",
+                  "SHOW_OVERLAP",
+                  "INSUFFICIENT_STOCK",
+                  "UNPROCESSABLE",
+                  "HOLD_EXPIRED",
+                  "SHOW_NOT_OPEN",
+                  "CANCELLATION_WINDOW_CLOSED",
+                  "VOUCHER_INVALID",
+                  "INVALID_RESET_TOKEN",
+                  "PAYLOAD_TOO_LARGE",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "RATE_LIMITED",
+                  "SERVICE_BUSY",
+                  "INTERNAL"
+                ],
                 "type": "string"
               },
-              "details": {},
+              "details": {
+                "description": "Field errors for VALIDATION_ERROR; otherwise an object, e.g. { reason } for CONFLICT, UNPROCESSABLE and SERVICE_BUSY, { field } for DUPLICATE (docs/api-conventions.md → Errors)"
+              },
               "message": {
                 "type": "string"
               },
