@@ -8,5 +8,8 @@
     "test": "jest",
     "gen:spec": "node ../../scripts/gen-spec.js reporting"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@cbp/common": "*",
+    "@cbp/db": "*"
+  }
 }

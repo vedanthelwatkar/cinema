@@ -90,7 +90,7 @@ async function runBypassed(qi, body) {
   try {
     await run(
       qi,
-      // tenancy-check: allow static migration DDL; body is migration code, never request input
+      // eslint-disable-next-line no-restricted-syntax -- tenancy-check: allow static migration DDL; body is migration code, never request input
       `SET XACT_ABORT ON;
 BEGIN TRY
   BEGIN TRANSACTION;
@@ -184,7 +184,7 @@ async function dropTablesIfEmpty(qi, names) {
     // lock, so a row inserted after the check above still stops the drop.
     await run(
       qi,
-      // tenancy-check: allow static DDL; the table name passes ident() via qualified()
+      // eslint-disable-next-line no-restricted-syntax -- tenancy-check: allow static DDL; the table name passes ident() via qualified()
       `SET XACT_ABORT ON; BEGIN TRANSACTION;
 DECLARE @locked BIGINT; SELECT @locked = COUNT_BIG(*) FROM ${q} WITH (TABLOCKX, HOLDLOCK);
 IF EXISTS (SELECT 1 FROM sys.partitions WHERE object_id = OBJECT_ID(N'${q}') AND index_id IN (0, 1) AND rows > 0)
@@ -249,6 +249,7 @@ async function createTenantTable(qi, name, ddl, column = 'TenantId') {
   // The policy statement is compiled after the CREATE has run (EXEC), so it can name the table.
   await run(
     qi,
+    // eslint-disable-next-line no-restricted-syntax -- tenancy-check: allow static DDL from the migration; the policy SQL comes from tenantRlsSql (catalog names)
     `SET XACT_ABORT ON; BEGIN TRANSACTION; ${ddl} EXEC(N'${rls.replace(/'/g, "''")}'); COMMIT TRANSACTION;`,
   );
 }

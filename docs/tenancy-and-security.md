@@ -289,7 +289,8 @@ check via idempotency, optional IP allow-list, per-key rate limit.
   hosted gateway checkout), gateway secrets, or full request bodies of auth routes.
 - Secrets at rest (gateway keys, partner signing secrets): AES-256-GCM with
   `CREDENTIALS_ENCRYPTION_KEY`; write-only through the API (UI shows "set"/"not set").
-- Dependency hygiene: `npm audit --omit=dev` in CI; lockfile committed; pin majors.
+- Dependency hygiene: `npm audit --audit-level=high` in CI, dev dependencies included; lockfile
+  committed; pin majors.
 
 ## Rate limiting (no Redis)
 

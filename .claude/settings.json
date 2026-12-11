@@ -3,9 +3,31 @@
     "deny": [
       "Read(./.env)",
       "Read(./**/.env)",
+      "Read(./.env.integration)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.production)",
       "Read(./.keys/**)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/*.pfx)",
+      "Read(./**/*.p12)",
+      "Read(./.tools/gh-config/**)",
+      "Bash(cat .env*)",
+      "Bash(cat ./.env*)",
+      "Bash(less .env*)",
+      "Bash(head .env*)",
+      "Bash(tail .env*)",
+      "Bash(printenv*)",
+      "Bash(env)",
+      "Bash(cat .tools/gh-config*)",
+      "Bash(node scripts/db/scratch-db.js drop*)",
       "Bash(npx sequelize-cli db:migrate:undo*)",
-      "Bash(npm run db:migrate:undo*)"
+      "Bash(npx sequelize db:migrate:undo*)",
+      "Bash(node_modules/.bin/sequelize-cli db:migrate:undo*)",
+      "Bash(npm run db:migrate:undo*)",
+      "Bash(npm run migrate:undo*)"
     ]
   }
 }

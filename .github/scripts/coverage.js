@@ -47,7 +47,8 @@ for (const [ws, min] of Object.entries(thresholds)) {
         '--coverageReporters=lcov',
         `--coverageDirectory=${out}`,
       ];
-  const run = spawnSync('npx', args, { cwd: path.join(root, ws), stdio: 'inherit' });
+  // --no: never download a runner that is not installed (A99); -- keeps npm from reading the runner's flags.
+  const run = spawnSync('npx', ['--no', '--', ...args], { cwd: path.join(root, ws), stdio: 'inherit' });
   if (run.status !== 0) {
     failed = true;
     rows.push([ws, 'tests failed', '', '', '']);

@@ -23,3 +23,17 @@ Thumbs.db
 *.bacpac
 *.dacpac
 *.trn
+
+# Local tools (gh and its login) and local-only notes: never in git (also blocked by the files check)
+.tools/
+*.local.md
+*.local.json
+.envrc
+
+# Keystores, local databases and editor swap files
+*.pfx
+*.p12
+*.jks
+*.sqlite
+*.sqlite3
+*.swp

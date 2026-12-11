@@ -271,7 +271,10 @@ describe('A4.1 / D51: Bypass counts only for the system login', () => {
       return row;
     });
     expect(who.n).toBe(2);
-    expect(who.u).not.toBe('cbp_app');
+    // Exactly the configured system login (cbp_system in CI), or the migrator fallback locally.
+    expect(who.u.toLowerCase()).toBe(
+      (process.env.DB_SYSTEM_USER || process.env.DB_MIGRATION_USER).toLowerCase(),
+    );
   });
 });
 

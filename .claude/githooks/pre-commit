@@ -4,41 +4,49 @@
 check_email "Author"    "$(git var GIT_AUTHOR_IDENT    | sed -E 's/.*<([^>]*)>.*/\1/')"
 check_email "Committer" "$(git var GIT_COMMITTER_IDENT | sed -E 's/.*<([^>]*)>.*/\1/')"
 
-mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR)
+# NUL-separated: names with spaces, quotes or non-ASCII bytes arrive as they are, not C-quoted.
+# T (type change, e.g. symlink → file) counts as a change.
+mapfile -d '' -t STAGED < <(git diff --cached --name-only -z --diff-filter=ACMRT)
 [ "${#STAGED[@]}" -eq 0 ] && exit 0
+names="$(other_names_regex)" || exit 1
 
-# 1. Files that must never be committed.
+# 1. Files that must never be committed, and file names that give away what they must not.
 for f in "${STAGED[@]}"; do
   base="${f##*/}"
   case "$base" in
     *.example) ;;
-    .env|.env.*)                     fail "Staged env file: $f" ;;
+    .env|.env.*|.envrc)              fail "Staged env file: $f" ;;
   esac
   case "$f" in
     .claude/progress/*)              fail "Staged local progress log: $f" ;;
+    .claude/reviews/*)               fail "Staged local review report: $f" ;;
     .claude/settings.local.json)     fail "Staged local settings: $f" ;;
-    *.local.md)                      fail "Staged local-only file: $f" ;;
-    .keys/*|*.pem|*.key|*.pfx|*.p12) fail "Staged key/certificate file: $f" ;;
+    .tools/*)                        fail "Staged local tools folder: $f" ;;
+    *.local.md|*.local.json)         fail "Staged local-only file: $f" ;;
+    .keys/*|*/.keys/*|*.pem|*.key|*.pfx|*.p12|*.jks) fail "Staged key/certificate file: $f" ;;
+    *.bak|*.bacpac|*.dacpac|*.trn|*.mdf|*.ldf|*.sqlite|*.sqlite3) fail "Staged database file or backup: $f" ;;
   esac
+  case "$f" in
+    CLAUDE.md|.claude/*) ;;
+    *) matches "$TOOL_WORDS" "$f" && fail "File name mentions the coding tooling: $f" ;;
+  esac
+  matches "$names" "$f" && fail "File name names another employer/client: $f"
 done
 
 # 2. Private keys in content (binaries too).
-hits="$(git grep --cached -a -l -E -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -- "${STAGED[@]}" 2>/dev/null)"
+hits="$(git_grep_files '-----BEGIN [A-Z ]*PRIVATE KEY-----' "${STAGED[@]}")" || exit 1
 [ -n "$hits" ] && fail "Private key material in: $hits"
 
 # 3. Tooling mentions outside CLAUDE.md and .claude/ (binaries too).
 OUTSIDE=(); for f in "${STAGED[@]}"; do case "$f" in CLAUDE.md|.claude/*) ;; *) OUTSIDE+=("$f");; esac; done
 if [ "${#OUTSIDE[@]}" -gt 0 ]; then
-  hits="$(git grep --cached -a -i -l -E "$TOOL_WORDS" -- "${OUTSIDE[@]}" 2>/dev/null)"
+  hits="$(git_grep_files "$TOOL_WORDS" "${OUTSIDE[@]}")" || exit 1
   [ -n "$hits" ] && fail "Tooling mention in committed file(s) outside CLAUDE.md/.claude/:
 $hits"
 fi
 
 # 4. Other employers'/clients' names anywhere (names come from the local-only file).
-names="$(other_names_regex)"
-if [ -n "$names" ]; then
-  hits="$(git grep --cached -a -i -l -E "$names" -- "${STAGED[@]}" 2>/dev/null)"
-  [ -n "$hits" ] && fail "Another employer/client is named in:
+hits="$(git_grep_files "$names" "${STAGED[@]}")" || exit 1
+[ -n "$hits" ] && fail "Another employer/client is named in:
 $hits"
-fi
 exit 0

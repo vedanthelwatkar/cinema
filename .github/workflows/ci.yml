@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to a PR cancels its older run; master runs always finish (A105).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 env:
   NODE_VERSION: '22'
@@ -24,16 +25,6 @@ env:
 
 jobs:
   # ───────────────────────────── stage: checks ─────────────────────────────
-  detect:
-    name: 'checks: detect app'
-    runs-on: ubuntu-latest
-    outputs:
-      app: ${{ steps.d.outputs.app }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: d
-        run: echo "app=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
   access:
     name: 'checks: allowed accounts & emails only'
     runs-on: ubuntu-latest
@@ -73,6 +64,8 @@ jobs:
           HYGIENE_PATTERN_ALL_FILES: ${{ vars.HYGIENE_PATTERN_ALL_FILES }}
           TOOLING_PATHS: ${{ vars.TOOLING_PATHS }}
           BRANCH: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           git fetch --no-tags origin master
           bash .github/scripts/hygiene.sh "$(git merge-base origin/master HEAD)" HEAD "$BRANCH"
@@ -122,8 +115,6 @@ jobs:
 
   lint:
     name: 'checks: lint & format'
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,9 +145,9 @@ jobs:
           elif [ "$EVENT" = "push" ] && [ "$BEFORE" != "$Z" ]; then
             RANGE="$BEFORE..$SHA"
           else
-            RANGE="-1 $SHA"
+            RANGE="$SHA" # manual run or first push: the whole history, never only the tip (A106)
           fi
-          GL="docker run --rm -v $PWD:/repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=* ghcr.io/gitleaks/gitleaks:v8.30.1"
+          GL="docker run --rm -v $PWD:/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=* ghcr.io/gitleaks/gitleaks:v8.30.1"
           echo "Commits: $RANGE"
           $GL git /repo --log-opts="$RANGE" --redact --verbose --no-banner --exit-code 1
           echo "Current files"
@@ -164,34 +155,29 @@ jobs:
 
   dependencies:
     name: 'security: dependency audit'
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '${{ env.NODE_VERSION }}' }
-      - name: npm audit (production dependencies, high and critical)
-        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (all dependencies, build and codegen tools included; high and critical)
+        run: npm audit --audit-level=high
 
   sast:
     name: 'security: static analysis'
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: semgrep (JavaScript, Node.js, OWASP Top 10; ERROR severity fails)
+      - name: semgrep (JavaScript, Node.js, OWASP Top 10; ERROR and WARNING fail; tuning in D69)
         run: |
-          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.188.0 \
+          docker run --rm -v "$PWD:/src:ro" -w /src semgrep/semgrep:1.188.0 \
             semgrep scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
-            --severity ERROR --error --metrics off \
+            --severity ERROR --severity WARNING --error --metrics off \
+            --exclude-rule ajinabraham.njsscan.dos.regex_dos.regex_dos \
             --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**'
 
   tenancy:
     name: 'security: tenancy rules'
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,8 +189,7 @@ jobs:
   # ───────────────────────────── stage: test ───────────────────────────────
   unit:
     name: 'test: unit + coverage'
-    needs: [detect, lint]
-    if: needs.detect.outputs.app == 'true'
+    needs: [lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,8 +198,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Backend unit tests with coverage thresholds
         run: node .github/scripts/coverage.js
-      - name: Frontend unit tests
-        run: npm test -w apps/admin --if-present
+      - name: Customer app unit tests (apps/admin runs above, with coverage; apps/web has none until Week 5)
+        run: npm test -w apps/web --if-present
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -224,8 +209,7 @@ jobs:
 
   frontend:
     name: 'test: frontend typecheck & build'
-    needs: [detect, lint]
-    if: needs.detect.outputs.app == 'true'
+    needs: [lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -237,8 +221,7 @@ jobs:
 
   api-drift:
     name: 'test: API spec & clients up to date'
-    needs: [detect, lint]
-    if: needs.detect.outputs.app == 'true'
+    needs: [lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,8 +231,9 @@ jobs:
       - run: npm run gen:spec && npm run gen:api
       - name: Generated files must match what is committed
         run: |
-          if ! git diff --quiet; then
-            git diff --stat
+          changed="$(git status --porcelain)"
+          if [ -n "$changed" ]; then
+            printf '%s\n' "$changed"
             echo "::error::OpenAPI specs or generated clients are stale or hand-edited. Run 'npm run gen:spec && npm run gen:api' and commit."
             exit 1
           fi
@@ -257,8 +241,7 @@ jobs:
   # ───────────────────────────── stage: integration ────────────────────────
   integration:
     name: 'integration: SQL Server, RLS, migrations'
-    needs: [detect, unit, tenancy]
-    if: needs.detect.outputs.app == 'true'
+    needs: [unit, tenancy]
     runs-on: ubuntu-latest
     services:
       mssql:
@@ -281,6 +264,8 @@ jobs:
       DB_PASSWORD: Ci_App_Passw0rd!
       DB_MIGRATION_USER: cbp_migrator
       DB_MIGRATION_PASSWORD: Ci_Mig_Passw0rd!
+      DB_SYSTEM_USER: cbp_system
+      DB_SYSTEM_PASSWORD: Ci_Sys_Passw0rd!
       DB_ENCRYPT: 'false'
       DB_TRUST_SERVER_CERTIFICATE: 'true'
     steps:
@@ -298,6 +283,7 @@ jobs:
               -e "s/<strong-password-app>/$DB_PASSWORD/" \
               -e "s/<strong-password-migrator>/$DB_MIGRATION_PASSWORD/" \
               -e "s/<strong-password-reporting>/Ci_Rep_Passw0rd!/" \
+              -e "s/<strong-password-system>/$DB_SYSTEM_PASSWORD/" \
               packages/db/scripts/create-logins.sql > /tmp/create-logins.sql
           docker cp /tmp/create-logins.sql "$C:/tmp/create-logins.sql"
           $SQL -v DbName="$DB_NAME" -i /tmp/create-logins.sql
@@ -307,11 +293,14 @@ jobs:
         run: |
           npm run db:migrate | tee /tmp/migrate2.log
           if grep -q ': migrating' /tmp/migrate2.log; then echo "::error::Second migration run was not a no-op"; exit 1; fi
+      - name: Seed platform master data, twice (must be re-runnable)
+        run: npm run db:seed && npm run db:seed
       - name: Schema files match the migrations (db/schema.dbml, db/backup/schema.sql)
         run: |
           npm run db:export
-          if ! git diff --quiet -- db/; then
-            git diff --stat -- db/
+          changed="$(git status --porcelain -- db/)"
+          if [ -n "$changed" ]; then
+            printf '%s\n' "$changed"
             echo "::error::db/ is out of date with the migrations. Run 'npm run db:migrate && npm run db:export' and commit."
             exit 1
           fi
@@ -324,7 +313,6 @@ jobs:
     if: always()
     needs:
       [
-        detect,
         access,
         docs,
         hygiene,
@@ -342,11 +330,18 @@ jobs:
       ]
     runs-on: ubuntu-latest
     steps:
-      - name: Every job succeeded (or was skipped because it does not apply)
+      - name: Every job succeeded (only the PR-only checks may be skipped, and only on a push to master)
         env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          if echo "$NEEDS" | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null; then
-            echo "::error::Pipeline failed"; exit 1
+          # A skipped job counts as a failure (A8.2): a job that does not run has not passed. A manual
+          # run skips the PR-only checks too, so it can never turn a PR's commit green.
+          if ! echo "$NEEDS" | jq -e --arg ev "$EVENT" '
+                to_entries
+                | all(.value.result == "success"
+                      or (.value.result == "skipped" and $ev == "push"
+                          and (.key | IN("hygiene", "files", "rebase", "docs"))))' > /dev/null; then
+            echo "::error::Pipeline failed: every job must succeed"; exit 1
           fi

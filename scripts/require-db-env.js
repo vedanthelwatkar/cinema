@@ -26,3 +26,8 @@ if (missing.length) {
   );
   process.exit(1);
 }
+const problem = require('./db/guards').integrationDbProblem(process.env);
+if (problem) {
+  console.error(`\nIntegration tests NOT run: ${problem}\n`);
+  process.exit(1);
+}

@@ -22,10 +22,12 @@ whichever is wrong in the same change — don't leave drift.
   Claude / Claude Code / Anthropic. `CLAUDE.md` and `.claude/` (skills, agents, rules,
   settings.json) are tracked on purpose, so the tooling comes with every clone;
   `.claude/progress/`, `.claude/settings.local.json` and `.claude/rules/*.local.md` stay
-  local (excluded via `.git/info/exclude`). Outside `CLAUDE.md` and `.claude/`, no
+  local (`.claude/.gitignore`, repeated in `.git/info/exclude`). Outside `CLAUDE.md` and `.claude/`, no
   committed file mentions Claude or Anthropic.
-- After cloning: `git config core.hooksPath .claude/githooks` and recreate
-  `.claude/rules/other-work-isolation.local.md` (local only). Never bypass the hooks with
+- After cloning: `npm install` enables the hooks (prepare script; by hand:
+  `git config core.hooksPath .claude/githooks`). Recreate
+  `.claude/rules/other-work-isolation.local.md` (local only): the hooks refuse to run without it.
+  Never bypass the hooks with
   `--no-verify`; if a hook blocks you, fix the cause or ask.
 
 ## What this is
