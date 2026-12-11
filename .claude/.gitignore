@@ -1,0 +1,6 @@
+# Local only, never committed (.claude/rules/commits.md). Listed here, not in the root .gitignore,
+# because only CLAUDE.md and .claude/ may name this folder. .git/info/exclude repeats them.
+progress/
+reviews/
+settings.local.json
+rules/*.local.md
