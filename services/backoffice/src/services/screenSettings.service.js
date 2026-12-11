@@ -3,12 +3,10 @@
 // tabs, D37): supported movie formats (ScreenFormat) and online seat rules (OnlineSeatRule).
 // Cinema scope applies through screens.findById / touch (out of scope → 404).
 const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
+const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { CHANNEL_TYPES } = require('@cbp/common/constants');
-const { ValidationError } = require('@cbp/common/errors');
 const { rowVersionOf } = require('../masters/createMasterService');
-
-const invalid = (details) => new ValidationError('Request validation failed.', details);
 
 /** @param {ReturnType<import('../masters/createMasterService').createMasterService>} screens */
 function createScreenSettings(screens) {

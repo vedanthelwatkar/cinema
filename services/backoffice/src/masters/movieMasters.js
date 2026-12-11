@@ -6,15 +6,13 @@
 // RowVersion. TrailerUrl is read-only here: the media tab owns it (a master PUT is whole-record,
 // D39d, and would otherwise clear it).
 const Joi = require('joi');
+const { fieldError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { MODULES, FILM_TYPES } = require('@cbp/common/constants');
-const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const { assertOwnImage } = require('./companyMasters');
 const f = require('./fields');
 
-const fail = (path, message, type = 'any.invalid') =>
-  new ValidationError('Request validation failed.', [{ path, message, type }]);
 const codeField = () => ({ column: 'Code', schema: f.code(20), required: true, search: true, sort: true });
 
 /**
@@ -56,7 +54,7 @@ function usedByActiveMovie(table, column, label) {
 async function distributorRules(ctx, input, { op }) {
   if (op !== 'create' && op !== 'update') return;
   if (!input.gstin) return;
-  if (!india.isGstin(input.gstin)) throw fail('body.gstin', 'must be a valid 15-character GSTIN');
+  if (!india.isGstin(input.gstin)) throw fieldError('body.gstin', 'must be a valid 15-character GSTIN');
   if (input.stateId === null || input.stateId === undefined) return;
   // Same rule as company and cinema GSTINs: the first two digits are the state's GST code.
   const { getModels } = require('@cbp/db');
@@ -65,7 +63,7 @@ async function distributorRules(ctx, input, { op }) {
     attributes: ['Id', 'GstStateCode'],
   });
   if (state && india.gstinStateCode(input.gstin) !== state.GstStateCode)
-    throw fail(
+    throw fieldError(
       'body.gstin',
       `must start with the state's GST code (${state.GstStateCode || 'none set'})`,
       'gstin.state',

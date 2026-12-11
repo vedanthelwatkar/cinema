@@ -9,15 +9,14 @@
 // must be active; tenant refs are read WITH HOLDLOCK so they can't be deactivated under us
 // (D40); refs already on the movie stay even if since deactivated (like screen formats).
 const { withTenant, getModels, Op, LOCK, inCinemaScope, cinemaScope } = require('@cbp/db');
+const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
-const { ValidationError } = require('@cbp/common/errors');
 const { MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
 const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
 const { rowVersionOf } = require('../masters/createMasterService');
 const { MAX_STILLS } = require('../validators/movies.validators');
 
-const invalid = (details) => new ValidationError('Request validation failed.', details);
 const detail = (path, message, type = 'ref.invalid') => ({ path, message, type });
 
 /** @param {ReturnType<import('../masters/createMasterService').createMasterService>} movies */

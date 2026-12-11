@@ -14,6 +14,7 @@
 // (listing them) and to flip affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE.
 // Neither table exists yet; see the TODOs below and the test.todo in seatBlocks.routes.test.js.
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
+const { isoOrNull } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { BLOCK_SORT } = require('../validators/screens.validators');
@@ -55,7 +56,6 @@ INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldS
 SELECT :tenantId, :screenId, i.SeatId, i.Id, 'AVAILABLE', 'BLOCKED', :reason, :note, :userId FROM @ins AS i;
 SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
 
-const iso = (v) => (v ? new Date(v).toISOString() : null);
 // A block may start a little in the past (the seat broke this morning), never long ago.
 const MAX_BACKDATE_MS = 24 * 60 * 60 * 1000;
 
@@ -66,11 +66,11 @@ function blockDto(r, label) {
     seatId: Number(r.SeatId),
     seatLabel: label || null,
     reason: r.Reason,
-    fromUtc: iso(r.FromUtc),
-    toUtc: iso(r.ToUtc),
+    fromUtc: isoOrNull(r.FromUtc),
+    toUtc: isoOrNull(r.ToUtc),
     note: r.Note || null,
-    releasedAtUtc: iso(r.ReleasedAtUtc),
-    createdAtUtc: iso(r.CreatedAtUtc),
+    releasedAtUtc: isoOrNull(r.ReleasedAtUtc),
+    createdAtUtc: isoOrNull(r.CreatedAtUtc),
   };
 }
 
@@ -290,8 +290,8 @@ function createSeatBlocks(screens) {
           screenId,
           seat: labels.get(Number(block.SeatId)) || null,
           reason: block.Reason,
-          fromUtc: iso(block.FromUtc),
-          toUtc: iso(block.ToUtc),
+          fromUtc: isoOrNull(block.FromUtc),
+          toUtc: isoOrNull(block.ToUtc),
         },
         after: { releasedAtUtc: now.toISOString() },
       });
@@ -338,7 +338,7 @@ function createSeatBlocks(screens) {
           reason: r.Reason || null,
           note: r.Note || null,
           byUserId: r.ByUserId || null,
-          atUtc: iso(r.AtUtc),
+          atUtc: isoOrNull(r.AtUtc),
         })),
         pageSize,
         nextCursor: found.length > pageSize ? encodeCursor({ at: last.AtUtc, id: last.Id }) : null,

@@ -9,11 +9,12 @@
 //     with LOCK.HOLD, so they wait), then look for holders with LOCK.COMMITTED (D40).
 // Permissions are returned as { Module: ['delete', 'edit', 'read'] } (same shape as /auth/me).
 const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
+const { staleWrite, NotFoundError, ForbiddenError, ConflictError, CODES } = require('@cbp/common/errors');
+const { escapeLike } = require('@cbp/common/pagination');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { ACTIONS } = require('@cbp/common/constants');
-const { NotFoundError, ForbiddenError, ConflictError, CODES } = require('@cbp/common/errors');
-const { escapeLike, stale, rowVersionOf } = require('../masters/createMasterService');
+const { rowVersionOf } = require('../masters/createMasterService');
 
 const ROLE_ATTRS = ['Id', 'Name', 'IsSystem', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
 const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'];
@@ -129,7 +130,7 @@ function createRolesService() {
       attributes: ['Id'],
     });
     if (mine) throw new ForbiddenError("You can't change a role you hold.");
-    if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(r))) throw stale();
+    if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(r))) throw staleWrite();
     return r;
   }
 
@@ -143,7 +144,7 @@ function createRolesService() {
         returning: ['RowVersion', 'UpdatedAtUtc'],
       },
     );
-    if (n !== 1) throw stale();
+    if (n !== 1) throw staleWrite();
     const out = typeof rows[0].get === 'function' ? rows[0].get({ plain: true }) : rows[0];
     return { RowVersion: out.RowVersion, UpdatedAtUtc: out.UpdatedAtUtc };
   }

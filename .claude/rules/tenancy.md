@@ -3,7 +3,7 @@ paths:
   - services/**/src/services/**
   - services/**/src/routes/**
   - packages/common/src/auth/**
-  - packages/common/src/tenant/**
+  - packages/common/src/http/**
   - packages/db/src/**
 ---
 

@@ -18,24 +18,18 @@ const {
   LOCK,
   UniqueConstraintError,
 } = require('@cbp/db');
-const { audit } = require('@cbp/common/audit');
-const { toFindOptions, pageResult } = require('@cbp/common/pagination');
+const { escapeLike } = require('@cbp/common/pagination');
 const {
+  staleWrite,
   NotFoundError,
   ConflictError,
   ValidationError,
   ForbiddenError,
   CODES,
 } = require('@cbp/common/errors');
+const { audit } = require('@cbp/common/audit');
+const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
-
-/** SQL Server LIKE has no backslash escape: wrap wildcards in brackets. */
-function escapeLike(s) {
-  return s.replace(/[%_[]/g, (c) => `[${c}]`);
-}
-
-const stale = () =>
-  new ConflictError(CODES.STALE_WRITE, 'Someone else changed this record. Reload it and try again.');
 
 function rowVersionOf(row) {
   const r = typeof row.get === 'function' ? row.get({ plain: true }) : row;
@@ -226,7 +220,7 @@ function createMasterService(config) {
         fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
       },
     );
-    if (n !== 1) throw stale();
+    if (n !== 1) throw staleWrite();
   }
 
   async function update(ctx, id, input) {
@@ -241,7 +235,7 @@ function createMasterService(config) {
       return await write(ctx, 'update', async () => {
         const existingRow = await findById(ctx, id);
         const existing = existingRow.get({ plain: true });
-        if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
+        if (!rowVersion.equals(rowVersionOf(existingRow))) throw staleWrite();
         await checkRefs(ctx, input, existing);
         if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'update', existing });
         await casUpdate(ctx, id, rowVersion, config.toColumns(input));
@@ -293,7 +287,7 @@ function createMasterService(config) {
     return write(ctx, op, async () => {
       const existingRow = await findById(ctx, id);
       const existing = existingRow.get({ plain: true });
-      if (!rowVersion.equals(rowVersionOf(existingRow))) throw stale();
+      if (!rowVersion.equals(rowVersionOf(existingRow))) throw staleWrite();
       if (config.beforeWrite) await config.beforeWrite(ctx, {}, { op, existing });
       if (active) await checkCurrentRefs(ctx, existing);
       // Refs read with HOLDLOCK BEFORE the CAS, in the same order a ref's own deactivation
@@ -339,7 +333,7 @@ function createMasterService(config) {
     );
     if (n !== 1) {
       await findById(ctx, id, ['Id']);
-      throw stale();
+      throw staleWrite();
     }
     return rowVersionOf(rows[0]).toString('base64');
   }
@@ -347,4 +341,4 @@ function createMasterService(config) {
   return { config, list, get, create, update, setActive, touch, findById, baseWhere, read, write };
 }
 
-module.exports = { createMasterService, escapeLike, stale, duplicateError, foreignKeyError, rowVersionOf };
+module.exports = { createMasterService, duplicateError, foreignKeyError, rowVersionOf };

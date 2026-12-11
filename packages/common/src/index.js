@@ -1,5 +1,5 @@
 'use strict';
-// Leaf modules only; DB-dependent modules (audit, auth, tenant, idempotency, upload) are
+// Leaf modules only; DB-dependent modules (audit, auth, idempotency, upload) are
 // imported by path, e.g. require('@cbp/common/audit').
 module.exports = {
   ...require('./errors'),

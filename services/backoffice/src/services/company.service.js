@@ -8,14 +8,13 @@
 // through the authenticated, tenant-checked download route. Files dropped from the list are
 // deleted after the commit; a failed delete only logs (orphans: D33).
 const fs = require('fs/promises');
+const { invalid, ConflictError, NotFoundError, CODES } = require('@cbp/common/errors');
 const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { ValidationError, ConflictError, NotFoundError, CODES } = require('@cbp/common/errors');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
 const { dropUnreferencedAfterCommit } = require('../files');
 const india = require('@cbp/common/india');
 
-const bad = (details) => new ValidationError('Request validation failed.', details);
 const b64 = (row) => Buffer.from(row.RowVersion).toString('base64');
 
 const TABS = {
@@ -164,7 +163,7 @@ function createCompanyService(master, { uploadRoot }) {
           type: 'gstin.pan',
         });
     });
-    if (errors.length) throw bad(errors);
+    if (errors.length) throw invalid(errors);
     if (!items.length) return;
     const taken = await CompanyGst.findAll({
       where: withTenant(ctx, {
@@ -175,7 +174,7 @@ function createCompanyService(master, { uploadRoot }) {
     });
     if (taken.length) {
       const used = new Set(taken.map((r) => r.Gstin));
-      throw bad(
+      throw invalid(
         items
           .map((i, n) => [i, n])
           .filter(([i]) => used.has(i.gstin))
@@ -191,7 +190,7 @@ function createCompanyService(master, { uploadRoot }) {
   function checkContacts(items) {
     const primaries = items.map((i, n) => [i, n]).filter(([i]) => i.isPrimary);
     if (primaries.length > 1)
-      throw bad(
+      throw invalid(
         primaries.slice(1).map(([, n]) => ({
           path: `body.items.${n}.isPrimary`,
           message: 'only one contact can be primary',
@@ -244,7 +243,7 @@ function createCompanyService(master, { uploadRoot }) {
           type: 'any.invalid',
         });
     }
-    if (errors.length) throw bad(errors);
+    if (errors.length) throw invalid(errors);
     const fresh = items.filter((i) => !known.has(i.filePath)).map((i) => i.filePath);
     if (!fresh.length) return;
     const taken = await getModels().CompanyDocument.findAll({
@@ -253,7 +252,7 @@ function createCompanyService(master, { uploadRoot }) {
     });
     if (taken.length) {
       const used = new Set(taken.map((r) => r.FilePath));
-      throw bad(
+      throw invalid(
         items
           .map((i, n) => [i, n])
           .filter(([i]) => used.has(i.filePath))
