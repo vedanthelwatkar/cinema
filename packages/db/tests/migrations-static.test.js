@@ -31,9 +31,20 @@ const source = (needle) =>
     'utf8',
   );
 
+// A71: tolerant of [brackets], line breaks, extra spaces and keyword case, so a migration that
+// writes `CONSTRAINT [CK_X]\n  CHECK ( [Col] IN (...))` is still found and compared.
+const checkHead = (name) => `CONSTRAINT\\s+\\[?${name}\\]?\\s+CHECK\\s*\\(`;
+const checkIn = (name) => new RegExp(`${checkHead(name)}\\s*\\[?\\w+\\]?\\s+IN\\s*\\(([^)]*)\\)`, 'i');
+
+/** Values of `CHECK (Col IN ('A', 'B'))` named `name` in one SQL text, or null. */
+function inListOf(name, sql) {
+  const m = checkIn(name).exec(sql);
+  return m ? m[1].split(',').map((x) => x.trim().replace(/^N?'|'$/g, '')) : null;
+}
+
 /** Source of the LAST migration that defines CHECK `name` (a later file may redefine it). */
 function definer(name) {
-  const re = new RegExp(`CONSTRAINT ${name} CHECK \\(`);
+  const re = new RegExp(checkHead(name), 'i');
   const f = files.filter((x) => re.test(fs.readFileSync(path.join(dir, x), 'utf8'))).at(-1);
   if (!f) throw new Error(`CHECK ${name} not found in any migration`);
   return fs.readFileSync(path.join(dir, f), 'utf8');
@@ -41,10 +52,9 @@ function definer(name) {
 
 /** Values inside `CONSTRAINT <name> CHECK (Col IN ('A', 'B'))`, from its last definer. */
 function checkValues(name) {
-  const sql = definer(name);
-  const m = new RegExp(`CONSTRAINT ${name} CHECK \\(\\w+ IN \\(([^)]*)\\)`).exec(sql);
-  if (!m) throw new Error(`CHECK ${name} not found`);
-  return m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+  const values = inListOf(name, definer(name));
+  if (!values) throw new Error(`CHECK ${name} not found`);
+  return values;
 }
 
 /** Files not on master that sort at or before master's newest migration. */
@@ -53,6 +63,12 @@ function newerThanMaster(local, master) {
   const known = new Set(master);
   return local.filter((f) => !known.has(f) && f <= top);
 }
+
+test('A71: the CHECK parser reads bracketed, multi-line and N-prefixed IN lists', () => {
+  expect(inListOf('CK_X', "CONSTRAINT CK_X CHECK (Status IN ('A', 'B'))")).toEqual(['A', 'B']);
+  expect(inListOf('CK_X', "constraint [CK_X]\n    check ( [Status] in (N'A',\n 'B'))")).toEqual(['A', 'B']);
+  expect(inListOf('CK_X', "CONSTRAINT CK_Y CHECK (Status IN ('A'))")).toBeNull();
+});
 
 describe('migrations: conventions', () => {
   test.each(files)('%s is named YYYYMMDDHHMM-kebab.js and exports up + down', (file) => {

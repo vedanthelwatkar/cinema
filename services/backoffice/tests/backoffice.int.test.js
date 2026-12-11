@@ -103,6 +103,40 @@ describe('platform tenants', () => {
     expect(dup.body.error.details).toMatchObject({ field: 'code' });
   });
 
+  test('A71: a duplicate host or admin email is 409 DUPLICATE and nothing of the new tenant is left', async () => {
+    const first = `d-${suffix()}`;
+    const firstEmail = `d-${suffix()}@example.test`;
+    const created = await request(app)
+      .post('/api/admin/platform/tenants')
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send(tenantBody(first, firstEmail));
+    expect(created.status).toBe(201);
+    const leftovers = (code, email) =>
+      withSystemContext('test:tenant-rollback', async () => ({
+        tenants: (await sql('SELECT Id FROM dbo.Tenant WHERE Code = :code', { code })).length,
+        users: (await sql('SELECT Id FROM dbo.[User] WHERE Email = :email', { email })).length,
+      }));
+    // The tenant row and the admin are inserted before the clashing domain: all rolled back.
+    const hostCode = `e-${suffix()}`;
+    const hostEmail = `e-${suffix()}@example.test`;
+    const host = await request(app)
+      .post('/api/admin/platform/tenants')
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send({ ...tenantBody(hostCode, hostEmail), domains: [`${first}.example.test`] });
+    expect(host.status).toBe(409);
+    expect(host.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'domains' } });
+    expect(await leftovers(hostCode, hostEmail)).toEqual({ tenants: 0, users: 0 });
+    // Same for an admin email already used by another tenant's user.
+    const emailCode = `f-${suffix()}`;
+    const email = await request(app)
+      .post('/api/admin/platform/tenants')
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send(tenantBody(emailCode, firstEmail));
+    expect(email.status).toBe(409);
+    expect(email.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'admin.email' } });
+    expect(await leftovers(emailCode, firstEmail)).toEqual({ tenants: 0, users: 1 });
+  });
+
   test('R29: default time zone comes from the TimeZone table: a zone added there is accepted, an inactive or unknown one is 400', async () => {
     await withSystemContext('test:zones', () =>
       getSequelize().query(
