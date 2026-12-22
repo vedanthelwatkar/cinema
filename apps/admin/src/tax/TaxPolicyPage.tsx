@@ -18,29 +18,24 @@ import {
   Select,
   Space,
   Switch,
-  Tag,
   Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import * as api from '../api/generated/backoffice';
 import type { TaxPolicyDetail, TaxPolicyDetailProblemsSlabsItem } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
-import { describeError, isStale } from '../api/errors';
+import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { useCan } from '../auth/useCan';
+import { GuardedForm } from '../lib/GuardedForm';
+import { enumLabel, enumOptions } from '../lib/labels';
+import { useUnsaved } from '../lib/unsaved';
 import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
-import { refFrom } from '../masters/resources';
+import { refs } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
 import { IstInput, MoneyInput, PercentInput, rupees } from './inputs';
+import { PolicyStatus } from './PolicyStatus';
 import { validated } from '../lib/forms';
-
-const label = (v: string) =>
-  v
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, (c) => c.toUpperCase());
-const options = (o: Record<string, string>) => Object.values(o).map((v) => ({ value: v, label: label(v) }));
-const languages = refFrom(api.listLanguages);
-const states = refFrom(api.listStates);
 
 /** Server problem → one line for the user. */
 export function describeProblem(p: TaxPolicyDetailProblemsSlabsItem): string {
@@ -56,7 +51,7 @@ export function describeProblem(p: TaxPolicyDetailProblemsSlabsItem): string {
     case 'EMPTY':
       return 'Add the GST slabs';
     case 'MISSING_FILM_TYPE_RATE':
-      return `LBET rate missing for film type ${label(p.filmType ?? '')}`;
+      return `LBET rate missing for film type ${enumLabel(p.filmType ?? '')}`;
     case 'NO_FIXED_RATE':
       return 'LBET fixed rate missing';
     case 'NO_RATE_MODE':
@@ -123,13 +118,6 @@ export function toBody(v: Values, scope: string): Values {
   };
 }
 
-const STATUS_COLOR: Record<string, string> = {
-  DRAFT: 'default',
-  SCHEDULED: 'blue',
-  ACTIVE: 'green',
-  EXPIRED: 'red',
-};
-
 export function TaxPolicyPage() {
   const { id: idParam } = useParams();
   const [sp] = useSearchParams();
@@ -146,7 +134,10 @@ export function TaxPolicyPage() {
   // Unsaved edits: Publish acts on the saved draft, so it waits for Save (A7.4).
   const [dirty, setDirty] = useState(false);
   const scope = detail?.scope ?? (sp.get('scope') === 'STATE' ? 'STATE' : 'INDIA');
-  const readOnly = detail !== null && detail.status !== 'DRAFT';
+  const unsaved = useUnsaved();
+  const canEdit = useCan('Tax', 'edit');
+  const published = detail !== null && detail.status !== 'DRAFT';
+  const readOnly = published || !canEdit;
 
   const load = useCallback(async () => {
     // A new id (or "new") starts clean: nothing from the previous policy may linger (A88).
@@ -155,6 +146,7 @@ export function TaxPolicyPage() {
     setStale(false);
     setBlocked([]);
     setDirty(false);
+    unsaved.clear();
     form.resetFields();
     if (id === null) return;
     setLoading(true);
@@ -169,7 +161,7 @@ export function TaxPolicyPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, form]);
+  }, [id, form, unsaved]);
 
   useEffect(() => {
     void load();
@@ -185,6 +177,7 @@ export function TaxPolicyPage() {
         setDetail(d);
         form.setFieldsValue(toValues(d));
         setDirty(false);
+        unsaved.clear();
         if (d.id !== id) void navigate(`/tax/policies/${String(d.id)}`, { replace: id === null });
       }
     } catch (err) {
@@ -240,13 +233,13 @@ export function TaxPolicyPage() {
       }
       loading={loading}
       loadError={loadError}
-      stale={stale}
+      stale={stale ? STALE_MESSAGE : null}
       onReload={() => void load()}
       onBack={() => void navigate('/tax')}
     >
       {detail && (
         <Space style={{ marginBottom: 12 }}>
-          <Tag color={STATUS_COLOR[detail.displayStatus]}>{label(detail.displayStatus)}</Tag>
+          <PolicyStatus status={detail.displayStatus} />
           <span>{detail.scope === 'INDIA' ? 'India (GST)' : 'State'}</span>
         </Space>
       )}
@@ -274,9 +267,9 @@ export function TaxPolicyPage() {
           description={blocked.join('; ')}
         />
       )}
-      <Form
+      <GuardedForm<Values>
         form={form}
-        layout="vertical"
+        unsaved={unsaved}
         disabled={readOnly || busy}
         onValuesChange={() => setDirty(true)}
         initialValues={{
@@ -302,7 +295,7 @@ export function TaxPolicyPage() {
               {/* The server keeps a saved policy's state: only a new policy picks one (A88). */}
               <ConfigProvider componentDisabled={id !== null ? true : undefined}>
                 <FieldItem
-                  field={{ name: 'stateId', label: 'State', kind: 'ref', ref: states, required: true }}
+                  field={{ name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true }}
                 />
               </ConfigProvider>
             </Col>
@@ -328,7 +321,7 @@ export function TaxPolicyPage() {
           </Col>
           <Col span={6}>
             <Form.Item name="roundingMode" label="Rounding" help="To the paisa (Q4)">
-              <Select options={options(api.CreateTaxPolicyBodyRoundingMode)} />
+              <Select options={enumOptions(api.CreateTaxPolicyBodyRoundingMode)} />
             </Form.Item>
           </Col>
           <Col span={24}>
@@ -392,7 +385,7 @@ export function TaxPolicyPage() {
                   <Button
                     icon={<PlusOutlined />}
                     onClick={() => add({})}
-                    disabled={readOnly}
+                    disabled={readOnly || busy}
                     style={{ marginBottom: 16 }}
                   >
                     Add slab
@@ -417,7 +410,7 @@ export function TaxPolicyPage() {
                           label="Component"
                           rules={[{ required: true, message: 'Required' }]}
                         >
-                          <Select options={options(api.CreateTaxPolicyBodyComponentsItemComponentType)} />
+                          <Select options={enumOptions(api.CreateTaxPolicyBodyComponentsItemComponentType)} />
                         </Form.Item>
                       </Col>
                       <Col span={5}>
@@ -449,7 +442,7 @@ export function TaxPolicyPage() {
                             name: 'languageId',
                             label: 'Language (empty = all)',
                             kind: 'ref',
-                            ref: languages,
+                            ref: refs.language,
                           }}
                           name={[r.name, 'languageId']}
                         />
@@ -468,7 +461,7 @@ export function TaxPolicyPage() {
                   <Button
                     icon={<PlusOutlined />}
                     onClick={() => add({ amountBasis: 'NET' })}
-                    disabled={readOnly}
+                    disabled={readOnly || busy}
                     style={{ marginBottom: 16 }}
                   >
                     Add component
@@ -539,7 +532,7 @@ export function TaxPolicyPage() {
                           label="Film type"
                           rules={[{ required: true, message: 'Required' }]}
                         >
-                          <Select options={options(api.MovieInputFilmType)} />
+                          <Select options={enumOptions(api.MovieInputFilmType)} />
                         </Form.Item>
                       </Col>
                       <Col span={5}>
@@ -565,7 +558,7 @@ export function TaxPolicyPage() {
                   <Button
                     icon={<PlusOutlined />}
                     onClick={() => add({})}
-                    disabled={readOnly || rows.length >= 3}
+                    disabled={readOnly || busy || rows.length >= 3}
                     style={{ marginBottom: 16 }}
                   >
                     Add film type rate
@@ -575,7 +568,7 @@ export function TaxPolicyPage() {
             </Form.List>
           </>
         )}
-      </Form>
+      </GuardedForm>
 
       <Space style={{ marginTop: 16 }}>
         {!readOnly && (
@@ -583,7 +576,7 @@ export function TaxPolicyPage() {
             Save draft
           </Button>
         )}
-        {detail && detail.status === 'DRAFT' && (
+        {canEdit && detail && detail.status === 'DRAFT' && (
           <>
             <Popconfirm
               title="Publish this version?"
@@ -604,6 +597,7 @@ export function TaxPolicyPage() {
               onConfirm={() =>
                 void run(async () => {
                   await api.discardTaxPolicy(detail.id, { rowVersion: detail.rowVersion });
+                  unsaved.clear();
                   void navigate('/tax');
                   return null;
                 }, 'Draft discarded')
@@ -618,7 +612,7 @@ export function TaxPolicyPage() {
         {dirty && detail && detail.status === 'DRAFT' && (
           <Typography.Text type="secondary">Save the draft before publishing</Typography.Text>
         )}
-        {readOnly && detail && (
+        {canEdit && published && (
           <Button
             loading={busy}
             onClick={() =>

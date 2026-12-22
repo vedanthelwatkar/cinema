@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { settle } from '../test/settle';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { tokenStore } from '../api/http';
+import { useAuth } from '../auth/store';
+import { hasUnsaved } from '../lib/unsaved';
 import {
   formatShares,
   fromDistributorRows,
@@ -19,6 +21,8 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => {
+  cleanup(); // before the auth store changes, or the page re-renders outside act
+  useAuth.setState({ me: null });
   vi.unstubAllGlobals();
   tokenStore.set(null);
 });
@@ -207,7 +211,9 @@ describe('MoviePage', () => {
       'fetch',
       vi.fn(async (url: string, init: RequestInit = {}) => {
         const method = init.method ?? 'GET';
-        if (url === '/api/admin/movies/7') return json(200, movie);
+        // after the refused save: someone else's newer version, everywhere
+        const now = puts.length ? 'AAAAAAAAB9J=' : movie.rowVersion;
+        if (url === '/api/admin/movies/7') return json(200, { ...movie, rowVersion: now });
         if (url === '/api/admin/movies/7/sales-channels') {
           const item = {
             salesChannelId: 1,
@@ -222,8 +228,7 @@ describe('MoviePage', () => {
               return json(409, { error: { code: 'STALE_WRITE', message: 'stale', requestId: 'r' } });
             return json(200, { rowVersion: 'AAAAAAAAB9M=', items: [item] });
           }
-          // first GET: the version the page has; later GETs: someone else saved meanwhile
-          return json(200, { rowVersion: puts.length ? 'AAAAAAAAB9J=' : movie.rowVersion, items: [item] });
+          return json(200, { rowVersion: now, items: [item] });
         }
         return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
       }),
@@ -238,5 +243,102 @@ describe('MoviePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved');
     expect(puts).toEqual([movie.rowVersion, 'AAAAAAAAB9J=']);
+  });
+
+  /** The movie page with `routes` answering first; everything else is an empty list. */
+  const serve = (routes: (url: string, method: string, init: RequestInit) => Response | undefined) => {
+    const puts: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        if (method === 'PUT') puts.push({ url, body: JSON.parse(init.body as string) });
+        const own = routes(url, method, init);
+        if (own) return own;
+        if (url === '/api/admin/movies/7') return json(200, movie);
+        return json(200, { rowVersion: movie.rowVersion, items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    return puts;
+  };
+
+  test("D87: another user's edit seen by one tab is announced; the main form still sends its own version", async () => {
+    const puts = serve((url, method) =>
+      url.endsWith('/credits')
+        ? json(200, { rowVersion: 'AAAAAAAAB9Z=', items: [] })
+        : method === 'PUT'
+          ? json(409, { error: { code: 'STALE_WRITE', message: 'stale' } })
+          : undefined,
+    );
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Cast & crew' }));
+    expect(await screen.findByText(/Someone else changed this record/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle(50);
+    expect(puts.map((p) => p.body.rowVersion)).toEqual([movie.rowVersion]);
+  });
+
+  test('typing on one tab survives a visit to another', async () => {
+    serve(() => undefined);
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Tag line'), 'Coming soon');
+    await userEvent.click(screen.getByRole('tab', { name: 'Media' }));
+    await userEvent.type(await screen.findByLabelText(/Trailer URL/), 'https://y');
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(screen.getByLabelText('Tag line')).toHaveValue('Coming soon');
+    await userEvent.click(screen.getByRole('tab', { name: 'Media' }));
+    expect(screen.getByLabelText(/Trailer URL/)).toHaveValue('https://y');
+  });
+
+  test('certificate: the saved file downloads, a new upload only after its save; the form locks while uploading; Remove clears every field', async () => {
+    let finish!: (r: Response) => void;
+    const saved = {
+      certificateNumber: 'C-1',
+      issuedOn: '2026-12-01',
+      filePath: 'cert/a.pdf',
+      fileName: 'a.pdf',
+    };
+    const puts = serve((url, method) => {
+      if (url.endsWith('/uploads/movie-certificate'))
+        return new Promise<Response>((r) => (finish = r)) as unknown as Response;
+      if (url.endsWith('/certificate'))
+        return json(200, { rowVersion: movie.rowVersion, certificate: method === 'PUT' ? null : saved });
+      return undefined;
+    });
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Censor certificate' }));
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeInTheDocument();
+    const number = screen.getByLabelText('Certificate number');
+    await waitFor(() => expect(number).toBeEnabled());
+
+    const picker = document.querySelector<HTMLInputElement>('input[type=file][accept="application/pdf"]')!;
+    await userEvent.upload(picker, new File(['%PDF'], 'b.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(number).toBeDisabled());
+    await act(async () => finish(json(201, { paths: { document: 'cert/b.pdf' }, urls: {} })));
+    expect(await screen.findByText('b.pdf')).toBeInTheDocument();
+    await waitFor(() => expect(number).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+    expect(hasUnsaved()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: /Remove/ }));
+    expect(number).toHaveValue('');
+    expect(screen.getByText('No file')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]!.body).toEqual({ rowVersion: movie.rowVersion, certificate: null });
+  });
+
+  test('read-only staff see the tabs but nothing to save', async () => {
+    useAuth.setState({ me: { permissions: { Movies: ['read'] } } as never });
+    serve(() => undefined);
+    renderMovie();
+    expect(await screen.findByText('The Film')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Media' }));
+    expect(await screen.findByLabelText(/Trailer URL/)).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 });

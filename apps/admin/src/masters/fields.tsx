@@ -1,7 +1,8 @@
 // Declarative form fields for master screens. Only presentation lives here: the server
 // validates every value and its 400 details are mapped back onto these fields by name.
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { useUploadTracker } from '../lib/GuardedForm';
 import { objectKey } from '../lib/objectKey';
 import {
   Button,
@@ -33,6 +34,8 @@ export interface RefSource {
   dependsOn?: { field: string; param: string };
   /** every row, inactive ones marked (labels for list cells and filters; A7.5) */
   all?: () => Promise<Option[]>;
+  /** one row, for a chosen value the loaded options don't have */
+  get?: (id: number) => Promise<Option>;
 }
 
 export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' | 'movie-still';
@@ -107,7 +110,25 @@ function useRefOptions(source: RefSource, q: string, filter: Record<string, unkn
     staleTime: 60_000,
     retry: false,
   });
-  return { options: res.data ?? [], loading: res.isFetching, failed: res.isError };
+  return { options: res.data ?? [], loading: res.isFetching, ready: !res.isPending, failed: res.isError };
+}
+
+/** Options for chosen values the loaded list doesn't have (inactive, or past the first page). */
+function useMissingOptions(source: RefSource, values: number[], options: Option[], ready: boolean): Option[] {
+  const missing = ready ? values.filter((v) => !options.some((o) => o.value === v)) : [];
+  const found = useQueries({
+    queries: missing.map((v) => ({
+      queryKey: ['ref-label', objectKey(source), v],
+      queryFn: () => source.get!(v),
+      enabled: Boolean(source.get),
+      staleTime: 60_000,
+      retry: false,
+    })),
+  });
+  return missing.map((value, i) => ({
+    value,
+    label: found[i]?.data?.label ?? (found[i]?.isFetching ? '…' : `#${value}`),
+  }));
 }
 
 // Fields the user just picked, per form; read once by the fields that depend on them.
@@ -149,7 +170,9 @@ function RefSelect({
   }, [dep, depValue, form]);
 
   const filter = dep && depValue != null ? { [dep.param]: depValue } : {};
-  const { options, loading, failed } = useRefOptions(field.ref!, q, filter);
+  const { options, loading, ready, failed } = useRefOptions(field.ref!, q, filter);
+  // While searching, the list shows matches only; the Select itself remembers the chosen label.
+  const chosen = useMissingOptions(field.ref!, value == null ? [] : [value], options, ready && q === '');
 
   return (
     <Select
@@ -157,7 +180,7 @@ function RefSelect({
       allowClear
       showSearch={{ filterOption: false, onSearch: setQ }}
       loading={loading}
-      options={options}
+      options={[...options, ...chosen]}
       value={value ?? undefined}
       onChange={(v) => {
         markUserPick(form, field.name);
@@ -191,16 +214,21 @@ export function RefMultiSelect({
   ariaLabel: string;
 }) {
   const [q, setQ] = useState('');
-  const { options, loading, failed } = useRefOptions(source, q, NO_FILTER);
+  const { options, loading, ready, failed } = useRefOptions(source, q, NO_FILTER);
   const seen = useRef(new Map<unknown, Option>());
   for (const x of options) seen.current.set(x.value, x);
+  const known = [...seen.current.values()];
+  const named = useMissingOptions(source, value, known, ready);
 
   // Chosen values the current search didn't return still need an option to show their label.
   const shown = [
     ...options,
     ...value
       .filter((v) => !options.some((o) => o.value === v))
-      .map((v) => seen.current.get(v) ?? { value: v, label: `#${String(v)}` }),
+      .map(
+        (v) =>
+          seen.current.get(v) ?? named.find((o) => o.value === v) ?? { value: v, label: `#${String(v)}` },
+      ),
   ];
   return (
     <Select
@@ -230,6 +258,7 @@ export function ImageField({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const track = useUploadTracker();
   return (
     <Space orientation="vertical">
       {preview && <Image src={preview} width={96} />}
@@ -240,7 +269,7 @@ export function ImageField({
           showUploadList={false}
           customRequest={({ file, onSuccess, onError }) => {
             setError(null);
-            postApiAdminUploadsEntity(entity, { file: file as Blob })
+            const upload = postApiAdminUploadsEntity(entity, { file: file as Blob })
               .then((res) => {
                 const body = res.data as { paths: { md?: string }; urls: { md?: string } };
                 onChange?.(body.paths.md ?? null);
@@ -251,6 +280,7 @@ export function ImageField({
                 setError(describeError(e));
                 onError?.(e as Error);
               });
+            track(upload);
           }}
         >
           <Button icon={<UploadOutlined />}>Upload</Button>

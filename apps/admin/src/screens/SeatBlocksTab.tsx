@@ -1,8 +1,11 @@
-// Seat blocks (mockup ScreenCategory_Layout 9–10): pick seats of the current layout on the map,
+// Seat blocks (mockup ScreenCategory_Layout 9–10): pick seats of a layout version (in use or
+// scheduled; each version has its own seats) on the map,
 // a reason and a date-time range in the cinema's time zone, then block them in one request.
-// Active blocks are hatched on the map; each block can be released, and a seat's status
+// Active blocks are hatched on the map; blocks are released one by one or
+// several at once, and a seat's status
 // history is one click away. The server decides overlaps and which seats are valid.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   App as AntApp,
@@ -23,36 +26,41 @@ import type {
   ScreenLayoutPage,
   SeatBlock,
   SeatBlockPage,
+  SeatBlocksReleased,
   SeatStatusHistoryPage,
 } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
-import { formatDateTime, tryZonedToUtc } from '../lib/time';
+import { enumOptions } from '../lib/labels';
+import { formatDateTime, todayIn, tryZonedToUtc } from '../lib/time';
 import { listAll } from '../masters/resources';
-import { blockedCells, dayAllowed } from './seatBlocks';
+import { blockableVersions, blockedCells, dayAllowed } from './seatBlocks';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import { fromSeats, key } from './layoutModel';
 
-const REASONS = Object.values(api.CreateSeatBlocksBodyReason).map((r) => ({ value: r, label: r }));
+const REASONS = enumOptions(api.CreateSeatBlocksBodyReason);
+const MAX_RELEASE = 1000;
 
 export function SeatBlocksTab({
   screenId,
   timeZone,
   categories,
+  canEdit,
 }: {
   screenId: number;
   timeZone: string;
   categories: Category[];
+  canEdit: boolean;
 }) {
   const { message } = AntApp.useApp();
-  const [current, setCurrent] = useState<ScreenLayoutDetail | null | undefined>(undefined);
-  const [blocks, setBlocks] = useState<SeatBlockPage | null>(null);
-  // Every active block, for the map; the table below shows one page (A84).
-  const [activeBlocks, setActiveBlocks] = useState<SeatBlockPage['items']>([]);
+  const qc = useQueryClient();
+  const [versionId, setVersionId] = useState<number | null>(null);
   const [activeOnly, setActiveOnly] = useState(true);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [toRelease, setToRelease] = useState<number[]>([]);
+  const [hover, setHover] = useState<string | null>(null);
   const [reason, setReason] = useState<string>('BROKEN');
   const [range, setRange] = useState<[string, string]>(['', '']);
   const [pickerKey, setPickerKey] = useState(0);
@@ -61,46 +69,48 @@ export function SeatBlocksTab({
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<{ label: string; data: SeatStatusHistoryPage } | null>(null);
 
-  const loadLayout = useCallback(async () => {
-    try {
+  const today = todayIn(timeZone);
+  const versions = useQuery({
+    queryKey: ['seat-blocks', screenId, 'versions'],
+    queryFn: async () => {
       const list = (await api.listScreenLayouts(screenId, { pageSize: 100 })).data as ScreenLayoutPage;
-      const cur = list.items.find((v) => v.isCurrent);
-      setCurrent(cur ? ((await api.getScreenLayout(screenId, cur.id)).data as ScreenLayoutDetail) : null);
-    } catch (err) {
-      void message.error(describeError(err));
-    }
-  }, [screenId, message]);
-
-  const loadBlocks = useCallback(async () => {
-    try {
-      const res = await api.listSeatBlocks(screenId, {
-        page,
-        pageSize: 25,
-        ...(activeOnly ? { active: true } : {}),
-      });
-      setBlocks(res.data as SeatBlockPage);
-      setActiveBlocks(
-        (await listAll((p: api.ListSeatBlocksParams) => api.listSeatBlocks(screenId, p), {
-          active: true,
-        })) as unknown as SeatBlockPage['items'],
-      );
-    } catch (err) {
-      void message.error(describeError(err));
-    }
-  }, [screenId, page, activeOnly, message]);
-
-  useEffect(() => {
-    void loadLayout();
-  }, [loadLayout]);
-  useEffect(() => {
-    void loadBlocks();
-  }, [loadBlocks]);
+      return blockableVersions(list.items, today);
+    },
+  });
+  // The version in use today unless another is chosen; a first layout may start later.
+  const version =
+    versions.data?.find((v) => v.id === versionId) ??
+    versions.data?.find((v) => (v.effectiveFrom ?? '') <= today) ??
+    versions.data?.[0];
+  const detail = useQuery({
+    queryKey: ['seat-blocks', screenId, 'layout', version?.id],
+    enabled: version !== undefined,
+    queryFn: async () => (await api.getScreenLayout(screenId, version!.id)).data as ScreenLayoutDetail,
+  });
+  const current = detail.data;
+  const blocks = useQuery({
+    queryKey: ['seat-blocks', screenId, 'blocks', { page, activeOnly }],
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      (await api.listSeatBlocks(screenId, { page, pageSize: 25, ...(activeOnly ? { active: true } : {}) }))
+        .data as SeatBlockPage,
+  });
+  // Every active block, for the map; the table below shows one page (A84).
+  const activeBlocks = useQuery({
+    queryKey: ['seat-blocks', screenId, 'blocks', 'map'],
+    queryFn: async () =>
+      (await listAll((p: api.ListSeatBlocksParams) => api.listSeatBlocks(screenId, p), {
+        active: true,
+      })) as unknown as SeatBlockPage['items'],
+  });
+  const reloadBlocks = () => qc.invalidateQueries({ queryKey: ['seat-blocks', screenId, 'blocks'] });
+  const loadError = versions.error ?? detail.error ?? blocks.error ?? activeBlocks.error;
 
   const layout = useMemo(() => (current ? fromSeats(current.grid, current.seats) : null), [current]);
   const seatAt = useMemo(() => new Map((current?.seats ?? []).map((s) => [key(s.x, s.y), s])), [current]);
   const cellOf = useMemo(() => new Map((current?.seats ?? []).map((s) => [s.id, key(s.x, s.y)])), [current]);
   const colors = useMemo(() => new Map(categories.map((c) => [c.id, c.colorHex])), [categories]);
-  const blocked = useMemo(() => blockedCells(activeBlocks, cellOf), [activeBlocks, cellOf]);
+  const blocked = useMemo(() => blockedCells(activeBlocks.data ?? [], cellOf), [activeBlocks.data, cellOf]);
 
   /** Click/drag toggles: a rectangle of all-selected seats is deselected, otherwise added. */
   const onCells = (keys: string[]) => {
@@ -142,7 +152,7 @@ export function SeatBlocksTab({
       setNote('');
       setRange(['', '']);
       setPickerKey((k) => k + 1);
-      await loadBlocks();
+      await reloadBlocks();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
         const d = err.details as { reason?: string; seats?: string[] } | undefined;
@@ -168,16 +178,26 @@ export function SeatBlocksTab({
     }
   };
 
-  const release = async (b: SeatBlock) => {
+  const run = async (call: () => Promise<string>) => {
     try {
-      await api.releaseSeatBlock(screenId, b.id);
-      void message.success(`${b.seatLabel ?? 'Seat'} released`);
-      await loadBlocks();
+      void message.success(await call());
+      setToRelease([]);
     } catch (err) {
       void message.error(describeError(err));
-      await loadBlocks();
     }
+    await reloadBlocks();
   };
+  const release = (b: SeatBlock) =>
+    run(async () => {
+      await api.releaseSeatBlock(screenId, b.id);
+      return `${b.seatLabel ?? 'Seat'} released`;
+    });
+  /** All or none, in one request. */
+  const releaseSelected = () =>
+    run(async () => {
+      const res = await api.releaseSeatBlocks(screenId, { blockIds: toRelease });
+      return `${(res.data as SeatBlocksReleased).released} seat block(s) released`;
+    });
 
   const showHistory = async (b: SeatBlock) => {
     try {
@@ -188,46 +208,85 @@ export function SeatBlocksTab({
     }
   };
 
-  if (current === null)
+  if (loadError)
+    return (
+      <Alert
+        type="error"
+        showIcon
+        title={describeError(loadError)}
+        action={
+          <Button onClick={() => void qc.resetQueries({ queryKey: ['seat-blocks', screenId] })}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (versions.data && !version)
     return (
       <Alert type="info" showIcon title="Publish a seat layout for this screen before blocking seats." />
     );
 
   return (
     <div>
-      <Space wrap style={{ marginBottom: 12 }}>
-        <Select
-          aria-label="Reason"
-          style={{ width: 120 }}
-          value={reason}
-          onChange={setReason}
-          options={REASONS}
-        />
-        <DatePicker.RangePicker
-          key={pickerKey}
-          aria-label="Block period"
-          showTime={{ format: 'HH:mm' }}
-          format="YYYY-MM-DD HH:mm"
-          allowEmpty={[false, true]}
-          // UX only, in the cinema's zone: the server refuses a start more than 24 h back.
-          disabledDate={(d) => !dayAllowed(d.format('YYYY-MM-DD'), timeZone, Date.now())}
-          placeholder={['From', 'Until (open-ended)']}
-          onChange={(_, s) => setRange([s[0] ?? '', s[1] ?? ''])}
-        />
-        <Input
-          aria-label="Note"
-          placeholder="Note"
-          maxLength={300}
-          style={{ width: 220 }}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <Button type="primary" loading={saving} onClick={() => void submit()}>
-          Block {selected.size || ''} seat{selected.size === 1 ? '' : 's'}
-        </Button>
-        {selected.size > 0 && <Button onClick={() => setSelected(new Set())}>Clear selection</Button>}
-        <Typography.Text type="secondary">Times in {timeZone}</Typography.Text>
-      </Space>
+      {versions.data && versions.data.length > 1 && (
+        <Space wrap style={{ marginBottom: 12 }}>
+          <Select
+            aria-label="Layout version"
+            style={{ minWidth: 280 }}
+            value={version?.id}
+            onChange={(v) => {
+              setVersionId(v);
+              // another version has other seats
+              setSelected(new Set());
+            }}
+            options={versions.data.map((v) => ({
+              value: v.id,
+              label: `v${v.version} · from ${v.effectiveFrom ?? '—'}${v.effectiveTo ? ` to ${v.effectiveTo}` : ''}`,
+            }))}
+          />
+          {version?.effectiveTo && (
+            <Typography.Text type="secondary">
+              This layout&apos;s last day is {version.effectiveTo}: a block must end with it. Block the next
+              layout&apos;s seats separately.
+            </Typography.Text>
+          )}
+        </Space>
+      )}
+      {canEdit && (
+        <Space wrap style={{ marginBottom: 12 }}>
+          <Select
+            aria-label="Reason"
+            style={{ width: 120 }}
+            value={reason}
+            onChange={setReason}
+            options={REASONS}
+          />
+          <DatePicker.RangePicker
+            key={pickerKey}
+            aria-label="Block period"
+            showTime={{ format: 'HH:mm' }}
+            format="YYYY-MM-DD HH:mm"
+            allowEmpty={[false, true]}
+            // UX only, in the cinema's zone: the server refuses a start more than 24 h back.
+            disabledDate={(d) => !dayAllowed(d.format('YYYY-MM-DD'), timeZone, Date.now())}
+            placeholder={['From', 'Until (open-ended)']}
+            onChange={(_, s) => setRange([s[0] ?? '', s[1] ?? ''])}
+          />
+          <Input
+            aria-label="Note"
+            placeholder="Note"
+            maxLength={300}
+            style={{ width: 220 }}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <Button type="primary" loading={saving} onClick={() => void submit()}>
+            Block {selected.size || ''} seat{selected.size === 1 ? '' : 's'}
+          </Button>
+          {selected.size > 0 && <Button onClick={() => setSelected(new Set())}>Clear selection</Button>}
+          <Typography.Text type="secondary">Times in {timeZone}</Typography.Text>
+        </Space>
+      )}
       {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
       {layout && (
         <div style={{ overflow: 'auto', maxHeight: 560, marginBottom: 16 }}>
@@ -237,10 +296,16 @@ export function SeatBlocksTab({
             mode="select"
             selected={selected}
             blocked={blocked}
-            onCells={onCells}
+            onCells={canEdit && !saving ? onCells : undefined}
+            onHover={setHover}
           />
         </div>
       )}
+      <div style={{ minHeight: 20, fontSize: 12 }} aria-live="polite">
+        {hover && seatAt.has(hover)
+          ? `${seatAt.get(hover)!.label}${selected.has(hover) ? ', picked' : ''}${blocked.has(hover) ? ', has a block' : ''}`
+          : ''}
+      </div>
       <Space style={{ marginBottom: 8 }}>
         <Switch
           checked={activeOnly}
@@ -252,15 +317,37 @@ export function SeatBlocksTab({
           unCheckedChildren="All"
           aria-label="Active blocks only"
         />
+        {toRelease.length > 0 && (
+          <Popconfirm
+            title={`Release ${toRelease.length} seat block(s)?`}
+            onConfirm={() => void releaseSelected()}
+          >
+            <Button disabled={toRelease.length > MAX_RELEASE}>Release {toRelease.length} selected</Button>
+          </Popconfirm>
+        )}
       </Space>
       <Table<SeatBlock>
         rowKey="id"
         size="small"
-        dataSource={blocks?.items ?? []}
+        loading={blocks.isFetching}
+        dataSource={blocks.data?.items ?? []}
+        {...(canEdit
+          ? {
+              rowSelection: {
+                selectedRowKeys: toRelease,
+                preserveSelectedRowKeys: true,
+                onChange: (keys: React.Key[]) => setToRelease(keys.map(Number)),
+                getCheckboxProps: (b: SeatBlock) => ({
+                  disabled: b.releasedAtUtc !== null,
+                  'aria-label': `Select ${b.seatLabel ?? 'seat'}`,
+                }),
+              },
+            }
+          : {})}
         pagination={{
-          current: blocks?.page ?? 1,
+          current: blocks.data?.page ?? 1,
           pageSize: 25,
-          total: blocks?.total ?? 0,
+          total: blocks.data?.total ?? 0,
           onChange: setPage,
         }}
         columns={[
@@ -286,7 +373,7 @@ export function SeatBlocksTab({
                 <Button type="link" size="small" onClick={() => void showHistory(b)}>
                   History
                 </Button>
-                {!b.releasedAtUtc && (
+                {canEdit && !b.releasedAtUtc && (
                   <Popconfirm
                     title={`Release ${b.seatLabel ?? 'this seat'}?`}
                     onConfirm={() => void release(b)}

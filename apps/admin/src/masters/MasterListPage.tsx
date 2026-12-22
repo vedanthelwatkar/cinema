@@ -2,7 +2,7 @@
 // view can be bookmarked or shared. Edits send the record's rowVersion; a 409 STALE_WRITE keeps
 // the user's input and offers a reload. Server 400 details land on the matching fields.
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -10,7 +10,6 @@ import {
   Button,
   Drawer,
   Form,
-  Input,
   Select,
   Space,
   Switch,
@@ -19,27 +18,24 @@ import {
   Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAGE } from '../api/errors';
+import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { useCan } from '../auth/useCan';
+import { GuardedForm } from '../lib/GuardedForm';
+import { pageParams, positiveInt, useListParams } from '../lib/listParams';
+import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import { FieldsGrid, toBody, toFormValues } from './fields';
-import type { FieldDef, Option } from './fields';
-import { allFields, objectKey } from './resources';
-import type { Column, MasterResource, Row } from './resources';
+import type { FieldDef, RefSource } from './fields';
+import { useAllOptions, useRefLabel } from './refLabels';
+import { allFields } from './resources';
+import type { MasterResource, Row } from './resources';
+import { SearchBox } from './SearchBox';
+import { placeFieldErrors } from './useRecord';
 import { validated } from '../lib/forms';
 
-const DEFAULT_PAGE_SIZE = 25;
-const MAX_PAGE_SIZE = 100;
-
 /** URL search params → list query (only known keys pass through). */
-/** A positive whole number from the URL, or null (a hand-edited "abc" or "1.5" is ignored; A90). */
-const positiveInt = (v: string | null): number | null => {
-  const n = Number(v);
-  return v !== null && Number.isInteger(n) && n > 0 ? n : null;
-};
-
 export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<string, unknown> {
   const p: Record<string, unknown> = {
-    page: positiveInt(sp.get('page')) ?? 1,
-    pageSize: Math.min(positiveInt(sp.get('pageSize')) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+    ...pageParams(sp),
   };
   const q = sp.get('q');
   if (q) p.q = q;
@@ -56,33 +52,8 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
   return p;
 }
 
-function useRefLabels(column: Column): Map<unknown, string> {
-  const { data } = useQuery({
-    // keyed by the source, not the column name: two lists may share a column name (R23)
-    queryKey: ['ref-labels', column.ref ? objectKey(column.ref) : column.key],
-    queryFn: () => (column.ref!.all ? column.ref!.all() : column.ref!.load('', {})),
-    enabled: Boolean(column.ref),
-    staleTime: 60_000,
-  });
-  return labelMap(data);
-}
-
-// One label map per loaded list, shared by every cell of the column (R23).
-const labelMaps = new WeakMap<Option[], Map<unknown, string>>();
-const EMPTY_LABELS = new Map<unknown, string>();
-export function labelMap(data: Option[] | undefined): Map<unknown, string> {
-  if (!data) return EMPTY_LABELS;
-  let m = labelMaps.get(data);
-  if (!m) {
-    m = new Map(data.map((o) => [o.value, o.label]));
-    labelMaps.set(data, m);
-  }
-  return m;
-}
-
-function RefCell({ column, value }: { column: Column; value: unknown }) {
-  const labels = useRefLabels(column);
-  return <>{value == null ? '' : (labels.get(value) ?? `#${String(value)}`)}</>;
+function RefCell({ source, value }: { source: RefSource; value: unknown }) {
+  return <>{useRefLabel(source)(value)}</>;
 }
 
 function FilterSelect({
@@ -94,26 +65,13 @@ function FilterSelect({
   value: string | null;
   onChange: (v: string | null) => void;
 }) {
-  const { data } = useQuery({
-    // one cache entry per source: the same field name on two lists must not share options (R23)
-    queryKey: [
-      'filter-options',
-      field.ref ? objectKey(field.ref) : field.options ? objectKey(field.options) : field.name,
-    ],
-    queryFn: () =>
-      field.ref
-        ? field.ref.all
-          ? field.ref.all()
-          : field.ref.load('', {})
-        : Promise.resolve(field.options ?? []),
-    staleTime: 60_000,
-  });
+  const { data } = useAllOptions(field.ref);
   return (
     <Select
       allowClear
       style={{ minWidth: 180 }}
       placeholder={field.label}
-      options={data ?? []}
+      options={field.options ?? data ?? []}
       value={value === null ? undefined : field.kind === 'ref' ? Number(value) : value}
       onChange={(v) => onChange(v === undefined || v === null ? null : String(v))}
       aria-label={field.label}
@@ -122,7 +80,8 @@ function FilterSelect({
 }
 
 export function MasterListPage({ resource }: { resource: MasterResource }) {
-  const [sp, setSp] = useSearchParams();
+  const { sp, setParam, pagination } = useListParams();
+  const canEdit = useCan(resource.module ?? 'Masters', 'edit');
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
@@ -136,16 +95,10 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [form] = Form.useForm();
+  const unsaved = useUnsaved();
   const fields = allFields(resource.groups);
-
-  const setParam = (k: string, v: string | null) => {
-    const next = new URLSearchParams(sp);
-    if (v === null || v === '') next.delete(k);
-    else next.set(k, v);
-    if (k !== 'page') next.delete('page');
-    setSp(next);
-  };
 
   const refresh = () => qc.invalidateQueries({ queryKey: [resource.key] });
 
@@ -160,11 +113,20 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     setEditing(row);
   };
 
+  const close = () => {
+    unsaved.clear();
+    setEditing(null);
+  };
+  const askAndClose = () => {
+    if (mayDiscard()) close();
+  };
+
   const reload = async () => {
     if (!editing || editing === 'new') return;
     try {
       const fresh = await resource.api.get(editing.id);
       form.setFieldsValue(toFormValues(fresh, fields));
+      unsaved.clear();
       setEditing(fresh);
       setStale(false);
     } catch (err) {
@@ -181,15 +143,11 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       if (editing === 'new') await resource.api.create(body);
       else if (editing) await resource.api.update(editing.id, { ...body, rowVersion: editing.rowVersion });
       void message.success(`${resource.noun} saved`);
-      setEditing(null);
+      close();
       await refresh();
     } catch (err) {
       if (isStale(err)) setStale(true);
-      const fieldErrors = serverFieldErrors(err);
-      const dup = duplicateField(err);
-      if (dup) fieldErrors.push({ name: [dup], errors: [`This ${dup} is already in use`] });
-      if (fieldErrors.length) form.setFields(fieldErrors);
-      else if (!isStale(err)) void message.error(describeError(err));
+      else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
     } finally {
       setSaving(false);
     }
@@ -212,7 +170,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       dataIndex: c.key,
       title: c.title,
       render: (v: unknown) => {
-        if (c.ref) return <RefCell column={c} value={v} />;
+        if (c.ref) return <RefCell source={c.ref} value={v} />;
         if (c.color && typeof v === 'string') return <Tag color={v}>{v}</Tag>;
         if (c.bool) return v ? <Tag>Yes</Tag> : null;
         return v == null ? '' : String(v);
@@ -225,7 +183,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         <Switch
           size="small"
           checked={row.isActive}
-          disabled={resource.isSystemRow?.(row)}
+          disabled={!canEdit || resource.isSystemRow?.(row)}
           aria-label={`Active ${String(row.name ?? row.id)}`}
           onChange={(v) => void toggle(row, v)}
         />
@@ -236,7 +194,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       title: '',
       render: (_: unknown, row: Row) => (
         <Button type="link" onClick={() => void open(row)}>
-          {resource.detailPath ? 'Open' : 'Edit'}
+          {resource.detailPath ? 'Open' : canEdit ? 'Edit' : 'View'}
         </Button>
       ),
     },
@@ -249,21 +207,14 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {resource.title}
         </Typography.Title>
-        <Button type="primary" onClick={() => void open('new')}>
-          New {resource.noun.toLowerCase()}
-        </Button>
+        {canEdit && (
+          <Button type="primary" onClick={() => void open('new')}>
+            New {resource.noun.toLowerCase()}
+          </Button>
+        )}
       </Space>
       <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search
-          allowClear
-          placeholder="Search"
-          // re-mounted when the URL's q changes (Back/Forward), so the box shows the search in use
-          key={sp.get('q') ?? ''}
-          defaultValue={sp.get('q') ?? ''}
-          onSearch={(v) => setParam('q', v)}
-          style={{ width: 240 }}
-          aria-label="Search"
-        />
+        <SearchBox q={sp.get('q')} onSearch={(v) => setParam('q', v)} />
         <Select
           style={{ width: 140 }}
           value={sp.get('isActive') ?? 'all'}
@@ -287,34 +238,22 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         loading={list.isLoading}
         columns={columns}
         dataSource={data?.items ?? []}
-        pagination={{
-          current: data?.page ?? 1,
-          pageSize: data?.pageSize ?? DEFAULT_PAGE_SIZE,
-          total: data?.total ?? 0,
-          showSizeChanger: true,
-          pageSizeOptions: [25, 50, 100],
-          onChange: (page, pageSize) => {
-            const next = new URLSearchParams(sp);
-            next.set('page', String(page));
-            next.set('pageSize', String(pageSize));
-            setSp(next);
-          },
-        }}
+        pagination={pagination(data)}
       />
       <Drawer
         open={editing !== null}
         size="large"
-        title={
-          editing === 'new' ? `New ${resource.noun.toLowerCase()}` : `Edit ${resource.noun.toLowerCase()}`
-        }
-        onClose={() => setEditing(null)}
+        title={`${editing === 'new' ? 'New' : canEdit ? 'Edit' : 'View'} ${resource.noun.toLowerCase()}`}
+        onClose={askAndClose}
         destroyOnHidden
         extra={
           <Space>
-            <Button onClick={() => setEditing(null)}>Cancel</Button>
-            <Button type="primary" loading={saving} onClick={() => void save()}>
-              Save
-            </Button>
+            <Button onClick={askAndClose}>{canEdit ? 'Cancel' : 'Close'}</Button>
+            {canEdit && (
+              <Button type="primary" loading={saving} disabled={uploading} onClick={() => void save()}>
+                Save
+              </Button>
+            )}
           </Space>
         }
       >
@@ -335,14 +274,17 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
             style={{ marginBottom: 16 }}
           />
         )}
-        <Form form={form} layout="vertical">
+        <GuardedForm form={form} unsaved={unsaved} disabled={saving || !canEdit} onUploading={setUploading}>
           <FieldsGrid groups={resource.groups} />
-        </Form>
+        </GuardedForm>
         {editing !== null &&
           editing !== 'new' &&
-          resource.drawerExtra?.(editing, () => {
-            void reload();
-            void refresh();
+          resource.drawerExtra?.(editing, {
+            canEdit,
+            onChanged: (row) => {
+              setEditing(row);
+              void refresh();
+            },
           })}
       </Drawer>
     </>

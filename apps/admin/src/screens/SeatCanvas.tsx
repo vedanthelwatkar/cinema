@@ -1,5 +1,6 @@
 // Seat grid on one <canvas>: 1,000 seats are one draw call per frame instead of 1,000 DOM
-// nodes. Pointer down/move/up give a rectangle of cells to the caller (click = 1×1). The time of
+// nodes. Pointer down/move/up give a rectangle of cells to the caller (click = 1×1); on the
+// keyboard the arrows move a cell cursor, Shift stretches it, Space or Enter applies it. The time of
 // the last draw is reported so the designer can show it (docs/frontend.md: measure it).
 import { useEffect, useMemo, useRef } from 'react';
 import type { Layout } from './layoutModel';
@@ -27,10 +28,23 @@ export interface SeatCanvasProps {
 const CELL = { edit: 24, select: 24, preview: 26 };
 const GUTTER = 28;
 const SCREEN_BAR = 36;
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+const inGrid = (k: string, l: Layout) => {
+  const [x, y] = parseKey(k);
+  return x < l.cols && y < l.rows;
+};
 
 export function SeatCanvas(p: SeatCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ from: [number, number]; to: [number, number] } | null>(null);
+  // keyboard cursor: `from` stays while Shift stretches the rectangle; null until focused
+  const cursor = useRef<{ from: [number, number]; to: [number, number] } | null>(null);
   const frame = useRef(0);
   const timing = useRef<HTMLDivElement>(null);
   const size = CELL[p.mode];
@@ -132,7 +146,7 @@ export function SeatCanvas(p: SeatCanvasProps) {
       }
     }
 
-    const d = drag.current;
+    const d = drag.current ?? cursor.current;
     if (d) {
       const [x0, x1] = [Math.min(d.from[0], d.to[0]), Math.max(d.from[0], d.to[0])];
       const [y0, y1] = [Math.min(d.from[1], d.to[1]), Math.max(d.from[1], d.to[1])];
@@ -185,13 +199,40 @@ export function SeatCanvas(p: SeatCanvasProps) {
     return [x, y];
   };
 
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = ARROWS[e.key];
+    const c = cursor.current ?? { from: [0, 0], to: [0, 0] };
+    if (step) {
+      const to: [number, number] = [
+        Math.min(Math.max(c.to[0] + step[0], 0), p.layout.cols - 1),
+        Math.min(Math.max(c.to[1] + step[1], 0), p.layout.rows - 1),
+      ];
+      cursor.current = { from: e.shiftKey ? c.from : to, to };
+      hoverTo(key(to[0], to[1]));
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      // the grid may have shrunk since the cursor was placed
+      p.onCells?.(rect(c.from, c.to).filter((k) => inGrid(k, p.layout)));
+      cursor.current = { from: c.to, to: c.to };
+    } else return;
+    e.preventDefault();
+    schedule();
+  };
+
   const interactive = p.mode !== 'preview' && Boolean(p.onCells);
   return (
     <div>
       <canvas
         ref={ref}
-        role="img"
-        aria-label={`Seat layout, ${p.layout.cells.size} seats`}
+        role={interactive ? 'application' : 'img'}
+        aria-label={`Seat layout, ${p.layout.cells.size} seats${
+          interactive ? '. Arrow keys move, Shift extends, Space applies.' : ''
+        }`}
+        tabIndex={interactive ? 0 : undefined}
+        onKeyDown={interactive ? onKeyDown : undefined}
+        onBlur={() => {
+          cursor.current = null;
+          schedule();
+        }}
         style={{ width, height, touchAction: 'none', cursor: interactive ? 'crosshair' : 'default' }}
         onPointerDown={(e) => {
           if (!interactive) return;
@@ -199,6 +240,7 @@ export function SeatCanvas(p: SeatCanvasProps) {
           if (!c) return;
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
           drag.current = { from: c, to: c };
+          cursor.current = null;
           schedule();
         }}
         onPointerMove={(e) => {

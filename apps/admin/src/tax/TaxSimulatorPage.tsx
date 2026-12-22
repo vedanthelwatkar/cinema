@@ -8,12 +8,9 @@ import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
-import { refFrom, refs } from '../masters/resources';
+import { refs } from '../masters/resources';
 import { IstInput, MoneyInput, percent, rupees } from './inputs';
 import { validated } from '../lib/forms';
-
-const movies = refFrom(api.listMovies, (r) => `${String(r.code)} — ${String(r.title)}`);
-const languages = refFrom(api.listLanguages);
 
 export function TaxSimulatorPage() {
   const [form] = Form.useForm();
@@ -55,7 +52,12 @@ export function TaxSimulatorPage() {
                 field={{ name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema, required: true }}
               />
               <FieldItem
-                field={{ name: 'movieId', label: 'Movie (or pick a film type)', kind: 'ref', ref: movies }}
+                field={{
+                  name: 'movieId',
+                  label: 'Movie (or pick a film type)',
+                  kind: 'ref',
+                  ref: refs.movie,
+                }}
               />
               <Form.Item name="filmType" label="Film type">
                 <Select
@@ -67,7 +69,7 @@ export function TaxSimulatorPage() {
                 />
               </Form.Item>
               <FieldItem
-                field={{ name: 'languageId', label: 'Show language', kind: 'ref', ref: languages }}
+                field={{ name: 'languageId', label: 'Show language', kind: 'ref', ref: refs.language }}
               />
               <Form.Item
                 name="sellingPricePaise"

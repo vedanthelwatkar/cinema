@@ -7,7 +7,8 @@ import { App as AntApp } from 'antd';
 import { ApiError, tokenStore } from '../api/http';
 import { isStale, serverFieldErrors, toFieldName } from '../api/errors';
 import * as gen from '../api/generated/backoffice';
-import { labelMap, listParams, MasterListPage } from './MasterListPage';
+import { labelMap } from './refLabels';
+import { listParams, MasterListPage } from './MasterListPage';
 import { crud, SIMPLE_MASTERS } from './resources';
 import { toHourItems } from '../pages/CinemaPage';
 

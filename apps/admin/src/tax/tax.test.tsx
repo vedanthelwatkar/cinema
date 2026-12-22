@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStore } from '../api/http';
-import { percent, rupees, toBp, toPaise } from './inputs';
+import { useAuth } from '../auth/store';
+import { IstInput, percent, rupees, toBp, toPaise } from './inputs';
 import { describeProblem, toBody, TaxPolicyPage, toValues } from './TaxPolicyPage';
 import { TaxPoliciesPage } from './TaxPoliciesPage';
 import { TaxSimulatorPage } from './TaxSimulatorPage';
@@ -17,6 +19,8 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => {
+  cleanup(); // before the auth store changes, or the page re-renders outside act
+  useAuth.setState({ me: null });
   vi.unstubAllGlobals();
   tokenStore.set(null);
 });
@@ -343,7 +347,7 @@ describe('screens', () => {
     );
     const list = renderAt('/tax', <Route path="/tax" element={<TaxPoliciesPage />} />);
     expect(await screen.findByText('India GST')).toBeInTheDocument();
-    expect(screen.getByText('active')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
     list.unmount();
     const st = renderAt('/tax/show-tax', <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />);
     expect(await screen.findByText('₹100.00')).toBeInTheDocument();
@@ -351,4 +355,50 @@ describe('screens', () => {
     renderAt('/tax/simulator', <Route path="/tax/simulator" element={<TaxSimulatorPage />} />);
     expect(await screen.findByRole('button', { name: 'Calculate' })).toBeInTheDocument();
   });
+});
+
+test('a date typed digit by digit is not wiped while its year is still incomplete', () => {
+  const seen: (string | null)[] = [];
+  function Host() {
+    const [v, setV] = useState<string | null>('2026-12-24T13:00:00.000Z');
+    return (
+      <>
+        <IstInput
+          aria-label="From"
+          value={v}
+          onChange={(x) => {
+            seen.push(x);
+            setV(x);
+          }}
+        />
+        <button onClick={() => setV('2027-01-01T00:00:00.000Z')}>load</button>
+      </>
+    );
+  }
+  render(<Host />);
+  const input = screen.getByLabelText('From');
+  expect(input).toHaveValue('2026-12-24T18:30');
+  fireEvent.change(input, { target: { value: '0002-12-24T18:30' } });
+  expect(input).toHaveValue('0002-12-24T18:30');
+  fireEvent.change(input, { target: { value: '2027-12-24T18:30' } });
+  expect(seen.at(-1)).toBe('2027-12-24T13:00:00.000Z');
+  // a value from outside replaces what was typed
+  fireEvent.click(screen.getByRole('button', { name: 'load' }));
+  expect(input).toHaveValue('2027-01-01T05:30');
+});
+
+test('without Tax:edit a draft is read-only', async () => {
+  useAuth.setState({ me: { permissions: { Tax: ['read'] } } as never });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/admin/tax/policies/3'
+        ? json(200, draft)
+        : json(200, { items: [], page: 1, pageSize: 100, total: 0 }),
+    ),
+  );
+  renderAt('/tax/policies/3', <Route path="/tax/policies/:id" element={<TaxPolicyPage />} />);
+  expect(await screen.findByLabelText('Slab 1 to')).toBeDisabled();
+  for (const name of ['Save draft', 'Publish', 'Discard'])
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });

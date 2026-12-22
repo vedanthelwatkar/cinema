@@ -1,6 +1,6 @@
 // Show tax per cinema (spec §12–14): a fixed amount per show charged only when a ticket is sold.
 // Rules are append-only: a new amount starts later and ends the previous one (server rule).
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Card, Form, Input, Space, Table, Typography } from 'antd';
 import * as api from '../api/generated/backoffice';
@@ -8,7 +8,9 @@ import type { ShowTaxRule, ShowTaxRulePage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { FieldItem } from '../masters/fields';
-import { objectKey, refs } from '../masters/resources';
+import { useCan } from '../auth/useCan';
+import { useRefLabel } from '../masters/refLabels';
+import { refs } from '../masters/resources';
 import { IstInput, MoneyInput, istDateTime, rupees } from './inputs';
 import { validated } from '../lib/forms';
 
@@ -30,15 +32,8 @@ export function ShowTaxRulesPage() {
     // keep the total while the next page loads, or the table snaps back to page 1
     placeholderData: keepPreviousData,
   });
-  const cinemaNames = useQuery({
-    queryKey: ['ref-labels', objectKey(refs.cinema)],
-    queryFn: () => refs.cinema.all!(),
-    staleTime: 60_000,
-  });
-  const nameOf = useMemo(
-    () => new Map((cinemaNames.data ?? []).map((o) => [o.value, o.label])),
-    [cinemaNames.data],
-  );
+  const cinemaLabel = useRefLabel(refs.cinema);
+  const canEdit = useCan('Tax', 'edit');
 
   const add = async () => {
     const v = await validated(form);
@@ -64,7 +59,7 @@ export function ShowTaxRulesPage() {
   return (
     <>
       <Typography.Title level={4}>Show tax</Typography.Title>
-      <Card size="small" title="New amount for a cinema" style={{ marginBottom: 16 }}>
+      <Card size="small" title={canEdit ? 'New amount for a cinema' : 'Cinema'} style={{ marginBottom: 16 }}>
         <Form
           form={form}
           layout="inline"
@@ -80,22 +75,31 @@ export function ShowTaxRulesPage() {
               field={{ name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema, required: true }}
             />
           </div>
-          <Form.Item name="amountPaise" label="Per show" rules={[{ required: true, message: 'Required' }]}>
-            <MoneyInput aria-label="Show tax amount" />
-          </Form.Item>
-          <Form.Item
-            name="effectiveFromUtc"
-            label="From (IST)"
-            rules={[{ required: true, message: 'Required' }]}
-          >
-            <IstInput aria-label="Show tax from" />
-          </Form.Item>
-          <Form.Item name="remarks" label="Remarks">
-            <Input />
-          </Form.Item>
-          <Button type="primary" loading={saving} onClick={() => void add()}>
-            Add
-          </Button>
+          {canEdit && (
+            <>
+              {' '}
+              <Form.Item
+                name="amountPaise"
+                label="Per show"
+                rules={[{ required: true, message: 'Required' }]}
+              >
+                <MoneyInput aria-label="Show tax amount" />
+              </Form.Item>
+              <Form.Item
+                name="effectiveFromUtc"
+                label="From (IST)"
+                rules={[{ required: true, message: 'Required' }]}
+              >
+                <IstInput aria-label="Show tax from" />
+              </Form.Item>
+              <Form.Item name="remarks" label="Remarks">
+                <Input />
+              </Form.Item>
+              <Button type="primary" loading={saving} onClick={() => void add()}>
+                Add
+              </Button>
+            </>
+          )}
         </Form>
       </Card>
       <Space style={{ marginBottom: 8 }}>
@@ -117,7 +121,7 @@ export function ShowTaxRulesPage() {
         columns={[
           {
             title: 'Cinema',
-            render: (_, r) => nameOf.get(r.cinemaId) ?? `#${String(r.cinemaId)}`,
+            render: (_, r) => cinemaLabel(r.cinemaId),
           },
           { title: 'Version', dataIndex: 'version' },
           { title: 'Per show', render: (_, r) => rupees(r.amountPaise) },

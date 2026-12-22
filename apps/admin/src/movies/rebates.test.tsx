@@ -35,7 +35,10 @@ async function saveWith(correctionAvailable: boolean, answer: 'Yes' | 'No') {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AntApp>
-        <RebatesTab id={5} rowVersion="rv1" onSaved={() => {}} />
+        <RebatesTab
+          id={5}
+          record={{ rowVersion: 'rv1', onSaved: () => {}, onStale: () => {}, canEdit: true }}
+        />
       </AntApp>
     </QueryClientProvider>,
   );

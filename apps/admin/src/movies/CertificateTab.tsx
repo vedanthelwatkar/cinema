@@ -4,16 +4,23 @@
 // server's; 400 details land on the fields.
 import { DeleteOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { App as AntApp, Button, Col, Form, Input, Row, Space, Upload } from 'antd';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import * as api from '../api/generated/backoffice';
 import type { MovieCertificate } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { apiDownload } from '../api/http';
+import { useUploadTracker } from '../lib/GuardedForm';
 import { saveBlob } from '../lib/saveBlob';
+import type { RecordLink } from '../masters/useVersionedTab';
 import { MovieTabForm } from './MovieTabForm';
 
 interface CertForm {
-  certificate: { certificateNumber?: string; issuedOn?: string | null; filePath?: string; fileName?: string };
+  certificate: {
+    certificateNumber?: string | null;
+    issuedOn?: string | null;
+    filePath?: string | null;
+    fileName?: string | null;
+  };
 }
 
 /** Form values → request body: no file = no certificate. */
@@ -49,37 +56,67 @@ export function cleanFileName(name: string | undefined): string {
   return (cleaned || 'certificate.pdf').slice(0, 150);
 }
 
+/** Every field named: setting {} would leave the old values in the form. */
+const NO_CERTIFICATE = { certificateNumber: null, issuedOn: null, filePath: null, fileName: null };
+
 const toForm = (d: MovieCertificate): CertForm & { rowVersion: string } => ({
   rowVersion: d.rowVersion,
-  certificate: d.certificate ?? {},
+  certificate: d.certificate ?? NO_CERTIFICATE,
 });
 
 interface Props {
   id: number;
-  rowVersion: string;
-  onSaved: (rowVersion: string) => void;
+  record: RecordLink;
 }
 
-export function CertificateTab({ id, rowVersion, onSaved }: Props) {
+/** Uploads the PDF and hands back its private path and cleaned file name. */
+function UploadPdf(p: { replace: boolean; onUploaded: (filePath: string, fileName: string) => void }) {
   const { message } = AntApp.useApp();
-  const load = useCallback(
-    async () => toForm((await api.getMovieCertificate(id)).data as MovieCertificate),
-    [id],
+  const track = useUploadTracker();
+  return (
+    <Upload
+      accept="application/pdf"
+      showUploadList={false}
+      customRequest={({ file, onSuccess, onError }) => {
+        const upload = api
+          .postApiAdminUploadsEntity('movie-certificate', { file: file as Blob })
+          .then((res) => {
+            const body = res.data as { paths: { document?: string } };
+            p.onUploaded(body.paths.document ?? '', cleanFileName((file as File).name));
+            onSuccess?.(body);
+          })
+          .catch((e: unknown) => {
+            void message.error(describeError(e));
+            onError?.(e as Error);
+          });
+        track(upload);
+      }}
+    >
+      <Button icon={<UploadOutlined />}>{p.replace ? 'Replace' : 'Upload PDF'}</Button>
+    </Upload>
   );
+}
+
+export function CertificateTab({ id, record }: Props) {
+  const { message } = AntApp.useApp();
+  // The file the server has: only that one can be downloaded, not a new upload before its save.
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const received = useCallback((data: unknown) => {
+    const values = toForm(data as MovieCertificate);
+    setSavedPath(values.certificate.filePath ?? null);
+    return values;
+  }, []);
+  const load = useCallback(async () => received((await api.getMovieCertificate(id)).data), [id, received]);
   return (
     <MovieTabForm<CertForm>
       load={load}
-      save={async (v, rv) =>
-        toForm((await api.replaceMovieCertificate(id, toCertificateBody(v, rv))).data as MovieCertificate)
-      }
-      rowVersion={rowVersion}
-      onSaved={onSaved}
+      save={async (v, rv) => received((await api.replaceMovieCertificate(id, toCertificateBody(v, rv))).data)}
+      record={record}
     >
-      {(form) => (
+      {(form, markUnsaved) => (
         <Form.Item noStyle shouldUpdate>
           {() => {
             const c = (form.getFieldValue('certificate') ?? {}) as CertForm['certificate'];
-            const saved = Boolean(c.filePath) && !form.isFieldTouched(['certificate', 'filePath']);
             return (
               <Row gutter={16}>
                 <Col span={8}>
@@ -105,31 +142,18 @@ export function CertificateTab({ id, rowVersion, onSaved }: Props) {
                   <Form.Item label="Certificate PDF" name={['certificate', 'filePath']}>
                     <Space>
                       <span>{c.fileName ?? 'No file'}</span>
-                      <Upload
-                        accept="application/pdf"
-                        showUploadList={false}
-                        customRequest={({ file, onSuccess, onError }) => {
-                          api
-                            .postApiAdminUploadsEntity('movie-certificate', { file: file as Blob })
-                            .then((res) => {
-                              const body = res.data as { paths: { document?: string } };
-                              form.setFieldValue(['certificate', 'filePath'], body.paths.document);
-                              form.setFieldValue(
-                                ['certificate', 'fileName'],
-                                cleanFileName((file as File).name),
-                              );
-                              onSuccess?.(body);
-                            })
-                            .catch((e: unknown) => {
-                              void message.error(describeError(e));
-                              onError?.(e as Error);
-                            });
-                        }}
-                      >
-                        <Button icon={<UploadOutlined />}>{c.filePath ? 'Replace' : 'Upload PDF'}</Button>
-                      </Upload>
-                      {saved && (
+                      {record.canEdit && (
+                        <UploadPdf
+                          replace={Boolean(c.filePath)}
+                          onUploaded={(filePath, fileName) => {
+                            form.setFieldValue(['certificate', 'filePath'], filePath);
+                            form.setFieldValue(['certificate', 'fileName'], fileName);
+                          }}
+                        />
+                      )}
+                      {c.filePath && c.filePath === savedPath && (
                         <Button
+                          disabled={false}
                           icon={<DownloadOutlined />}
                           aria-label="Download"
                           onClick={() =>
@@ -139,11 +163,14 @@ export function CertificateTab({ id, rowVersion, onSaved }: Props) {
                           }
                         />
                       )}
-                      {c.filePath && (
+                      {record.canEdit && c.filePath && (
                         <Button
                           icon={<DeleteOutlined />}
                           aria-label="Remove"
-                          onClick={() => form.setFieldValue('certificate', {})}
+                          onClick={() => {
+                            form.setFieldValue('certificate', NO_CERTIFICATE);
+                            markUnsaved();
+                          }}
                         >
                           Remove (then save)
                         </Button>

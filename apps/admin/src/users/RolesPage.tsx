@@ -23,6 +23,9 @@ import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { useAuth } from '../auth/store';
+import { useCan } from '../auth/useCan';
+import { GuardedForm } from '../lib/GuardedForm';
+import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import type { Grid } from './permissions';
 import { ACTIONS, holds, MODULES, toggle } from './permissions';
 import { validated } from '../lib/forms';
@@ -67,6 +70,9 @@ export function RolesPage() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const mine = useAuth((s) => s.me?.permissions) as Record<string, string[]> | undefined;
+  const canEdit = useCan('Roles', 'edit');
+  const canDelete = useCan('Roles', 'delete');
+  const unsaved = useUnsaved();
   const [page, setPage] = useState(1);
   const list = useQuery({
     queryKey: ['roles', 'list', page],
@@ -87,7 +93,15 @@ export function RolesPage() {
     form.setFieldsValue({ name: r === 'new' ? '' : r.name });
   };
   const refresh = () => qc.invalidateQueries({ queryKey: ['roles'] });
-  const readOnly = editing !== null && editing !== 'new' && editing.isSystem;
+  const isSystem = editing !== null && editing !== 'new' && editing.isSystem;
+  const readOnly = isSystem || !canEdit;
+  const close = () => {
+    unsaved.clear();
+    setEditing(null);
+  };
+  const askAndClose = () => {
+    if (mayDiscard()) close();
+  };
 
   const save = async () => {
     const v = await validated<{ name: string }>(form);
@@ -101,7 +115,7 @@ export function RolesPage() {
       else if (editing)
         await api.updateRole(editing.id, { name, permissions, rowVersion: editing.rowVersion });
       void message.success('Role saved');
-      setEditing(null);
+      close();
       await refresh();
     } catch (err) {
       if (isStale(err)) setStale(true);
@@ -127,9 +141,11 @@ export function RolesPage() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           Roles
         </Typography.Title>
-        <Button type="primary" onClick={() => open('new')}>
-          New role
-        </Button>
+        {canEdit && (
+          <Button type="primary" onClick={() => open('new')}>
+            New role
+          </Button>
+        )}
       </Space>
       {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<Role>
@@ -151,9 +167,9 @@ export function RolesPage() {
             render: (_, r) => (
               <Space>
                 <Button type="link" onClick={() => open(r)}>
-                  {r.isSystem ? 'View' : 'Edit'}
+                  {r.isSystem || !canEdit ? 'View' : 'Edit'}
                 </Button>
-                {!r.isSystem && (
+                {canDelete && !r.isSystem && (
                   <Popconfirm title={`Delete role ${r.name}?`} onConfirm={() => void remove(r)}>
                     <Button type="link" danger>
                       Delete
@@ -168,13 +184,13 @@ export function RolesPage() {
       <Drawer
         open={editing !== null}
         size="large"
-        title={editing === 'new' ? 'New role' : readOnly ? 'System role' : 'Edit role'}
-        onClose={() => setEditing(null)}
+        title={editing === 'new' ? 'New role' : isSystem ? 'System role' : canEdit ? 'Edit role' : 'Role'}
+        onClose={askAndClose}
         destroyOnHidden
         extra={
           !readOnly && (
             <Space>
-              <Button onClick={() => setEditing(null)}>Cancel</Button>
+              <Button onClick={askAndClose}>Cancel</Button>
               <Button type="primary" loading={saving} onClick={() => void save()}>
                 Save
               </Button>
@@ -191,7 +207,7 @@ export function RolesPage() {
             action={
               <Button
                 onClick={() => {
-                  setEditing(null);
+                  close();
                   void refresh();
                 }}
               >
@@ -200,11 +216,11 @@ export function RolesPage() {
             }
           />
         )}
-        {readOnly && (
+        {isSystem && (
           <Alert type="info" showIcon title="System roles are read-only." style={{ marginBottom: 12 }} />
         )}
         {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
-        <Form form={form} layout="vertical" disabled={readOnly}>
+        <GuardedForm form={form} unsaved={unsaved} disabled={readOnly || saving}>
           <Form.Item
             name="name"
             label="Name"
@@ -213,8 +229,16 @@ export function RolesPage() {
           >
             <Input />
           </Form.Item>
-        </Form>
-        <PermissionGrid value={grid} onChange={setGrid} disabled={readOnly} mine={mine} />
+        </GuardedForm>
+        <PermissionGrid
+          value={grid}
+          onChange={(g) => {
+            unsaved.mark();
+            setGrid(g);
+          }}
+          disabled={readOnly || saving}
+          mine={mine}
+        />
       </Drawer>
     </>
   );

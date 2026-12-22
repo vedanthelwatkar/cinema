@@ -200,3 +200,84 @@ describe('UsersPage', () => {
     expect(JSON.parse(put.body!)).toEqual({ rowVersion: 'AAAAAAAAB95=', roleIds: [3, 4] });
   });
 });
+
+describe('UsersPage: parts save on their own; permissions gate the controls', () => {
+  const ravi = {
+    id: 5,
+    name: 'Ravi',
+    email: 'ravi@a.test',
+    mobile: null,
+    status: 'ACTIVE',
+    lastLoginAtUtc: null,
+    lockedUntilUtc: null,
+    roles: [{ id: 3, name: 'usher', isSystem: true }],
+    cinemaIds: [],
+    rowVersion: 'AAAAAAAAB95=',
+    createdAtUtc: '2026-12-01T00:00:00.000Z',
+    updatedAtUtc: '2026-12-01T00:00:00.000Z',
+  };
+  const serve = () => {
+    const calls: { url: string; method: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        calls.push({ url, method, body: init.body ? JSON.parse(init.body as string) : {} });
+        const usher = { id: 3, name: 'usher', isSystem: true };
+        if (method === 'PUT') return json(200, { ...ravi, rowVersion: 'AAAAAAAAB96=' });
+        if (url.startsWith('/api/admin/users?'))
+          return json(200, { items: [ravi], page: 1, pageSize: 25, total: 1 });
+        if (url === '/api/admin/users/assignable-roles') return json(200, { items: [usher] });
+        if (url === '/api/admin/users/5') return json(200, ravi);
+        return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    return calls;
+  };
+
+  test('saving roles keeps an unsaved name, and the next save sends the new version', async () => {
+    useAuth.setState({ me: ME as never });
+    const calls = serve();
+    wrap('/users', '/users', <UsersPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog');
+    const name = within(drawer).getByLabelText('Name');
+    await waitFor(() => expect(name).toBeEnabled());
+    await userEvent.type(name, ' K');
+    await userEvent.click(within(drawer).getByRole('tab', { name: 'Roles' }));
+    await userEvent.click(await within(drawer).findByRole('button', { name: 'Save roles' }));
+    expect(await screen.findByText('Roles saved')).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('tab', { name: 'Details' }));
+    expect(name).toHaveValue('Ravi K');
+    // AntD keeps the spinner's label for a moment after a save
+    const save = within(drawer).getByRole('button', { name: /^(loading )?Save$/ });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2));
+    expect(calls.filter((c) => c.method === 'PUT')[1]!.body).toMatchObject({
+      name: 'Ravi K',
+      rowVersion: 'AAAAAAAAB96=',
+    });
+  });
+
+  test('without Roles:read the role filter offers the assignable roles', async () => {
+    useAuth.setState({ me: { ...ME, permissions: { Users: ['read', 'edit'] } } as never });
+    const calls = serve();
+    wrap('/users', '/users', <UsersPage />);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Role' }));
+    expect(await screen.findByRole('option', { name: 'usher' })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.startsWith('/api/admin/roles'))).toBe(false);
+  });
+
+  test('without Users:edit nothing can be changed', async () => {
+    useAuth.setState({ me: { ...ME, permissions: { Users: ['read'] } } as never });
+    serve();
+    wrap('/users', '/users', <UsersPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog');
+    await within(drawer).findByText('Ravi');
+    expect(screen.queryByRole('button', { name: 'Invite user' })).not.toBeInTheDocument();
+    for (const name of ['Save', 'Deactivate', 'Send password reset'])
+      expect(within(drawer).queryByRole('button', { name })).not.toBeInTheDocument();
+  });
+});

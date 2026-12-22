@@ -9,6 +9,7 @@ import {
   App as AntApp,
   Button,
   Col,
+  ConfigProvider,
   DatePicker,
   Divider,
   Input,
@@ -27,6 +28,8 @@ import * as api from '../api/generated/backoffice';
 import type { ScreenLayout, ScreenLayoutDetail, ScreenLayoutPage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { todayIn } from '../lib/time';
+import { useUnsaved } from '../lib/unsaved';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import type { Layout, SeatError, Tool } from './layoutModel';
@@ -61,14 +64,49 @@ const TOOLS: { value: EditTool; label: string }[] = [
   { value: 'aisleRow', label: 'Insert gap row' },
 ];
 
+const emptyCell = (k: string) => {
+  const [x, y] = parseKey(k);
+  return `Grid row ${y + 1}, column ${x + 1}: empty`;
+};
+
+const SCREEN_CHANGED =
+  'The layout change also updated this screen. Save nothing else here before reloading; the reload drops unsaved edits.';
+
+/** A grid dimension: taken when the field is left (or Enter), not at every digit typed. */
+function GridSize(p: { label: string; value: number; onCommit: (v: number) => boolean }) {
+  const [text, setText] = useState<number | null>(p.value);
+  useEffect(() => setText(p.value), [p.value]);
+  const commit = () => {
+    if (text === p.value) return;
+    if (!text || !p.onCommit(text)) setText(p.value);
+  };
+  return (
+    <InputNumber
+      aria-label={p.label}
+      size="small"
+      min={1}
+      max={MAX_GRID}
+      value={text}
+      onChange={setText}
+      onBlur={commit}
+      onPressEnter={commit}
+    />
+  );
+}
+
 export function LayoutDesigner({
   screenId,
   categories,
-  onPublished,
+  timeZone,
+  canEdit,
+  onScreenChanged,
 }: {
   screenId: number;
   categories: Category[];
-  onPublished: () => void;
+  timeZone: string;
+  canEdit: boolean;
+  /** the screen itself changed (capacity); true when the page reloads everything, this tab too */
+  onScreenChanged: (message: string) => boolean;
 }) {
   const { message } = AntApp.useApp();
   const [versions, setVersions] = useState<ScreenLayout[]>([]);
@@ -83,6 +121,10 @@ export function LayoutDesigner({
   const [preview, setPreview] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Nothing can be drawn before the server's layout is here: a save would replace it.
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const unsaved = useUnsaved();
   const [viewing, setViewing] = useState<ScreenLayoutDetail | null>(null);
 
   const colors = useMemo(() => new Map(categories.map((c) => [c.id, c.colorHex])), [categories]);
@@ -104,16 +146,20 @@ export function LayoutDesigner({
       setDraft(d ? detail : null);
       setLayout(detail ? fromSeats(detail.grid, detail.seats) : emptyLayout());
       setDirty(false);
+      unsaved.clear();
       setErrors(new Map());
       setOtherErrors([]);
       setStale(false);
       setViewing(null);
+      setLoaded(true);
+      setLoadError(null);
     } catch (err) {
-      void message.error(describeError(err));
+      setLoaded(false);
+      setLoadError(err);
     } finally {
       setBusy(false);
     }
-  }, [screenId, message]);
+  }, [screenId, unsaved]);
 
   useEffect(() => {
     void load();
@@ -123,6 +169,7 @@ export function LayoutDesigner({
     if (next === layout) return;
     setLayout(next);
     setDirty(true);
+    unsaved.mark();
   };
 
   const onCells = (keys: string[]) => {
@@ -145,6 +192,7 @@ export function LayoutDesigner({
       const saved = res.data as ScreenLayoutDetail;
       setDraft(saved);
       setDirty(false);
+      unsaved.clear();
       setErrors(new Map());
       setOtherErrors([]);
       void message.success(`Draft v${saved.version} saved (${saved.seatCount} seats)`);
@@ -181,8 +229,25 @@ export function LayoutDesigner({
       });
       setEffectiveFrom(null);
       void message.success(`Layout v${draft.version} published`);
-      onPublished();
-      await load();
+      if (!onScreenChanged(SCREEN_CHANGED)) await load();
+    } catch (err) {
+      if (isStale(err)) setStale(true);
+      else void message.error(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The latest version, while it hasn't started: it can become a draft again (D87).
+  const scheduled = versions.find(
+    (v) => v.isCurrent && v.effectiveFrom !== null && v.effectiveFrom > todayIn(timeZone),
+  );
+  const takeBack = async (v: ScreenLayout) => {
+    setBusy(true);
+    try {
+      await api.unscheduleScreenLayout(screenId, v.id, { rowVersion: v.rowVersion });
+      void message.success(`Layout v${v.version} is a draft again`);
+      if (!onScreenChanged(SCREEN_CHANGED)) await load();
     } catch (err) {
       if (isStale(err)) setStale(true);
       else void message.error(describeError(err));
@@ -224,7 +289,7 @@ export function LayoutDesigner({
     ? (errors
         .get(hover)
         ?.map((e) => `${labelOf(hover)} ${e.field}: ${e.message}`)
-        .join('; ') ?? (layout.cells.has(hover) ? labelOf(hover) : ''))
+        .join('; ') ?? (layout.cells.has(hover) ? labelOf(hover) : emptyCell(hover)))
     : '';
   const errorCells = useMemo(() => new Set(errors.keys()), [errors]);
   const lostOnResize = (rows: number, cols: number) =>
@@ -234,8 +299,10 @@ export function LayoutDesigner({
     }).length;
   const resizeTo = (rows: number, cols: number) => {
     const lost = lostOnResize(rows, cols);
-    if (lost && !window.confirm(`${lost} seat(s) fall outside the new grid and will be removed.`)) return;
+    if (lost && !window.confirm(`${lost} seat(s) fall outside the new grid and will be removed.`))
+      return false;
     change(resize(layout, rows, cols));
+    return true;
   };
 
   const shown = useMemo(() => (viewing ? fromSeats(viewing.grid, viewing.seats) : layout), [viewing, layout]);
@@ -247,6 +314,17 @@ export function LayoutDesigner({
     ? `Editing draft v${draft.version}${dirty ? ' (unsaved changes)' : ''}`
     : `New draft from ${versions.find((v) => v.isCurrent) ? 'the current layout' : 'scratch'}${dirty ? ' (unsaved)' : ''}`;
 
+  const locked = busy || !loaded || !canEdit;
+
+  if (loadError)
+    return (
+      <Alert
+        type="error"
+        showIcon
+        title={describeError(loadError)}
+        action={<Button onClick={() => void load()}>Try again</Button>}
+      />
+    );
   return (
     <div>
       {stale && (
@@ -277,34 +355,49 @@ export function LayoutDesigner({
           }))}
         />
         <Switch checked={preview} onChange={setPreview} checkedChildren="Preview" unCheckedChildren="Edit" />
-        <Button loading={busy} disabled={!dirty || viewing !== null} onClick={() => void saveDraft()}>
-          Save draft
-        </Button>
-        <Popconfirm
-          title="Publish this draft?"
-          description={
-            <Space direction="vertical">
-              <span>Published layouts can't be changed. Shows on or after this date use it:</span>
-              <DatePicker
-                value={effectiveFrom}
-                onChange={setEffectiveFrom}
-                placeholder="Today"
-                aria-label="Effective from"
-              />
-            </Space>
-          }
-          onConfirm={() => void publish()}
-          disabled={!draft || dirty}
-        >
-          <Button type="primary" disabled={!draft || dirty || busy}>
-            Publish
-          </Button>
-        </Popconfirm>
-        <Popconfirm title="Discard the draft?" onConfirm={() => void discard()} disabled={!draft}>
-          <Button danger disabled={!draft || busy}>
-            Discard draft
-          </Button>
-        </Popconfirm>
+        {canEdit && (
+          <>
+            <Button loading={busy} disabled={!dirty || viewing !== null} onClick={() => void saveDraft()}>
+              Save draft
+            </Button>
+            <Popconfirm
+              title="Publish this draft?"
+              description={
+                <Space orientation="vertical">
+                  <span>Published layouts can't be changed. Shows on or after this date use it:</span>
+                  <DatePicker
+                    value={effectiveFrom}
+                    onChange={setEffectiveFrom}
+                    placeholder="Today"
+                    aria-label="Effective from"
+                  />
+                </Space>
+              }
+              onConfirm={() => void publish()}
+              disabled={!draft || dirty}
+            >
+              <Button type="primary" disabled={!draft || dirty || busy}>
+                Publish
+              </Button>
+            </Popconfirm>
+            <Popconfirm title="Discard the draft?" onConfirm={() => void discard()} disabled={!draft}>
+              <Button danger disabled={!draft || busy}>
+                Discard draft
+              </Button>
+            </Popconfirm>
+            {scheduled && !draft && (
+              <Popconfirm
+                title={`Take back v${scheduled.version}?`}
+                description={`It starts on ${scheduled.effectiveFrom}. It becomes a draft again, and the version before it stays in use.${
+                  dirty ? ' Your unsaved changes here are dropped.' : ''
+                }`}
+                onConfirm={() => void takeBack(scheduled)}
+              >
+                <Button disabled={busy}>Take back v{scheduled.version}</Button>
+              </Popconfirm>
+            )}
+          </>
+        )}
       </Space>
 
       {viewing && (
@@ -316,63 +409,53 @@ export function LayoutDesigner({
         />
       )}
 
-      {!viewing && !preview && (
-        <Space wrap style={{ marginBottom: 12 }} align="start">
-          <Radio.Group
-            size="small"
-            optionType="button"
-            value={tool}
-            onChange={(e) => setTool(e.target.value as EditTool)}
-            options={TOOLS}
-          />
-          <Select
-            aria-label="Seat category"
-            size="small"
-            style={{ width: 200 }}
-            value={categoryId ?? undefined}
-            onChange={(v) => setCategoryId(v as number)}
-            options={active.map((c) => ({
-              value: c.id,
-              label: (
-                <Space size={6}>
-                  <span style={{ display: 'inline-block', width: 10, height: 10, background: c.colorHex }} />
-                  {c.name}
-                </Space>
-              ),
-            }))}
-          />
-          <Select
-            aria-label="Numbering"
-            size="small"
-            style={{ width: 170 }}
-            value={layout.direction}
-            onChange={(v) => change({ ...layout, direction: v as Layout['direction'] })}
-            options={[
-              { value: 'ltr', label: 'Numbers left → right' },
-              { value: 'rtl', label: 'Numbers right → left' },
-            ]}
-          />
-          <Space size={4}>
-            Rows
-            <InputNumber
-              aria-label="Grid rows"
+      {!viewing && !preview && canEdit && (
+        <ConfigProvider componentDisabled={locked}>
+          <Space wrap style={{ marginBottom: 12 }} align="start">
+            <Radio.Group
               size="small"
-              min={1}
-              max={MAX_GRID}
-              value={layout.rows}
-              onChange={(v) => v && resizeTo(v, layout.cols)}
+              optionType="button"
+              value={tool}
+              onChange={(e) => setTool(e.target.value as EditTool)}
+              options={TOOLS}
             />
-            Cols
-            <InputNumber
-              aria-label="Grid columns"
+            <Select
+              aria-label="Seat category"
               size="small"
-              min={1}
-              max={MAX_GRID}
-              value={layout.cols}
-              onChange={(v) => v && resizeTo(layout.rows, v)}
+              style={{ width: 200 }}
+              value={categoryId ?? undefined}
+              onChange={(v) => setCategoryId(v as number)}
+              options={active.map((c) => ({
+                value: c.id,
+                label: (
+                  <Space size={6}>
+                    <span
+                      style={{ display: 'inline-block', width: 10, height: 10, background: c.colorHex }}
+                    />
+                    {c.name}
+                  </Space>
+                ),
+              }))}
             />
+            <Select
+              aria-label="Numbering"
+              size="small"
+              style={{ width: 170 }}
+              value={layout.direction}
+              onChange={(v) => change({ ...layout, direction: v as Layout['direction'] })}
+              options={[
+                { value: 'ltr', label: 'Numbers left → right' },
+                { value: 'rtl', label: 'Numbers right → left' },
+              ]}
+            />
+            <Space size={4}>
+              Rows
+              <GridSize label="Grid rows" value={layout.rows} onCommit={(v) => resizeTo(v, layout.cols)} />
+              Cols
+              <GridSize label="Grid columns" value={layout.cols} onCommit={(v) => resizeTo(layout.rows, v)} />
+            </Space>
           </Space>
-        </Space>
+        </ConfigProvider>
       )}
 
       {(errors.size > 0 || otherErrors.length > 0) && (
@@ -405,7 +488,7 @@ export function LayoutDesigner({
             colors={colors}
             mode={preview || viewing ? 'preview' : 'edit'}
             errors={viewing ? undefined : errorCells}
-            onCells={viewing ? undefined : onCells}
+            onCells={viewing || locked ? undefined : onCells}
             onHover={setHover}
             showTiming
           />
@@ -413,7 +496,7 @@ export function LayoutDesigner({
             {hoverText}
           </div>
         </Col>
-        {!viewing && !preview && (
+        {!viewing && !preview && canEdit && (
           <Col flex="200px">
             <Divider titlePlacement="start" plain style={{ marginTop: 0 }}>
               Row labels
@@ -424,6 +507,7 @@ export function LayoutDesigner({
                   <span style={{ width: 48, display: 'inline-block', fontSize: 12 }}>Grid {y + 1}</span>
                   <Input
                     size="small"
+                    disabled={locked}
                     aria-label={`Row label for grid row ${y + 1}`}
                     style={{ width: 80 }}
                     placeholder={labels.get(y)}

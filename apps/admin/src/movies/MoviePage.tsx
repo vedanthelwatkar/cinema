@@ -1,10 +1,10 @@
 // Movie record (mockups Film-Master, Detail-creations-required-for-Movie-Creation): details plus
 // one tab per sub-resource, each saved as a whole with the movie's rowVersion (shared with the
 // main form and the other tabs). Every rule is the server's; 400 details land on the fields.
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { App as AntApp, Button, Form, Input, Select, Switch, Table, Tabs } from 'antd';
+import { Button, Form, Input, Select, Switch, Table } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type {
   MovieCinemaIntervalsItemsItem,
@@ -14,24 +14,20 @@ import type {
   MovieSalesChannels,
   MovieSalesChannelsItemsItem,
 } from '../api/generated/backoffice';
-import { describeError } from '../api/errors';
-import { FieldsGrid, ImageField } from '../masters/fields';
+import { enumOptions } from '../lib/labels';
+import { ImageField } from '../masters/fields';
 import type { FieldDef } from '../masters/fields';
 import { listAll, MOVIES, refs } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
-import { RecordShell } from '../pages/RecordShell';
+import type { RecordLink } from '../masters/useVersionedTab';
+import { RecordShell, RecordTabs } from '../pages/RecordShell';
+import type { RecordTab } from '../pages/RecordShell';
 import { MovieTabForm } from './MovieTabForm';
 import { CertificateTab } from './CertificateTab';
 import { RebatesTab } from './RebatesTab';
 import { DISTRIBUTOR_FIELDS, fromDistributorRows, toDistributorItems } from './distributorShares';
-
-const label = (v: string) =>
-  v
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, (c) => c.toUpperCase());
 
 export const CREDIT_FIELDS: FieldDef[] = [
   { name: 'personId', label: 'Person', kind: 'ref', ref: refs.person, required: true, span: 7 },
@@ -40,10 +36,7 @@ export const CREDIT_FIELDS: FieldDef[] = [
     label: 'Role',
     kind: 'select',
     required: true,
-    options: Object.values(api.ReplaceMovieCreditsBodyItemsItemCreditType).map((v) => ({
-      value: v,
-      label: label(v),
-    })),
+    options: enumOptions(api.ReplaceMovieCreditsBodyItemsItemCreditType),
     span: 5,
   },
   { name: 'characterName', label: 'Character (actors)', kind: 'text', span: 6 },
@@ -73,7 +66,7 @@ function useGlobalOptions(key: string, list: (p: { pageSize: number }) => Promis
   });
 }
 
-function ClassificationTab({ id, rowVersion, onSaved }: TabProps) {
+function ClassificationTab({ id, record }: TabProps) {
   const sources = {
     languageIds: useGlobalOptions('languages', api.listLanguages),
     genreIds: useGlobalOptions('genres', api.listGenres),
@@ -96,8 +89,7 @@ function ClassificationTab({ id, rowVersion, onSaved }: TabProps) {
       save={async (v, rv) =>
         (await api.replaceMovieClassification(id, { ...v, rowVersion: rv })).data as MovieClassification
       }
-      rowVersion={rowVersion}
-      onSaved={onSaved}
+      record={record}
     >
       {(form) =>
         (Object.keys(sources) as (keyof typeof sources)[]).map((k) => {
@@ -130,7 +122,7 @@ interface MediaForm {
   stills?: (string | null)[];
 }
 
-function MediaTab({ id, rowVersion, onSaved }: TabProps) {
+function MediaTab({ id, record }: TabProps) {
   const toForm = (m: MovieMedia): MediaForm & { rowVersion: string } => ({
     rowVersion: m.rowVersion,
     trailerUrl: m.trailerUrl ?? undefined,
@@ -152,8 +144,7 @@ function MediaTab({ id, rowVersion, onSaved }: TabProps) {
         const body = { rowVersion: rv, trailerUrl: v.trailerUrl || null, items };
         return toForm((await api.replaceMovieMedia(id, body)).data as MovieMedia);
       }}
-      rowVersion={rowVersion}
-      onSaved={onSaved}
+      record={record}
     >
       {() => (
         <>
@@ -189,7 +180,7 @@ function MediaTab({ id, rowVersion, onSaved }: TabProps) {
   );
 }
 
-function SalesChannelsTab({ id, rowVersion, onSaved }: TabProps) {
+function SalesChannelsTab({ id, record }: TabProps) {
   const load = useCallback(
     async () => (await api.getMovieSalesChannels(id)).data as MovieSalesChannels,
     [id],
@@ -205,8 +196,7 @@ function SalesChannelsTab({ id, rowVersion, onSaved }: TabProps) {
           })
         ).data as MovieSalesChannels
       }
-      rowVersion={rowVersion}
-      onSaved={onSaved}
+      record={record}
     >
       {(form) => (
         <Form.List name="items">
@@ -244,19 +234,15 @@ function SalesChannelsTab({ id, rowVersion, onSaved }: TabProps) {
 
 interface TabProps {
   id: number;
-  rowVersion: string;
-  onSaved: (rowVersion: string) => void;
+  record: RecordLink;
 }
 
 export function MoviePage() {
   const { id: idParam } = useParams();
   const id = idParam && idParam !== 'new' ? Number(idParam) : null;
   const navigate = useNavigate();
-  const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const rec = useRecord(MOVIES, id, form);
-  const [stale, setStale] = useState(false);
-  const [saving, setSaving] = useState(false);
   const row = rec.row;
   // Stable loaders: a tab reloads when its load changes (A7.1).
   const movieId = id ?? 0;
@@ -273,28 +259,9 @@ export function MoviePage() {
     [movieId],
   );
 
-  const save = async () => {
-    setSaving(true);
-    const out = await rec.save().finally(() => setSaving(false));
-    setStale(out.stale);
-    if (out.ok) {
-      void message.success('Movie saved');
-      if (id === null && out.row) void navigate(`/movies/${out.row.id}`, { replace: true });
-    } else if (out.error) void message.error(describeError(out.error));
-  };
-
-  const main = (
-    <Form form={form} layout="vertical">
-      <FieldsGrid groups={MOVIES.groups} />
-      <Button type="primary" loading={saving} onClick={() => void save()}>
-        Save
-      </Button>
-    </Form>
-  );
-
-  const tabs = [{ key: 'main', label: 'Details', children: main }];
+  const tabs: RecordTab[] = [];
   if (id !== null && row) {
-    const shared = { id, rowVersion: row.rowVersion ?? '', onSaved: rec.bumpRowVersion };
+    const shared = { id, record: rec.link };
     tabs.push(
       { key: 'classification', label: 'Languages & formats', children: <ClassificationTab {...shared} /> },
       {
@@ -307,7 +274,7 @@ export function MoviePage() {
               (await api.replaceMovieCredits(id, body as api.ReplaceMovieCreditsBody))
                 .data as TabData<MovieCreditsItemsItem>
             }
-            {...shared}
+            record={rec.link}
             fields={CREDIT_FIELDS}
             newItem={() => ({ creditType: 'ACTOR', sortOrder: 0 })}
             max={200}
@@ -326,7 +293,7 @@ export function MoviePage() {
                 (await api.replaceMovieDistributors(id, body)).data as api.MovieDistributors,
               )
             }
-            {...shared}
+            record={rec.link}
             fields={DISTRIBUTOR_FIELDS}
             toItems={toDistributorItems}
             newItem={() => ({})}
@@ -349,7 +316,7 @@ export function MoviePage() {
               (await api.replaceMovieCinemaIntervals(id, body as api.ReplaceMovieCinemaIntervalsBody))
                 .data as TabData<MovieCinemaIntervalsItemsItem>
             }
-            {...shared}
+            record={rec.link}
             fields={INTERVAL_FIELDS}
             newItem={() => ({ intervalMinutes: 15 })}
             max={500}
@@ -366,14 +333,15 @@ export function MoviePage() {
       isActive={row?.isActive}
       loading={rec.loading}
       loadError={rec.loadError}
-      stale={stale}
-      onReload={() => {
-        setStale(false);
-        void rec.load();
-      }}
+      stale={rec.stale}
+      onReload={() => void rec.reload()}
       onBack={() => void navigate('/movies')}
     >
-      <Tabs items={tabs} destroyOnHidden />
+      <RecordTabs
+        main={{ key: 'main', label: 'Details', children: rec.mainForm() }}
+        tabs={tabs}
+        generation={rec.generation}
+      />
     </RecordShell>
   );
 }

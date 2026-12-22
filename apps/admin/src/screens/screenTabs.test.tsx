@@ -1,0 +1,196 @@
+// The designer's versions (take back, grid size) and the seat-block tab (layout choice, bulk release).
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App as AntApp } from 'antd';
+import type { ReactNode } from 'react';
+import type { ScreenLayout } from '../api/generated/backoffice';
+import { blockableVersions } from './seatBlocks';
+import { LayoutDesigner } from './LayoutDesigner';
+import { SeatBlocksTab } from './SeatBlocksTab';
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+afterEach(() => vi.unstubAllGlobals());
+
+const TZ = 'Asia/Kolkata';
+const CATS = [{ id: 1, name: 'Classic', colorHex: '#1677FF', isActive: true }];
+const version = (o: Partial<ScreenLayout>): ScreenLayout => ({
+  id: 1,
+  screenId: 3,
+  version: 1,
+  status: 'PUBLISHED',
+  isCurrent: false,
+  grid: { rows: 2, cols: 3 },
+  seatCount: 1,
+  effectiveFrom: '2020-01-01',
+  effectiveTo: '2098-12-31',
+  publishedAtUtc: '2020-01-01T00:00:00.000Z',
+  rowVersion: 'AAAAAAAAB9E=',
+  createdAtUtc: '2020-01-01T00:00:00.000Z',
+  updatedAtUtc: '2020-01-01T00:00:00.000Z',
+  ...o,
+});
+const inUse = version({});
+const scheduled = version({
+  id: 2,
+  version: 2,
+  isCurrent: true,
+  effectiveFrom: '2099-01-01',
+  effectiveTo: null,
+  rowVersion: 'AAAAAAAAB9I=',
+});
+const seat = (id: number) => ({
+  id,
+  row: 'A',
+  number: 1,
+  label: 'A1',
+  x: 0,
+  y: 0,
+  seatCategoryId: 1,
+  type: 'NORMAL',
+  coupleGroup: null,
+});
+const block = (id: number, releasedAtUtc: string | null = null) => ({
+  id,
+  seatId: 11,
+  seatLabel: `A${id}`,
+  reason: 'BROKEN',
+  note: null,
+  fromUtc: '2026-12-01T00:00:00.000Z',
+  toUtc: null,
+  releasedAtUtc,
+});
+
+function serve(posts: Record<string, unknown>, blocks: unknown[] = []) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET';
+      calls.push({ url, method, body: init.body ? JSON.parse(init.body as string) : undefined });
+      const path = url.split('?')[0]!.replace('/api/admin/screens/3', '');
+      if (method !== 'GET') return path in posts ? json(200, posts[path]) : json(404, {});
+      if (path === '/layouts')
+        return json(200, { items: [scheduled, inUse], page: 1, pageSize: 100, total: 2 });
+      if (path === '/layouts/1') return json(200, { ...inUse, seats: [seat(11)] });
+      if (path === '/layouts/2') return json(200, { ...scheduled, seats: [seat(21)] });
+      if (path === '/seat-blocks')
+        return json(200, { items: blocks, page: 1, pageSize: 25, total: blocks.length });
+      return json(404, {});
+    }),
+  );
+  return calls;
+}
+
+const show = (el: ReactNode) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AntApp>{el}</AntApp>
+    </QueryClientProvider>,
+  );
+/** A popconfirm's yes button (AntD labels it OK). */
+const confirmPopup = async () => userEvent.click(await screen.findByRole('button', { name: 'OK' }));
+
+describe('LayoutDesigner', () => {
+  const designer = (o: { canEdit?: boolean; onScreenChanged?: (m: string) => boolean } = {}) =>
+    show(
+      <LayoutDesigner
+        screenId={3}
+        categories={CATS}
+        timeZone={TZ}
+        canEdit={o.canEdit ?? true}
+        onScreenChanged={o.onScreenChanged ?? (() => true)}
+      />,
+    );
+
+  test('a version that has not started can be taken back; the screen page is told', async () => {
+    const calls = serve({ '/layouts/2/unschedule': { ...scheduled, status: 'DRAFT', seats: [] } });
+    const onScreenChanged = vi.fn(() => true);
+    designer({ onScreenChanged });
+    await userEvent.click(await screen.findByRole('button', { name: 'Take back v2' }));
+    await confirmPopup();
+    await waitFor(() => expect(onScreenChanged).toHaveBeenCalledTimes(1));
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      url: '/api/admin/screens/3/layouts/2/unschedule',
+      body: { rowVersion: scheduled.rowVersion },
+    });
+  });
+
+  test('the grid size is taken when the field is left, not at each digit', async () => {
+    serve({});
+    designer();
+    const cols = await screen.findByLabelText('Grid columns');
+    await waitFor(() => expect(cols).toBeEnabled());
+    const ask = vi.spyOn(window, 'confirm');
+    await userEvent.clear(cols);
+    await userEvent.type(cols, '12');
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeDisabled();
+    await userEvent.tab();
+    expect(cols).toHaveValue('12');
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeEnabled();
+    expect(ask).not.toHaveBeenCalled(); // "1" on the way to "12" would have dropped seats
+    ask.mockRestore();
+  });
+
+  test('without the edit permission the layout is a picture', async () => {
+    serve({});
+    designer({ canEdit: false });
+    expect(await screen.findByRole('img', { name: 'Seat layout, 1 seats' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save draft|Publish|Take back/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('SeatBlocksTab', () => {
+  const tab = (canEdit = true) =>
+    show(<SeatBlocksTab screenId={3} timeZone={TZ} categories={CATS} canEdit={canEdit} />);
+
+  test('versions in use or scheduled are offered, oldest first', () => {
+    const past = version({ id: 9, effectiveTo: '2020-12-31' });
+    const draft = version({ id: 8, status: 'DRAFT', effectiveFrom: null, effectiveTo: null });
+    expect(blockableVersions([scheduled, draft, past, inUse], '2026-12-22').map((v) => v.id)).toEqual([1, 2]);
+  });
+
+  test("opens on the version in use, names its last day, and can switch to the scheduled one's seats", async () => {
+    const calls = serve({});
+    tab();
+    expect(await screen.findByText(/last day is 2098-12-31/)).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith('/layouts/1'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith('/layouts/2'))).toBe(false);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Layout version' }));
+    await userEvent.click(await screen.findByText('v2 · from 2099-01-01'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/layouts/2'))).toBe(true));
+    expect(screen.queryByText(/last day is/)).not.toBeInTheDocument();
+  });
+
+  test('several blocks are released in one request; released ones cannot be picked', async () => {
+    const calls = serve({ '/seat-blocks/release': { released: 2 } }, [
+      block(5),
+      block(6),
+      block(7, '2026-12-02T00:00:00.000Z'),
+    ]);
+    tab();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select A5' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select A6' }));
+    expect(screen.getByRole('checkbox', { name: 'Select A7' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Release 2 selected' }));
+    await confirmPopup();
+    expect(await screen.findByText('2 seat block(s) released')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      url: '/api/admin/screens/3/seat-blocks/release',
+      body: { blockIds: [5, 6] },
+    });
+    expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument();
+  });
+
+  test('box office sees the blocks and their history, with nothing to change', async () => {
+    serve({}, [block(5)]);
+    tab(false);
+    const row = (await screen.findByText('A5')).closest('tr')!;
+    expect(within(row).getByRole('button', { name: 'History' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Release' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Block/ })).not.toBeInTheDocument();
+  });
+});

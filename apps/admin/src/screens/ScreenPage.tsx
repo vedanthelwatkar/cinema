@@ -1,38 +1,25 @@
 // Screen record (mockup ScreenCategory_Layout): details, supported formats, the seat layout
 // designer, seat blocks and online seat rules. A screen outside the user's cinemas is a 404.
 // A new screen opened from a cinema (?cinemaId=) starts with that cinema selected.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { App as AntApp, Button, Form, Tabs } from 'antd';
+import { Form } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { Cinema, OnlineSeatRule, TimeZone } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
-import { FieldsGrid } from '../masters/fields';
-import type { FieldDef, RefSource } from '../masters/fields';
-import { refFrom, SCREENS } from '../masters/resources';
-import type { Page } from '../masters/resources';
+import { STAFF_TZ } from '../lib/time';
+import type { FieldDef } from '../masters/fields';
+import { refs, SCREENS } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
-import { RecordShell } from '../pages/RecordShell';
+import { RecordShell, RecordTabs } from '../pages/RecordShell';
+import type { RecordTab } from '../pages/RecordShell';
 import { FormatsTab } from './FormatsTab';
 import { LayoutDesigner } from './LayoutDesigner';
 import { SeatBlocksTab } from './SeatBlocksTab';
 import { useCategories } from './useCategories';
-
-/** Online channels only: rules are about online sales (the server refuses others). */
-const onlineChannels: RefSource = {
-  async load(q) {
-    const res = await api.listSalesChannels({
-      pageSize: 100,
-      isActive: true,
-      channelType: 'ONLINE',
-      ...(q ? { q } : {}),
-    });
-    return ((res.data as unknown as Page).items ?? []).map((r) => ({ value: r.id, label: String(r.name) }));
-  },
-};
 
 export const RULE_FIELDS: FieldDef[] = [
   {
@@ -40,7 +27,7 @@ export const RULE_FIELDS: FieldDef[] = [
     label: 'Seat category',
     kind: 'ref',
     required: true,
-    ref: refFrom(api.listSeatCategories),
+    ref: refs.seatCategory,
     span: 6,
   },
   {
@@ -48,7 +35,7 @@ export const RULE_FIELDS: FieldDef[] = [
     label: 'Online channel',
     kind: 'ref',
     required: true,
-    ref: onlineChannels,
+    ref: refs.onlineChannel,
     span: 6,
   },
   {
@@ -75,11 +62,8 @@ export function ScreenPage() {
   const [sp] = useSearchParams();
   const id = idParam && idParam !== 'new' ? Number(idParam) : null;
   const navigate = useNavigate();
-  const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const rec = useRecord(SCREENS, id, form);
-  const [stale, setStale] = useState(false);
-  const [saving, setSaving] = useState(false);
   const categories = useCategories();
   const row = rec.row;
   const cinemaId = (row?.cinemaId as number | undefined) ?? null;
@@ -100,51 +84,42 @@ export function ScreenPage() {
     },
   });
 
-  const save = async () => {
-    setSaving(true);
-    const out = await rec.save().finally(() => setSaving(false));
-    setStale(out.stale);
-    if (out.ok) {
-      void message.success('Screen saved');
-      if (id === null && out.row) void navigate(`/screens/${out.row.id}`, { replace: true });
-    } else if (out.error) void message.error(describeError(out.error));
-  };
-
   const loadRules = useCallback(
     async () => (await api.getOnlineSeatRules(id!)).data as TabData<OnlineSeatRule>,
     [id],
   );
 
-  const main = (
-    <Form form={form} layout="vertical" initialValues={initialValues}>
-      <FieldsGrid groups={SCREENS.groups} />
-      <Button type="primary" loading={saving} onClick={() => void save()}>
-        Save
-      </Button>
-    </Form>
-  );
-
-  const tabs = [{ key: 'main', label: 'Screen', children: main }];
+  const tabs: RecordTab[] = [];
   if (id !== null && row) {
     tabs.push(
       {
         key: 'formats',
         label: 'Formats',
-        children: <FormatsTab screenId={id} rowVersion={row.rowVersion ?? ''} onSaved={rec.bumpRowVersion} />,
+        children: <FormatsTab screenId={id} record={rec.link} />,
       },
       {
         key: 'layout',
         label: `Seat layout (${String(row.capacity ?? 0)} seats)`,
         children: (
-          // Publishing updates the screen's capacity (and its rowVersion): reload the record.
-          <LayoutDesigner screenId={id} categories={categories} onPublished={() => void rec.load()} />
+          <LayoutDesigner
+            screenId={id}
+            categories={categories}
+            canEdit={rec.link.canEdit}
+            timeZone={tz.data ?? STAFF_TZ}
+            onScreenChanged={rec.changedElsewhere}
+          />
         ),
       },
       {
         key: 'blocks',
         label: 'Seat blocks',
         children: tz.data ? (
-          <SeatBlocksTab screenId={id} timeZone={tz.data} categories={categories} />
+          <SeatBlocksTab
+            screenId={id}
+            timeZone={tz.data}
+            categories={categories}
+            canEdit={rec.link.canEdit}
+          />
         ) : (
           <span>{tz.error ? describeError(tz.error) : 'Loading…'}</span>
         ),
@@ -158,8 +133,7 @@ export function ScreenPage() {
             save={async (body) =>
               (await api.replaceOnlineSeatRules(id, body)).data as TabData<OnlineSeatRule>
             }
-            rowVersion={row.rowVersion ?? ''}
-            onSaved={rec.bumpRowVersion}
+            record={rec.link}
             fields={RULE_FIELDS}
             newItem={() => ({ releaseMinutesBeforeShow: null, maxOnlinePercent: 100 })}
             max={200}
@@ -176,14 +150,15 @@ export function ScreenPage() {
       isActive={row?.isActive}
       loading={rec.loading}
       loadError={rec.loadError}
-      stale={stale}
-      onReload={() => {
-        setStale(false);
-        void rec.load();
-      }}
+      stale={rec.stale}
+      onReload={() => void rec.reload()}
       onBack={() => void navigate(cinemaId ? `/cinemas/${cinemaId}?tab=screens` : '/screens')}
     >
-      <Tabs items={tabs} destroyOnHidden />
+      <RecordTabs
+        main={{ key: 'main', label: 'Screen', children: rec.mainForm(initialValues) }}
+        tabs={tabs}
+        generation={rec.generation}
+      />
     </RecordShell>
   );
 }

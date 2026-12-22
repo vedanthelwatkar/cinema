@@ -123,3 +123,36 @@ describe('picker requests (R23)', () => {
     expect(load.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['', 'mah']);
   });
 });
+
+describe('a chosen value the list does not have (inactive, or past the first page)', () => {
+  const load = async () => [{ value: 1, label: 'One' }];
+  test('is named through a single lookup; a refused lookup shows its number', async () => {
+    const get = vi.fn(async (id: number) => ({ value: id, label: 'Old city (inactive)' }));
+    renderFields(
+      [
+        { name: 'cityId', label: 'City', kind: 'ref', ref: { load, get } },
+        {
+          name: 'areaId',
+          label: 'Area',
+          kind: 'ref',
+          ref: { load, get: () => Promise.reject(new Error('forbidden')) },
+        },
+      ],
+      { initial: { cityId: 77, areaId: 88 } },
+    );
+    expect(await screen.findByText('Old city (inactive)')).toBeInTheDocument();
+    expect(await screen.findByText('#88')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  test('multi-select names every chosen value', async () => {
+    const get = async (id: number) => ({ value: id, label: `Cinema ${id}` });
+    render(
+      withQuery(
+        <RefMultiSelect source={{ load, get }} value={[1, 150]} onChange={() => {}} ariaLabel="Cinemas" />,
+      ),
+    );
+    expect(await screen.findByText('Cinema 150')).toBeInTheDocument();
+    expect(screen.getByText('One')).toBeInTheDocument();
+  });
+});

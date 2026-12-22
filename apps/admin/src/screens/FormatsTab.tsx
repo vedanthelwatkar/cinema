@@ -1,65 +1,36 @@
 // Supported movie formats of a screen: one multi-select saved as a whole list with the screen's
 // rowVersion (shared with the main form and the other tabs).
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App as AntApp, Button, Select, Space } from 'antd';
+import { useCallback, useState } from 'react';
+import { Alert, Button, Select, Space } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import * as api from '../api/generated/backoffice';
 import type { MovieFormatPage, ScreenFormats } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
-import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { listAll } from '../masters/resources';
+import { useVersionedTab } from '../masters/useVersionedTab';
+import type { RecordLink } from '../masters/useVersionedTab';
 
-export function FormatsTab({
-  screenId,
-  rowVersion,
-  onSaved,
-}: {
-  screenId: number;
-  rowVersion: string;
-  onSaved: (rowVersion: string) => void;
-}) {
-  const { message } = AntApp.useApp();
+export function FormatsTab({ screenId, record }: { screenId: number; record: RecordLink }) {
   const [ids, setIds] = useState<number[]>([]);
-  const [stale, setStale] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const tab = useVersionedTab(
+    record,
+    useCallback(async () => (await api.getScreenFormats(screenId)).data as ScreenFormats, [screenId]),
+    (data) => setIds(data.movieFormatIds),
+  );
   const formats = useQuery({
     queryKey: ['movie-formats', 'all'],
     queryFn: async () => (await listAll(api.listMovieFormats)) as unknown as MovieFormatPage['items'],
     staleTime: 60_000,
   });
 
-  const onSavedRef = useRef(onSaved);
-  onSavedRef.current = onSaved;
-
-  const load = useCallback(async () => {
-    try {
-      const data = (await api.getScreenFormats(screenId)).data as ScreenFormats;
-      setIds(data.movieFormatIds);
-      // After a STALE_WRITE the parent's rowVersion is behind: take the reloaded one (R24).
-      onSavedRef.current(data.rowVersion);
-      setStale(false);
-    } catch (err) {
-      void message.error(describeError(err));
-    }
-  }, [screenId, message]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const save = async () => {
-    setSaving(true);
+  const save = () => {
     setProblem(null);
-    try {
-      const res = (await api.replaceScreenFormats(screenId, { rowVersion, movieFormatIds: ids }))
-        .data as ScreenFormats;
-      setIds(res.movieFormatIds);
-      onSaved(res.rowVersion);
-      void message.success('Formats saved');
-    } catch (err) {
-      if (isStale(err)) setStale(true);
-      else if (err instanceof ApiError && err.status === 400 && Array.isArray(err.details))
+    return tab.save(
+      async (rowVersion) =>
+        (await api.replaceScreenFormats(screenId, { rowVersion, movieFormatIds: ids })).data as ScreenFormats,
+      (err) => {
+        if (!(err instanceof ApiError) || err.status !== 400 || !Array.isArray(err.details)) return false;
         setProblem(
           (err.details as { path?: string; message?: string }[])
             .map((d) => {
@@ -69,37 +40,35 @@ export function FormatsTab({
             })
             .join('; '),
         );
-      else void message.error(describeError(err));
-    } finally {
-      setSaving(false);
-    }
+        return true;
+      },
+    );
   };
 
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      {stale && (
-        <Alert
-          type="warning"
-          showIcon
-          title={STALE_MESSAGE}
-          action={<Button onClick={() => void load()}>Reload</Button>}
-        />
-      )}
+      {tab.notice}
       {problem && <Alert type="error" showIcon title={problem} />}
       <Select
         mode="multiple"
         aria-label="Movie formats"
         style={{ width: '100%', maxWidth: 560 }}
         value={ids}
-        onChange={setIds}
+        disabled={tab.locked}
+        onChange={(v) => {
+          tab.unsaved.mark();
+          setIds(v);
+        }}
         loading={formats.isLoading}
         options={(formats.data ?? [])
           .filter((f) => f.isActive || ids.includes(f.id))
           .map((f) => ({ value: f.id, label: f.isActive ? f.name : `${f.name} (inactive)` }))}
       />
-      <Button type="primary" loading={saving} onClick={() => void save()}>
-        Save
-      </Button>
+      {record.canEdit && (
+        <Button type="primary" loading={tab.saving} disabled={tab.locked} onClick={() => void save()}>
+          Save
+        </Button>
+      )}
     </Space>
   );
 }

@@ -5,16 +5,18 @@ import { Button, Space, Typography, Upload, message } from 'antd';
 import * as api from '../api/generated/backoffice';
 import { apiDownload } from '../api/http';
 import { describeError } from '../api/errors';
+import type { Row } from './resources';
 
 interface Props {
   id: number;
   iconSha256: string | null | undefined;
   rowVersion: string;
-  /** reload the row after a change (new rowVersion and iconSha256) */
-  onChanged: () => void;
+  /** the saved category (new rowVersion and iconSha256) */
+  onChanged: (row: Row) => void;
+  canEdit: boolean;
 }
 
-export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged }: Props) {
+export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged, canEdit }: Props) {
   const [src, setSrc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,12 +40,12 @@ export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged }: Prop
     };
   }, [id, iconSha256]);
 
-  const run = async (call: () => Promise<unknown>, done: string) => {
+  const run = async (call: () => Promise<{ data: unknown }>, done: string) => {
     setBusy(true);
     try {
-      await call();
+      const saved = await call();
       void message.success(done);
-      onChanged();
+      onChanged(saved.data as Row);
     } catch (err) {
       void message.error(describeError(err));
     } finally {
@@ -53,7 +55,7 @@ export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged }: Prop
   const ifMatch = { headers: { 'If-Match': `"${rowVersion}"` } };
 
   return (
-    <Space direction="vertical" size={4}>
+    <Space orientation="vertical" size={4}>
       <Typography.Text strong>Seat icon</Typography.Text>
       <Typography.Text type="secondary">
         JPEG, PNG or WebP; shown to POS, website and partners at 128 × 128.
@@ -64,17 +66,19 @@ export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged }: Prop
         ) : (
           <Typography.Text type="secondary">No icon</Typography.Text>
         )}
-        <Upload
-          accept="image/jpeg,image/png,image/webp"
-          showUploadList={false}
-          beforeUpload={(file) => {
-            void run(() => api.setSeatCategoryIcon(id, { file }, ifMatch), 'Icon saved');
-            return false;
-          }}
-        >
-          <Button loading={busy}>{src ? 'Replace' : 'Upload'}</Button>
-        </Upload>
-        {src && (
+        {canEdit && (
+          <Upload
+            accept="image/jpeg,image/png,image/webp"
+            showUploadList={false}
+            beforeUpload={(file) => {
+              void run(() => api.setSeatCategoryIcon(id, { file }, ifMatch), 'Icon saved');
+              return false;
+            }}
+          >
+            <Button loading={busy}>{src ? 'Replace' : 'Upload'}</Button>
+          </Upload>
+        )}
+        {canEdit && src && (
           <Button
             danger
             loading={busy}
