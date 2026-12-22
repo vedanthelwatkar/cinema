@@ -3,6 +3,9 @@
 // a customer preview, save draft / publish. The editor works on the draft if there is one,
 // otherwise on a copy of the current layout that becomes a new draft on first save.
 // The server checks everything; its 400 details are drawn on the offending seats.
+// F2: saved seats keep their labels (layoutModel.ts). "Seat number" sets one seat's number,
+// "Renumber" numbers everything again, and Publish lists the seats whose label changes at the
+// same position compared with the version in use.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -25,7 +28,7 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import * as api from '../api/generated/backoffice';
-import type { ScreenLayout, ScreenLayoutDetail, ScreenLayoutPage } from '../api/generated/backoffice';
+import type { Seat, ScreenLayout, ScreenLayoutDetail, ScreenLayoutPage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { todayIn } from '../lib/time';
@@ -40,17 +43,21 @@ import {
   fromSeats,
   insertColumn,
   insertRow,
+  labelChanges,
   MAX_GRID,
+  MAX_NUMBER,
   MAX_SEATS,
   occupiedRows,
   parseKey,
+  renumber,
   resize,
   rowLabelMap,
   setRowLabel,
+  setSeatNumber,
   toRequest,
 } from './layoutModel';
 
-type EditTool = Tool | 'aisleCol' | 'aisleRow';
+type EditTool = Tool | 'aisleCol' | 'aisleRow' | 'number';
 
 const TOOLS: { value: EditTool; label: string }[] = [
   { value: 'seat', label: 'Add seats' },
@@ -62,7 +69,11 @@ const TOOLS: { value: EditTool; label: string }[] = [
   { value: 'couple', label: 'Couple' },
   { value: 'aisleCol', label: 'Insert aisle column' },
   { value: 'aisleRow', label: 'Insert gap row' },
+  { value: 'number', label: 'Seat number' },
 ];
+
+/** At most this many changed labels are listed before publishing; the rest are counted. */
+const LISTED_CHANGES = 20;
 
 const emptyCell = (k: string) => {
   const [x, y] = parseKey(k);
@@ -126,6 +137,10 @@ export function LayoutDesigner({
   const [loadError, setLoadError] = useState<unknown>(null);
   const unsaved = useUnsaved();
   const [viewing, setViewing] = useState<ScreenLayoutDetail | null>(null);
+  // F2: the seats of the version in use, to list label changes before publishing a draft.
+  const [inUse, setInUse] = useState<Seat[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [numberError, setNumberError] = useState<string | null>(null);
 
   const colors = useMemo(() => new Map(categories.map((c) => [c.id, c.colorHex])), [categories]);
   const active = useMemo(() => categories.filter((c) => c.isActive), [categories]);
@@ -139,10 +154,18 @@ export function LayoutDesigner({
       const page = (await api.listScreenLayouts(screenId, { pageSize: 100 })).data as ScreenLayoutPage;
       setVersions(page.items);
       const d = page.items.find((v) => v.status === 'DRAFT');
-      const base = d ?? page.items.find((v) => v.isCurrent);
+      const current = page.items.find((v) => v.isCurrent);
+      const base = d ?? current;
       const detail = base
         ? ((await api.getScreenLayout(screenId, base.id)).data as ScreenLayoutDetail)
         : null;
+      const currentDetail =
+        current && d
+          ? ((await api.getScreenLayout(screenId, current.id)).data as ScreenLayoutDetail)
+          : detail;
+      setInUse(currentDetail && current ? currentDetail.seats : []);
+      setSelected(null);
+      setNumberError(null);
       setDraft(d ? detail : null);
       setLayout(detail ? fromSeats(detail.grid, detail.seats) : emptyLayout());
       setDirty(false);
@@ -173,6 +196,12 @@ export function LayoutDesigner({
   };
 
   const onCells = (keys: string[]) => {
+    if (tool === 'number') {
+      const k = keys.find((x) => layout.cells.has(x)) ?? null;
+      setSelected(k);
+      setNumberError(null);
+      return;
+    }
     if (tool === 'aisleCol') return keys[0] ? change(insertColumn(layout, parseKey(keys[0])[0])) : undefined;
     if (tool === 'aisleRow') return keys[0] ? change(insertRow(layout, parseKey(keys[0])[1])) : undefined;
     if (tool === 'seat' && layout.cells.size >= MAX_SEATS)
@@ -191,6 +220,8 @@ export function LayoutDesigner({
       });
       const saved = res.data as ScreenLayoutDetail;
       setDraft(saved);
+      // The saved labels are now the seats' own (the server may have kept or normalised them).
+      setLayout(fromSeats(saved.grid, saved.seats));
       setDirty(false);
       unsaved.clear();
       setErrors(new Map());
@@ -292,6 +323,15 @@ export function LayoutDesigner({
         .join('; ') ?? (layout.cells.has(hover) ? labelOf(hover) : emptyCell(hover)))
     : '';
   const errorCells = useMemo(() => new Set(errors.keys()), [errors]);
+  const changed = useMemo(() => (draft ? labelChanges(inUse, draft.seats) : []), [inUse, draft]);
+  const setNumber = (n: number | null) => {
+    if (!selected) return;
+    const next = setSeatNumber(layout, selected, n);
+    if ('error' in next) return setNumberError(next.error);
+    setNumberError(null);
+    change(next);
+  };
+  const selectedSeat = selected ? req.seats[req.order.indexOf(selected)] : undefined;
   const lostOnResize = (rows: number, cols: number) =>
     [...layout.cells.keys()].filter((k) => {
       const [x, y] = parseKey(k);
@@ -364,6 +404,22 @@ export function LayoutDesigner({
               title="Publish this draft?"
               description={
                 <Space orientation="vertical">
+                  {changed.length > 0 && (
+                    <div role="alert" aria-label="Seat labels that change">
+                      <Typography.Text type="warning">
+                        {changed.length} seat label(s) change at the same position (plates, tickets and seat
+                        rules follow the label):
+                      </Typography.Text>
+                      <ul style={{ margin: '4px 0', paddingLeft: 16, maxHeight: 160, overflow: 'auto' }}>
+                        {changed.slice(0, LISTED_CHANGES).map((c) => (
+                          <li key={`${c.x},${c.y}`}>{`${c.from} → ${c.to}`}</li>
+                        ))}
+                        {changed.length > LISTED_CHANGES && (
+                          <li>{`and ${changed.length - LISTED_CHANGES} more`}</li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
                   <span>Published layouts can't be changed. Shows on or after this date use it:</span>
                   <DatePicker
                     value={effectiveFrom}
@@ -448,6 +504,13 @@ export function LayoutDesigner({
                 { value: 'rtl', label: 'Numbers right → left' },
               ]}
             />
+            <Popconfirm
+              title="Renumber every seat?"
+              description="Rows are lettered A, B, … from the top and seats numbered 1, 2, … in the numbering direction. Labels on the chairs may no longer match."
+              onConfirm={() => change(renumber(layout))}
+            >
+              <Button size="small">Renumber</Button>
+            </Popconfirm>
             <Space size={4}>
               Rows
               <GridSize label="Grid rows" value={layout.rows} onCommit={(v) => resizeTo(v, layout.cols)} />
@@ -498,6 +561,37 @@ export function LayoutDesigner({
         </Col>
         {!viewing && !preview && canEdit && (
           <Col flex="200px">
+            {tool === 'number' && (
+              <>
+                <Divider titlePlacement="start" plain style={{ marginTop: 0 }}>
+                  Seat number
+                </Divider>
+                {selectedSeat ? (
+                  <Space orientation="vertical" size={4} style={{ marginBottom: 12 }}>
+                    <Typography.Text>{`Seat ${selectedSeat.label}`}</Typography.Text>
+                    <InputNumber
+                      size="small"
+                      aria-label="Seat number"
+                      min={1}
+                      max={MAX_NUMBER}
+                      disabled={locked}
+                      placeholder="automatic"
+                      value={layout.cells.get(selected!)?.number ?? null}
+                      onChange={(v) => setNumber(typeof v === 'number' ? v : null)}
+                    />
+                    {numberError && (
+                      <Typography.Text type="danger" role="alert">
+                        {numberError}
+                      </Typography.Text>
+                    )}
+                  </Space>
+                ) : (
+                  <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+                    Click a seat to set its number. Empty = automatic.
+                  </Typography.Paragraph>
+                )}
+              </>
+            )}
             <Divider titlePlacement="start" plain style={{ marginTop: 0 }}>
               Row labels
             </Divider>

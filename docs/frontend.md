@@ -123,9 +123,15 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   preview as customer sees it, save draft / publish version
   - Built (`src/screens/`): `/screens` list, `/screens/:id` tabs (Screen, Formats, Seat
     layout, Seat blocks, Online seat rules) and a Screens tab on each cinema. The model
-    (`layoutModel.ts`) is pure: seats are kept per grid cell; row labels (auto A, B, …
-    or custom per grid row) and seat numbers (gaps skipped, left→right or right→left)
-    are derived when the request is built. Couple seats pair with their right neighbour.
+    (`layoutModel.ts`) is pure: seats are kept per grid cell. **A saved seat keeps its row and
+    number** (F2, D88): erasing a seat or row, or adding an aisle, renames nothing, and a layout
+    saved without edits sends exactly what was read, gaps (A1, A2, A5) and right-to-left rows
+    included. Only new seats and rows are labelled automatically: the next free number in the
+    row (left→right or right→left), the next free letter. The "Seat number" tool sets one seat's
+    number (1–999, unique in the row; empty = automatic); **Renumber** labels everything
+    again, after a confirmation. The Publish confirmation lists the seats whose label
+    changes at the same grid position compared with the current version.
+    Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
     frame and only when something it draws changed (hover moving inside one cell does
     nothing), never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
