@@ -144,6 +144,9 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    first answer wins: if the handler answers again or throws after answering, the later
    response is dropped (the error handler sees `res.locals.responseEnding`), so the client gets
    exactly what was stored. A replay sends the stored JSON text as is.
+   A streamed answer (`res.write` before `res.end`; F7) already has its status and headers on the
+   wire: the fallback leaves them alone, stores it as not JSON (replay: 409 below), cannot turn it
+   into the test-mode 500, and logs instead of leaving a rejected promise or an unended response.
    Bodies over 64 KB of UTF-8, and bodies not sent as JSON (text, CSV, files), are not stored:
    the replay is 409 `IDEMPOTENCY_RESPONSE_UNAVAILABLE` (`details.originalStatus`; the request
    did succeed, read the resource), never the original 2xx with a different body.

@@ -311,8 +311,11 @@ function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = REL
         if (handle.finalized) return end(...args);
         ending = true;
         res.locals.responseEnding = true;
+        // F7: a streamed answer (res.write before res.end) has its status and headers on the wire
+        // already: they can be neither replaced nor restored, and the body can't be swapped.
+        const streamed = res.headersSent;
         if (bypassed()) {
-          if (strictFinalize) {
+          if (strictFinalize && !streamed) {
             captured = notFinalised();
             viaJson = true;
             const text = JSON.stringify(captured);
@@ -331,7 +334,7 @@ function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = REL
         const release = code >= 500 || code === 499;
         let stored = null; // an empty answer (204, res.end()) replays as an empty answer
         if (viaJson) stored = serialise(captured);
-        else if (hasBody(args[0])) stored = NOT_JSON;
+        else if (streamed || hasBody(args[0])) stored = NOT_JSON; // F7: chunks already written
         // A4.20: a transaction of its own, never the handler's (which may still roll back), and
         // outside the request signal (the deadline may have passed; the client may be gone).
         const work = release
@@ -350,13 +353,22 @@ function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = REL
         const bounded = release
           ? Promise.race([logged, new Promise((r) => (timer = setTimeout(r, releaseWaitMs)))])
           : logged;
-        bounded.finally(() => {
-          clearTimeout(timer);
-          res.statusCode = code;
-          for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
-          for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
-          end(...args);
-        });
+        // F7: never a rejected promise nobody handles. A throw here (headers restored after the
+        // stream started, a socket already destroyed) would also leave the response unended.
+        bounded
+          .finally(() => {
+            clearTimeout(timer);
+            if (!res.headersSent) {
+              res.statusCode = code;
+              for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
+              for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+            }
+            end(...args);
+          })
+          .catch((err) => {
+            logger.error('idempotent response could not be sent', { err, route, requestId: req.id });
+            if (!res.writableEnded) res.destroy(err);
+          });
         return res;
       };
       // A33: a required-key client that leaves before any answer: release the key now instead of
