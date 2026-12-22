@@ -17,6 +17,7 @@ function loadConfig(source) {
       parts.upload,
       parts.credentials,
       parts.smtp,
+      parts.clientProcedures,
     ],
     source || process.env,
   );

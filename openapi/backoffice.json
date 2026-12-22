@@ -5740,6 +5740,80 @@
         ],
         "type": "object"
       },
+      "MovieRebates": {
+        "properties": {
+          "correctedBookings": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "correctionAvailable": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "benefitType": {
+                  "enum": [
+                    "TAX_FREE",
+                    "TAX_REBATE"
+                  ],
+                  "type": "string"
+                },
+                "fromDate": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "notificationRef": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "rebateBp": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "remarks": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "stateId": {
+                  "type": "integer"
+                },
+                "stateName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "toDate": {
+                  "format": "date",
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stateId",
+                "stateName",
+                "benefitType",
+                "rebateBp",
+                "fromDate",
+                "toDate",
+                "notificationRef",
+                "remarks"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "correctionAvailable",
+          "correctedBookings",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "MovieSalesChannels": {
         "properties": {
           "items": {
@@ -8435,6 +8509,48 @@
           "name",
           "code",
           "rowVersion"
+        ],
+        "type": "object"
+      },
+      "TaxBreakup": {
+        "properties": {
+          "components": {
+            "items": {
+              "properties": {
+                "amountPaise": {
+                  "type": "integer"
+                },
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "amountPaise"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "netTicketPaise": {
+            "type": "integer"
+          },
+          "provider": {
+            "enum": [
+              "PROCEDURE",
+              "IN_HOUSE"
+            ],
+            "type": "string"
+          },
+          "sellingPricePaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "sellingPricePaise",
+          "components",
+          "netTicketPaise"
         ],
         "type": "object"
       },
@@ -20383,6 +20499,196 @@
         ]
       }
     },
+    "/api/admin/movies/{id}/rebates": {
+      "get": {
+        "operationId": "getMovieRebates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieRebates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieRebates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "correctPastBookings": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "benefitType": {
+                          "enum": [
+                            "TAX_FREE",
+                            "TAX_REBATE"
+                          ],
+                          "type": "string"
+                        },
+                        "fromDate": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "notificationRef": {
+                          "default": null,
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "nullable": true,
+                          "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                          "type": "string"
+                        },
+                        "rebateBp": {
+                          "default": null,
+                          "maximum": 10000,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "remarks": {
+                          "default": null,
+                          "maxLength": 300,
+                          "nullable": true,
+                          "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+                          "type": "string"
+                        },
+                        "stateId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "toDate": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "stateId",
+                        "benefitType",
+                        "fromDate"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items",
+                  "correctPastBookings"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieRebates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "REBATE_NOT_CONFIGURED: correctPastBookings while the rebate procedure is not connected; nothing is saved"
+          }
+        },
+        "summary": "Replace the movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
     "/api/admin/movies/{id}/sales-channels": {
       "get": {
         "operationId": "getMovieSalesChannels",
@@ -28608,6 +28914,100 @@
         "summary": "Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read)",
         "tags": [
           "Screens"
+        ]
+      }
+    },
+    "/api/admin/tax/breakup": {
+      "post": {
+        "operationId": "getTaxBreakup",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "languageId": {
+                    "default": null,
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "movieId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "saleAtUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "sellingPricePaise": {
+                    "maximum": 10000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "showAtUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "cinemaId",
+                  "movieId",
+                  "sellingPricePaise",
+                  "showAtUtc"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxBreakup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, BAD_TAX_RESULT or a tax calculator code)"
+          }
+        },
+        "summary": "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read)",
+        "tags": [
+          "Tax"
         ]
       }
     },

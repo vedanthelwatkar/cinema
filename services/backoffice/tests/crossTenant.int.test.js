@@ -207,6 +207,8 @@ async function bodyFor(method, specPath, url) {
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
+  if (p.endsWith('/rebates'))
+    return { rowVersion: await rowVersion(parent), items: [], correctPastBookings: false };
   if (p.endsWith('/classification')) {
     const [g] = await sql(
       `SELECT (SELECT TOP 1 Id FROM dbo.Language WHERE IsActive = 1) AS languageId,

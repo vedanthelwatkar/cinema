@@ -51,8 +51,8 @@ queue with a daily review (D78); the sections below are in build order.
 - [x] Wheelchair and companion on any category: already met by `SeatType`, which is independent of the category (D82)
 - [x] Seat rules (D83): block online only / block POS only per cinema, screen, category or seat; house-seat release rules by minutes, day of week and date range; cinema setting to show broken seats to customers (broken seats are seat blocks with reason BROKEN and from/to dates); every change audited. Applying them to ShowSeat comes with show save
 - [x] Film: censor certificate upload (private document, D84)
-- [ ] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
-- [ ] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
+- [x] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
+- [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
 - [x] API docs published as a URL per service, with request/response examples and a draft partner guide (D85)
 
 ## Show creation & schedule (needs the go-ahead)

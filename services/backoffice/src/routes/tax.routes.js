@@ -12,6 +12,8 @@ const {
 } = require('@cbp/common/constants');
 const { routeTable, pageOf } = require('../http/routeTable');
 const { createTaxService } = require('../services/tax.service');
+const { createTaxBreakup } = require('../services/taxBreakup.service');
+const { PROVIDERS } = require('@cbp/tax');
 const v = require('../validators/tax.validators');
 const { toOpenApi } = require('../masters/fields');
 const Joi = require('joi');
@@ -143,6 +145,19 @@ function table(s) {
           'UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_SLAB, PRICE_BELOW_CHARGES)',
         handler: (req) => s.simulate(req.ctx, req.body),
       },
+      {
+        method: 'post',
+        path: '/breakup',
+        perm: [T, read],
+        schema: v.breakup,
+        operationId: 'getTaxBreakup',
+        summary:
+          "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production)",
+        response: 'TaxBreakup',
+        unprocessable:
+          'UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, BAD_TAX_RESULT or a tax calculator code)',
+        handler: (req) => s.breakup(req.ctx, req.body),
+      },
     ],
   });
 }
@@ -214,6 +229,12 @@ const SCHEMAS = {
     createdBy: nint,
   }),
   ShowTaxRulePage: pageOf('ShowTaxRule'),
+  TaxBreakup: obj({
+    provider: { type: 'string', enum: [PROVIDERS.PROCEDURE, PROVIDERS.IN_HOUSE] },
+    sellingPricePaise: int,
+    components: arr(obj({ code: str, amountPaise: int })),
+    netTicketPaise: int,
+  }),
   TaxSimulation: obj({
     sellingPricePaise: int,
     rounding: str,
@@ -233,8 +254,10 @@ const SCHEMAS = {
   }),
 };
 
-function mountTax(app, deps) {
-  table(createTaxService()).mount(app, deps);
+function mountTax(app, { env, procedures, ...deps }) {
+  const tax = createTaxService();
+  const breakup = createTaxBreakup({ env, procedures, simulate: tax.simulate });
+  table({ ...tax, ...breakup }).mount(app, deps);
 }
 
 function taxOpenApi() {

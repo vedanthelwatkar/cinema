@@ -313,6 +313,8 @@ function createFakeDb(specs, opts = {}) {
       const { cinemaScope, inCinemaScope } = require('../../../packages/db/src/tenantGuard');
       return { cinemaScope, inCinemaScope };
     })(),
+    // Nothing connected unless a test passes deps.procedures (the real adapter: packages/db/tests).
+    createClientProcedures: () => ({ hasTax: false, hasRebate: false }),
     LOCK: require('../../../packages/db/src/locks').LOCK,
     // The real request-signal helpers (A5.2): pure AsyncLocalStorage, no database.
     ...(() => {

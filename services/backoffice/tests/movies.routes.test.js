@@ -32,6 +32,7 @@ jest.mock('@cbp/db', () =>
       UQ_MovieCertificate_TenantId_MovieId: ['TenantId', 'MovieId'],
       UQ_MovieCertificate_TenantId_FilePath: ['TenantId', 'FilePath'],
     },
+    MovieRebate: {},
     CensorRating: {},
     Language: {},
     Genre: {},
@@ -937,5 +938,108 @@ describe('censor certificate (G9)', () => {
       path: 'body.certificate.filePath',
       message: 'is attached to another movie',
     });
+  });
+});
+
+describe('rebates (D76, D86)', () => {
+  const rebate = (extra = {}) => ({
+    stateId: 1,
+    benefitType: 'TAX_REBATE',
+    rebateBp: 5000,
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+    ...extra,
+  });
+  const correctRebates = jest.fn(async () => 4);
+  const connected = () =>
+    makeApp(env, {}, { procedures: { hasTax: false, hasRebate: true, correctRebates } });
+  const save = (mv, body, { on = app, p = ADMIN_A } = {}) =>
+    as(p, request(on).put(`${BASE}/${mv.id}/rebates`)).send({
+      rowVersion: mv.rowVersion,
+      items: [rebate()],
+      correctPastBookings: false,
+      ...body,
+    });
+  beforeEach(() => {
+    correctRebates.mockClear();
+    M.State.rows.push(seed({ Id: 1, Name: 'Kerala' }), seed({ Id: 2, Name: 'Goa', IsActive: false }));
+  });
+
+  test('No: saved and read back with state names, procedure not called; audited; empty list clears', async () => {
+    const mv = await movie();
+    const put = await save(mv, {
+      items: [
+        rebate(),
+        rebate({ benefitType: 'TAX_FREE', rebateBp: null, fromDate: '2027-02-01', toDate: null }),
+      ],
+    });
+    expect(put.status).toBe(200);
+    expect(put.body).toMatchObject({ correctionAvailable: false, correctedBookings: null });
+    expect(put.body.items.map((i) => [i.stateName, i.benefitType, i.rebateBp])).toEqual([
+      ['Kerala', 'TAX_REBATE', 5000],
+      ['Kerala', 'TAX_FREE', null],
+    ]);
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/${mv.id}/rebates`))).body).toEqual(put.body);
+    expect(audit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'MOVIE_REBATES_REPLACED' }),
+    );
+    const cleared = await save({ ...mv, rowVersion: put.body.rowVersion }, { items: [] });
+    expect(cleared.body.items).toEqual([]);
+  });
+
+  test('Yes without a connected procedure → 422 and nothing saved', async () => {
+    const mv = await movie();
+    const res = await save(mv, { correctPastBookings: true });
+    expect(res.status).toBe(422);
+    expect(res.body.error.details.reason).toBe('REBATE_NOT_CONFIGURED');
+    expect(M.MovieRebate.rows).toHaveLength(0);
+    expect((await save(mv, {})).status).toBe(200); // the rowVersion did not move
+  });
+
+  test('Yes with it → corrected with the save; a failing procedure saves nothing', async () => {
+    const on = connected();
+    const mv = await movie();
+    const ok = await save(mv, { correctPastBookings: true }, { on });
+    expect(ok.body).toMatchObject({ correctionAvailable: true, correctedBookings: 4 });
+    expect(correctRebates).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 10 }), mv.id);
+    correctRebates.mockRejectedValueOnce(new Error('refused'));
+    const bad = await save(
+      { ...mv, rowVersion: ok.body.rowVersion },
+      { items: [], correctPastBookings: true },
+      { on },
+    );
+    expect(bad.status).toBe(500);
+    expect(M.MovieRebate.rows).toHaveLength(1);
+  });
+
+  test('cinema-restricted staff may save but not correct past bookings (403)', async () => {
+    const on = connected();
+    const mv = await movie();
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+      expect((await save(mv, { correctPastBookings: true }, { on })).status).toBe(403);
+      expect(correctRebates).not.toHaveBeenCalled();
+      const no = await save(mv, {}, { on });
+      expect(no.status).toBe(200);
+      expect(no.body.correctionAvailable).toBe(false); // so the admin disables Yes
+    });
+  });
+
+  test('400 / 403 / 404 / 409', async () => {
+    const mv = await movie();
+    const firstPath = async (items) => (await save(mv, { items })).body.error.details[0].path;
+    expect(await firstPath([rebate({ rebateBp: null })])).toBe('body.items.0.rebateBp');
+    expect(await firstPath([rebate({ rebateBp: 10001 })])).toBe('body.items.0.rebateBp');
+    expect(await firstPath([rebate({ benefitType: 'TAX_FREE' })])).toBe('body.items.0.rebateBp');
+    expect(await firstPath([rebate({ toDate: '2026-12-01' })])).toBe('body.items.0');
+    expect(await firstPath([rebate({ stateId: 2 })])).toBe('body.items.0.stateId'); // inactive
+    expect(await firstPath([rebate(), rebate({ fromDate: '2027-01-31' })])).toBe('body.items.1.fromDate');
+    // the question must be answered
+    expect((await save(mv, { correctPastBookings: undefined })).status).toBe(400);
+    expect((await save(mv, { correctPastBookings: 'true' })).status).toBe(400);
+    expect((await save(mv, {}, { p: BOX_A })).status).toBe(403);
+    expect((await save(mv, {}, { p: ADMIN_B })).status).toBe(404);
+    expect((await save(mv, {})).status).toBe(200);
+    expect((await save(mv, {})).body.error.code).toBe('STALE_WRITE');
   });
 });

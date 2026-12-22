@@ -129,6 +129,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
+| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name`; empty = not connected (tax-engine.md → Client procedures) |
 | `UPLOAD_ROOT` | absolute path of the shared folder; **outside** the code directory |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |

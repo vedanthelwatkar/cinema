@@ -45,6 +45,7 @@ function makeEnv(extra = {}) {
       parts.sessions,
       parts.upload,
       parts.credentials,
+      parts.clientProcedures,
     ],
     {
       NODE_ENV: 'test',
@@ -215,8 +216,9 @@ function plantUpload(env, rel, data = 'stored') {
   return rel;
 }
 
-function makeApp(env = makeEnv(), limits = {}) {
+function makeApp(env = makeEnv(), limits = {}, deps = {}) {
   return createApp(env, {
+    ...deps,
     tokens,
     loadPrincipal,
     limits: {

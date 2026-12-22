@@ -14,6 +14,7 @@ const { audit } = require('@cbp/common/audit');
 const { MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
 const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
+const { overlapDetails } = require('./periods');
 const { rowVersionOf } = require('../masters/createMasterService');
 const { MAX_STILLS } = require('../validators/movies.validators');
 
@@ -240,33 +241,6 @@ function createMovieTabs(movies) {
     }));
   }
 
-  /** Periods of one territory may not overlap (an open-ended period runs forever). */
-  function overlapDetails(items) {
-    const details = [];
-    const byTerritory = new Map();
-    items.forEach((it, i) => {
-      const list = byTerritory.get(it.filmTerritoryId) || [];
-      list.push([it, i]);
-      byTerritory.set(it.filmTerritoryId, list);
-    });
-    for (const list of byTerritory.values()) {
-      list.sort(([a], [b]) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : 0));
-      for (let k = 1; k < list.length; k++) {
-        const [prev] = list[k - 1];
-        const [cur, i] = list[k];
-        if (prev.toDate === null || prev.toDate >= cur.fromDate)
-          details.push(
-            detail(
-              `body.items.${i}.fromDate`,
-              'overlaps another period for the same film territory',
-              'period.overlap',
-            ),
-          );
-      }
-    }
-    return details;
-  }
-
   function getDistributors(ctx, movieId) {
     return movies.read(ctx, async () => ({
       items: await loadDistributors(ctx, movieId),
@@ -279,7 +253,7 @@ function createMovieTabs(movies) {
       const rowVersion = await movies.touch(ctx, movieId, rv);
       const before = await loadDistributors(ctx, movieId);
       const details = [
-        ...overlapDetails(items),
+        ...overlapDetails(items, 'filmTerritoryId', 'film territory'),
         ...(await assertAddedActive(
           ctx,
           'Distributor',

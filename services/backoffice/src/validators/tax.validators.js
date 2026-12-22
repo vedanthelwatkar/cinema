@@ -148,6 +148,18 @@ const simulate = {
   }).oxor('movieId', 'filmType'),
 };
 
+// The active TaxProvider's breakup (D86): the tax a real ticket would carry.
+const breakup = {
+  body: {
+    cinemaId: f.id().required(),
+    movieId: f.id().required(),
+    languageId: f.id().allow(null).default(null),
+    sellingPricePaise: paise().required(),
+    showAtUtc: f.utc().required(),
+    saleAtUtc: f.utc(),
+  },
+};
+
 module.exports = {
   POLICY_SORT,
   RULE_SORT,
@@ -155,4 +167,5 @@ module.exports = {
   policies,
   showTaxRules,
   simulate,
+  breakup,
 };

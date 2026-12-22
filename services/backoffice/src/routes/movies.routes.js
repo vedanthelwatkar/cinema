@@ -1,18 +1,25 @@
 'use strict';
 // /api/admin/movies — Movie on the generic master router (module Movies), plus its tabs from one
 // route table: classification, cast & crew, distributors + share terms, media, sales channels,
-// cinema intervals, censor certificate (docs/backoffice.md → Movies). Each tab is saved whole
+// cinema intervals, censor certificate, rebates (docs/backoffice.md → Movies). Each tab is saved whole
 // against the movie's rowVersion. The certificate PDF downloads with Movies:edit only.
 const { authorize } = require('@cbp/common/auth/middleware');
 const { validate } = require('@cbp/common/validate');
 const { createRouter } = require('@cbp/common/http/createRouter');
-const { MODULES, ACTIONS, CREDIT_TYPES, MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
+const {
+  MODULES,
+  ACTIONS,
+  CREDIT_TYPES,
+  MOVIE_MEDIA_TYPES,
+  REBATE_BENEFITS,
+} = require('@cbp/common/constants');
 const { createMasterService } = require('../masters/createMasterService');
 const { createMasterRouter } = require('../masters/createMasterRouter');
 const { MOVIE } = require('../masters/movieMasters');
 const { routeTable } = require('../http/routeTable');
 const { createMovieTabs } = require('../services/movieTabs.service');
 const { createMovieCertificate } = require('../services/movieCertificate.service');
+const { createMovieRebates } = require('../services/movieRebates.service');
 const { sendPdf } = require('../http/sendPdf');
 const { err } = require('../masters/openapi');
 const v = require('../validators/movies.validators');
@@ -78,6 +85,16 @@ const TABS = [
     put: 'replaceCertificate',
     what: 'censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it)',
   },
+  {
+    path: 'rebates',
+    v: v.rebates,
+    name: 'MovieRebates',
+    get: 'getRebates',
+    put: 'replaceRebates',
+    what: "tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count)",
+    unprocessable:
+      'REBATE_NOT_CONFIGURED: correctPastBookings while the rebate procedure is not connected; nothing is saved',
+  },
 ];
 
 const op = (verb, name) => `${verb}${name}`;
@@ -106,6 +123,7 @@ function tabTable(tabs) {
         summary: `Replace the movie ${t.what}; send the movie rowVersion. Refs added by this save must be active`,
         response: t.name,
         conflict: 'STALE_WRITE',
+        unprocessable: t.unprocessable,
         handler: (req) => tabs[t.put](req.ctx, req.params.id, req.body),
       },
     ]),
@@ -168,15 +186,37 @@ const SCHEMAS = {
     rowVersion: str,
   }),
 };
+SCHEMAS.MovieRebates = obj({
+  items: {
+    type: 'array',
+    items: obj({
+      stateId: int,
+      stateName: nstr,
+      benefitType: { type: 'string', enum: Object.values(REBATE_BENEFITS) },
+      rebateBp: { type: 'integer', nullable: true },
+      fromDate: date,
+      toDate: { ...date, nullable: true },
+      notificationRef: nstr,
+      remarks: nstr,
+    }),
+  },
+  correctionAvailable: { type: 'boolean' },
+  correctedBookings: { type: 'integer', nullable: true },
+  rowVersion: str,
+});
 SCHEMAS.MovieMedia.required = ['trailerUrl', 'items', 'rowVersion'];
 SCHEMAS.MovieMedia.properties = { trailerUrl: nstr, ...SCHEMAS.MovieMedia.properties };
 
-function mountMovies(app, { authenticate, tenantContext, uploadRoot }) {
+function mountMovies(app, { authenticate, tenantContext, uploadRoot, procedures }) {
   const service = createMasterService(MOVIE);
   const readGuard = [authenticate, tenantContext, authorize(MOVIE.module, read)];
   const editGuard = [authenticate, tenantContext, authorize(MOVIE.module, edit)];
   const certificate = createMovieCertificate(service, { uploadRoot });
-  tabTable({ ...createMovieTabs(service), ...certificate }).mount(app, { authenticate, tenantContext });
+  const rebates = createMovieRebates(service, { procedures });
+  tabTable({ ...createMovieTabs(service), ...certificate, ...rebates }).mount(app, {
+    authenticate,
+    tenantContext,
+  });
   // Movies:edit, not read: like company documents (D37, Q27).
   const files = createRouter();
   files.get('/:id/certificate/download', ...editGuard, validate(v.certificate.download), async (req, res) => {

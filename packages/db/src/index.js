@@ -13,6 +13,7 @@ const {
 } = require('./context');
 const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./tenantGuard');
 const { LOCK } = require('./locks');
+const { createClientProcedures } = require('./clientProcedures');
 const { withDeadlockRetry, isDeadlock } = require('./retry');
 const { assertCollation, assertDatabase, collationProblem } = require('./collation');
 const { withRequestSignal, checkRequestSignal, withoutRequestSignal } = require('./requestSignal');
@@ -80,6 +81,7 @@ module.exports = {
   TenantGuardError,
   LOCK,
   withDeadlockRetry,
+  createClientProcedures,
   isDeadlock,
   assertCollation,
   assertDatabase,

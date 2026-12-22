@@ -38,9 +38,10 @@ async function acceptInvite(app, env, email, password = PASSWORD) {
     throw new Error(`accept invite ${email}: ${res.status} ${JSON.stringify(res.body)}`);
 }
 
-async function setup(tenantCount = 2) {
+/** @param {object} [extraEnv] e.g. the client procedures' names */
+async function setup(tenantCount = 2, extraEnv = {}) {
   initDb(testEnv(), { logger });
-  const env = makeEnv();
+  const env = makeEnv(extraEnv);
   const app = createApp(env, {
     tokens,
     limits: {
