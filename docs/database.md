@@ -130,7 +130,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive)
 
 ### Users & access
-- `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), RowVersion — admin edits are compare-and-set)
+- `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), EditVersion (D87) — admin edits are compare-and-set on EditVersion, which every admin edit bumps; ROWVERSION also moves on each login)
 - `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
 - `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
 - `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17); composite FKs to `User` and `Cinema`, RLS; see D38
@@ -252,7 +252,9 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
   - hold sweeper: filtered `ShowSeat (HoldExpiresAtUtc) WHERE Status = 'HELD'`
   - customer bookings: `Booking (TenantId, CustomerId, CreatedAtUtc DESC)`
-- FK columns get an index unless already the leading column of another index.
+- FK columns get an index unless already the leading column of another index. Exception:
+  `RefreshToken.UserId` has only the filtered `IX_RefreshToken_UserId_Live` (D87): every lookup is for
+  live tokens, and users are never deleted.
 - Add an index **with** the query that needs it, in the same PR, and note it here
   if it's a hot path.
 
