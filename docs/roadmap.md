@@ -6,18 +6,34 @@ queue with a daily review (D78); the sections below are in build order.
 
 ## Where we are (2026-12-22)
 
-- **On master:** foundation and the back office built so far (masters, company/brand, cinema, users &
-  roles, screens, layouts and designer, seat blocks, movies, tax engine), plus the seven audit-fix PRs
-  (#12–#18). Integration tests (SQL Server, RLS, migrations) run in CI.
-- **Scope v2 arrived (15 Dec):** Phase 1 is now the admin application and the booking engine/partner API.
-  Tax and rebate run through the client's stored procedures (D75, D76). Gaps in what is built are listed
-  under "Scope v2 alignment" and are done **before** show creation starts.
-- **Next:** scope v2 alignment, then show creation & schedule (needs the go-ahead), then the booking engine
-  once the pricing approach (Q33) and the tax procedure contract (Q31) are agreed.
+- **On master:** the foundation, the back office (masters, company/brand, cinema, users & roles, screens,
+  layouts and designer, seat blocks and rules, movies, tax engine), the audit fixes (#12–#18), all of the
+  scope v2 alignment (#19–#26) and the review fixes (#27, D87). Integration tests (SQL Server, RLS,
+  migrations) run in CI.
+- **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
+  run through the client's stored procedures (D75, D76).
+- **Next:** show creation & schedule (needs the go-ahead), then the booking engine once the pricing approach
+  (Q33) and the tax procedure contract (Q31) are agreed.
 - **Waiting on the client:** Q30 database ownership, Q31 tax procedure, Q32 rebate, Q33 pricing approach,
   Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q37 cinema rating, Q38 show states,
-  Q39 audit log retention, Q2
-  payment gateway sandbox, Q10 partner docs.
+  Q39 audit log retention, Q2 payment gateway sandbox, Q10 partner docs.
+
+## Week plan (provisional)
+
+Estimated dates, counted from an assumed start on 4 Dec 2026 (Q19). **The client hasn't confirmed them**: Q36
+(timeline and handover date) is open. Work still runs topic by topic with a daily review (D78), so a topic
+that finishes early or waits for an answer moves the ones after it.
+
+| Week | Dates | Topic | Needs first | Status |
+| --- | --- | --- | --- | --- |
+| 1 | 4–10 Dec 2026 | Foundation; back office: masters, company, cinema, screens, layouts, movies, tax engine | — | done, except the client's screens & fields freeze |
+| 2 | 11–17 Dec | Audit fixes finished (#12–#18) | — | done |
+| 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
+| 4 | 25–31 Dec | Show creation & schedule | go-ahead; Q38 | not started |
+| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q31, Q33 | not started |
+| 6 | 8–14 Jan | Booking engine: payment, confirm, refunds; milestone demo | Q2 | not started |
+| 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
+| 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
 
 ## Built — foundation
 - [x] Monorepo: root `package.json` workspaces, ESLint (incl. no-template-SQL rule) + Prettier, Jest config, `.env.example` per service
