@@ -378,6 +378,8 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 inside the same transaction for: every create/update/delete on masters,
 price and tax changes, refunds, manual seat blocks, role/permission changes,
 partner key changes, logins (success/failure), and every platform bypass.
+`crossTenant.int.test.js` performs every write in the backoffice API spec and requires an audit row
+with that request's id; a new write route fails it until it is covered or listed there with a reason.
 Sensitive fields are redacted from `before/after` and from every log line (`@cbp/common/logger`
 `redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
 a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
