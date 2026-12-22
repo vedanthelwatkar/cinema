@@ -3360,6 +3360,8 @@ export interface Me {
   roles: string[];
   /** @nullable */
   tenantId: number | null;
+  /** false for staff limited to some cinemas; they cannot change tax policies, roles, film rebates or a cinema's company, GSTIN override, state, time zone and business-day start */
+  tenantWide: boolean;
 }
 
 export interface MessageResponse {
