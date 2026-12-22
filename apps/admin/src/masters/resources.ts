@@ -96,6 +96,8 @@ export interface MasterResource {
   groups: FieldGroup[];
   /** list filters (query params) beyond q / isActive */
   filters: FieldDef[];
+  /** F10: only staff with access to every cinema may write it; read-only to the rest (cosmetic) */
+  tenantWideOnly?: boolean;
   /** open a full page instead of the drawer (tabbed records) */
   detailPath?: (id: number | 'new') => string;
   /** rows that the server treats as read-only system rows */
@@ -494,6 +496,7 @@ export const COMPANIES: MasterResource = {
   key: 'companies',
   title: 'Companies',
   noun: 'Company',
+  tenantWideOnly: true,
   api: crud({
     list: api.listCompanies,
     get: api.getCompany,

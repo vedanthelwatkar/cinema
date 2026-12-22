@@ -1,11 +1,13 @@
 // F10: fields only tenant-wide staff may change are shown read-only to staff limited to some
 // cinemas (the server refuses them with 403 anyway); everyone else may edit them.
 import { afterEach, expect, test } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import { Form } from 'antd';
+import type { Me } from '../api/generated/backoffice';
 import { useAuth } from '../auth/store';
 import { FieldItem, TENANT_WIDE_ONLY_HELP, type FieldDef } from './fields';
-import { CINEMAS } from './resources';
+import { BRANDS, CINEMAS, COMPANIES } from './resources';
+import { useCanEditResource } from './useCanEditResource';
 
 const me = (tenantWide: boolean) => ({
   id: 1,
@@ -60,4 +62,17 @@ test('the cinema form marks exactly the fields the server guards', () => {
     .sort();
   // services/backoffice/src/masters/cinemaMasters.js TENANT_WIDE_FIELDS
   expect(marked).toEqual(['businessDayStartHour', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
+});
+
+test('companies are read-only to restricted staff; brands are not', () => {
+  const canEdit = (r: typeof COMPANIES) => {
+    const { result, unmount: done } = renderHook(() => useCanEditResource(r));
+    done();
+    return result.current;
+  };
+  const permissions: Me['permissions'] = { Masters: ['read', 'edit'] };
+  useAuth.setState({ me: { ...me(false), permissions } });
+  expect([canEdit(COMPANIES), canEdit(BRANDS)]).toEqual([false, true]);
+  useAuth.setState({ me: { ...me(true), permissions } });
+  expect(canEdit(COMPANIES)).toBe(true);
 });

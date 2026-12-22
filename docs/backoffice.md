@@ -106,6 +106,8 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   `logoPath` must be this tenant's `company-logo` image (else 404). The PAN can't change
   while GST registrations or a cinema GSTIN override exist (400 `any.locked`): every GSTIN
   embeds it (D37).
+- Only tenant-wide users write a company or its tabs (F10, D89; 403 for cinema-restricted staff, who
+  may read it): its PAN and GSTINs feed the tax of every cinema it operates.
 - Company tabs, each `GET` + `PUT { rowVersion, items[] }` on `/companies/:id/<tab>`.
   A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
   RowVersion (same as film-territory states), so ids change on every save (D37):
@@ -353,6 +355,12 @@ open-ended broken or house seats must put them back on sale to get a new layout.
 ## Scheduling
 Design for Week 4 (D90–D94); not built. Tables: database.md → Scheduling & pricing.
 
+**Cinema scope on every route.** Show, screen and cinema ids, in the path or the body, go through
+`withTenant` + `cinemaScope(ctx, 'CinemaId')` before anything else happens. Outside the caller's
+cinemas an id in the path is 404; one in a body list (bulk copy, opening several) is refused exactly
+like an id that doesn't exist. Cancelling a show that has bookings creates refunds, so it needs
+`Refunds:edit` as well as `Schedules:edit`.
+
 - Day view per cinema (all screens × timeline) and week view, as in the schedule mockups.
 - **Create show:** screen, film, language (one of the film's), format, sound format, start time (cinema
   local). Censor rating, interval and credits are copied from the film and editable on the show. The
@@ -388,8 +396,11 @@ missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and
   UTC times, `[StartsAtUtc, EndsAtUtc + CleaningMinutes)` against each other, **whatever their business
   dates**. With a 06:00 day start, a 04:00–07:00 show and a 06:15 show belong to different business
   dates and still clash.
-- **The lock:** `sp_getapplock('screen:{screenId}')`, exclusive, owned by the transaction, 5 s timeout
-  then 503 `SERVICE_BUSY`. No date in the name: a lock per date is what let those two shows both save.
+- **Look first, then lock:** app locks are shared by the whole database and RLS doesn't cover them. So
+  first find the screen with a plain scoped read (404 if it isn't the caller's), then take the lock,
+  then read again everything the decision depends on. Otherwise one tenant could hold up another's screen.
+- **The lock:** `sp_getapplock('screen:{tenantId}:{screenId}')`, exclusive, owned by the transaction,
+  5 s timeout then 503 `SERVICE_BUSY`. No date in the name: a lock per date is what let those two shows both save.
 - **Everything that depends on a screen's shows, seats or blocks takes it first**, before any
   other lock: show create, edit, open, take off sale and cancel; seat block create and release;
   layout publish and take-back; screen deactivation. Without it, a show could open with a seat that

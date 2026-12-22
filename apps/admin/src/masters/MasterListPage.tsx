@@ -19,7 +19,7 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanEditResource } from './useCanEditResource';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
@@ -81,7 +81,7 @@ function FilterSelect({
 
 export function MasterListPage({ resource }: { resource: MasterResource }) {
   const { sp, setParam, pagination } = useListParams();
-  const canEdit = useCan(resource.module ?? 'Masters', 'edit');
+  const canEdit = useCanEditResource(resource);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { message } = AntApp.useApp();

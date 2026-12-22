@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router';
 import { App as AntApp, Button } from 'antd';
 import type { FormInstance } from 'antd';
 import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAGE } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanEditResource } from './useCanEditResource';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
 import { hasUnsaved, useUnsaved } from '../lib/unsaved';
@@ -29,7 +29,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
   const unsaved = useUnsaved();
-  const canEdit = useCan(resource.module ?? 'Masters', 'edit');
+  const canEdit = useCanEditResource(resource);
   const [row, setRow] = useState<Row | null>(null);
   const [loading, setLoading] = useState(id !== null);
   const [loadError, setLoadError] = useState<unknown>(null);

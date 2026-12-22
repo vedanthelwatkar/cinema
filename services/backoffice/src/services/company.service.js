@@ -16,6 +16,7 @@ const { assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const india = require('@cbp/common/india');
 
 const { duplicateError, rowVersionB64 } = require('../masters/createMasterService');
+const { assertCompanyTenantWide } = require('../masters/companyMasters');
 
 const TABS = {
   gst: {
@@ -254,6 +255,7 @@ function createCompanyService(master, { uploadRoot }) {
     const probed = tab === 'documents' ? await probeDocuments(ctx, items) : null;
     const result = await master.write(ctx, tab, async () => {
       const newRowVersion = await master.touch(ctx, companyId, rowVersion);
+      assertCompanyTenantWide(ctx); // after touch: another tenant's company stays a 404
       const before = await load(ctx, tab, companyId);
       if (tab === 'gst') {
         const company = await master.findById(ctx, companyId, ['Id', 'Pan']);
