@@ -63,6 +63,12 @@ pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHel
 | Local date | `DATE` | `BusinessDate` |
 | Status/enum | `VARCHAR(n)`, n sized to the values (4–20 today; new columns use 20) + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
+Raw SQL: a `Date` passed in `replacements` or `bind` is written as UTC text
+(`2026-12-25T10:00:00.000`) by the query wrapper every `createSequelize` instance carries
+(`packages/db/src/utcText.js`, D88). Sequelize on its own writes it in the process's time zone with
+an offset, which `DATETIME2` drops. `npm run test:integration:tz` runs the time-sensitive
+integration tests again under Asia/Kolkata to keep it that way.
+
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
 `createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
 `@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a

@@ -24,6 +24,7 @@
     "dev:admin": "npm run dev -w apps/admin",
     "test": "npm test --workspaces --if-present",
     "test:integration": "node scripts/require-db-env.js && jest -c jest.integration.config.js --runInBand",
+    "test:integration:tz": "node scripts/require-db-env.js && jest -c jest.integration.tz.config.js --runInBand",
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "npm run typecheck --workspaces --if-present",

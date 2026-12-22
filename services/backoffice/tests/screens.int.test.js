@@ -166,6 +166,48 @@ test('blocks write history; tenant B sees neither layouts nor blocks', async () 
   expect(p1.body.nextCursor).toBeNull(); // one history row for this seat
 });
 
+test('F1: block times are stored in UTC whatever the process time zone', async () => {
+  const S = `/api/admin/screens/${screen.id}`;
+  const versions = await as(A.auth, request(app).get(`${S}/layouts`));
+  const current = versions.body.items.find((l) => l.isCurrent);
+  const layout = await as(A.auth, request(app).get(`${S}/layouts/${current.id}`));
+  const seatIds = layout.body.seats.slice(10, 12).map((x) => x.id);
+  const day = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const fromUtc = `${day}T10:00:00.000Z`;
+  const toUtc = `${day}T18:30:00.000Z`;
+  // Before the fix Sequelize wrote these in the process's zone with an offset ('… 15:30:00.000
+  // +05:30' in IST) and DATETIME2 kept the local time. CI runs this file again under
+  // Asia/Kolkata (npm run test:integration:tz): a UTC runner alone would not notice.
+  const res = await as(A.auth, request(app).post(`${S}/seat-blocks`)).send({
+    seatIds,
+    reason: 'BROKEN',
+    fromUtc,
+    toUtc,
+  });
+  expect(res.status).toBe(201);
+  const stored = await withSystemContext('test:read-block-times', () =>
+    sql(
+      `SELECT CONVERT(varchar(23), FromUtc, 126) AS FromUtc, CONVERT(varchar(23), ToUtc, 126) AS ToUtc
+         FROM dbo.SeatBlock WHERE TenantId = :tenantId AND Id IN (:ids)`,
+      { tenantId: A.id, ids: res.body.items.map((b) => b.id) },
+    ),
+  );
+  expect(stored).toHaveLength(2);
+  for (const row of stored) expect(row).toEqual({ FromUtc: `${day}T10:00:00`, ToUtc: `${day}T18:30:00` });
+  // And the API reads them back as they were sent.
+  const list = (await as(A.auth, request(app).get(`${S}/seat-blocks?active=true`))).body.items.filter((b) =>
+    res.body.items.some((c) => c.id === b.id),
+  );
+  expect(list.map((b) => [b.fromUtc, b.toUtc])).toEqual([
+    [fromUtc, toUtc],
+    [fromUtc, toUtc],
+  ]);
+  const done = await as(A.auth, request(app).post(`${S}/seat-blocks/release`)).send({
+    blockIds: res.body.items.map((b) => b.id),
+  });
+  expect(done.body).toEqual({ released: 2 });
+});
+
 test('D87: a scheduled version and today’s: block both, release many, take the scheduled one back', async () => {
   const S = `/api/admin/screens/${screen.id}`;
   const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);

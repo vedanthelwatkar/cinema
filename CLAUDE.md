@@ -110,6 +110,7 @@ npm test -w services/booking     # one workspace
 npm run lint                     # eslint + prettier check
 npm run format                   # prettier --write on the whole repo
 npm run test:integration         # integration tests (needs DB_* env; SQL Server)
+npm run test:integration:tz      # the time-sensitive integration tests again under Asia/Kolkata
 npm run typecheck | npm run build  # every workspace that has the script
 npm run keys:generate            # dev RS256 key pairs into ./.keys (gitignored)
 npm run worker                   # booking background worker

@@ -9,15 +9,13 @@
 const { QueryTypes } = require('sequelize');
 const state = require('./state');
 const { currentTransaction } = require('./context');
+const { utcText } = require('./utcText');
 
 const TAX_SQL =
   'EXEC $procedure @TenantId = $tenantId, @CinemaId = $cinemaId, @MovieId = $movieId, ' +
   '@LanguageId = $languageId, @SellingPricePaise = $sellingPricePaise, @ShowAtUtc = $showAtUtc, ' +
   '@SaleAtUtc = $saleAtUtc;';
 const REBATE_SQL = 'EXEC $procedure @TenantId = $tenantId, @MovieId = $movieId, @RequestedBy = $requestedBy;';
-
-/** DATETIME2 text in UTC, without the zone letter. */
-const utcText = (d) => new Date(d).toISOString().slice(0, 23);
 
 /** BIGINT arrives as text: whole-number text → number, anything else as it came (then refused). */
 const toNumber = (v) => (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v);

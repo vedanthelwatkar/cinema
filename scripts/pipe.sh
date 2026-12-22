@@ -117,7 +117,8 @@ integration() {
     changed="$(git status --porcelain -- db/)"
     [ -z "$changed" ] || { printf '%s\n' "$changed"; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
     if [ -n "${DB_ADMIN_USER:-}" ]; then node scripts/db/scratch-db.js check-restore "${DB_NAME%_pipe}_restore_pipe" || exit 1; fi
-    npm run test:integration
+    npm run test:integration || exit 1
+    npm run test:integration:tz
   )
 }
 
