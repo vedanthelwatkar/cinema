@@ -65,7 +65,8 @@ and drop anything the scope excludes.
 ## Masters
 Simple CRUD with search + pagination + `IsActive` toggle + RowVersion.
 Global ones (Country/State/City/Currency/TimeZone/Language/Genre/CensorRating/
-formats/UnitOfMeasure) are editable only by platform admin; tenants read them:
+formats/UnitOfMeasure/ProjectionType/FilmIndustry/Bank/PaymentGateway) are editable only by
+platform admin; tenants read them:
 - `GET /api/admin/global-masters/<key>` (+ `/:id`): any signed-in staff user (D36),
   paginated; filters `states?countryId=`, `cities?stateId=`, `censor-ratings?countryId=`,
   `units-of-measure?dimension=`.
@@ -74,7 +75,7 @@ formats/UnitOfMeasure) are editable only by platform admin; tenants read them:
   after creation (tenants and cinemas store it).
 
 Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state,
-contacts, documents), Brand, CinemaType, CinemaTier, SalesChannel, PaymentMode,
+contacts, documents), Brand, CinemaType, CinemaTier, CinemaRating, SalesChannel, PaymentMode,
 SeatCategory, Distributor.
 
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regions`,
