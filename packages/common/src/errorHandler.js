@@ -78,7 +78,13 @@ function errorHandler({ log = logger } = {}) {
     else log.info('request rejected', meta);
 
     // responseEnding: the idempotency fallback holds the first answer back while it stores it.
-    if (res.headersSent || res.locals.responseEnding) return;
+    if (res.locals.responseEnding) return;
+    if (res.headersSent) {
+      // Failed halfway through a streamed answer: cut the connection, so the client sees a broken
+      // response now instead of waiting for one that never ends.
+      if (!res.writableEnded) res.destroy();
+      return;
+    }
     if (appErr.retryAfterSeconds) res.set('Retry-After', String(appErr.retryAfterSeconds));
     const body = { code: appErr.code, message: appErr.message };
     if (appErr.details !== undefined) body.details = appErr.details;

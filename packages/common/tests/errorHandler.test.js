@@ -103,6 +103,18 @@ describe('errorHandler', () => {
   });
 });
 
+test('F7: an error after a streamed answer has started cuts the connection instead of hanging', async () => {
+  const app = express();
+  app.get('/csv', (req, res) => {
+    res.write('a,b\n');
+    throw new Error('halfway');
+  });
+  app.use(errorHandler({ log: silent }));
+  await expect(request(app).get('/csv').timeout(2000)).rejects.toMatchObject({
+    message: expect.stringMatching(/aborted|socket hang up/),
+  });
+});
+
 describe('R31: routePattern keeps the router prefix', () => {
   const { routePattern } = require('../src/errorHandler');
   test('uses the router base saved by createRouter (Express clears baseUrl at app level)', () => {

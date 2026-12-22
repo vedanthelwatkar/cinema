@@ -177,7 +177,7 @@ async function claim(ctx, rec) {
       if (existing.ResponseBody === TOO_LARGE || existing.ResponseBody === NOT_JSON)
         throw new ConflictError(
           CODES.IDEMPOTENCY_RESPONSE_UNAVAILABLE,
-          'This request already succeeded, but its response cannot be replayed. Read the resource instead.',
+          'This request was already answered, but its response cannot be replayed. Read the resource instead.',
           { originalStatus: existing.ResponseCode },
         );
       // A52: the stored text goes out as is; no parse and re-stringify on the replay path.
