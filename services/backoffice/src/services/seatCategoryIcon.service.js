@@ -3,7 +3,7 @@
 // so POS, website and partners all show the same icon. Writes compare-and-set the category's
 // RowVersion (sent as If-Match, since the multipart body carries only the file) and are audited.
 const Joi = require('joi');
-const { getModels } = require('@cbp/db');
+const { getModels, literal } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { NotFoundError, ValidationError } = require('@cbp/common/errors');
 const { encodeIcon } = require('@cbp/common/upload');
@@ -58,7 +58,8 @@ function createSeatCategoryIcon(master) {
   async function remove(ctx, id, ifMatch) {
     const rv = rowVersionFrom(ifMatch);
     return master.write(ctx, 'icon', async () => {
-      const rowVersion = await master.touch(ctx, id, rv, { IconImage: null, IconSha256: null });
+      // A bound null would travel as NVARCHAR, which SQL Server won't convert to VARBINARY.
+      const rowVersion = await master.touch(ctx, id, rv, { IconImage: literal('NULL'), IconSha256: null });
       await audit(ctx, { action: 'SEAT_CATEGORY_ICON_REMOVED', entity: 'SeatCategory', entityId: id });
       return { iconSha256: null, rowVersion };
     });
