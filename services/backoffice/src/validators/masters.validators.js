@@ -68,5 +68,6 @@ const companyTabs = {
   ),
 };
 const documentDownload = { params: { id: f.id().required(), documentId: f.id().required() } };
+const seatCategoryIcon = { params: { id: f.id().required() } };
 
-module.exports = { filmTerritoryStates, companyTabs, documentDownload };
+module.exports = { filmTerritoryStates, companyTabs, documentDownload, seatCategoryIcon };

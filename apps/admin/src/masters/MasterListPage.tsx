@@ -338,6 +338,12 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         <Form form={form} layout="vertical">
           <FieldsGrid groups={resource.groups} />
         </Form>
+        {editing !== null &&
+          editing !== 'new' &&
+          resource.drawerExtra?.(editing, () => {
+            void reload();
+            void refresh();
+          })}
       </Drawer>
     </>
   );

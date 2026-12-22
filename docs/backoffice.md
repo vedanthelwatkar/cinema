@@ -90,7 +90,12 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regio
   System codes are reserved: no other channel may be created with one or re-coded to one
   (400 `any.reserved`). An ordinary channel that already holds a code a later release reserves
   stays editable as long as it keeps that code.
-- `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`.
+- `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`;
+  `showOnline` (offered on online channels; POS sees every category); `iconSha256` read-only.
+  Seat icon (scope v2, D80): `PUT /:id/icon` (multipart `file`, JPEG/PNG/WebP ≤ 1 MB, re-encoded
+  to a 128×128 WebP ≤ 64 KB stored in the database; `If-Match: <rowVersion>`, stale → 409),
+  `GET /:id/icon` (WebP, `ETag` = iconSha256, `If-None-Match` → 304; no icon → 404),
+  `DELETE /:id/icon` (`If-Match`). Masters:edit to change, Masters:read to read; audited.
 
 Company and Brand (`masters/companyMasters.js`) use the same pattern at
 `/api/admin/masters/companies` and `/api/admin/masters/brands` (`Masters:read` / `Masters:edit`):
@@ -196,7 +201,10 @@ out of scope = 404), D42.
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
-  current version; `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
+  current version, effective from `effectiveFrom` (cinema business date; default today; not in
+  the past, at most two years ahead, not before the current version's start; the previous version
+  then ends the day before, or the same day when republished on its start date, and the higher
+  version wins on overlapping dates; scope v2); `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
   lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.

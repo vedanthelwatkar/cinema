@@ -139,7 +139,8 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `CinemaRating` (scope v2: A+, B+, C+, C seeded per tenant; SortOrder; Q37) and default `CinemaTier` rows Tier 1–4,
   both seeded at tenant creation and for existing tenants by migration `202612220900`
 - `CinemaType`, `CinemaTier`, `PaymentMode` (+ `ModeType` ONLINE/OFFLINE, `RequiresGateway`)
-- `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`)
+- `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`, `ShowOnline` (default 1), `IconImage` VARBINARY ≤ 64 KB +
+  `IconSha256` (both or neither; the seat icon in the database, D80; never in list/detail attributes))
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
 - `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
@@ -150,7 +151,7 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
 - `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, ProjectionTypeId (global, scope v2), Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
-- `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent, GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
+- `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent (= the latest published version), GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, EffectiveFromDate/EffectiveToDate (cinema business dates; published only, To NULL = open-ended; where ranges overlap the higher version wins; migration `202612221000`), RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
 - `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked. Not a full master on purpose: only CreatedAtUtc (draft seats are deleted and re-inserted on each save, published seats never change; who did it is in AuditLog)
 - `SeatBlock` BIGINT (ScreenId, SeatId, Reason BROKEN/HOUSE/VIP, FromUtc, ToUtc NULL = open, Note, ReleasedAtUtc/By) — broken-seat blocking; FK (TenantId, ScreenId, SeatId) → Seat. The only change after insert is the release (no UpdatedAtUtc/By)
 - `OnlineSeatRule` (ScreenId, SeatCategoryId, SalesChannelId, ReleaseMinutesBeforeShow 1–1440 / MaxOnlinePercent 0–100, exactly one by CHECK; unique per screen + category + channel)

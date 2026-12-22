@@ -64,7 +64,7 @@ const layouts = {
       seats: Joi.array().items(seat).min(1).max(MAX_LAYOUT_SEATS).required(),
     },
   },
-  publish: { params: screenParam, body: { rowVersion: f.rowVersion() } },
+  publish: { params: screenParam, body: { rowVersion: f.rowVersion(), effectiveFrom: f.isoDate() } },
   discard: { params: screenParam, query: { rowVersion: f.rowVersion() } },
 };
 

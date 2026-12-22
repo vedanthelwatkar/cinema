@@ -7042,6 +7042,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "effectiveFrom": {
+            "description": "first business date the version applies to (published only)",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "effectiveTo": {
+            "description": "last business date; null = open-ended",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
           "grid": {
             "properties": {
               "cols": {
@@ -7101,6 +7113,8 @@
           "grid",
           "seatCount",
           "publishedAtUtc",
+          "effectiveFrom",
+          "effectiveTo",
           "rowVersion",
           "createdAtUtc",
           "updatedAtUtc"
@@ -7111,6 +7125,18 @@
         "properties": {
           "createdAtUtc": {
             "format": "date-time",
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "description": "first business date the version applies to (published only)",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "effectiveTo": {
+            "description": "last business date; null = open-ended",
+            "format": "date",
+            "nullable": true,
             "type": "string"
           },
           "grid": {
@@ -7178,6 +7204,8 @@
           "grid",
           "seatCount",
           "publishedAtUtc",
+          "effectiveFrom",
+          "effectiveTo",
           "rowVersion",
           "createdAtUtc",
           "updatedAtUtc",
@@ -7487,6 +7515,10 @@
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
           },
+          "iconSha256": {
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "integer"
           },
@@ -7502,6 +7534,10 @@
           "rowVersion": {
             "description": "send back unchanged on update (optimistic concurrency)",
             "type": "string"
+          },
+          "showOnline": {
+            "nullable": true,
+            "type": "boolean"
           },
           "sortOrder": {
             "maximum": 32767,
@@ -7520,6 +7556,8 @@
           "code",
           "sortOrder",
           "colorHex",
+          "showOnline",
+          "iconSha256",
           "description",
           "isActive",
           "rowVersion",
@@ -7551,6 +7589,10 @@
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
+          },
+          "showOnline": {
+            "default": true,
+            "type": "boolean"
           },
           "sortOrder": {
             "default": 0,
@@ -7619,6 +7661,10 @@
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
             "type": "string"
+          },
+          "showOnline": {
+            "default": true,
+            "type": "boolean"
           },
           "sortOrder": {
             "default": 0,
@@ -17516,6 +17562,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "showOnline",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -17826,6 +17879,223 @@
           }
         },
         "summary": "Deactivate SeatCategory (Masters:edit).",
+        "tags": [
+          "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/seat-categories/{id}/icon": {
+      "delete": {
+        "operationId": "removeSeatCategoryIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The category's rowVersion (quotes optional)",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "iconSha256": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "rowVersion": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "iconSha256",
+                    "rowVersion"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "summary": "Remove the seat icon. Masters:edit; stale If-Match → 409.",
+        "tags": [
+          "Masters"
+        ]
+      },
+      "get": {
+        "operationId": "getSeatCategoryIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The icon"
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.",
+        "tags": [
+          "Masters"
+        ]
+      },
+      "put": {
+        "operationId": "setSeatCategoryIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The category's rowVersion (quotes optional)",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "iconSha256": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "rowVersion": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "iconSha256",
+                    "rowVersion"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "File or icon too large (PAYLOAD_TOO_LARGE)"
+          },
+          "415": {
+            "description": "Not a JPEG, PNG or WebP image (UNSUPPORTED_MEDIA_TYPE)"
+          }
+        },
+        "summary": "Set the seat icon: JPEG/PNG/WebP up to 1 MB, re-encoded to a 128×128 WebP of at most 64 KB. Masters:edit; stale If-Match → 409.",
         "tags": [
           "Masters"
         ]
@@ -27025,6 +27295,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "effectiveFrom": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
                     "type": "string"
@@ -27073,7 +27347,7 @@
             "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)"
           }
         },
-        "summary": "Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit)",
+        "summary": "Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)",
         "tags": [
           "Screens"
         ]

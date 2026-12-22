@@ -19,7 +19,7 @@ const {
   UniqueConstraintError,
 } = require('@cbp/db');
 const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { isoOrNull } = require('@cbp/common/time');
+const { isoOrNull, businessDate } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { LAYOUT_SORT } = require('../validators/screens.validators');
@@ -37,6 +37,8 @@ const LAYOUT_ATTRS = [
   'GridCols',
   'SeatCount',
   'PublishedAtUtc',
+  'EffectiveFromDate',
+  'EffectiveToDate',
   'RowVersion',
   'CreatedAtUtc',
   'UpdatedAtUtc',
@@ -59,7 +61,7 @@ SELECT :tenantId, :screenId, :layoutId, j.RowLabel, j.SeatNumber, j.Label, j.Gri
 // One round trip: the version (scoped to the screen, the tenant and the caller's cinemas) and its
 // seats. LEFT JOIN so a layout row always comes back; :wide = 1 for tenant-wide callers.
 const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent, l.GridRows, l.GridCols, l.SeatCount,
-       l.PublishedAtUtc, l.RowVersion, l.CreatedAtUtc, l.UpdatedAtUtc,
+       l.PublishedAtUtc, l.EffectiveFromDate, l.EffectiveToDate, l.RowVersion, l.CreatedAtUtc, l.UpdatedAtUtc,
        s.Id AS SeatId, s.RowLabel, s.SeatNumber, s.Label, s.GridX, s.GridY, s.SeatCategoryId, s.SeatType, s.CoupleGroup
   FROM dbo.ScreenLayout l
   JOIN dbo.Screen sc ON sc.TenantId = l.TenantId AND sc.Id = l.ScreenId
@@ -67,6 +69,23 @@ const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent,
  WHERE l.TenantId = :tenantId AND l.ScreenId = :screenId AND l.Id = :layoutId
    AND (:wide = 1 OR sc.CinemaId IN (:cinemaIds))
  ORDER BY s.GridY, s.GridX;`;
+
+/** DATE column → 'YYYY-MM-DD' (the driver may hand back a string or a Date). */
+const isoDate = (d) => (d ? (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10)) : null);
+/** 'YYYY-MM-DD' ± days, in calendar arithmetic (no time zone involved). */
+const addDays = (iso, days) => {
+  const [y, mo, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, mo - 1, d + days)).toISOString().slice(0, 10);
+};
+// Furthest a version may be scheduled ahead, as for tax versions (D48).
+const MAX_AHEAD_DAYS = 730;
+
+// The screen's cinema-local business date today (cinema time zone and day start, D5/D32).
+const TODAY_SQL = `SELECT tz.IanaName, c.BusinessDayStartHour
+  FROM dbo.Screen sc
+  JOIN dbo.Cinema c ON c.TenantId = sc.TenantId AND c.Id = sc.CinemaId
+  JOIN dbo.TimeZone tz ON tz.Id = c.TimeZoneId
+ WHERE sc.TenantId = :tenantId AND sc.Id = :screenId;`;
 
 function layoutDto(r, seats) {
   return {
@@ -78,6 +97,8 @@ function layoutDto(r, seats) {
     grid: { rows: r.GridRows, cols: r.GridCols },
     seatCount: r.SeatCount,
     publishedAtUtc: isoOrNull(r.PublishedAtUtc),
+    effectiveFrom: isoDate(r.EffectiveFromDate),
+    effectiveTo: isoDate(r.EffectiveToDate),
     rowVersion: rowVersionOf(r).toString('base64'),
     createdAtUtc: isoOrNull(r.CreatedAtUtc),
     updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
@@ -238,19 +259,63 @@ function createScreenLayouts(screens) {
     }
   }
 
-  async function publish(ctx, screenId, { rowVersion }) {
+  /** Today's business date at the screen's cinema. */
+  async function cinemaToday(ctx, screenId) {
+    const [row] = await getSequelize().query(TODAY_SQL, {
+      replacements: { tenantId: ctx.tenantId, screenId },
+      type: QueryTypes.SELECT,
+    });
+    if (!row) throw new NotFoundError();
+    return businessDate(new Date(), row.IanaName, row.BusinessDayStartHour);
+  }
+
+  /**
+   * The new version's first business date (scope v2: versions have start and end dates, so a
+   * layout can change in future without touching past shows). Default today; never in the past,
+   * at most MAX_AHEAD_DAYS ahead, and not before the latest published version's start. That
+   * version then ends the day before, or, published again on its own start date, ends that same
+   * day: where ranges overlap, the higher version wins (show creation picks it).
+   */
+  function effectiveProblem(from, today, latest) {
+    const at = (message, type) =>
+      new ValidationError('Request validation failed.', [{ path: 'body.effectiveFrom', message, type }]);
+    if (from < today)
+      return at(`must be on or after the cinema's business date today (${today})`, 'date.min');
+    if (from > addDays(today, MAX_AHEAD_DAYS)) return at('must be at most two years ahead', 'date.max');
+    const latestFrom = latest && isoDate(latest.EffectiveFromDate);
+    if (latestFrom && from < latestFrom)
+      return at(`must be on or after the current version's start (${latestFrom})`, 'date.min');
+    return null;
+  }
+
+  async function publish(ctx, screenId, { rowVersion, effectiveFrom }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       const draft = await draftOf(ctx, screenId);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
+      const today = await cinemaToday(ctx, screenId);
+      const from = effectiveFrom || today;
+      // Update lock: a concurrent publish waits here and then sees this one's version.
+      const latest = await m().ScreenLayout.findOne({
+        where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
+        attributes: ['Id', 'EffectiveFromDate'],
+        ...LOCK.UPDATE,
+      });
+      const latestFrom = latest && isoDate(latest.EffectiveFromDate);
+      const problem = effectiveProblem(from, today, latest);
+      if (problem) throw problem;
       // Old current off first (filtered unique index), then the draft on, compare-and-set; a
       // lost race rolls both back.
       await m().ScreenLayout.update(
-        { IsCurrent: false, UpdatedBy: ctx.userId },
+        {
+          IsCurrent: false,
+          EffectiveToDate: latestFrom && from > latestFrom ? addDays(from, -1) : latestFrom,
+          UpdatedBy: ctx.userId,
+        },
         {
           where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
-          fields: ['IsCurrent', 'UpdatedBy', 'UpdatedAtUtc'],
+          fields: ['IsCurrent', 'EffectiveToDate', 'UpdatedBy', 'UpdatedAtUtc'],
         },
       );
       const [n] = await m().ScreenLayout.update(
@@ -259,6 +324,7 @@ function createScreenLayouts(screens) {
           IsCurrent: true,
           PublishedAtUtc: new Date(),
           PublishedBy: ctx.userId,
+          EffectiveFromDate: from,
           UpdatedBy: ctx.userId,
         },
         {
@@ -267,7 +333,15 @@ function createScreenLayouts(screens) {
             Status: LAYOUT_STATUS.DRAFT,
             RowVersion: Buffer.from(rowVersion, 'base64'),
           }),
-          fields: ['Status', 'IsCurrent', 'PublishedAtUtc', 'PublishedBy', 'UpdatedBy', 'UpdatedAtUtc'],
+          fields: [
+            'Status',
+            'IsCurrent',
+            'PublishedAtUtc',
+            'PublishedBy',
+            'EffectiveFromDate',
+            'UpdatedBy',
+            'UpdatedAtUtc',
+          ],
         },
       );
       if (n !== 1) throw staleWrite();
@@ -307,10 +381,10 @@ function createScreenLayouts(screens) {
         action: 'LAYOUT_PUBLISHED',
         entity: 'ScreenLayout',
         entityId: draft.Id,
-        after: { screenId, version: draft.Version, seatCount: draft.SeatCount },
+        after: { screenId, version: draft.Version, seatCount: draft.SeatCount, effectiveFrom: from },
       });
-      // TODO(Week 4, ShowSeat; roadmap + test.todo in screens.routes.test.js): only shows created
-      // after this use the new version (booking-engine.md).
+      // TODO(show creation; roadmap + test.todo in screens.routes.test.js): a show uses the version
+      // whose [effectiveFrom, effectiveTo] holds its business date (booking-engine.md).
       return seatMap(ctx, screenId, draft.Id);
     });
   }
@@ -347,4 +421,10 @@ function createScreenLayouts(screens) {
   return { list, get, saveDraft, publish, discard, seatMap };
 }
 
-module.exports = { createScreenLayouts, INSERT_SEATS_SQL, SEAT_MAP_SQL, layoutDto };
+module.exports = {
+  TODAY_SQL,
+  createScreenLayouts,
+  INSERT_SEATS_SQL,
+  SEAT_MAP_SQL,
+  layoutDto,
+};

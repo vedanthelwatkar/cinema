@@ -8,7 +8,7 @@
 //  - stored paths parsed with a strict regex before any filesystem call
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, createHash } = require('node:crypto');
 const multer = require('multer');
 const sharp = require('sharp');
 const { AppError, ValidationError, NotFoundError, CODES } = require('../errors');
@@ -183,6 +183,38 @@ async function encodeVariants(buffer) {
   return encoded;
 }
 
+// Seat-category icons live in the database (D80), not on disk: one small WebP per category.
+const ICON_SIZE = 128;
+const ICON_MAX_BYTES = 64 * 1024;
+
+/**
+ * Validate and re-encode a seat icon: JPEG/PNG/WebP by magic number, decoded with the same
+ * limits as other images, fitted into a transparent ICON_SIZE square, metadata stripped.
+ * @returns {Promise<{ buffer: Buffer, sha256: string }>}
+ */
+async function encodeIcon(buffer) {
+  if (!['jpeg', 'png', 'webp'].includes(detectType(buffer)))
+    throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'Upload a JPEG, PNG or WebP image.');
+  let out;
+  try {
+    out = await sharp(buffer, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS })
+      .rotate()
+      .resize({
+        width: ICON_SIZE,
+        height: ICON_SIZE,
+        fit: 'contain',
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .webp({ quality: 90 })
+      .toBuffer();
+  } catch {
+    throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
+  }
+  if (out.length > ICON_MAX_BYTES)
+    throw new AppError(413, CODES.PAYLOAD_TOO_LARGE, 'The icon is too detailed; use a simpler image.');
+  return { buffer: out, sha256: createHash('sha256').update(out).digest('hex') };
+}
+
 /**
  * Validate + re-encode + store. Returns relative paths keyed by variant.
  * @param {{ root: string, tenantId: number, entity: string, buffer: Buffer }} o
@@ -268,6 +300,9 @@ async function deleteStored(root, rel) {
 }
 
 module.exports = {
+  ICON_SIZE,
+  ICON_MAX_BYTES,
+  encodeIcon,
   ENTITY_CONFIG,
   ENABLED_ENTITIES,
   VARIANTS,

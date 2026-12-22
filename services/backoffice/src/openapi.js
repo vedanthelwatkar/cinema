@@ -141,6 +141,88 @@ function companyTabPaths() {
       },
     };
   }
+  const ifMatch = {
+    in: 'header',
+    name: 'If-Match',
+    required: true,
+    description: "The category's rowVersion (quotes optional)",
+    schema: { type: 'string' },
+  };
+  const iconResult = {
+    description: 'Stored',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['iconSha256', 'rowVersion'],
+          properties: { iconSha256: { type: 'string', nullable: true }, rowVersion: { type: 'string' } },
+        },
+      },
+    },
+  };
+  paths[`${MASTERS_BASE}/seat-categories/{id}/icon`] = {
+    get: {
+      tags: ['Masters'],
+      operationId: 'getSeatCategoryIcon',
+      summary:
+        'The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.',
+      parameters: [id, { in: 'header', name: 'If-None-Match', schema: { type: 'string' } }],
+      responses: {
+        200: {
+          description: 'The icon',
+          content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } },
+        },
+        304: { description: 'Not modified' },
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+      },
+    },
+    put: {
+      tags: ['Masters'],
+      operationId: 'setSeatCategoryIcon',
+      summary:
+        'Set the seat icon: JPEG/PNG/WebP up to 1 MB, re-encoded to a 128×128 WebP of at most 64 KB. Masters:edit; stale If-Match → 409.',
+      parameters: [id, ifMatch],
+      requestBody: {
+        required: true,
+        content: {
+          'multipart/form-data': {
+            schema: {
+              type: 'object',
+              required: ['file'],
+              properties: { file: { type: 'string', format: 'binary' } },
+            },
+          },
+        },
+      },
+      responses: {
+        200: iconResult,
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+        409: err('Conflict'),
+        413: { description: 'File or icon too large (PAYLOAD_TOO_LARGE)' },
+        415: { description: 'Not a JPEG, PNG or WebP image (UNSUPPORTED_MEDIA_TYPE)' },
+      },
+    },
+    delete: {
+      tags: ['Masters'],
+      operationId: 'removeSeatCategoryIcon',
+      summary: 'Remove the seat icon. Masters:edit; stale If-Match → 409.',
+      parameters: [id, ifMatch],
+      responses: {
+        200: iconResult,
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+        409: err('Conflict'),
+      },
+    },
+  };
   paths[`${MASTERS_BASE}/companies/{id}/documents/{documentId}/download`] = {
     get: {
       tags: ['Masters'],
