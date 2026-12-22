@@ -54,6 +54,12 @@ const SCREEN = defineMaster({
       required: true,
       filter: true,
     },
+    projectionTypeId: {
+      column: 'ProjectionTypeId',
+      schema: f.id(),
+      filter: true,
+      ref: { model: 'ProjectionType', scope: 'global' },
+    },
     description: { column: 'Description', schema: f.text(500) },
     widthMeters: { column: 'WidthMeters', schema: meters(), type: 'decimal' },
     heightMeters: { column: 'HeightMeters', schema: meters(), type: 'decimal' },

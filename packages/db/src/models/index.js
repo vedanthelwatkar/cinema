@@ -130,6 +130,19 @@ function defineModels(sequelize) {
     ...sortable,
     ...master,
   });
+  const simpleGlobal = (name, nameLength, extra = {}) =>
+    defineModel(sequelize, name, {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      Code: { type: STRING(20), allowNull: false },
+      Name: { type: STRING(nameLength), allowNull: false },
+      ...extra,
+      ...sortable,
+      ...master,
+    });
+  const ProjectionType = simpleGlobal('ProjectionType', 50);
+  const FilmIndustry = simpleGlobal('FilmIndustry', 50);
+  const Bank = simpleGlobal('Bank', 100, { IfscPrefix: { type: STRING(4) } });
+  const PaymentGateway = simpleGlobal('PaymentGateway', 50);
   const UnitOfMeasure = defineModel(sequelize, 'UnitOfMeasure', {
     Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
     Code: { type: STRING(10), allowNull: false },
@@ -160,6 +173,7 @@ function defineModels(sequelize) {
   const FilmTerritory = tenantMaster('FilmTerritory', {});
   const CinemaType = tenantMaster('CinemaType', {});
   const CinemaTier = tenantMaster('CinemaTier', {});
+  const CinemaRating = tenantMaster('CinemaRating', { ...sortable });
   const PaymentMode = tenantMaster('PaymentMode', {
     ModeType: { type: STRING(10), allowNull: false },
     RequiresGateway: { type: BOOLEAN, allowNull: false, defaultValue: false },
@@ -483,6 +497,7 @@ function defineModels(sequelize) {
     DisplayName: { type: STRING(150) },
     CinemaTypeId: { type: INTEGER },
     CinemaTierId: { type: INTEGER },
+    CinemaRatingId: { type: INTEGER },
     AreaId: { type: INTEGER },
     RegionId: { type: INTEGER },
     TerritoryId: { type: INTEGER },
@@ -538,6 +553,7 @@ function defineModels(sequelize) {
     Code: { type: STRING(20), allowNull: false },
     Name: { type: STRING(100), allowNull: false },
     ScreenType: { type: STRING(20), allowNull: false },
+    ProjectionTypeId: { type: INTEGER },
     Description: { type: STRING(500) },
     WidthMeters: { type: DECIMAL(5, 2) },
     HeightMeters: { type: DECIMAL(5, 2) },
@@ -679,6 +695,7 @@ function defineModels(sequelize) {
     CensorRatingId: { type: INTEGER, allowNull: false },
     ReleaseDate: { type: DATEONLY, allowNull: false },
     FilmType: { type: STRING(20), allowNull: false },
+    FilmIndustryId: { type: INTEGER },
     DisplayOrder: { type: INTEGER, allowNull: false, defaultValue: 0 },
     TrailerUrl: { type: STRING(500) },
     ...master,
@@ -871,6 +888,10 @@ function defineModels(sequelize) {
     CensorRating,
     MovieFormat,
     SoundFormat,
+    ProjectionType,
+    FilmIndustry,
+    Bank,
+    PaymentGateway,
     UnitOfMeasure,
     Area,
     Region,
@@ -879,6 +900,7 @@ function defineModels(sequelize) {
     FilmTerritoryState,
     CinemaType,
     CinemaTier,
+    CinemaRating,
     PaymentMode,
     SeatCategory,
     SalesChannel,

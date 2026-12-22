@@ -110,6 +110,29 @@ module.exports = {
       'SELECT Code FROM dbo.SoundFormat',
       (r) => r.Code,
     );
+    // Scope v2 masters (migration 202612220900).
+    await insertMissing(
+      qi,
+      'ProjectionType',
+      data.projectionTypes,
+      'SELECT Code FROM dbo.ProjectionType',
+      (r) => r.Code,
+    );
+    await insertMissing(
+      qi,
+      'FilmIndustry',
+      data.filmIndustries,
+      'SELECT Code FROM dbo.FilmIndustry',
+      (r) => r.Code,
+    );
+    await insertMissing(qi, 'Bank', data.banks, 'SELECT Code FROM dbo.Bank', (r) => r.Code);
+    await insertMissing(
+      qi,
+      'PaymentGateway',
+      data.paymentGateways,
+      'SELECT Code FROM dbo.PaymentGateway',
+      (r) => r.Code,
+    );
     await insertMissing(
       qi,
       'UnitOfMeasure',

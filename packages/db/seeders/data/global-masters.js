@@ -173,6 +173,53 @@ const soundFormats = [
   ['DTS_X', 'DTS:X'],
 ].map(([Code, Name], i) => ({ Code, Name, SortOrder: i + 1 }));
 
+const codeName = (rows) => rows.map(([Code, Name], i) => ({ Code, Name, SortOrder: i + 1 }));
+
+const projectionTypes = codeName([
+  ['DCI', 'DCI'],
+  ['NON_DCI', 'Non-DCI'],
+]);
+
+const filmIndustries = codeName([
+  ['HINDI', 'Hindi (Bollywood)'],
+  ['ENGLISH', 'English (Hollywood)'],
+  ['TELUGU', 'Telugu (Tollywood)'],
+  ['TAMIL', 'Tamil (Kollywood)'],
+  ['MALAYALAM', 'Malayalam (Mollywood)'],
+  ['KANNADA', 'Kannada (Sandalwood)'],
+  ['MARATHI', 'Marathi'],
+  ['BENGALI', 'Bengali'],
+  ['PUNJABI', 'Punjabi'],
+  ['GUJARATI', 'Gujarati'],
+  ['OTHER', 'Other'],
+]);
+
+// IfscPrefix = the first four letters of the bank's IFSC codes.
+const banks = [
+  ['SBI', 'State Bank of India', 'SBIN'],
+  ['HDFC', 'HDFC Bank', 'HDFC'],
+  ['ICICI', 'ICICI Bank', 'ICIC'],
+  ['AXIS', 'Axis Bank', 'UTIB'],
+  ['KOTAK', 'Kotak Mahindra Bank', 'KKBK'],
+  ['PNB', 'Punjab National Bank', 'PUNB'],
+  ['BOB', 'Bank of Baroda', 'BARB'],
+  ['CANARA', 'Canara Bank', 'CNRB'],
+  ['UNION', 'Union Bank of India', 'UBIN'],
+  ['INDUSIND', 'IndusInd Bank', 'INDB'],
+  ['YES', 'Yes Bank', 'YESB'],
+  ['IDFC', 'IDFC First Bank', 'IDFB'],
+].map(([Code, Name, IfscPrefix], i) => ({ Code, Name, IfscPrefix, SortOrder: i + 1 }));
+
+const paymentGateways = codeName([
+  ['RAZORPAY', 'Razorpay'],
+  ['PAYU', 'PayU'],
+  ['CASHFREE', 'Cashfree'],
+  ['CCAVENUE', 'CCAvenue'],
+  ['PAYTM', 'Paytm'],
+  ['BILLDESK', 'BillDesk'],
+  ['JUSPAY', 'Juspay'],
+]);
+
 const unitsOfMeasure = [
   ['PCS', 'Pieces', 'COUNT', 1, true],
   ['G', 'Gram', 'MASS', 1, true],
@@ -192,5 +239,9 @@ module.exports = {
   censorRatings,
   movieFormats,
   soundFormats,
+  projectionTypes,
+  filmIndustries,
+  banks,
+  paymentGateways,
   unitsOfMeasure,
 };

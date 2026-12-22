@@ -212,6 +212,12 @@ const MOVIE = defineMaster({
       required: true,
       filter: true,
     },
+    filmIndustryId: {
+      column: 'FilmIndustryId',
+      schema: f.id(),
+      filter: true,
+      ref: { model: 'FilmIndustry', scope: 'global' },
+    },
     displayOrder: { column: 'DisplayOrder', schema: f.sortOrder(), default: 0, sort: true },
     trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string', nullable: true },
   },

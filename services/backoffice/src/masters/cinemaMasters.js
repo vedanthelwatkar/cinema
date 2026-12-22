@@ -108,6 +108,7 @@ const CINEMA = defineMaster({
     displayName: { column: 'DisplayName', schema: f.text(150) },
     cinemaTypeId: ref('CinemaTypeId', 'CinemaType', 'tenant', { filter: true }),
     cinemaTierId: ref('CinemaTierId', 'CinemaTier', 'tenant', { filter: true }),
+    cinemaRatingId: ref('CinemaRatingId', 'CinemaRating', 'tenant', { filter: true }),
     areaId: ref('AreaId', 'Area', 'tenant'),
     regionId: ref('RegionId', 'Region', 'tenant', { filter: true }),
     territoryId: ref('TerritoryId', 'Territory', 'tenant'),
