@@ -4,14 +4,18 @@
 // `movie-certificate`: another tenant's path is 404 (D29), a new path must be an uploaded file,
 // and the file a save replaces or removes is deleted after the commit (A22). Download needs
 // Movies:edit (like company documents, D37), through the movie's scope check.
-const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
+const { withTenant, getModels, Op, LOCK, UniqueConstraintError, withDeadlockRetry } = require('@cbp/db');
 const { invalid, NotFoundError } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
-const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
+const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 
 const ENTITY = 'movie-certificate';
 const ATTRS = ['CertificateNumber', 'IssuedOn', 'FilePath', 'FileName'];
+const takenError = () =>
+  invalid([
+    { path: 'body.certificate.filePath', message: 'is attached to another movie', type: 'any.invalid' },
+  ]);
 const isoDay = (v) =>
   v === null || v === undefined ? null : String(v instanceof Date ? v.toISOString() : v).slice(0, 10);
 const toDto = (r) =>
@@ -60,48 +64,54 @@ function createMovieCertificate(movies, { uploadRoot }) {
         { path: 'body.certificate.filePath', rel: certificate.filePath, entity: ENTITY },
       ]);
 
-    return movies.write(ctx, 'certificate', async () => {
-      const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
-      const before = await load(ctx, movieId);
-      if (certificate) {
-        const taken = await m().MovieCertificate.findOne({
-          where: withTenant(ctx, { FilePath: certificate.filePath, MovieId: { [Op.ne]: movieId } }),
-          attributes: ['Id'],
-          ...LOCK.HOLD,
+    // Deadlock victim (two saves range-locking the same path) → retried, then sees the 400.
+    return withDeadlockRetry(() =>
+      movies.write(ctx, 'certificate', async () => {
+        const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
+        const before = await load(ctx, movieId);
+        if (certificate) {
+          const taken = await m().MovieCertificate.findOne({
+            where: withTenant(ctx, { FilePath: certificate.filePath, MovieId: { [Op.ne]: movieId } }),
+            attributes: ['Id'],
+            ...LOCK.HOLD,
+          });
+          if (taken) throw takenError();
+        }
+        await m().MovieCertificate.destroy({ where: withTenant(ctx, { MovieId: movieId }) });
+        if (certificate) {
+          try {
+            await m().MovieCertificate.create({
+              TenantId: ctx.tenantId,
+              MovieId: movieId,
+              CertificateNumber: certificate.certificateNumber,
+              IssuedOn: certificate.issuedOn,
+              FilePath: certificate.filePath,
+              FileName: certificate.fileName,
+              CreatedBy: ctx.userId,
+              UpdatedBy: ctx.userId,
+            });
+          } catch (e) {
+            // Two movies claiming the same new PDF at once: the loser gets the same 400.
+            if (e instanceof UniqueConstraintError) throw takenError();
+            throw e;
+          }
+          // A cleanup may have deleted the file between the pre-check and this insert (files.js).
+          if (certificate.filePath !== before?.filePath)
+            await assertStillStored([{ path: 'body.certificate.filePath', rel: certificate.filePath }]);
+        }
+        const after = certificate ? { ...certificate } : null;
+        if (before && before.filePath !== after?.filePath)
+          await dropUnreferencedAfterCommit(ctx, [before.filePath]);
+        await audit(ctx, {
+          action: 'MOVIE_CERTIFICATE_REPLACED',
+          entity: 'Movie',
+          entityId: movieId,
+          before,
+          after,
         });
-        if (taken)
-          throw invalid([
-            {
-              path: 'body.certificate.filePath',
-              message: 'is attached to another movie',
-              type: 'any.invalid',
-            },
-          ]);
-      }
-      await m().MovieCertificate.destroy({ where: withTenant(ctx, { MovieId: movieId }) });
-      if (certificate)
-        await m().MovieCertificate.create({
-          TenantId: ctx.tenantId,
-          MovieId: movieId,
-          CertificateNumber: certificate.certificateNumber,
-          IssuedOn: certificate.issuedOn,
-          FilePath: certificate.filePath,
-          FileName: certificate.fileName,
-          CreatedBy: ctx.userId,
-          UpdatedBy: ctx.userId,
-        });
-      const after = certificate ? { ...certificate } : null;
-      if (before && before.filePath !== after?.filePath)
-        await dropUnreferencedAfterCommit(ctx, [before.filePath]);
-      await audit(ctx, {
-        action: 'MOVIE_CERTIFICATE_REPLACED',
-        entity: 'Movie',
-        entityId: movieId,
-        before,
-        after,
-      });
-      return { certificate: after, rowVersion: newRowVersion };
-    });
+        return { certificate: after, rowVersion: newRowVersion };
+      }),
+    );
   }
 
   /** The certificate PDF of a movie in scope: { abs, fileName }, else 404. */

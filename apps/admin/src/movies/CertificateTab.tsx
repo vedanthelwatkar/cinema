@@ -31,6 +31,24 @@ export function toCertificateBody(v: CertForm, rowVersion: string) {
   };
 }
 
+/** The browser's file name, cut to what the server keeps (150) and without invisible characters. */
+export function cleanFileName(name: string | undefined): string {
+  const cleaned = [...(name ?? '')]
+    .filter((ch) => {
+      const c = ch.codePointAt(0) ?? 0;
+      return (
+        c >= 0x20 &&
+        !(c >= 0x7f && c <= 0x9f) &&
+        !(c >= 0x200b && c <= 0x200f) &&
+        !(c >= 0x202a && c <= 0x202e) &&
+        !(c >= 0x2066 && c <= 0x2069)
+      );
+    })
+    .join('')
+    .trim();
+  return (cleaned || 'certificate.pdf').slice(0, 150);
+}
+
 const toForm = (d: MovieCertificate): CertForm & { rowVersion: string } => ({
   rowVersion: d.rowVersion,
   certificate: d.certificate ?? {},
@@ -69,6 +87,11 @@ export function CertificateTab({ id, rowVersion, onSaved }: Props) {
                     name={['certificate', 'certificateNumber']}
                     label="Certificate number"
                     rules={[{ required: Boolean(c.filePath), message: 'Certificate number is required' }]}
+                    help={
+                      !c.filePath && c.certificateNumber
+                        ? 'Upload the PDF too, or this number is not saved'
+                        : undefined
+                    }
                   >
                     <Input />
                   </Form.Item>
@@ -93,7 +116,7 @@ export function CertificateTab({ id, rowVersion, onSaved }: Props) {
                               form.setFieldValue(['certificate', 'filePath'], body.paths.document);
                               form.setFieldValue(
                                 ['certificate', 'fileName'],
-                                (file as File).name ?? 'certificate.pdf',
+                                cleanFileName((file as File).name),
                               );
                               onSuccess?.(body);
                             })

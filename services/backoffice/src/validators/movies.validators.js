@@ -168,7 +168,15 @@ const certificate = {
       rowVersion: f.rowVersion(),
       certificate: Joi.object({
         certificateNumber: f.name(50).required(),
-        issuedOn: f.isoDate().allow(null).default(null),
+        // not in the future (UTC date + 1 day, so the morning in India is never refused)
+        issuedOn: f
+          .isoDate()
+          .custom((v, h) =>
+            v <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? v : h.error('date.max'),
+          )
+          .messages({ 'date.max': "{{#label}} can't be in the future" })
+          .allow(null)
+          .default(null),
         filePath: Joi.string().max(200).required(),
         fileName: f.name(150).required(), // visible characters only (A3.7)
       })

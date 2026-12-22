@@ -862,6 +862,63 @@ describe('censor certificate (G9)', () => {
     ).toBe(403);
   });
 
+  test('issue date in the future → 400', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '1'), '%PDF-1.4 x');
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10, '1'), { issuedOn: '2999-01-01' }),
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('body.certificate.issuedOn');
+  });
+
+  test('a PDF deleted between the pre-check and the insert → 400, nothing saved', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '2'), '%PDF-1.4 x');
+    const fsp = require('fs').promises;
+    const real = fsp.access.bind(fsp);
+    let calls = 0;
+    const access = jest.spyOn(fsp, 'access').mockImplementation(async (...args) => {
+      calls += 1;
+      if (calls > 1) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      return real(...args);
+    });
+    try {
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+        rowVersion: mv.rowVersion,
+        certificate: cert(rel(10, '2')),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({
+        path: 'body.certificate.filePath',
+        message: 'is not an uploaded file',
+      });
+    } finally {
+      access.mockRestore();
+    }
+    expect(M.MovieCertificate.rows).toHaveLength(0);
+  });
+
+  test('the cleanup after a replace reads the references with HOLDLOCK (no snapshot read)', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '3'), '%PDF-1.4 a');
+    plantUpload(env, rel(10, '4'), '%PDF-1.4 b');
+    const first = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10, '3')),
+    });
+    db.__log.length = 0;
+    const second = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: first.body.rowVersion,
+      certificate: cert(rel(10, '4')),
+    });
+    expect(second.status).toBe(200);
+    const cleanup = db.__log.filter((l) => l.model === 'MovieCertificate' && l.op === 'findAll');
+    expect(cleanup.map((l) => l.hint)).toEqual(['HOLDLOCK']);
+    expect(fileExists(rel(10, '3'))).toBe(false);
+  });
+
   test('one PDF cannot be the certificate of two movies', async () => {
     const one = await movie();
     const two = await movie(ADMIN_A, { code: 'm002' });

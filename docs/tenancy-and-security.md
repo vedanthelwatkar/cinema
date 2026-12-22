@@ -367,7 +367,10 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 - A file a save stops referencing (replaced logo or photo, removed poster, still or
   document) is deleted with **all its variants** after the **outermost** DB commit
   (`afterCommit` in `@cbp/db`; never after a rollback), and only if no row names it by
-  then. A failed file delete only logs.
+  then. That check is a locking read (`HOLDLOCK`) and the delete happens while its locks are
+  held, so a save attaching the same file at that moment either commits first (the file stays)
+  or waits and then finds it gone: the movie certificate save re-checks the file after its insert
+  (`assertStillStored`, 400). A failed file delete only logs.
 
 ## Audit trail
 

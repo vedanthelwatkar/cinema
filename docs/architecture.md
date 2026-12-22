@@ -173,6 +173,12 @@ DB creation (before `create-logins.sql`, which doesn't create it), the DB logins
 settings), running migrations/seeds, key generation, proxy config samples (IIS + nginx),
 and process manager setup. Hosting and operations are theirs.
 
+**Must-check for the client's proxy:** it serves only `*.webp` from `UPLOAD_ROOT` (public images)
+and never the `company-document` or `movie-certificate` folders. Those PDFs are private (they are
+downloaded only through authenticated API routes); a proxy that serves the whole folder would
+let anyone who learns a stored path fetch them. The proxy samples (week 8) and `docs/deploy.md`
+state this as a required setting.
+
 ### Process lifecycle
 Every service starts through `@cbp/common/http/startServer`:
 - `requestTimeout` = `HTTP_REQUEST_TIMEOUT_MS`; `headersTimeout` = the smaller of that and 60 s;

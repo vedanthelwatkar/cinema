@@ -2,7 +2,7 @@
 // Stored uploads referenced by records (logos, photos, posters, documents): a new reference must
 // name a file that exists, and a file a save stops referencing is deleted after the commit, if
 // no other row still names it (A22, A3.6, A39, A4.21; docs/tenancy-and-security.md → Uploads).
-const { afterCommit, withTransaction, getModels, withTenant, Op } = require('@cbp/db');
+const { afterCommit, withTransaction, getModels, withTenant, Op, LOCK } = require('@cbp/db');
 const { ValidationError } = require('@cbp/common/errors');
 const { logger } = require('@cbp/common/logger');
 const {
@@ -72,22 +72,46 @@ function dropUnreferencedAfterCommit(ctx, rels) {
       const key = REFERENCED_BY[p.entity].join('.');
       byTable.set(key, [...(byTable.get(key) || []), rel]);
     }
-    const stillUsed = new Set();
+    // Locking read (HOLDLOCK), and the delete happens while the locks are held: a save that is
+    // attaching one of these files right now either committed first (its row is seen, the file
+    // stays) or waits for this transaction and then finds the file gone (assertStillStored).
+    // A snapshot read would miss an uncommitted attach and delete a file in use.
     await withTransaction(ctx, async () => {
+      const stillUsed = new Set();
       for (const [key, list] of byTable) {
         const [model, column] = key.split('.');
         const rows = await getModels()[model].findAll({
           where: withTenant(ctx, { [column]: { [Op.in]: list } }),
           attributes: [column],
+          ...LOCK.HOLD,
         });
         for (const r of rows) stillUsed.add(r[column]);
       }
+      for (const rel of gone.filter((g) => !stillUsed.has(g)))
+        await deleteStoredVariants(root(), rel).catch((err) =>
+          logger.warn('stored file delete failed', { err: err.message, path: rel }),
+        );
     });
-    for (const rel of gone.filter((g) => !stillUsed.has(g)))
-      await deleteStoredVariants(root(), rel).catch((err) =>
-        logger.warn('stored file delete failed', { err: err.message, path: rel }),
-      );
   });
 }
 
-module.exports = { configureFiles, assertFilesExist, dropUnreferencedAfterCommit, REFERENCED_BY };
+/**
+ * Inside the saving transaction, AFTER the row naming the file is written: the file is still on
+ * disk. Pairs with the locked cleanup above: if a cleanup deleted it between the pre-check and
+ * the insert, the save fails with the same 400 instead of committing a row that names nothing.
+ */
+async function assertStillStored(refs) {
+  const details = [];
+  for (const { path, rel } of refs)
+    if (!(await storedExists(root(), rel)))
+      details.push({ path, message: 'is not an uploaded file', type: 'any.invalid' });
+  if (details.length) throw new ValidationError('Request validation failed.', details);
+}
+
+module.exports = {
+  configureFiles,
+  assertFilesExist,
+  assertStillStored,
+  dropUnreferencedAfterCommit,
+  REFERENCED_BY,
+};
