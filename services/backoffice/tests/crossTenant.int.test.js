@@ -5,15 +5,22 @@
 // rows read back unchanged afterwards. A path missing from the matrix fails the last test unless
 // SKIPPED names where it is covered. A61: a cinema-restricted manager gets 404 for a layout and a
 // seat-block release on a screen outside their cinemas.
+// G11: then A performs every write in the spec, and each must leave an AuditLog row carrying its
+// request id. A new write route fails the last test until it is exercised here or listed in
+// NOT_AUDITED with a reason.
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
+const sharp = require('sharp');
 const { closeDb, withSystemContext } = require('@cbp/db');
 const { setup, sql } = require('./intSetup');
+const { suffix } = require('../../../scripts/integration/fixtures');
 const spec = require('../../../openapi/backoffice.json');
 
 const API = '/api/admin';
 let app;
 let login;
+let platform;
+let geo;
 let A;
 let B;
 const ids = {};
@@ -81,10 +88,11 @@ beforeAll(async () => {
   ({
     app,
     login,
+    platform,
     tenants: [A, B],
   } = await setup(2));
-  const [geo] = await sql(
-    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId,
+  [geo] = await sql(
+    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 CountryId FROM dbo.State s WHERE s.Id = c.StateId) AS CountryId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId,
             (SELECT TOP 1 Id FROM dbo.CensorRating WHERE IsActive = 1 ORDER BY Id) AS CensorRatingId
        FROM dbo.City c WHERE c.IsActive = 1 ORDER BY c.Id`,
   );
@@ -289,4 +297,264 @@ test('A61: a manager restricted to another cinema gets 404 for the layout and th
   expect((await get(`/screens/${ids.screens}/layouts/${ids.layoutId}`)).status).toBe(200);
   const blocks = await get(`/screens/${ids.screens}/seat-blocks?active=true`);
   expect(blocks.body.items.map((b) => b.id)).toContain(ids.blockId);
+});
+
+describe('G11: every write is audited', () => {
+  const WRITES = ['post', 'put', 'patch', 'delete'];
+  const NOT_AUDITED = {
+    'POST /tax/simulate': 'reads only',
+    'POST /tax/breakup': 'reads only',
+    'POST /uploads/{entity}': 'stores a file; the save that attaches it is audited',
+    'POST /auth/login': 'security events, written by auth.service (backoffice.int.test.js)',
+    'POST /auth/refresh': 'security events, written by auth.service (backoffice.int.test.js)',
+    'POST /auth/logout': 'security events, written by auth.service (backoffice.int.test.js)',
+    'POST /auth/forgot-password': 'security events, written by auth.service (backoffice.int.test.js)',
+    'POST /auth/reset-password': 'security events, written by auth.service (backoffice.int.test.js)',
+  };
+  const ALL = Object.entries(spec.paths).flatMap(([p, ops]) =>
+    WRITES.filter((m) => ops[m]).map((m) => `${m.toUpperCase()} ${p.replace(API, '')}`),
+  );
+  /** operation → request id of a successful call */
+  const done = new Map();
+
+  /** Send a write that must succeed, and remember its request id. `customise` adds headers or a file. */
+  async function write(method, specPath, body, { auth = A.auth, url = urlFor(specPath), customise } = {}) {
+    let req = as(auth, request(app)[method](`${API}${url}`));
+    if (customise) req = customise(req);
+    const res = body === undefined ? await req : await req.send(body);
+    const op = `${method.toUpperCase()} ${specPath}`;
+    if (res.status < 200 || res.status > 299)
+      throw new Error(`${op}: ${res.status} ${JSON.stringify(res.body)}`);
+    done.set(op, res.headers['x-request-id']);
+    return res.body;
+  }
+  const create = (specPath, body, auth) => write('post', specPath, body, { auth, url: specPath });
+  const rv = async (path, auth) => (await get(path, auth)).body.rowVersion;
+  const put = async (specPath) => write('put', specPath, await bodyFor('put', specPath, urlFor(specPath)));
+
+  test('tenant creates', async () => {
+    for (const [key, body] of Object.entries(MASTERS)) {
+      const row = await create(`/masters/${key}`, { ...body(geo), code: 'AUDIT', name: `Audit ${key}` });
+      // unreferenced, so its deactivation below is never refused as IN_USE
+      ids[`masters/${key}`] = row.id;
+    }
+    const company = await create('/masters/companies', {
+      name: 'Audit Co',
+      shortName: 'AC',
+      companyType: 'PRIVATE_LIMITED',
+      pan: 'AUDIT0001X',
+    });
+    const brand = await create('/masters/brands', { companyId: company.id, code: 'AB', name: 'Audit brand' });
+    const cinema = await create('/cinemas', {
+      companyId: company.id,
+      code: 'AUD',
+      name: 'Audit cinema',
+      stateId: geo.StateId,
+      cityId: geo.CityId,
+      addressLine1: 'Main Road',
+      timeZoneId: geo.TimeZoneId,
+    });
+    await create('/screens', { cinemaId: ids.cinemas, code: 'S9', name: 'Audit', screenType: 'STANDARD' });
+    await create('/movies', {
+      code: 'AUD',
+      title: 'Audit film',
+      durationMinutes: 100,
+      censorRatingId: geo.CensorRatingId,
+      releaseDate: '2027-01-01',
+      filmType: 'OTHERS',
+    });
+    await create('/roles', {
+      name: `audit_${suffix().replace(/-/g, '_')}`,
+      permissions: { Masters: ['read'] },
+    });
+    await create('/users', { email: `audit-${suffix()}@example.test`, name: 'Audit user' });
+    await create('/tax/show-tax-rules', {
+      cinemaId: cinema.id,
+      amountPaise: 1000,
+      effectiveFromUtc: '2027-04-01T00:00:00Z',
+    });
+    await create('/tax/policies', {
+      scope: 'STATE',
+      stateId: geo.StateId,
+      name: 'Audit state',
+      effectiveFromUtc: '2027-04-01T00:00:00Z',
+    });
+    // Nothing else uses these, so they can be deactivated children first.
+    Object.assign(ids, {
+      'masters/companies': company.id,
+      'masters/brands': brand.id,
+      cinemas: cinema.id,
+    });
+  });
+
+  test('screens: tabs, seat blocks, icon and the layout draft', async () => {
+    const screen = `/screens/${ids.screens}`;
+    await put('/screens/{id}/formats');
+    await put('/screens/{id}/online-seat-rules');
+    await write('post', '/screens/{id}/seat-blocks/{blockId}/release', {});
+    const block = '/screens/{id}/seat-blocks';
+    const made = await write('post', block, await bodyFor('post', block, urlFor(block)));
+    // a layout is only published once no block is active
+    await post(`${screen}/seat-blocks/${made.items[0].id}/release`, {});
+
+    const draft = async (rowVersion) => ({
+      rowVersion,
+      grid: { rows: 1, cols: 4 },
+      seats: seats(ids['masters/seat-categories']),
+    });
+    await write('put', '/screens/{id}/layouts/draft', await draft(await draftRowVersion()));
+    await write('post', '/screens/{id}/layouts/draft/publish', { rowVersion: await draftRowVersion() });
+    await as(A.auth, request(app).put(`${API}${screen}/layouts/draft`)).send(await draft(null));
+    const rowVersion = await draftRowVersion();
+    await write('delete', '/screens/{id}/layouts/draft', undefined, {
+      customise: (req) => req.query({ rowVersion }),
+    });
+
+    const icon = '/masters/seat-categories/{id}/icon';
+    ids['masters/seat-categories'] = (
+      await post('/masters/seat-categories', { ...MASTERS['seat-categories'](), code: 'ICON', name: 'Icon' })
+    ).id;
+    const category = `/masters/seat-categories/${ids['masters/seat-categories']}`;
+    const png = await sharp({ create: { width: 32, height: 32, channels: 4, background: '#ff8800' } })
+      .png()
+      .toBuffer();
+    const match = await rv(category);
+    await write('put', icon, undefined, {
+      customise: (req) => req.set('If-Match', match).attach('file', png, 'seat.png'),
+    });
+    const next = await rv(category);
+    await write('delete', icon, undefined, { customise: (req) => req.set('If-Match', next) });
+  });
+
+  test('tax policy: edit, publish, copy, discard', async () => {
+    const body = await bodyFor('put', '/tax/policies/{id}', urlFor('/tax/policies/{id}'));
+    const saved = await write('put', '/tax/policies/{id}', {
+      ...body,
+      slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 900, sgstBp: 900 }],
+    });
+    await write('post', '/tax/policies/{id}/publish', { rowVersion: saved.rowVersion });
+    const copy = await write('post', '/tax/policies/{id}/copy', {});
+    ids['tax/policies'] = copy.id;
+    await write('delete', '/tax/policies/{id}', undefined, {
+      customise: (req) => req.query({ rowVersion: copy.rowVersion }),
+    });
+  });
+
+  test('every other tenant edit, then deactivate (children first) and activate', async () => {
+    await write('post', '/users/{id}/reset-password', {});
+    // a real change: saving the same list again writes nothing, so it has nothing to audit
+    await write('put', '/users/{id}/cinemas', {
+      rowVersion: await rv(`/users/${ids.users}`),
+      cinemaIds: [ids.cinemas],
+    });
+    const rest = MATRIX.map(([, p, m]) => [m, p]).filter(([m, p]) => !done.has(`${m.toUpperCase()} ${p}`));
+    for (const [m, p] of rest) if (m === 'put') await put(p);
+    const first = ['/movies', '/screens', '/cinemas', '/masters/brands', '/masters/companies'];
+    const rank = (p) =>
+      (first.findIndex((f) => p.startsWith(`${f}/`)) + first.length + 1) % (first.length + 1);
+    const offs = rest.filter(([, p]) => p.endsWith('/deactivate')).sort(([, a], [, b]) => rank(a) - rank(b));
+    for (const [, p] of offs)
+      await write('post', p, { rowVersion: await rv(urlFor(p).replace(/\/deactivate$/, '')) });
+    for (const [, p] of offs.reverse()) {
+      const on = p.replace(/\/deactivate$/, '/activate');
+      await write('post', on, { rowVersion: await rv(urlFor(on).replace(/\/activate$/, '')) });
+    }
+    const role = await rv(`/roles/${ids.roles}`);
+    await write('delete', '/roles/{id}', undefined, { customise: (req) => req.query({ rowVersion: role }) });
+  });
+
+  test('platform: tenants and every global master', async () => {
+    const tag = suffix()
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(-8)
+      .toUpperCase();
+    await create(
+      '/platform/tenants',
+      {
+        code: `aud-${tag.toLowerCase()}`,
+        name: 'Audit tenant',
+        admin: { email: `aud-${tag.toLowerCase()}@example.test`, name: 'Admin' },
+      },
+      platform,
+    );
+    // Values no existing row uses, so the test can be repeated on the same database.
+    const taken = async (path, field) => {
+      const seen = new Set();
+      for (let page = 1, more = true; more; page += 1) {
+        const { items, total } = (await get(`${path}?pageSize=100&page=${page}`, platform)).body;
+        items.forEach((i) => seen.add(i[field]));
+        more = page * 100 < total;
+      }
+      return seen;
+    };
+    const AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+    const pairs = AZ.flatMap((a) => AZ.map((b) => a + b));
+    const free = (list, seen) => list.find((v) => !seen.has(v));
+    const M = '/platform/masters';
+    const iso2 = free(pairs, await taken(`${M}/countries`, 'iso2'));
+    const iso3 = free(
+      pairs.map((x) => `Q${x}`),
+      await taken(`${M}/countries`, 'iso3'),
+    );
+    const currency = free(
+      pairs.map((x) => `Q${x}`),
+      await taken(`${M}/currencies`, 'code'),
+    );
+    const language = free(
+      pairs.map((x) => `q${x.toLowerCase()}`),
+      await taken(`${M}/languages`, 'code'),
+    );
+    const zone = free(Intl.supportedValuesOf('timeZone'), await taken(`${M}/time-zones`, 'ianaName'));
+    const name = `Audit ${tag}`;
+    const named = { code: tag, name };
+    const made = {};
+    const bodies = {
+      countries: () => ({ name, iso2, iso3, phoneCode: '+999' }),
+      states: () => ({ countryId: made.countries, name, code: tag }),
+      cities: () => ({ stateId: made.states, name }),
+      'censor-ratings': () => ({ countryId: made.countries, ...named }),
+      currencies: () => ({ code: currency, name, symbol: 'Q' }),
+      genres: () => ({ name }),
+      languages: () => ({ code: language, name }),
+      'time-zones': () => ({ ianaName: zone, displayName: name, utcOffsetMinutes: 0 }),
+      'units-of-measure': () => ({ ...named, dimension: 'COUNT' }),
+      banks: () => named,
+      'film-industries': () => named,
+      'movie-formats': () => named,
+      'payment-gateways': () => named,
+      'projection-types': () => named,
+      'sound-formats': () => named,
+    };
+    for (const [key, body] of Object.entries(bodies)) {
+      const made1 = await create(`${M}/${key}`, body(), platform);
+      made[key] = made1.id;
+      const url = `${M}/${key}/${made1.id}`;
+      const send = async (method, tail) =>
+        write(method, `${M}/${key}/{id}${tail}`, (await get(url, platform)).body, {
+          auth: platform,
+          url: `${url}${tail}`,
+        });
+      await send('put', '');
+      await send('post', '/deactivate');
+      await send('post', '/activate');
+    }
+    // Leave no active test rows in the shared masters: children before their parents.
+    for (const key of Object.keys(bodies).reverse()) {
+      const url = `${M}/${key}/${made[key]}`;
+      await post(`${url}/deactivate`, { rowVersion: await rv(url, platform) }, platform);
+    }
+  });
+
+  test('every write in the spec ran, and each left an audit row with its request id', async () => {
+    expect(Object.keys(NOT_AUDITED).filter((op) => !ALL.includes(op))).toEqual([]);
+    const expected = ALL.filter((op) => !NOT_AUDITED[op]);
+    expect(expected.filter((op) => !done.has(op))).toEqual([]);
+    const rows = await withSystemContext('test:audit-coverage', () =>
+      sql('SELECT DISTINCT RequestId FROM dbo.AuditLog WHERE RequestId IN (:requestIds)', {
+        requestIds: [...done.values()],
+      }),
+    );
+    const audited = new Set(rows.map((r) => r.RequestId));
+    expect(expected.filter((op) => !audited.has(done.get(op)))).toEqual([]);
+  });
 });
