@@ -182,8 +182,10 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
   Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
-  overlap highlighted from server validation), week view, add/edit show drawer
-  with price card + tax preview, copy-paste day, bulk copy wizard with result list
+  overlap highlighted from server validation), week view, add/edit show drawer with a price and
+  a 3D price per seat category and the server's tax preview (no price cards, D77), one state shown as
+  Draft / Open / Closed / Cancelled, "Open" listing the categories still without a price,
+  copy-paste day, bulk copy wizard with result list (copies are drafts)
 - Vouchers: list, form, bulk generate, usage
 - Bookings: search by code/phone/email, detail, staff cancel + refund
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,

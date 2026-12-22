@@ -43,7 +43,7 @@ Node processes must **not** be reachable directly — only through the proxy
 | Service | Owns (writes) | Reads | Callers |
 | --- | --- | --- | --- |
 | booking | Customer, Booking, BookingSeat, ShowSeat state, Payment, Refund, VoucherRedemption, IdempotencyKey | shows, prices, tax, vouchers | web app, client POS |
-| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, Tax*, Voucher, EmailTemplate, uploads; **creates ShowSeat rows when a show is published** | — | admin app |
+| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, PriceHistory, Tax*, Voucher, EmailTemplate, uploads; **creates ShowSeat rows when a show is opened** (D94) | — | admin app |
 | inventory | Product*, Recipe*, Store, Supplier, PurchaseOrder, Grn, StockTransfer, StockAdjustment, StockLedger, StockBalance, FnbSale | cinemas, users | admin app, client POS |
 | reporting | nothing (read-only DB login) | everything, via views | client reporting UI |
 | partner | PartnerApiKey usage logs; bookings **through booking's service layer** | shows, availability | BookMyShow, District, POS |
