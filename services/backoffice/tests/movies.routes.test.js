@@ -28,6 +28,10 @@ jest.mock('@cbp/db', () =>
     MovieMedia: { UQ_MovieMedia_TenantId_FilePath: ['TenantId', 'FilePath'] },
     MovieSalesChannel: {},
     MovieCinemaSetting: {},
+    MovieCertificate: {
+      UQ_MovieCertificate_TenantId_MovieId: ['TenantId', 'MovieId'],
+      UQ_MovieCertificate_TenantId_FilePath: ['TenantId', 'FilePath'],
+    },
     CensorRating: {},
     Language: {},
     Genre: {},
@@ -757,5 +761,181 @@ describe('movie tabs', () => {
       [100, 30],
       [200, 10],
     ]);
+  });
+});
+
+describe('censor certificate (G9)', () => {
+  const rel = (tenant, hex = 'c') => `${tenant}/movie-certificate/${hex.repeat(32)}.pdf`;
+  const cert = (filePath, extra = {}) => ({
+    certificateNumber: 'DIL/1/2026',
+    issuedOn: '2026-12-01',
+    filePath,
+    fileName: 'U certificate.pdf',
+    ...extra,
+  });
+  const fileExists = (r) => require('fs').existsSync(require('path').join(env.UPLOAD_ROOT, ...r.split('/')));
+
+  test('attach, download (Movies:edit, no-store), replace drops the old file, null removes it; audited', async () => {
+    const mv = await movie();
+    const url = `${BASE}/${mv.id}/certificate`;
+    expect((await as(ADMIN_A, request(app).get(url))).body).toEqual({
+      certificate: null,
+      rowVersion: mv.rowVersion,
+    });
+    plantUpload(env, rel(10), '%PDF-1.4 cert');
+    const put = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10)),
+    });
+    expect(put.status).toBe(200);
+    expect(put.body.certificate).toEqual(cert(rel(10)));
+    expect((await as(ADMIN_A, request(app).get(url))).body).toEqual(put.body);
+    expect(audit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'MOVIE_CERTIFICATE_REPLACED', before: null }),
+    );
+
+    const dl = await as(ADMIN_A, request(app).get(`${url}/download`).buffer(true));
+    expect(dl.status).toBe(200);
+    expect(dl.headers['content-type']).toBe('application/pdf');
+    expect(dl.headers['cache-control']).toBe('private, no-store');
+    expect(dl.headers['content-disposition']).toMatch(/^attachment; filename="U certificate.pdf"/);
+    expect((await as(BOX_A, request(app).get(`${url}/download`))).status).toBe(403);
+    expect((await as(ADMIN_B, request(app).get(`${url}/download`))).status).toBe(404);
+    expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
+
+    plantUpload(env, rel(10, 'd'), '%PDF-1.4 new');
+    const swap = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: put.body.rowVersion,
+      certificate: cert(rel(10, 'd'), { issuedOn: null }),
+    });
+    expect(swap.status).toBe(200);
+    expect(swap.body.certificate.issuedOn).toBeNull();
+    expect(fileExists(rel(10))).toBe(false);
+    expect(fileExists(rel(10, 'd'))).toBe(true);
+
+    const stale = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: put.body.rowVersion,
+      certificate: null,
+    });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    const gone = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: swap.body.rowVersion,
+      certificate: null,
+    });
+    expect(gone.body.certificate).toBeNull();
+    expect(M.MovieCertificate.rows).toHaveLength(0);
+    expect(fileExists(rel(10, 'd'))).toBe(false);
+    expect((await as(ADMIN_A, request(app).get(`${url}/download`))).status).toBe(404);
+  });
+
+  test("another tenant's path → 404; a file not uploaded, an image entity, blank number → 400", async () => {
+    const mv = await movie();
+    const url = `${BASE}/${mv.id}/certificate`;
+    plantUpload(env, rel(20), '%PDF-1.4 b');
+    expect(
+      (
+        await as(ADMIN_A, request(app).put(url)).send({
+          rowVersion: mv.rowVersion,
+          certificate: cert(rel(20)),
+        })
+      ).status,
+    ).toBe(404);
+    const missing = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10, 'e')),
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.details[0].path).toBe('body.certificate.filePath');
+    const image = `10/movie-poster/${'a'.repeat(32)}-md.webp`;
+    expect(
+      (await as(ADMIN_A, request(app).put(url)).send({ rowVersion: mv.rowVersion, certificate: cert(image) }))
+        .status,
+    ).toBe(404);
+    const blank = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10), { certificateNumber: '  ' }),
+    });
+    expect(blank.body.error.details[0].path).toBe('body.certificate.certificateNumber');
+    expect(
+      (await as(BOX_A, request(app).put(url)).send({ rowVersion: mv.rowVersion, certificate: null })).status,
+    ).toBe(403);
+  });
+
+  test('issue date in the future → 400', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '1'), '%PDF-1.4 x');
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10, '1'), { issuedOn: '2999-01-01' }),
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('body.certificate.issuedOn');
+  });
+
+  test('a PDF deleted between the pre-check and the insert → 400, nothing saved', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '2'), '%PDF-1.4 x');
+    const fsp = require('fs').promises;
+    const real = fsp.access.bind(fsp);
+    let calls = 0;
+    const access = jest.spyOn(fsp, 'access').mockImplementation(async (...args) => {
+      calls += 1;
+      if (calls > 1) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      return real(...args);
+    });
+    try {
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+        rowVersion: mv.rowVersion,
+        certificate: cert(rel(10, '2')),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({
+        path: 'body.certificate.filePath',
+        message: 'is not an uploaded file',
+      });
+    } finally {
+      access.mockRestore();
+    }
+    expect(M.MovieCertificate.rows).toHaveLength(0);
+  });
+
+  test('the cleanup after a replace reads the references with HOLDLOCK (no snapshot read)', async () => {
+    const mv = await movie();
+    plantUpload(env, rel(10, '3'), '%PDF-1.4 a');
+    plantUpload(env, rel(10, '4'), '%PDF-1.4 b');
+    const first = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: mv.rowVersion,
+      certificate: cert(rel(10, '3')),
+    });
+    db.__log.length = 0;
+    const second = await as(ADMIN_A, request(app).put(`${BASE}/${mv.id}/certificate`)).send({
+      rowVersion: first.body.rowVersion,
+      certificate: cert(rel(10, '4')),
+    });
+    expect(second.status).toBe(200);
+    const cleanup = db.__log.filter((l) => l.model === 'MovieCertificate' && l.op === 'findAll');
+    expect(cleanup.map((l) => l.hint)).toEqual(['HOLDLOCK']);
+    expect(fileExists(rel(10, '3'))).toBe(false);
+  });
+
+  test('one PDF cannot be the certificate of two movies', async () => {
+    const one = await movie();
+    const two = await movie(ADMIN_A, { code: 'm002' });
+    plantUpload(env, rel(10, 'f'), '%PDF-1.4 shared');
+    const first = await as(ADMIN_A, request(app).put(`${BASE}/${one.id}/certificate`)).send({
+      rowVersion: one.rowVersion,
+      certificate: cert(rel(10, 'f')),
+    });
+    expect(first.status).toBe(200);
+    const second = await as(ADMIN_A, request(app).put(`${BASE}/${two.id}/certificate`)).send({
+      rowVersion: two.rowVersion,
+      certificate: cert(rel(10, 'f')),
+    });
+    expect(second.status).toBe(400);
+    expect(second.body.error.details[0]).toMatchObject({
+      path: 'body.certificate.filePath',
+      message: 'is attached to another movie',
+    });
   });
 });

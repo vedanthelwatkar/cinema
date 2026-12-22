@@ -807,6 +807,17 @@ function defineModels(sequelize) {
     },
     { updatedAt: false },
   );
+  const MovieCertificate = tenantTable('MovieCertificate', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    MovieId: { type: INTEGER, allowNull: false },
+    CertificateNumber: { type: STRING(50), allowNull: false },
+    IssuedOn: { type: DATEONLY },
+    FilePath: { type: STRING(200), allowNull: false },
+    FileName: { type: STRING(150), allowNull: false },
+    ...timestamps,
+    ...audited,
+  });
   const MovieSalesChannel = tenantTable(
     'MovieSalesChannel',
     {
@@ -966,6 +977,7 @@ function defineModels(sequelize) {
     MovieDistributor,
     MovieShareTerm,
     MovieMedia,
+    MovieCertificate,
     MovieSalesChannel,
     MovieCinemaSetting,
     TaxPolicy,

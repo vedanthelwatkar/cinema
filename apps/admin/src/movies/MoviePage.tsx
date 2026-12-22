@@ -23,6 +23,7 @@ import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
 import { RecordShell } from '../pages/RecordShell';
 import { MovieTabForm } from './MovieTabForm';
+import { CertificateTab } from './CertificateTab';
 import { DISTRIBUTOR_FIELDS, fromDistributorRows, toDistributorItems } from './distributorShares';
 
 const label = (v: string) =>
@@ -334,6 +335,7 @@ export function MoviePage() {
         ),
       },
       { key: 'media', label: 'Media', children: <MediaTab {...shared} /> },
+      { key: 'certificate', label: 'Censor certificate', children: <CertificateTab {...shared} /> },
       { key: 'channels', label: 'Sales channels', children: <SalesChannelsTab {...shared} /> },
       {
         key: 'intervals',

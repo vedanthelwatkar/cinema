@@ -1,15 +1,20 @@
 'use strict';
 // /api/admin/movies — Movie on the generic master router (module Movies), plus its tabs from one
 // route table: classification, cast & crew, distributors + share terms, media, sales channels,
-// cinema intervals (docs/backoffice.md → Movies). Each tab is a whole list saved against the
-// movie's rowVersion.
+// cinema intervals, censor certificate (docs/backoffice.md → Movies). Each tab is saved whole
+// against the movie's rowVersion. The certificate PDF downloads with Movies:edit only.
 const { authorize } = require('@cbp/common/auth/middleware');
+const { validate } = require('@cbp/common/validate');
+const { createRouter } = require('@cbp/common/http/createRouter');
 const { MODULES, ACTIONS, CREDIT_TYPES, MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
 const { createMasterService } = require('../masters/createMasterService');
 const { createMasterRouter } = require('../masters/createMasterRouter');
 const { MOVIE } = require('../masters/movieMasters');
 const { routeTable } = require('../http/routeTable');
 const { createMovieTabs } = require('../services/movieTabs.service');
+const { createMovieCertificate } = require('../services/movieCertificate.service');
+const { sendPdf } = require('../http/sendPdf');
+const { err } = require('../masters/openapi');
 const v = require('../validators/movies.validators');
 
 const M = MODULES.Movies;
@@ -64,6 +69,14 @@ const TABS = [
     get: 'getCinemaIntervals',
     put: 'replaceCinemaIntervals',
     what: 'per-cinema interval overrides; cinema-restricted staff see and replace only their cinemas',
+  },
+  {
+    path: 'certificate',
+    v: v.certificate,
+    name: 'MovieCertificate',
+    get: 'getCertificate',
+    put: 'replaceCertificate',
+    what: 'censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it)',
   },
 ];
 
@@ -147,22 +160,63 @@ const SCHEMAS = {
     isAllowed: { type: 'boolean' },
   }),
   MovieCinemaIntervals: listOf({ cinemaId: int, cinemaName: nstr, intervalMinutes: int }),
+  MovieCertificate: obj({
+    certificate: {
+      ...obj({ certificateNumber: str, issuedOn: { ...date, nullable: true }, filePath: str, fileName: str }),
+      nullable: true,
+    },
+    rowVersion: str,
+  }),
 };
 SCHEMAS.MovieMedia.required = ['trailerUrl', 'items', 'rowVersion'];
 SCHEMAS.MovieMedia.properties = { trailerUrl: nstr, ...SCHEMAS.MovieMedia.properties };
 
-function mountMovies(app, { authenticate, tenantContext }) {
+function mountMovies(app, { authenticate, tenantContext, uploadRoot }) {
   const service = createMasterService(MOVIE);
   const readGuard = [authenticate, tenantContext, authorize(MOVIE.module, read)];
   const editGuard = [authenticate, tenantContext, authorize(MOVIE.module, edit)];
-  tabTable(createMovieTabs(service)).mount(app, { authenticate, tenantContext });
+  const certificate = createMovieCertificate(service, { uploadRoot });
+  tabTable({ ...createMovieTabs(service), ...certificate }).mount(app, { authenticate, tenantContext });
+  // Movies:edit, not read: like company documents (D37, Q27).
+  const files = createRouter();
+  files.get('/:id/certificate/download', ...editGuard, validate(v.certificate.download), async (req, res) => {
+    const { abs, fileName } = await certificate.certificateFile(req.ctx, req.params.id);
+    await sendPdf(res, abs, fileName);
+  });
+  app.use(BASE, files);
   app.use(BASE, createMasterRouter({ service, readGuard, editGuard }));
   return service;
 }
 
 /** OpenAPI for the tabs (src/openapi.js adds the master paths). */
 function moviesOpenApi() {
-  return { paths: tabTable({}).openapi(), schemas: SCHEMAS };
+  const paths = tabTable({}).openapi();
+  paths[`${BASE}/{id}/certificate/download`] = {
+    get: {
+      tags: ['Movies'],
+      operationId: 'downloadMovieCertificate',
+      summary: 'Download the censor certificate PDF (attachment, no-store) (Movies:edit)',
+      parameters: [
+        {
+          in: 'path',
+          name: 'id',
+          required: true,
+          schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+        },
+      ],
+      responses: {
+        200: {
+          description: 'The PDF',
+          content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+        },
+        400: err('BadRequest'),
+        401: err('Unauthenticated'),
+        403: err('Forbidden'),
+        404: err('NotFound'),
+      },
+    },
+  };
+  return { paths, schemas: SCHEMAS };
 }
 
 module.exports = { mountMovies, moviesOpenApi, BASE };

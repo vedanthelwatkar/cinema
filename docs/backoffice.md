@@ -290,6 +290,10 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | `media` | `trailerUrl` (https, YouTube or Vimeo only: the customer app embeds it), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
 | `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
 | `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 and less than the movie's duration | cinema-restricted staff see and replace only their cinemas' rows (D38) |
+| `certificate` | `certificate`: {certificateNumber, issuedOn (date or null, not in the future), filePath, fileName} or `null` to remove it | censor certificate (D84): one per movie; the PDF must be this tenant's `movie-certificate` upload (else 404) that is on disk (else 400) and not another movie's certificate (400); a replaced or removed PDF is deleted after the commit; audited `MOVIE_CERTIFICATE_REPLACED` |
+
+- **Certificate download**: `GET /api/admin/movies/:id/certificate/download` streams the PDF as an
+  attachment (`no-store`, no `ETag`), `Movies:edit` only, like company documents (D37, Q27).
 
 - Distributor agreement PDF (`MovieDistributor.AgreementPath`) and state tax exemptions are not
   exposed yet (D45): exemptions belong to the tax policy (tax-engine.md).

@@ -188,6 +188,7 @@ const SKIPPED = {
   '/masters/companies/{id}/documents/{documentId}/download': 'company.int.test.js (needs an uploaded PDF)',
   '/uploads/{entity}': 'not a resource id; upload.routes.test.js',
   '/masters/seat-categories/{id}/icon': 'seatCategoryIcon.int.test.js (multipart + If-Match)',
+  '/movies/{id}/certificate/download': 'movies.int.test.js (needs an uploaded PDF)',
 };
 const isMatrixPath = (p) =>
   p.includes('{') && !p.startsWith('/global-masters/') && !p.startsWith('/platform/') && !SKIPPED[p];

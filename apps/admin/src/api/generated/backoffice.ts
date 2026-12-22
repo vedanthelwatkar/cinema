@@ -3451,6 +3451,23 @@ export interface Movie {
   updatedAtUtc: string;
 }
 
+/**
+ * @nullable
+ */
+export type MovieCertificateCertificate = {
+  certificateNumber: string;
+  fileName: string;
+  filePath: string;
+  /** @nullable */
+  issuedOn: string | null;
+} | null;
+
+export interface MovieCertificate {
+  /** @nullable */
+  certificate: MovieCertificateCertificate;
+  rowVersion: string;
+}
+
 export type MovieCinemaIntervalsItemsItem = {
   cinemaId: number;
   /** @nullable */
@@ -7062,6 +7079,38 @@ export const ListMoviesFilmType = {
   HOLLYWOOD: 'HOLLYWOOD',
   OTHERS: 'OTHERS',
 } as const;
+
+/**
+ * @nullable
+ */
+export type ReplaceMovieCertificateBodyCertificate = {
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  certificateNumber: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  fileName: string;
+  /** @maxLength 200 */
+  filePath: string;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  issuedOn?: string | null;
+} | null;
+
+export type ReplaceMovieCertificateBody = {
+  /** @nullable */
+  certificate: ReplaceMovieCertificateBodyCertificate;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
 
 export type ReplaceMovieCinemaIntervalsBodyItemsItem = {
   /**
@@ -27444,6 +27493,388 @@ export const useActivateMovie = <TError = BadRequestResponse | UnauthenticatedRe
       return useMutation(getActivateMovieMutationOptions(options), queryClient);
     }
 
+export type getMovieCertificateResponse200 = {
+  data: MovieCertificate
+  status: 200
+}
+
+export type getMovieCertificateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getMovieCertificateResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getMovieCertificateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getMovieCertificateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getMovieCertificateResponseSuccess = (getMovieCertificateResponse200) & {
+  headers: Headers;
+};
+export type getMovieCertificateResponseError = (getMovieCertificateResponse400 | getMovieCertificateResponse401 | getMovieCertificateResponse403 | getMovieCertificateResponse404) & {
+  headers: Headers;
+};
+
+export type getMovieCertificateResponse = (getMovieCertificateResponseSuccess | getMovieCertificateResponseError)
+
+export const getGetMovieCertificateUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/movies/${id}/certificate`
+}
+
+/**
+ * @summary Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read)
+ */
+export const getMovieCertificate = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieCertificateResponse> => {
+
+  return apiFetch<getMovieCertificateResponse>(getGetMovieCertificateUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieCertificateQueryKey = (id: number,) => {
+    return [
+    `/api/admin/movies/${id}/certificate`
+    ] as const;
+    }
+
+
+export const getGetMovieCertificateQueryOptions = <TData = Awaited<ReturnType<typeof getMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieCertificateQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieCertificate>>> = ({ signal }) => getMovieCertificate(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieCertificateQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieCertificate>>>
+export type GetMovieCertificateQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read) */
+export function useGetMovieCertificate<TData = Awaited<ReturnType<typeof getMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCertificate>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCertificate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read) */
+export function useGetMovieCertificate<TData = Awaited<ReturnType<typeof getMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCertificate>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCertificate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read) */
+export function useGetMovieCertificate<TData = Awaited<ReturnType<typeof getMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read) */
+export function useGetMovieCertificate<TData = Awaited<ReturnType<typeof getMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieCertificateQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceMovieCertificateResponse200 = {
+  data: MovieCertificate
+  status: 200
+}
+
+export type replaceMovieCertificateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceMovieCertificateResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceMovieCertificateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceMovieCertificateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceMovieCertificateResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceMovieCertificateResponseSuccess = (replaceMovieCertificateResponse200) & {
+  headers: Headers;
+};
+export type replaceMovieCertificateResponseError = (replaceMovieCertificateResponse400 | replaceMovieCertificateResponse401 | replaceMovieCertificateResponse403 | replaceMovieCertificateResponse404 | replaceMovieCertificateResponse409) & {
+  headers: Headers;
+};
+
+export type replaceMovieCertificateResponse = (replaceMovieCertificateResponseSuccess | replaceMovieCertificateResponseError)
+
+export const getReplaceMovieCertificateUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/movies/${id}/certificate`
+}
+
+/**
+ * @summary Replace the movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it); send the movie rowVersion. Refs added by this save must be active (Movies:edit)
+ */
+export const replaceMovieCertificate = async (id: number,
+    replaceMovieCertificateBody: ReplaceMovieCertificateBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceMovieCertificateResponse> => {
+
+  return apiFetch<replaceMovieCertificateResponse>(getReplaceMovieCertificateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceMovieCertificateBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceMovieCertificateMutationKey = () => ['replaceMovieCertificate'] as const;
+
+export const getReplaceMovieCertificateMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceMovieCertificate>>, TError,ReplaceMovieCertificateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceMovieCertificate>>, TError,ReplaceMovieCertificateMutationVariables, TContext> => {
+
+const mutationKey = getReplaceMovieCertificateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceMovieCertificate>>, ReplaceMovieCertificateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceMovieCertificate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceMovieCertificateMutationResult = NonNullable<Awaited<ReturnType<typeof replaceMovieCertificate>>>
+    export type ReplaceMovieCertificateMutationBody = ReplaceMovieCertificateBody
+    export type ReplaceMovieCertificateMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceMovieCertificateMutationVariables = {id: number;data: ReplaceMovieCertificateBody}
+
+    /** @summary Replace the movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it); send the movie rowVersion. Refs added by this save must be active (Movies:edit) */
+export const useReplaceMovieCertificate = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceMovieCertificate>>, TError,ReplaceMovieCertificateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceMovieCertificate>>,
+        TError,
+        ReplaceMovieCertificateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceMovieCertificateMutationOptions(options), queryClient);
+    }
+
+export type downloadMovieCertificateResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadMovieCertificateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type downloadMovieCertificateResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type downloadMovieCertificateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type downloadMovieCertificateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type downloadMovieCertificateResponseSuccess = (downloadMovieCertificateResponse200) & {
+  headers: Headers;
+};
+export type downloadMovieCertificateResponseError = (downloadMovieCertificateResponse400 | downloadMovieCertificateResponse401 | downloadMovieCertificateResponse403 | downloadMovieCertificateResponse404) & {
+  headers: Headers;
+};
+
+export type downloadMovieCertificateResponse = (downloadMovieCertificateResponseSuccess | downloadMovieCertificateResponseError)
+
+export const getDownloadMovieCertificateUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/movies/${id}/certificate/download`
+}
+
+/**
+ * @summary Download the censor certificate PDF (attachment, no-store) (Movies:edit)
+ */
+export const downloadMovieCertificate = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<downloadMovieCertificateResponse> => {
+
+  return apiFetch<downloadMovieCertificateResponse>(getDownloadMovieCertificateUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadMovieCertificateQueryKey = (id: number,) => {
+    return [
+    `/api/admin/movies/${id}/certificate/download`
+    ] as const;
+    }
+
+
+export const getDownloadMovieCertificateQueryOptions = <TData = Awaited<ReturnType<typeof downloadMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadMovieCertificateQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadMovieCertificate>>> = ({ signal }) => downloadMovieCertificate(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadMovieCertificateQueryResult = NonNullable<Awaited<ReturnType<typeof downloadMovieCertificate>>>
+export type DownloadMovieCertificateQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Download the censor certificate PDF (attachment, no-store) (Movies:edit) */
+export function useDownloadMovieCertificate<TData = Awaited<ReturnType<typeof downloadMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadMovieCertificate>>,
+          TError,
+          Awaited<ReturnType<typeof downloadMovieCertificate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download the censor certificate PDF (attachment, no-store) (Movies:edit) */
+export function useDownloadMovieCertificate<TData = Awaited<ReturnType<typeof downloadMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadMovieCertificate>>,
+          TError,
+          Awaited<ReturnType<typeof downloadMovieCertificate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download the censor certificate PDF (attachment, no-store) (Movies:edit) */
+export function useDownloadMovieCertificate<TData = Awaited<ReturnType<typeof downloadMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download the censor certificate PDF (attachment, no-store) (Movies:edit) */
+export function useDownloadMovieCertificate<TData = Awaited<ReturnType<typeof downloadMovieCertificate>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadMovieCertificate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadMovieCertificateQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type getMovieCinemaIntervalsResponse200 = {
   data: MovieCinemaIntervals
   status: 200
@@ -44376,7 +44807,7 @@ export type postApiAdminUploadsEntityResponseError = (postApiAdminUploadsEntityR
 
 export type postApiAdminUploadsEntityResponse = (postApiAdminUploadsEntityResponseSuccess | postApiAdminUploadsEntityResponseError)
 
-export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',) => {
+export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate',) => {
 
 
 
@@ -44385,9 +44816,9 @@ export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand'
 }
 
 /**
- * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.
+ * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit.
  */
-export const postApiAdminUploadsEntity = async (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person',
+export const postApiAdminUploadsEntity = async (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate',
     postApiAdminUploadsEntityBody: PostApiAdminUploadsEntityBody, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminUploadsEntityResponse> => {
     const formData = new FormData();
 formData.append(`file`, postApiAdminUploadsEntityBody.file);
@@ -44437,9 +44868,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminUploadsEntityMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>>
     export type PostApiAdminUploadsEntityMutationBody = PostApiAdminUploadsEntityBody
     export type PostApiAdminUploadsEntityMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse
-    export type PostApiAdminUploadsEntityMutationVariables = {entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person';data: PostApiAdminUploadsEntityBody}
+    export type PostApiAdminUploadsEntityMutationVariables = {entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate';data: PostApiAdminUploadsEntityBody}
 
-    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit. */
+    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit. */
 export const usePostApiAdminUploadsEntity = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>, TError,PostApiAdminUploadsEntityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
