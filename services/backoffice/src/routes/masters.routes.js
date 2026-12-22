@@ -4,7 +4,6 @@
 //   /api/admin/global-masters/<key>    global masters, read-only, any signed-in staff user
 //   /api/admin/platform/masters/<key>  global masters, platform admins only (Bypass, audited)
 const { validate } = require('@cbp/common/validate');
-const { NotFoundError } = require('@cbp/common/errors');
 const { authorize, requirePlatformAdmin } = require('@cbp/common/auth/middleware');
 const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { filmTerritoryStates, companyTabs, documentDownload } = require('../validators/masters.validators');
@@ -18,10 +17,8 @@ const { createFilmTerritoryStates } = require('../services/filmTerritory.service
 const { createSeatCategoryIcon } = require('../services/seatCategoryIcon.service');
 const { uploadMiddleware } = require('@cbp/common/upload');
 const { seatCategoryIcon } = require('../validators/masters.validators');
-const { createCompanyService, contentDisposition } = require('../services/company.service');
-const fs = require('fs');
-const fsp = require('fs/promises');
-const { pipeline } = require('stream/promises');
+const { createCompanyService } = require('../services/company.service');
+const { sendPdf } = require('../http/sendPdf');
 
 function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
   const company = createCompanyService(service, { uploadRoot });
@@ -41,25 +38,7 @@ function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
       validate(documentDownload),
       async (req, res) => {
         const { abs, fileName } = await company.documentFile(req.ctx, req.params.id, req.params.documentId);
-        // Streamed by hand: Express's sendFile forces the app's ETag setting and checks dotfiles
-        // on every ancestor of UPLOAD_ROOT. The stored path is already validated (hex name in the
-        // tenant's folder), and a no-store document gets no ETag / Last-Modified (A24).
-        let size;
-        try {
-          size = (await fsp.stat(abs)).size;
-        } catch (err) {
-          if (err.code === 'ENOENT') throw new NotFoundError();
-          throw err;
-        }
-        res.set({
-          'Content-Type': 'application/pdf',
-          'Content-Length': String(size),
-          'Content-Disposition': contentDisposition(fileName),
-          'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'private, no-store',
-          'Content-Security-Policy': "default-src 'none'; sandbox",
-        });
-        await pipeline(fs.createReadStream(abs), res);
+        await sendPdf(res, abs, fileName);
       },
     );
   };

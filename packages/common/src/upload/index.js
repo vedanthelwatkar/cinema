@@ -86,6 +86,8 @@ const ENTITY_CONFIG = Object.freeze({
   product: { kind: 'image', permission: null },
   // Never public: served only by the authenticated, tenant-checked download endpoint.
   'company-document': { kind: 'pdf', permission: [MODULES.Masters, ACTIONS.edit] },
+  // The film's censor certificate (scope v2 G9), downloaded with Movies:edit only.
+  'movie-certificate': { kind: 'pdf', permission: [MODULES.Movies, ACTIONS.edit] },
 });
 for (const e of UPLOAD_ENTITIES) if (!ENTITY_CONFIG[e]) throw new Error(`upload: no config for entity ${e}`);
 

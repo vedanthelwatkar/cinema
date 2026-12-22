@@ -20,6 +20,7 @@ const REFERENCED_BY = Object.freeze({
   'movie-poster': ['MovieMedia', 'FilePath'],
   'movie-still': ['MovieMedia', 'FilePath'],
   'company-document': ['CompanyDocument', 'FilePath'],
+  'movie-certificate': ['MovieCertificate', 'FilePath'],
 });
 
 let uploadRoot = null;

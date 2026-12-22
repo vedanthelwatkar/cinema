@@ -180,6 +180,7 @@ const UPLOAD_ENTITIES = Object.freeze([
   'person',
   'product',
   'company-document',
+  'movie-certificate',
 ]);
 
 // Screens & seat layout (docs/backoffice.md → Screens & seat layout; CHECKs in migration

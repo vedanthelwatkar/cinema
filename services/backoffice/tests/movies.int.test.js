@@ -3,6 +3,8 @@
 // tables and constraints; distributor share terms map to the right period; the list query count
 // does not grow with page size; another tenant sees nothing; a distributor or person on an
 // active movie can't be deactivated.
+const fs = require('fs');
+const path = require('path');
 const request = require('supertest');
 const { closeDb, getSequelize } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
@@ -13,6 +15,7 @@ let A;
 let B;
 let g;
 let movie;
+let env;
 const as = (auth, req) => req.set('Authorization', auth);
 const BASE = '/api/admin/movies';
 const put = (auth, path, body) => as(auth, request(app).put(`${BASE}/${movie.id}/${path}`)).send(body);
@@ -20,6 +23,7 @@ const put = (auth, path, body) => as(auth, request(app).put(`${BASE}/${movie.id}
 beforeAll(async () => {
   ({
     app,
+    env,
     tenants: [A, B],
   } = await setup(2));
   [g] = await sql(
@@ -168,4 +172,43 @@ test('list query count does not grow with page size', async () => {
   expect(big.body.items).toHaveLength(5);
   expect(bigCount).toBe(smallCount);
   expect((await as(B.auth, request(app).get(BASE))).body.items).toHaveLength(0);
+});
+
+test('censor certificate: own PDF attached, downloaded, removed; tenant B → 404 on the download', async () => {
+  const mv = await as(A.auth, request(app).post(BASE)).send({
+    code: 'CERT1',
+    title: 'Certified Film',
+    durationMinutes: 120,
+    censorRatingId: g.CensorRatingId,
+    releaseDate: '2027-01-15',
+    filmType: 'OTHERS',
+  });
+  expect(mv.status).toBe(201);
+  const rel = `${A.id}/movie-certificate/${'b'.repeat(32)}.pdf`;
+  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, '%PDF-1.4 int certificate');
+  const url = `${BASE}/${mv.body.id}/certificate`;
+  const saved = await as(A.auth, request(app).put(url)).send({
+    rowVersion: mv.body.rowVersion,
+    certificate: {
+      certificateNumber: 'CBFC/123',
+      issuedOn: '2026-12-10',
+      filePath: rel,
+      fileName: 'cert.pdf',
+    },
+  });
+  expect(saved.status).toBe(200);
+  expect(saved.body.certificate).toMatchObject({ issuedOn: '2026-12-10', filePath: rel });
+  const dl = await as(A.auth, request(app).get(`${url}/download`));
+  expect(dl.status).toBe(200);
+  expect(dl.headers['content-type']).toBe('application/pdf');
+  expect((await as(B.auth, request(app).get(`${url}/download`))).status).toBe(404);
+  const removed = await as(A.auth, request(app).put(url)).send({
+    rowVersion: saved.body.rowVersion,
+    certificate: null,
+  });
+  expect(removed.status).toBe(200);
+  expect(removed.body.certificate).toBeNull();
+  expect((await as(A.auth, request(app).get(`${url}/download`))).status).toBe(404);
 });

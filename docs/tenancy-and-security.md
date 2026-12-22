@@ -325,11 +325,11 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `company-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
-  `product`, `company-document`). The entity decides the folder and permission, so it is
+  `product`, `company-document`, `movie-certificate`). The entity decides the folder and permission, so it is
   validated first and the permission is checked for it next (A76).
   An entity is enabled only once its owning module ships (D29): `company-logo`, `brand` and
   `company-document` (`Masters:edit`, Week 2); `movie-poster`, `movie-still` and `person`
-  (`Movies:edit`, Weeks 2–3). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
+  (`Movies:edit`, Weeks 2–3); `movie-certificate` (PDF, `Movies:edit`, scope v2 G9). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
   `tenant-logo` (`Settings:edit` once the tenant branding API that stores it ships, Week 5;
   A6.7), `cinema`, `product`. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk
@@ -344,7 +344,7 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
   first, so the answer never reveals whether another tenant's file exists. A new reference
   must then be the `md` variant of a file that is on disk (400 otherwise), checked before
   the transaction (`src/files.js`). Stored paths bind the kind to the extension: image
-  entities only as `-{variant}.webp`, `company-document` only as `.pdf`.
+  entities only as `-{variant}.webp`, `company-document` and `movie-certificate` only as `.pdf`.
 - `sharp` runs with its cache off and 2 threads; at most 2 images encode at once, and a
   request that waits more than 10 s for a slot gets 503 `SERVICE_BUSY`. Inputs over
   16 megapixels are refused (415).
@@ -360,8 +360,10 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
   long cache headers (names are random so they never go stale). Company
   documents (PDFs) are **not** public: served only through
   `GET /api/admin/masters/companies/:id/documents/:documentId/download` (authenticated,
-  `Masters:edit` (D37), tenant- and company-checked, attachment, `no-store`, no `ETag`). The proxy must
-  serve only `*.webp` from `UPLOAD_ROOT` and never the `company-document` folders.
+  `Masters:edit` (D37), tenant- and company-checked, attachment, `no-store`, no `ETag`); film
+  censor certificates likewise through `GET /api/admin/movies/:id/certificate/download`
+  (`Movies:edit`, D84). The proxy must serve only `*.webp` from `UPLOAD_ROOT` and never the
+  `company-document` or `movie-certificate` folders.
 - A file a save stops referencing (replaced logo or photo, removed poster, still or
   document) is deleted with **all its variants** after the **outermost** DB commit
   (`afterCommit` in `@cbp/db`; never after a rollback), and only if no row names it by

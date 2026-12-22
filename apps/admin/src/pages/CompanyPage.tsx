@@ -13,6 +13,7 @@ import type {
 } from '../api/generated/backoffice';
 import { apiDownload } from '../api/http';
 import { describeError } from '../api/errors';
+import { saveBlob } from '../lib/saveBlob';
 import { FieldsGrid } from '../masters/fields';
 import type { FieldDef, Option } from '../masters/fields';
 import { COMPANIES, refs } from '../masters/resources';
@@ -63,16 +64,6 @@ const DOCUMENT_FIELDS: FieldDef[] = [
 ];
 
 type Doc = CompanyDocumentsInputItemsItem & { id?: number };
-
-async function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  // Later, not now: Firefox and Safari abort a download whose URL is revoked straight away.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /** Upload a PDF into a document row: sets the row's filePath and (if blank) its fileName. */
 function DocumentFile({ form, index, companyId }: { form: FormInstance; index: number; companyId: number }) {

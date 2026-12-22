@@ -5189,6 +5189,44 @@
         ],
         "type": "object"
       },
+      "MovieCertificate": {
+        "properties": {
+          "certificate": {
+            "nullable": true,
+            "properties": {
+              "certificateNumber": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "filePath": {
+                "type": "string"
+              },
+              "issuedOn": {
+                "format": "date",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "certificateNumber",
+              "issuedOn",
+              "filePath",
+              "fileName"
+            ],
+            "type": "object"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "MovieCinemaIntervals": {
         "properties": {
           "items": {
@@ -19284,6 +19322,203 @@
         ]
       }
     },
+    "/api/admin/movies/{id}/certificate": {
+      "get": {
+        "operationId": "getMovieCertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCertificate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it), with the movie rowVersion (Movies:read)",
+        "tags": [
+          "Movies"
+        ]
+      },
+      "put": {
+        "operationId": "replaceMovieCertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "certificate": {
+                    "nullable": true,
+                    "properties": {
+                      "certificateNumber": {
+                        "maxLength": 50,
+                        "minLength": 1,
+                        "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                        "type": "string"
+                      },
+                      "fileName": {
+                        "maxLength": 150,
+                        "minLength": 1,
+                        "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                        "type": "string"
+                      },
+                      "filePath": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "issuedOn": {
+                        "default": null,
+                        "nullable": true,
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "certificateNumber",
+                      "filePath",
+                      "fileName"
+                    ],
+                    "type": "object"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "certificate"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCertificate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the movie censor certificate (number, issue date and the uploaded movie-certificate PDF; null removes it); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
+    "/api/admin/movies/{id}/certificate/download": {
+      "get": {
+        "operationId": "downloadMovieCertificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The PDF"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Download the censor certificate PDF (attachment, no-store) (Movies:edit)",
+        "tags": [
+          "Movies"
+        ]
+      }
+    },
     "/api/admin/movies/{id}/cinema-intervals": {
       "get": {
         "operationId": "getMovieCinemaIntervals",
@@ -29559,7 +29794,8 @@
                 "company-document",
                 "movie-poster",
                 "movie-still",
-                "person"
+                "person",
+                "movie-certificate"
               ],
               "type": "string"
             }
@@ -29615,7 +29851,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person Movies:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit.",
         "tags": [
           "Uploads"
         ]

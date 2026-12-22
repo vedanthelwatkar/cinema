@@ -158,4 +158,34 @@ const cinemaIntervals = {
   },
 };
 
-module.exports = { classification, credits, distributors, media, salesChannels, cinemaIntervals, MAX_STILLS };
+// Censor certificate (G9): one per movie, or null to remove it. The PDF is an upload of entity
+// movie-certificate; issuedOn is the date printed on it.
+const certificate = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      certificate: Joi.object({
+        certificateNumber: f.name(50).required(),
+        issuedOn: f.isoDate().allow(null).default(null),
+        filePath: Joi.string().max(200).required(),
+        fileName: f.name(150).required(), // visible characters only (A3.7)
+      })
+        .allow(null)
+        .required(),
+    },
+  },
+  download: { params },
+};
+
+module.exports = {
+  classification,
+  credits,
+  distributors,
+  media,
+  salesChannels,
+  cinemaIntervals,
+  certificate,
+  MAX_STILLS,
+};
