@@ -26,7 +26,7 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { INSERT_SEATS_SQL, SEAT_MAP_SQL } = require('../src/services/screenLayouts.service');
+const { INSERT_SEATS_SQL, SEAT_MAP_SQL, TODAY_SQL } = require('../src/services/screenLayouts.service');
 const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
@@ -73,6 +73,11 @@ function sqlHandler(sql, { replacements: p }, models) {
         IsActive: true,
       });
     return [];
+  }
+  if (sql === TODAY_SQL) {
+    // every fake cinema is in India with the default 06:00 business-day start
+    const sc = models.Screen.rows.find((r) => r.TenantId === p.tenantId && r.Id === p.screenId);
+    return sc ? [{ IanaName: 'Asia/Kolkata', BusinessDayStartHour: 6 }] : [];
   }
   if (sql === SEAT_MAP_SQL) {
     const l = models.ScreenLayout.rows.find(
@@ -339,6 +344,56 @@ describe('seat layouts', () => {
     ]);
     expect(M.Seat.rows.filter((x) => x.ScreenLayoutId === big.body.id)).toHaveLength(1000);
     expect(M.Screen.rows[0].Capacity).toBe(50);
+  });
+
+  test('scope v2: versions carry effective dates; never in the past or before the current start', async () => {
+    const s = await screen();
+    const { businessDate } = require('@cbp/common/time');
+    const today = businessDate(new Date(), 'Asia/Kolkata', 6);
+    const day = (n) => {
+      const [y, mo, d] = today.split('-').map(Number);
+      return new Date(Date.UTC(y, mo - 1, d + n)).toISOString().slice(0, 10);
+    };
+    const publish = (rowVersion, effectiveFrom) =>
+      as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+        rowVersion,
+        ...(effectiveFrom ? { effectiveFrom } : {}),
+      });
+    const body = { rowVersion: null, grid: { rows: 1, cols: 4 }, seats: seats(4) };
+
+    const v1 = await draft(ADMIN_A, s.id, body);
+    const past = await publish(v1.body.rowVersion, day(-1));
+    expect(past.status).toBe(400);
+    expect(past.body.error.details[0]).toMatchObject({ path: 'body.effectiveFrom', type: 'date.min' });
+    const tooFar = await publish(v1.body.rowVersion, day(731));
+    expect(tooFar.body.error.details[0]).toMatchObject({ type: 'date.max' });
+    const p1 = await publish(v1.body.rowVersion);
+    expect(p1.body).toMatchObject({ effectiveFrom: today, effectiveTo: null, isCurrent: true });
+
+    // Same-day republish: v1 ends the same day; the higher version wins where ranges overlap.
+    const v2 = await draft(ADMIN_A, s.id, body);
+    const p2 = await publish(v2.body.rowVersion, today);
+    expect(p2.body).toMatchObject({ effectiveFrom: today, effectiveTo: null });
+
+    const v3 = await draft(ADMIN_A, s.id, body);
+    const p3 = await publish(v3.body.rowVersion, day(10));
+    expect(p3.body).toMatchObject({ version: 3, effectiveFrom: day(10), isCurrent: true });
+
+    const v4 = await draft(ADMIN_A, s.id, body);
+    const early = await publish(v4.body.rowVersion, day(5));
+    expect(early.status).toBe(400);
+    expect(early.body.error.details[0].message).toContain(day(10));
+
+    const versions = await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts`));
+    expect(
+      versions.body.items
+        .filter((l) => l.status === 'PUBLISHED')
+        .map((l) => [l.version, l.effectiveFrom, l.effectiveTo]),
+    ).toEqual([
+      [3, day(10), null],
+      [2, today, day(9)],
+      [1, today, today],
+    ]);
   });
 
   test('400 details point at the offending seats', async () => {

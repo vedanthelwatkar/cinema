@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import type { ReactNode } from 'react';
+import { SeatCategoryIcon } from './SeatCategoryIcon';
 // Every master screen is described here and talks to the server only through the generated
 // client (src/api/generated). The list/drawer page (MasterListPage) is the same for all.
 import * as api from '../api/generated/backoffice';
@@ -88,6 +91,8 @@ export interface MasterResource {
   detailPath?: (id: number | 'new') => string;
   /** rows that the server treats as read-only system rows */
   isSystemRow?: (row: Row) => boolean;
+  /** extra panel in the edit drawer of an existing row (e.g. the seat-category icon) */
+  drawerExtra?: (row: Row, onChanged: () => void) => ReactNode;
 }
 
 // ---- reference sources (dropdowns) ------------------------------------------------------------
@@ -334,27 +339,43 @@ export const SIMPLE_MASTERS: MasterResource[] = [
     [channel('modeType'), { name: 'requiresGateway', label: 'Requires gateway', kind: 'switch' }],
     [{ key: 'modeType', title: 'Type' }],
   ),
-  simple(
-    'seat-categories',
-    'Seat categories',
-    'Seat category',
-    crud({
-      list: api.listSeatCategories,
-      get: api.getSeatCategory,
-      create: api.createSeatCategory,
-      update: api.updateSeatCategory,
-      activate: api.activateSeatCategory,
-      deactivate: api.deactivateSeatCategory,
-    }),
-    [
-      { name: 'colorHex', label: 'Colour', kind: 'color', required: true },
-      { name: 'sortOrder', label: 'Sort order', kind: 'number', min: 0 },
-    ],
-    [
-      { key: 'colorHex', title: 'Colour', color: true },
-      { key: 'sortOrder', title: 'Order' },
-    ],
-  ),
+  {
+    ...simple(
+      'seat-categories',
+      'Seat categories',
+      'Seat category',
+      crud({
+        list: api.listSeatCategories,
+        get: api.getSeatCategory,
+        create: api.createSeatCategory,
+        update: api.updateSeatCategory,
+        activate: api.activateSeatCategory,
+        deactivate: api.deactivateSeatCategory,
+      }),
+      [
+        { name: 'colorHex', label: 'Colour', kind: 'color', required: true },
+        { name: 'sortOrder', label: 'Sort order', kind: 'number', min: 0 },
+        {
+          name: 'showOnline',
+          label: 'Show online',
+          kind: 'switch',
+          help: 'Offered on the website, app and partner channels',
+        },
+      ],
+      [
+        { key: 'colorHex', title: 'Colour', color: true },
+        { key: 'sortOrder', title: 'Order' },
+        { key: 'showOnline', title: 'Online', bool: true },
+      ],
+    ),
+    drawerExtra: (row, onChanged) =>
+      createElement(SeatCategoryIcon, {
+        id: row.id,
+        iconSha256: row.iconSha256 as string | null | undefined,
+        rowVersion: String(row.rowVersion),
+        onChanged,
+      }),
+  },
   {
     ...simple(
       'sales-channels',

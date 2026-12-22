@@ -182,6 +182,10 @@ function defineModels(sequelize) {
     Name: { type: STRING(50), allowNull: false },
     SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
     ColorHex: { type: STRING(7), allowNull: false },
+    ShowOnline: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    // Never in list/detail attributes: served only by the icon endpoint (D80).
+    IconImage: { type: BLOB },
+    IconSha256: { type: STRING(64) },
   });
   const SalesChannel = tenantMaster('SalesChannel', {
     ChannelType: { type: STRING(10), allowNull: false },
@@ -585,6 +589,8 @@ function defineModels(sequelize) {
     SeatCount: { type: SMALLINT, allowNull: false },
     PublishedAtUtc: { type: DATETIME2() },
     PublishedBy: { type: INTEGER },
+    EffectiveFromDate: { type: DATEONLY },
+    EffectiveToDate: { type: DATEONLY },
     RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,

@@ -9,6 +9,7 @@ import {
   App as AntApp,
   Button,
   Col,
+  DatePicker,
   Divider,
   Input,
   InputNumber,
@@ -21,6 +22,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
+import type { Dayjs } from 'dayjs';
 import * as api from '../api/generated/backoffice';
 import type { ScreenLayout, ScreenLayoutDetail, ScreenLayoutPage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
@@ -166,11 +168,18 @@ export function LayoutDesigner({
     }
   };
 
+  // Scope v2: a version applies from this cinema business date (blank = today, decided by the server).
+  const [effectiveFrom, setEffectiveFrom] = useState<Dayjs | null>(null);
+
   const publish = async () => {
     if (!draft) return;
     setBusy(true);
     try {
-      await api.publishScreenLayoutDraft(screenId, { rowVersion: draft.rowVersion });
+      await api.publishScreenLayoutDraft(screenId, {
+        rowVersion: draft.rowVersion,
+        ...(effectiveFrom ? { effectiveFrom: effectiveFrom.format('YYYY-MM-DD') } : {}),
+      });
+      setEffectiveFrom(null);
       void message.success(`Layout v${draft.version} published`);
       onPublished();
       await load();
@@ -260,7 +269,11 @@ export function LayoutDesigner({
           onChange={(v) => void view((v as number | undefined) ?? null)}
           options={versions.map((v) => ({
             value: v.id,
-            label: `v${v.version} · ${v.status}${v.isCurrent ? ' · current' : ''} · ${v.seatCount} seats`,
+            label: `v${v.version} · ${v.status}${v.isCurrent ? ' · current' : ''}${
+              v.effectiveFrom
+                ? ` · from ${v.effectiveFrom}${v.effectiveTo ? ` to ${v.effectiveTo}` : ''}`
+                : ''
+            } · ${v.seatCount} seats`,
           }))}
         />
         <Switch checked={preview} onChange={setPreview} checkedChildren="Preview" unCheckedChildren="Edit" />
@@ -269,7 +282,17 @@ export function LayoutDesigner({
         </Button>
         <Popconfirm
           title="Publish this draft?"
-          description="Published layouts can't be changed; new shows use it."
+          description={
+            <Space direction="vertical">
+              <span>Published layouts can't be changed. Shows on or after this date use it:</span>
+              <DatePicker
+                value={effectiveFrom}
+                onChange={setEffectiveFrom}
+                placeholder="Today"
+                aria-label="Effective from"
+              />
+            </Space>
+          }
           onConfirm={() => void publish()}
           disabled={!draft || dirty}
         >

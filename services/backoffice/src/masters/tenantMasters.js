@@ -142,6 +142,16 @@ const TENANT_MASTERS = [
     fields: {
       sortOrder: { column: 'SortOrder', schema: f.sortOrder(), default: 0, sort: true },
       colorHex: { column: 'ColorHex', schema: f.hexColor(), required: true },
+      // Offered on online channels (website, app, partners); POS always sees every category.
+      showOnline: {
+        column: 'ShowOnline',
+        schema: Joi.boolean(),
+        default: true,
+        type: 'boolean',
+        filter: true,
+      },
+      // Set through PUT /:id/icon (D80); null = no icon. Clients use it as the icon's cache key.
+      iconSha256: { column: 'IconSha256', readOnly: true, openapiType: 'string', nullable: true },
     },
     // Refused while a current or draft seat layout uses the category (D42). Required lazily so
     // this config module doesn't load @cbp/db (tests build their fake DB from it).

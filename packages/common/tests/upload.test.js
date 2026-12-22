@@ -247,3 +247,36 @@ describe('audit: kinds, variants, existence, encode limits (A25, A22, A3.6, A47)
     });
   });
 });
+
+describe('encodeIcon (seat-category icons, D80)', () => {
+  test('a PNG becomes a 128×128 WebP with its SHA-256', async () => {
+    const icon = await u.encodeIcon(await png(300, 100));
+    const meta = await sharp(icon.buffer).metadata();
+    expect(meta).toMatchObject({ format: 'webp', width: u.ICON_SIZE, height: u.ICON_SIZE });
+    expect(icon.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(icon.buffer.length).toBeLessThanOrEqual(u.ICON_MAX_BYTES);
+  });
+
+  test('not an image (SVG, PDF, text) → 415 before decoding', async () => {
+    for (const buf of [
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+      Buffer.from('%PDF-1.7 not an image at all'),
+    ])
+      await expect(u.encodeIcon(buf)).rejects.toMatchObject({ status: 415 });
+  });
+
+  test('a PNG signature with an unreadable body → 415', async () => {
+    const broken = Buffer.concat([(await png()).subarray(0, 16), Buffer.alloc(64, 7)]);
+    await expect(u.encodeIcon(broken)).rejects.toMatchObject({ status: 415 });
+  });
+
+  test('an icon still over the cap after re-encoding → 413', async () => {
+    const input = await png();
+    const spy = jest.spyOn(sharp.prototype, 'toBuffer').mockResolvedValue(Buffer.alloc(u.ICON_MAX_BYTES + 1));
+    try {
+      await expect(u.encodeIcon(input)).rejects.toMatchObject({ status: 413 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

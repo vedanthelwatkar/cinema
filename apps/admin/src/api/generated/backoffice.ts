@@ -4516,6 +4516,16 @@ export const ScreenLayoutStatus = {
 
 export interface ScreenLayout {
   createdAtUtc: string;
+  /**
+     * first business date the version applies to (published only)
+     * @nullable
+     */
+  effectiveFrom: string | null;
+  /**
+     * last business date; null = open-ended
+     * @nullable
+     */
+  effectiveTo: string | null;
   grid: ScreenLayoutGrid;
   id: number;
   isCurrent: boolean;
@@ -4567,6 +4577,16 @@ export interface Seat {
 
 export interface ScreenLayoutDetail {
   createdAtUtc: string;
+  /**
+     * first business date the version applies to (published only)
+     * @nullable
+     */
+  effectiveFrom: string | null;
+  /**
+     * last business date; null = open-ended
+     * @nullable
+     */
+  effectiveTo: string | null;
   grid: ScreenLayoutDetailGrid;
   id: number;
   isCurrent: boolean;
@@ -4710,6 +4730,8 @@ export interface SeatCategory {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description: string | null;
+  /** @nullable */
+  iconSha256: string | null;
   id: number;
   isActive: boolean;
   /**
@@ -4720,6 +4742,8 @@ export interface SeatCategory {
   name: string;
   /** send back unchanged on update (optimistic concurrency) */
   rowVersion: string;
+  /** @nullable */
+  showOnline: boolean | null;
   /**
      * @minimum 0
      * @maximum 32767
@@ -4749,6 +4773,7 @@ export interface SeatCategoryInput {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
+  showOnline?: boolean;
   /**
      * @minimum 0
      * @maximum 32767
@@ -4785,6 +4810,7 @@ export interface SeatCategoryUpdate {
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
+  showOnline?: boolean;
   /**
      * @minimum 0
      * @maximum 32767
@@ -6782,6 +6808,7 @@ export type ListSeatCategoriesParams = {
   /** @maxLength 100 */
   q?: string;
   isActive?: boolean;
+  showOnline?: boolean;
 };
 
 export type ListSeatCategoriesSort = typeof ListSeatCategoriesSort[keyof typeof ListSeatCategoriesSort];
@@ -6799,6 +6826,22 @@ export const ListSeatCategoriesSort = {
   sortOrder: 'sortOrder',
   '-sortOrder': '-sortOrder',
 } as const;
+
+export type RemoveSeatCategoryIcon200 = {
+  /** @nullable */
+  iconSha256: string | null;
+  rowVersion: string;
+};
+
+export type SetSeatCategoryIconBody = {
+  file: Blob | File;
+};
+
+export type SetSeatCategoryIcon200 = {
+  /** @nullable */
+  iconSha256: string | null;
+  rowVersion: string;
+};
 
 export type ListTerritoriesParams = {
   /** @minimum 1 */
@@ -8211,6 +8254,8 @@ export type SaveScreenLayoutDraftBody = {
 };
 
 export type PublishScreenLayoutDraftBody = {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  effectiveFrom?: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
 };
@@ -25081,6 +25126,381 @@ export const useDeactivateSeatCategory = <TError = BadRequestResponse | Unauthen
       return useMutation(getDeactivateSeatCategoryMutationOptions(options), queryClient);
     }
 
+export type removeSeatCategoryIconResponse200 = {
+  data: RemoveSeatCategoryIcon200
+  status: 200
+}
+
+export type removeSeatCategoryIconResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type removeSeatCategoryIconResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type removeSeatCategoryIconResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type removeSeatCategoryIconResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type removeSeatCategoryIconResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type removeSeatCategoryIconResponseSuccess = (removeSeatCategoryIconResponse200) & {
+  headers: Headers;
+};
+export type removeSeatCategoryIconResponseError = (removeSeatCategoryIconResponse400 | removeSeatCategoryIconResponse401 | removeSeatCategoryIconResponse403 | removeSeatCategoryIconResponse404 | removeSeatCategoryIconResponse409) & {
+  headers: Headers;
+};
+
+export type removeSeatCategoryIconResponse = (removeSeatCategoryIconResponseSuccess | removeSeatCategoryIconResponseError)
+
+export const getRemoveSeatCategoryIconUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/seat-categories/${id}/icon`
+}
+
+/**
+ * @summary Remove the seat icon. Masters:edit; stale If-Match → 409.
+ */
+export const removeSeatCategoryIcon = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<removeSeatCategoryIconResponse> => {
+
+  return apiFetch<removeSeatCategoryIconResponse>(getRemoveSeatCategoryIconUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveSeatCategoryIconMutationKey = () => ['removeSeatCategoryIcon'] as const;
+
+export const getRemoveSeatCategoryIconMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSeatCategoryIcon>>, TError,RemoveSeatCategoryIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeSeatCategoryIcon>>, TError,RemoveSeatCategoryIconMutationVariables, TContext> => {
+
+const mutationKey = getRemoveSeatCategoryIconMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeSeatCategoryIcon>>, RemoveSeatCategoryIconMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeSeatCategoryIcon(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveSeatCategoryIconMutationResult = NonNullable<Awaited<ReturnType<typeof removeSeatCategoryIcon>>>
+
+    export type RemoveSeatCategoryIconMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse
+    export type RemoveSeatCategoryIconMutationVariables = {id: number}
+
+    /** @summary Remove the seat icon. Masters:edit; stale If-Match → 409. */
+export const useRemoveSeatCategoryIcon = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSeatCategoryIcon>>, TError,RemoveSeatCategoryIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeSeatCategoryIcon>>,
+        TError,
+        RemoveSeatCategoryIconMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveSeatCategoryIconMutationOptions(options), queryClient);
+    }
+
+export type getSeatCategoryIconResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getSeatCategoryIconResponse304 = {
+  data: void
+  status: 304
+}
+
+export type getSeatCategoryIconResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getSeatCategoryIconResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getSeatCategoryIconResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getSeatCategoryIconResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getSeatCategoryIconResponseSuccess = (getSeatCategoryIconResponse200) & {
+  headers: Headers;
+};
+export type getSeatCategoryIconResponseError = (getSeatCategoryIconResponse304 | getSeatCategoryIconResponse400 | getSeatCategoryIconResponse401 | getSeatCategoryIconResponse403 | getSeatCategoryIconResponse404) & {
+  headers: Headers;
+};
+
+export type getSeatCategoryIconResponse = (getSeatCategoryIconResponseSuccess | getSeatCategoryIconResponseError)
+
+export const getGetSeatCategoryIconUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/seat-categories/${id}/icon`
+}
+
+/**
+ * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.
+ */
+export const getSeatCategoryIcon = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryIconResponse> => {
+
+  return apiFetch<getSeatCategoryIconResponse>(getGetSeatCategoryIconUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSeatCategoryIconQueryKey = (id: number,) => {
+    return [
+    `/api/admin/masters/seat-categories/${id}/icon`
+    ] as const;
+    }
+
+
+export const getGetSeatCategoryIconQueryOptions = <TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSeatCategoryIconQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSeatCategoryIcon>>> = ({ signal }) => getSeatCategoryIcon(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSeatCategoryIconQueryResult = NonNullable<Awaited<ReturnType<typeof getSeatCategoryIcon>>>
+export type GetSeatCategoryIconQueryError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSeatCategoryIcon>>,
+          TError,
+          Awaited<ReturnType<typeof getSeatCategoryIcon>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSeatCategoryIcon>>,
+          TError,
+          Awaited<ReturnType<typeof getSeatCategoryIcon>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSeatCategoryIconQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type setSeatCategoryIconResponse200 = {
+  data: SetSeatCategoryIcon200
+  status: 200
+}
+
+export type setSeatCategoryIconResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type setSeatCategoryIconResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type setSeatCategoryIconResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type setSeatCategoryIconResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setSeatCategoryIconResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type setSeatCategoryIconResponse413 = {
+  data: void
+  status: 413
+}
+
+export type setSeatCategoryIconResponse415 = {
+  data: void
+  status: 415
+}
+
+export type setSeatCategoryIconResponseSuccess = (setSeatCategoryIconResponse200) & {
+  headers: Headers;
+};
+export type setSeatCategoryIconResponseError = (setSeatCategoryIconResponse400 | setSeatCategoryIconResponse401 | setSeatCategoryIconResponse403 | setSeatCategoryIconResponse404 | setSeatCategoryIconResponse409 | setSeatCategoryIconResponse413 | setSeatCategoryIconResponse415) & {
+  headers: Headers;
+};
+
+export type setSeatCategoryIconResponse = (setSeatCategoryIconResponseSuccess | setSeatCategoryIconResponseError)
+
+export const getSetSeatCategoryIconUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/seat-categories/${id}/icon`
+}
+
+/**
+ * @summary Set the seat icon: JPEG/PNG/WebP up to 1 MB, re-encoded to a 128×128 WebP of at most 64 KB. Masters:edit; stale If-Match → 409.
+ */
+export const setSeatCategoryIcon = async (id: number,
+    setSeatCategoryIconBody: SetSeatCategoryIconBody, options?: Parameters<typeof apiFetch>[1]): Promise<setSeatCategoryIconResponse> => {
+    const formData = new FormData();
+formData.append(`file`, setSeatCategoryIconBody.file);
+
+  return apiFetch<setSeatCategoryIconResponse>(getSetSeatCategoryIconUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getSetSeatCategoryIconMutationKey = () => ['setSeatCategoryIcon'] as const;
+
+export const getSetSeatCategoryIconMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSeatCategoryIcon>>, TError,SetSeatCategoryIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setSeatCategoryIcon>>, TError,SetSeatCategoryIconMutationVariables, TContext> => {
+
+const mutationKey = getSetSeatCategoryIconMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setSeatCategoryIcon>>, SetSeatCategoryIconMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setSeatCategoryIcon(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetSeatCategoryIconMutationResult = NonNullable<Awaited<ReturnType<typeof setSeatCategoryIcon>>>
+    export type SetSeatCategoryIconMutationBody = SetSeatCategoryIconBody
+    export type SetSeatCategoryIconMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | void
+    export type SetSeatCategoryIconMutationVariables = {id: number;data: SetSeatCategoryIconBody}
+
+    /** @summary Set the seat icon: JPEG/PNG/WebP up to 1 MB, re-encoded to a 128×128 WebP of at most 64 KB. Masters:edit; stale If-Match → 409. */
+export const useSetSeatCategoryIcon = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSeatCategoryIcon>>, TError,SetSeatCategoryIconMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setSeatCategoryIcon>>,
+        TError,
+        SetSeatCategoryIconMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetSeatCategoryIconMutationOptions(options), queryClient);
+    }
+
 export type listTerritoriesResponse200 = {
   data: TerritoryPage
   status: 200
@@ -41090,7 +41510,7 @@ export const getPublishScreenLayoutDraftUrl = (id: number,) => {
 }
 
 /**
- * @summary Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit)
+ * @summary Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)
  */
 export const publishScreenLayoutDraft = async (id: number,
     publishScreenLayoutDraftBody: PublishScreenLayoutDraftBody, options?: Parameters<typeof apiFetch>[1]): Promise<publishScreenLayoutDraftResponse> => {
@@ -41142,7 +41562,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PublishScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type PublishScreenLayoutDraftMutationVariables = {id: number;data: PublishScreenLayoutDraftBody}
 
-    /** @summary Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion (Screens:edit) */
+    /** @summary Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit) */
 export const usePublishScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

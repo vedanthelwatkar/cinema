@@ -15,6 +15,9 @@ const { GLOBAL_MASTERS } = require('../masters/globalMasters');
 const { COMPANY, BRAND } = require('../masters/companyMasters');
 const { DISTRIBUTOR, PERSON } = require('../masters/movieMasters');
 const { createFilmTerritoryStates } = require('../services/filmTerritory.service');
+const { createSeatCategoryIcon } = require('../services/seatCategoryIcon.service');
+const { uploadMiddleware } = require('@cbp/common/upload');
+const { seatCategoryIcon } = require('../validators/masters.validators');
 const { createCompanyService, contentDisposition } = require('../services/company.service');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -84,6 +87,36 @@ function mountTenantMasters(app, { authenticate, tenantContext, env }) {
         );
         router.put('/:id/states', ...editGuard, validate(filmTerritoryStates), async (req, res) => {
           res.status(200).json(await states.replace(req.ctx, req.params.id, req.body));
+        });
+      };
+    }
+    if (config.key === 'seat-categories') {
+      const icon = createSeatCategoryIcon(service);
+      extend = (router) => {
+        router.get('/:id/icon', ...readGuard, validate(seatCategoryIcon), async (req, res) => {
+          const { buffer, sha256 } = await icon.get(req.ctx, req.params.id);
+          const etag = `"${sha256}"`;
+          res.set({
+            ETag: etag,
+            'Cache-Control': 'private, no-cache',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          if (req.get('If-None-Match') === etag) return res.status(304).end();
+          res.type('image/webp').status(200).send(buffer);
+        });
+        router.put(
+          '/:id/icon',
+          ...editGuard,
+          validate(seatCategoryIcon),
+          uploadMiddleware(1),
+          async (req, res) => {
+            res
+              .status(200)
+              .json(await icon.set(req.ctx, req.params.id, req.get('If-Match'), req.file && req.file.buffer));
+          },
+        );
+        router.delete('/:id/icon', ...editGuard, validate(seatCategoryIcon), async (req, res) => {
+          res.status(200).json(await icon.remove(req.ctx, req.params.id, req.get('If-Match')));
         });
       };
     }

@@ -83,7 +83,7 @@ function subTable({ layouts, blocks, settings }) {
         schema: v.layouts.publish,
         operationId: 'publishScreenLayoutDraft',
         summary:
-          'Publish the draft: it becomes the current version (immutable) and sets the screen capacity; send the draft rowVersion',
+          'Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion',
         response: 'ScreenLayoutDetail',
         conflict:
           'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)',
@@ -197,6 +197,18 @@ const layoutProps = {
   grid: obj({ rows: int, cols: int }),
   seatCount: int,
   publishedAtUtc: ndt,
+  effectiveFrom: {
+    type: 'string',
+    format: 'date',
+    nullable: true,
+    description: 'first business date the version applies to (published only)',
+  },
+  effectiveTo: {
+    type: 'string',
+    format: 'date',
+    nullable: true,
+    description: 'last business date; null = open-ended',
+  },
   rowVersion: str,
   createdAtUtc: dt,
   updatedAtUtc: dt,
