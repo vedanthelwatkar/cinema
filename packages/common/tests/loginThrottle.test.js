@@ -1,5 +1,5 @@
 'use strict';
-const { createLoginThrottle, FREE_FAILURES } = require('../src/auth/loginThrottle');
+const { createLoginThrottle, FREE_FAILURES, MAX_IN_FLIGHT } = require('../src/auth/loginThrottle');
 
 describe('login throttle per (account, IP) (A2.2, A9)', () => {
   let t;
@@ -45,5 +45,32 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     expect(k('2001:db8:aa:bb01::1')).toBe(k('2001:db8:aa:bbff:1234::9'));
     expect(k('2001:db8:aa:cc00::1')).not.toBe(k('2001:db8:aa:bb01::1'));
     expect(k('1.1.1.1')).not.toBe(k('1.1.1.2'));
+  });
+
+  test('F4: begin counts at once, so attempts started together see each other', () => {
+    const k = t.keyOf('x@y.z', 'a');
+    const started = Array.from({ length: 10 }, () => t.begin(k));
+    // Synchronous: never more than the free attempts, and never more than MAX_IN_FLIGHT at once.
+    expect(started.filter((g) => g.allowed)).toHaveLength(Math.min(FREE_FAILURES, MAX_IN_FLIGHT));
+    expect(t.inFlight(k)).toBe(MAX_IN_FLIGHT);
+    for (const g of started) g.release();
+    expect(t.inFlight(k)).toBe(0);
+  });
+
+  test('F4: success clears the count; a refused begin counts nothing; release is idempotent', () => {
+    const k = t.keyOf('x@y.z', 'b');
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.begin(k).release();
+    const refused = t.begin(k);
+    expect(refused).toMatchObject({ allowed: false, retryAfterMs: 1000 });
+    refused.release();
+    expect(t.check(k).retryAfterMs).toBe(1000); // the refused one did not lengthen the wait
+    clock += 1000;
+    const g = t.begin(k);
+    expect(g.allowed).toBe(true);
+    t.succeed(k);
+    g.release();
+    g.release();
+    expect(t.inFlight(k)).toBe(0);
+    expect(t.check(k).allowed).toBe(true);
   });
 });

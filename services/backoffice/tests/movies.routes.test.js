@@ -1041,15 +1041,25 @@ describe('rebates (D76, D86)', () => {
     expect(M.MovieRebate.rows).toHaveLength(1);
   });
 
-  test('cinema-restricted staff may save but not correct past bookings (403)', async () => {
+  test('F10: cinema-restricted staff can read rebates but not save them (they apply state-wide), nor correct (403)', async () => {
     const on = connected();
     const mv = await movie();
     await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
-      expect((await save(mv, { correctPastBookings: true }, { on })).status).toBe(403);
+      const yes = await save(mv, { correctPastBookings: true }, { on });
+      expect([yes.status, yes.body.error.message]).toEqual([
+        403,
+        'Film rebates apply to every cinema of the state; only a tenant-wide user can change them.',
+      ]);
       expect(correctRebates).not.toHaveBeenCalled();
-      const no = await save(mv, {}, { on });
-      expect(no.status).toBe(200);
-      expect(no.body.correctionAvailable).toBe(false); // so the admin disables Yes
+      expect((await save(mv, {}, { on })).status).toBe(403);
+      expect(M.MovieRebate.rows).toHaveLength(0);
+      const read = await as(ADMIN_A, request(on).get(`${BASE}/${mv.id}/rebates`));
+      expect(read.status).toBe(200);
+      expect(read.body.correctionAvailable).toBe(false); // so the admin shows the tab read-only
+    });
+    // Another tenant's film is still 404 for restricted staff, not 403.
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+      expect((await save({ id: 999999, rowVersion: mv.rowVersion }, {}, { on })).status).toBe(404);
     });
   });
 

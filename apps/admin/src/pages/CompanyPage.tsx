@@ -36,7 +36,7 @@ const GST_FIELDS: FieldDef[] = [
     span: 4,
   },
   { name: 'registeredOn', label: 'Registered on', kind: 'date', span: 4 },
-  { name: 'isActive', label: 'Active', kind: 'switch', span: 2 },
+  { name: 'isActive', label: 'Active', kind: 'switch', span: 2, defaultValue: true },
 ];
 
 const CONTACT_FIELDS: FieldDef[] = [
@@ -45,7 +45,7 @@ const CONTACT_FIELDS: FieldDef[] = [
   { name: 'email', label: 'Email', kind: 'text', span: 4 },
   { name: 'phone', label: 'Phone', kind: 'text', span: 3 },
   { name: 'mobile', label: 'Mobile', kind: 'text', span: 3 },
-  { name: 'isPrimary', label: 'Primary', kind: 'switch', span: 2 },
+  { name: 'isPrimary', label: 'Primary', kind: 'switch', span: 2, defaultValue: false },
 ];
 
 const DOCUMENT_FIELDS: FieldDef[] = [
@@ -59,7 +59,7 @@ const DOCUMENT_FIELDS: FieldDef[] = [
   },
   { name: 'fileName', label: 'File', kind: 'text', required: true, span: 6 },
   { name: 'expiresOn', label: 'Expires on', kind: 'date', span: 4 },
-  { name: 'isActive', label: 'Active', kind: 'switch', span: 2 },
+  { name: 'isActive', label: 'Active', kind: 'switch', span: 2, defaultValue: true },
 ];
 
 type Doc = CompanyDocumentsInputItemsItem & { id?: number };
@@ -123,8 +123,6 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
     </Form.Item>
   );
 }
-
-const NEW_COMPANY = { commSameAsRegistered: true };
 
 export function CompanyPage() {
   const { id: idParam } = useParams();
@@ -220,7 +218,7 @@ export function CompanyPage() {
       onBack={() => void navigate('/masters/companies')}
     >
       <RecordTabs
-        main={{ key: 'main', label: 'Company', children: rec.mainForm(NEW_COMPANY) }}
+        main={{ key: 'main', label: 'Company', children: rec.mainForm() }}
         tabs={tabs}
         generation={rec.generation}
       />

@@ -1,4 +1,5 @@
 'use strict';
+const tenantWide = require('./tenantWide');
 // Tax policies, show tax rules and the simulator (docs/tax-engine.md). Policies are versions of
 // a scope (INDIA, or STATE + StateId): one DRAFT at a time per scope (filtered unique index),
 // edited as a whole with its RowVersion; PUBLISHED is immutable. Publishing refuses while the GST
@@ -20,7 +21,6 @@ const {
   invalid,
   staleWrite,
   NotFoundError,
-  ForbiddenError,
   ConflictError,
   UnprocessableError,
   CODES,
@@ -442,12 +442,7 @@ function createTaxService() {
   }
 
   /** A policy applies to every cinema of the state, so staff limited to some can't change it (D87). */
-  function assertTenantWide(ctx) {
-    if (ctx.cinemaIds !== null)
-      throw new ForbiddenError(
-        'Tax policies apply to every cinema; only a tenant-wide user can change them.',
-      );
-  }
+  const assertTenantWide = (ctx) => tenantWide.assertTenantWide(ctx, 'Tax policies apply to every cinema');
 
   function createPolicy(ctx, body) {
     return withTransaction(ctx, async () => {

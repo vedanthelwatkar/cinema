@@ -1,7 +1,11 @@
-// Seat layout designer model: pure functions, no React. The editor keeps seats by grid cell;
-// row labels and seat numbers are derived (row label per grid row, numbers left→right or
-// right→left within the row, gaps skipped). The server validates the result; its 400 details
-// (body.seats.<i>.<field>) are mapped back to cells through the request's seat order.
+// Seat layout designer model: pure functions, no React. The editor keeps seats by grid cell.
+// F2: a saved seat keeps its row and number, and so its label (row + number: the plate on the
+// chair, the ticket, the seat rules), whatever is erased or added around it; a layout loaded and
+// saved with no edits sends exactly what it read, gaps and right-to-left rows included. Only new
+// seats are numbered automatically: the next free number in their row, in the numbering
+// direction, never one already used. Rows without a label get the next free letter. `renumber`
+// is the explicit "number everything again" action. The server validates the result; its 400
+// details (body.seats.<i>.<field>) are mapped back to cells through the request's seat order.
 import type { Seat, SeatType } from '../api/generated/backoffice';
 
 export type Direction = 'ltr' | 'rtl';
@@ -11,6 +15,8 @@ export interface Cell {
   type: SeatType;
   /** editor-local pair id for couple seats; renumbered 1..n in the request */
   pair: number | null;
+  /** the seat's number: saved or typed in; null = automatic (a new seat) */
+  number: number | null;
 }
 
 export interface Layout {
@@ -18,7 +24,7 @@ export interface Layout {
   cols: number;
   /** "x,y" → seat */
   cells: Map<string, Cell>;
-  /** custom label per grid row (y); missing → automatic */
+  /** label per grid row (y): every saved row has its own; missing → automatic */
   rowLabels: Map<number, string>;
   direction: Direction;
 }
@@ -36,6 +42,7 @@ export interface RequestSeat {
 
 export const MAX_SEATS = 1000;
 export const MAX_GRID = 100;
+export const MAX_NUMBER = 999;
 
 export const key = (x: number, y: number) => `${x},${y}`;
 export const parseKey = (k: string): [number, number] => {
@@ -83,9 +90,7 @@ export function rowLabelMap(l: Layout): Map<number, string> {
   return out;
 }
 
-/** The request body's seats, ordered by row then x; `order[i]` is the cell key of seats[i]. */
-export function toRequest(l: Layout): { seats: RequestSeat[]; order: string[] } {
-  const labels = rowLabelMap(l);
+function seatsByRow(l: Layout): Map<number, number[]> {
   const byRow = new Map<number, number[]>();
   for (const k of l.cells.keys()) {
     const [x, y] = parseKey(k);
@@ -93,15 +98,49 @@ export function toRequest(l: Layout): { seats: RequestSeat[]; order: string[] } 
     xs.push(x);
     byRow.set(y, xs);
   }
+  return byRow;
+}
+
+/**
+ * x → seat number for one row: kept numbers stay; each automatic seat takes the next number
+ * after the seat before it (in the numbering direction) that no seat of the row uses.
+ */
+function rowNumbers(l: Layout, y: number, xs: number[]): Map<number, number> {
+  const inOrder = [...xs].sort((a, b) => (l.direction === 'ltr' ? a - b : b - a));
+  const used = new Set<number>();
+  for (const x of inOrder) {
+    const n = l.cells.get(key(x, y))!.number;
+    if (n !== null) used.add(n);
+  }
+  const out = new Map<number, number>();
+  let prev = 0;
+  for (const x of inOrder) {
+    let n = l.cells.get(key(x, y))!.number;
+    if (n === null) {
+      n = prev + 1;
+      while (used.has(n)) n += 1;
+      used.add(n);
+    }
+    out.set(x, n);
+    prev = n;
+  }
+  return out;
+}
+
+/** The request body's seats, ordered by row then x; `order[i]` is the cell key of seats[i]. */
+export function toRequest(l: Layout): { seats: RequestSeat[]; order: string[] } {
+  const labels = rowLabelMap(l);
+  const byRow = seatsByRow(l);
   const pairNo = new Map<number, number>();
   const seats: RequestSeat[] = [];
   const order: string[] = [];
   for (const y of [...byRow.keys()].sort((a, b) => a - b)) {
     const xs = byRow.get(y)!.sort((a, b) => a - b);
     const row = labels.get(y)!;
-    xs.forEach((x, i) => {
+    const numbers = rowNumbers(l, y, xs);
+    xs.forEach((x) => {
       const cell = l.cells.get(key(x, y))!;
-      const number = l.direction === 'ltr' ? i + 1 : xs.length - i;
+      const number = numbers.get(x)!;
       let coupleGroup: number | null = null;
       if (cell.type === 'COUPLE' && cell.pair !== null) {
         if (!pairNo.has(cell.pair)) pairNo.set(cell.pair, pairNo.size + 1);
@@ -123,7 +162,7 @@ export function toRequest(l: Layout): { seats: RequestSeat[]; order: string[] } 
   return { seats, order };
 }
 
-/** A saved layout's seats → editor state. Custom row labels are kept only where they differ. */
+/** A saved layout's seats → editor state: every seat keeps its number and label, every row its label. */
 export function fromSeats(grid: { rows: number; cols: number }, seats: Seat[]): Layout {
   const l = emptyLayout(grid.rows, grid.cols);
   for (const s of seats)
@@ -131,6 +170,7 @@ export function fromSeats(grid: { rows: number; cols: number }, seats: Seat[]): 
       seatCategoryId: s.seatCategoryId,
       type: s.type,
       pair: s.type === 'COUPLE' ? s.coupleGroup : null,
+      number: s.number,
     });
   // Direction: the first row with 2+ seats tells whether numbers grow with x.
   const byRow = new Map<number, Seat[]>();
@@ -141,9 +181,113 @@ export function fromSeats(grid: { rows: number; cols: number }, seats: Seat[]): 
       l.direction = sorted[0]!.number > sorted[sorted.length - 1]!.number ? 'rtl' : 'ltr';
       break;
     }
-  const auto = rowLabelMap(l);
-  for (const [y, list] of byRow) if (list[0] && auto.get(y) !== list[0].row) l.rowLabels.set(y, list[0].row);
+  for (const [y, list] of byRow) if (list[0]) l.rowLabels.set(y, list[0].row);
   return l;
+}
+
+/** Explicit "Renumber": every row lettered A, B, … again and every seat numbered 1..n again. */
+export function renumber(l: Layout): Layout {
+  const next = clone(l);
+  next.rowLabels = new Map();
+  next.cells = new Map([...l.cells].map(([k, c]) => [k, { ...c, number: null }]));
+  return next;
+}
+
+/** The seat number field: a whole number ≥ 1 not used by another seat of the row; null = automatic. */
+export function setSeatNumber(l: Layout, k: string, n: number | null): Layout | { error: string } {
+  const cur = l.cells.get(k);
+  if (!cur) return l;
+  if (n !== null && (!Number.isInteger(n) || n < 1 || n > MAX_NUMBER))
+    return { error: `Use a whole number from 1 to ${MAX_NUMBER}.` };
+  // The number it already shows can always be kept (an automatic seat pinned as it is).
+  const { seats, order } = toRequest(l);
+  if (n !== null && seats[order.indexOf(k)]?.number !== n) {
+    const [, y] = parseKey(k);
+    const clash = toRequest({ ...l, cells: new Map([...l.cells].filter(([ok]) => ok !== k)) }).seats.find(
+      (s) => s.y === y && s.number === n,
+    );
+    if (clash) return { error: `${clash.label} already has number ${n} in this row.` };
+  }
+  if (cur.number === n) return l;
+  const next = clone(l);
+  next.cells.set(k, { ...cur, number: n });
+  return next;
+}
+
+export interface LabelChange {
+  x: number;
+  y: number;
+  /** the label this chair had; null = a new chair took a label another chair had */
+  from: string | null;
+  to: string;
+}
+
+/**
+ * Lines up two lists of n and m grid lines (rows or columns) in order, so the pairs share the most
+ * seats: `same(i, j)` = seats in both. Among equal answers the one that moves lines least wins.
+ * Returns old line → new line.
+ */
+function alignLines(n: number, m: number, same: (i: number, j: number) => number): Map<number, number> {
+  const SHARED = 100_000; // one shared seat outweighs every possible shift (100 lines × 100)
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const paired = (i: number, j: number) => {
+    const shared = same(i, j);
+    return shared ? best[i + 1]![j + 1]! + shared * SHARED - Math.abs(i - j) : -1;
+  };
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, paired(i, j));
+  const out = new Map<number, number>();
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (best[i]![j] === paired(i, j)) out.set(i++, j++);
+    else if (best[i]![j] === best[i + 1]![j]) i++;
+    else j++;
+  }
+  return out;
+}
+
+type Placed = Pick<Seat, 'x' | 'y' | 'label'>;
+
+/**
+ * Labels that name another chair than before (shown before publishing). A chair is followed by its
+ * place in the hall: aisles and gap rows inserted between the versions are lined up first, by where
+ * the seats are and never by label, so an inserted aisle alone changes nothing. When the grids can
+ * be lined up two ways, the one with less movement counts: that may list too much, not too little.
+ */
+export function labelChanges(before: Placed[], after: Placed[]): LabelChange[] {
+  const lines = (seats: Placed[], line: 'x' | 'y', across: (s: Placed) => number | undefined) => {
+    const out: Set<number>[] = [];
+    for (const s of seats) {
+      const at = across(s);
+      while (out.length <= s[line]) out.push(new Set());
+      if (at !== undefined) out[s[line]]!.add(at);
+    }
+    return out;
+  };
+  const align = (a: Set<number>[], b: Set<number>[]) =>
+    alignLines(a.length, b.length, (i, j) => {
+      let n = 0;
+      for (const v of a[i]!) if (b[j]!.has(v)) n++;
+      return n;
+    });
+  const rowOf = align(
+    lines(before, 'y', (s) => s.x),
+    lines(after, 'y', (s) => s.x),
+  );
+  const colOf = align(
+    lines(before, 'x', (s) => rowOf.get(s.y)),
+    lines(after, 'x', (s) => s.y),
+  );
+  const was = new Map<string, string>();
+  for (const s of before) {
+    const x = colOf.get(s.x);
+    const y = rowOf.get(s.y);
+    if (x !== undefined && y !== undefined) was.set(key(x, y), s.label);
+  }
+  const taken = new Set(before.map((s) => s.label));
+  return after
+    .map((s) => ({ x: s.x, y: s.y, from: was.get(key(s.x, s.y)) ?? null, to: s.label }))
+    .filter((c) => (c.from === null ? taken.has(c.to) : c.from !== c.to))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 const clone = (l: Layout): Layout => ({ ...l, cells: new Map(l.cells), rowLabels: new Map(l.rowLabels) });
@@ -172,7 +316,12 @@ export function applyTool(l: Layout, tool: Tool, keys: string[], categoryId: num
     const cur = next.cells.get(k);
     if (tool === 'seat') {
       if (cur || categoryId === null || next.cells.size >= MAX_SEATS) continue;
-      next.cells.set(k, { seatCategoryId: categoryId, type: 'NORMAL', pair: null });
+      next.cells.set(k, {
+        seatCategoryId: categoryId,
+        type: 'NORMAL',
+        pair: null,
+        number: null,
+      });
       changed = true;
     } else if (!cur) {
       continue;

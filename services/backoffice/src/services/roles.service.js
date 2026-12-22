@@ -1,4 +1,5 @@
 'use strict';
+const tenantWide = require('./tenantWide');
 // Roles (docs/backoffice.md → Tenant & users; tenancy-and-security.md → Authorization). Module
 // Roles. System roles (seeded per tenant) are read-only; custom roles carry a module × action
 // grid in RolePermission. Rules (D41):
@@ -109,10 +110,7 @@ function createRolesService() {
   const get = (ctx, id) => withTransaction(ctx, () => detail(ctx, id));
 
   /** Roles are shared by every cinema of the tenant: a cinema-restricted user can't change them. */
-  function assertTenantWide(ctx) {
-    if (ctx.cinemaIds !== null)
-      throw new ForbiddenError('Roles apply to every cinema; only a tenant-wide user can change them.');
-  }
+  const assertTenantWide = (ctx) => tenantWide.assertTenantWide(ctx, 'Roles apply to every cinema');
 
   function assertWithinCaller(ctx, perms) {
     const missing = beyondCaller(ctx, perms);

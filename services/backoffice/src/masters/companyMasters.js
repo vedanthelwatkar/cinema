@@ -10,6 +10,7 @@ const { assertOwnUploadPath } = require('@cbp/common/upload');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
+const { assertTenantWide } = require('../services/tenantWide');
 
 const upper = (re, label, max) => Joi.string().trim().uppercase().max(max).pattern(re, label);
 const ref = (column, model, scope, extra = {}) => ({
@@ -40,7 +41,11 @@ async function assertCityInState(ctx, input, cityKey, stateKey) {
 const ADDRESS = ['AddressLine1', 'AddressLine2', 'StateId', 'CityId', 'Pincode'];
 const camel = (s) => s[0].toLowerCase() + s.slice(1);
 
+/** F10 (D89): a company's PAN, GSTINs and address feed the tax of every cinema it operates. */
+const assertCompanyTenantWide = (ctx) => assertTenantWide(ctx, 'A company covers every cinema it operates');
+
 async function companyRules(ctx, input, { op, existing }) {
+  assertCompanyTenantWide(ctx); // every write, activate and deactivate too; after the 404 lookup
   if (op !== 'create' && op !== 'update') return;
   if (input.cin) {
     const ok = input.companyType === COMPANY_TYPES.LLP ? india.isLlpin(input.cin) : india.isCin(input.cin);
@@ -215,6 +220,7 @@ const BRAND = defineMaster({
 module.exports = {
   COMPANY,
   BRAND,
+  assertCompanyTenantWide,
   assertOwnImage,
   assertCityInState,
   companyRules,

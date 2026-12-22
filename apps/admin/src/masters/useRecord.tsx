@@ -7,11 +7,11 @@ import { useNavigate } from 'react-router';
 import { App as AntApp, Button } from 'antd';
 import type { FormInstance } from 'antd';
 import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAGE } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanEditResource } from './useCanEditResource';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
 import { hasUnsaved, useUnsaved } from '../lib/unsaved';
-import { FieldsGrid, toBody, toFormValues } from './fields';
+import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import type { RecordLink } from './useVersionedTab';
@@ -29,7 +29,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
   const unsaved = useUnsaved();
-  const canEdit = useCan(resource.module ?? 'Masters', 'edit');
+  const canEdit = useCanEditResource(resource);
   const [row, setRow] = useState<Row | null>(null);
   const [loading, setLoading] = useState(id !== null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -107,12 +107,13 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     return true;
   };
 
+  // F13: a new record starts with the server's defaults; a loaded record overwrites them all.
   const mainForm = (initialValues?: Record<string, unknown>): ReactNode => (
     <GuardedForm
       form={form}
       unsaved={unsaved}
       disabled={saving || !canEdit}
-      {...(initialValues ? { initialValues } : {})}
+      initialValues={{ ...newRecordValues(fields), ...initialValues }}
     >
       <FieldsGrid groups={resource.groups} />
       {canEdit && (

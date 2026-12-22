@@ -25,7 +25,17 @@ const path = require('path');
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { makeApp, makeEnv, plantUpload, bearer, ADMIN_A, BOX_A, ADMIN_B, MGR_A } = require('./helpers');
+const {
+  makeApp,
+  makeEnv,
+  plantUpload,
+  bearer,
+  withPrincipal,
+  ADMIN_A,
+  BOX_A,
+  ADMIN_B,
+  MGR_A,
+} = require('./helpers');
 
 const C = '/api/admin/masters/companies';
 const B = '/api/admin/masters/brands';
@@ -179,6 +189,49 @@ describe('company master', () => {
         .status,
     ).toBe(404);
     expect((await as(BOX_A, request(app).get(C))).status).toBe(403);
+  });
+});
+
+describe('F10: a company belongs to every cinema it operates', () => {
+  // A custom role with Masters:edit held by somebody limited to one cinema.
+  const restricted = (fn) =>
+    withPrincipal(MGR_A, { cinemaIds: [100], permissions: { Masters: ['read', 'edit'] } }, fn);
+
+  test('staff limited to some cinemas read it but every write is 403 and changes nothing', async () => {
+    const c = await createCompany();
+    const before = structuredClone(db.__models.Company.rows);
+    await restricted(async () => {
+      expect((await as(MGR_A, request(app).get(`${C}/${c.id}`))).status).toBe(200);
+      const { rowVersion } = c;
+      const refused = [
+        await as(MGR_A, request(app).post(C)).send(company({ name: 'Other', pan: 'AAGCB7383J' })),
+        await as(MGR_A, request(app).put(`${C}/${c.id}`)).send({ ...company({ name: 'X' }), rowVersion }),
+        await as(MGR_A, request(app).post(`${C}/${c.id}/deactivate`)).send({ rowVersion }),
+      ];
+      expect(refused.map((r) => r.status)).toEqual([403, 403, 403]);
+    });
+    expect(db.__models.Company.rows).toEqual(before);
+  });
+
+  test.each(['gst', 'contacts', 'documents'])('the %s tab too; a tenant-wide user may', async (tab) => {
+    const c = await createCompany();
+    await restricted(async () => {
+      const put = await as(MGR_A, request(app).put(`${C}/${c.id}/${tab}`)).send({
+        rowVersion: c.rowVersion,
+        items: [],
+      });
+      expect(put.status).toBe(403);
+      const missing = await as(MGR_A, request(app).put(`${C}/9999/${tab}`)).send({
+        rowVersion: c.rowVersion,
+        items: [],
+      });
+      expect(missing.status).toBe(404);
+    });
+    const ok = await as(ADMIN_A, request(app).put(`${C}/${c.id}/${tab}`)).send({
+      rowVersion: await rv(c.id),
+      items: [],
+    });
+    expect(ok.status).toBe(200);
   });
 });
 

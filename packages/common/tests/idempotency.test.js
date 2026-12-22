@@ -466,6 +466,84 @@ describe('review R2/R3', () => {
   });
 });
 
+describe('F7: a streamed response (headers already sent when it ends)', () => {
+  const { configureIdempotency } = require('../src/idempotency');
+  const { logger } = require('../src/logger');
+  let unhandled;
+  const onUnhandled = (err) => unhandled.push(err);
+  beforeEach(() => {
+    unhandled = [];
+    process.on('unhandledRejection', onUnhandled);
+    jest.spyOn(logger, 'error').mockImplementation(() => {});
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    process.off('unhandledRejection', onUnhandled);
+    jest.restoreAllMocks();
+    configureIdempotency({ nodeEnv: 'test' });
+  });
+
+  function streamApp(required) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.ctx = { tenantId: 10, principalType: 'staff', userId: 1 };
+      next();
+    });
+    app.post('/stream', idempotency({ required }), (req, res) => {
+      res.status(200).setHeader('Content-Type', 'text/plain');
+      res.write('a,');
+      res.write('b,');
+      if (req.query.bare) res.end();
+      else res.end('c');
+    });
+    app.use(errorHandler());
+    return app;
+  }
+
+  test.each([
+    ['optional key', false, 'test'],
+    ['required key, production', true, 'production'],
+    ['required key, test', true, 'test'],
+  ])(
+    '%s: the stream completes, nothing is left unhandled, the key is finalised',
+    async (_n, required, nodeEnv) => {
+      configureIdempotency({ nodeEnv });
+      // Before F7 the restored headers threw after the stream had started: the end never came.
+      const res = await request(streamApp(required))
+        .post('/stream')
+        .set('Idempotency-Key', KEY)
+        .timeout(2000)
+        .send({});
+      expect([res.status, res.text]).toEqual([200, 'a,b,c']);
+      await flush();
+      await new Promise((r) => setImmediate(r));
+      expect(unhandled).toEqual([]);
+      // Stored as a non-JSON answer (DONE), never left IN_PROGRESS.
+      expect([...db.__rows.values()].map((r) => r.Status)).toEqual(['DONE']);
+    },
+  );
+
+  test('ended with a bare res.end() after the chunks: a retry is not replayed as an empty 200', async () => {
+    const app = streamApp(false);
+    const first = await request(app)
+      .post('/stream?bare=1')
+      .set('Idempotency-Key', KEY)
+      .timeout(2000)
+      .send({});
+    expect([first.status, first.text]).toEqual([200, 'a,b,']);
+    await flush();
+    const retry = await request(app)
+      .post('/stream?bare=1')
+      .set('Idempotency-Key', KEY)
+      .timeout(2000)
+      .send({});
+    expect(retry.status).toBe(409);
+    expect(retry.body.error.code).toBe('IDEMPOTENCY_RESPONSE_UNAVAILABLE');
+    expect(unhandled).toEqual([]);
+  });
+});
+
 describe('A33/A52/A4.20: fallback gaps', () => {
   const { configureIdempotency } = require('../src/idempotency');
   const { logger } = require('../src/logger');

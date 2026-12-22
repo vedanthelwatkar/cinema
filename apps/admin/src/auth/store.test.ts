@@ -17,6 +17,7 @@ const me = {
   email: 'a@x.test',
   name: 'A',
   isPlatformAdmin: false,
+  tenantWide: true,
   roles: [],
   permissions: {},
 };

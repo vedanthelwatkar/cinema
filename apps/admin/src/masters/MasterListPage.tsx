@@ -19,11 +19,11 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanEditResource } from './useCanEditResource';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
-import { FieldsGrid, toBody, toFormValues } from './fields';
+import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import type { FieldDef, RefSource } from './fields';
 import { useAllOptions, useRefLabel } from './refLabels';
 import { allFields } from './resources';
@@ -81,7 +81,7 @@ function FilterSelect({
 
 export function MasterListPage({ resource }: { resource: MasterResource }) {
   const { sp, setParam, pagination } = useListParams();
-  const canEdit = useCan(resource.module ?? 'Masters', 'edit');
+  const canEdit = useCanEditResource(resource);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
@@ -109,7 +109,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     }
     setStale(false);
     form.resetFields();
-    if (row !== 'new') form.setFieldsValue(toFormValues(row, fields));
+    form.setFieldsValue(row === 'new' ? newRecordValues(fields) : toFormValues(row, fields));
     setEditing(row);
   };
 

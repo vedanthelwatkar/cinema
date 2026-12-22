@@ -63,6 +63,12 @@ pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHel
 | Local date | `DATE` | `BusinessDate` |
 | Status/enum | `VARCHAR(n)`, n sized to the values (4–20 today; new columns use 20) + CHECK constraint, mirrored in `@cbp/common/constants` | `Status` |
 
+Raw SQL: a `Date` passed in `replacements` or `bind` is written as UTC text
+(`2026-12-25T10:00:00.000`) by the query wrapper every `createSequelize` instance carries
+(`packages/db/src/utcText.js`, D88). Sequelize on its own writes it in the process's time zone with
+an offset, which `DATETIME2` drops. `npm run test:integration:tz` runs the time-sensitive
+integration tests again under Asia/Kolkata to keep it that way.
+
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
 `createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
 `@cbp/db/types` `DATETIME2()` (D24), attribute names = PascalCase column names, and a
@@ -185,13 +191,19 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `MovieTaxExemption`: not built; tax-free films are `MovieRebate` rows of type TAX_FREE (D86)
 
 ### Scheduling & pricing
-- `PriceCard` (TenantId, Name) + `PriceCardLine` (SeatCategoryId, Format, PricePaise) — templates
-- `Show` (CinemaId, ScreenId, MovieId, LanguageId, FormatId, SoundFormatId, ScreenLayoutId, BusinessDate, StartsAtUtc, EndsAtUtc, IntervalMinutes, Status PLANNED/OPEN/CLOSED/CANCELLED, IsPublished, PublishedAtUtc)
-  - CHECK `EndsAtUtc > StartsAtUtc`
-  - overlap prevention: service checks under `sp_getapplock('screen:{ScreenId}:{BusinessDate}')`
-- `ShowPrice` (ShowId, SeatCategoryId, PricePaise)
-- `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen)
-- `ShowSeat` BIGINT — see booking-engine.md
+Design for Week 4 (D90–D94), not built. All tenant-owned with RLS and composite `(TenantId, …)` FKs.
+There is no `PriceCard` table (D77).
+- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, IntervalMinutes, EndCreditMinutes, CleaningMinutes (copied from the screen), Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, RowVersion)
+  - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR ScreenLayoutId IS NOT NULL`
+  - FK (TenantId, CinemaId, ScreenId) → `UQ_Screen_TenantId_CinemaId_Id`, (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout: the database checks that screen, cinema and layout belong together
+  - overlap: checked under `sp_getapplock('screen:{TenantId}:{ScreenId}')` on real times, across business dates (D91; backoffice.md → One lock per screen); index `(TenantId, ScreenId, StartsAtUtc) INCLUDE (EndsAtUtc, CleaningMinutes, Status)`
+  - `(TenantId, MovieId, StartsAtUtc)` for "a future show uses this film", `(TenantId, ScreenLayoutId)` for "a show uses this version"
+- `ShowPrice` (ShowId, SeatCategoryId, PricePaise NULL = not priced yet, Price3dPaise NULL, RowVersion); unique (TenantId, ShowId, SeatCategoryId); CHECK each price NULL or ≥ 0
+- `PriceHistory` BIGINT, insert-only (ShowId, SeatCategoryId, OldPricePaise, NewPricePaise, OldPrice3dPaise, NewPrice3dPaise, Source MANUAL/COPY, ChangedByUserId, ChangedAtUtc); index (TenantId, ShowId, SeatCategoryId, ChangedAtUtc); written in the transaction of the price change
+- `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen); unique (TenantId, ShowId, SalesChannelId)
+- `ShowSeat` — one row per seat of an opened show; sale state and block state are separate columns (D90); DDL in booking-engine.md
+- `ShowOnlineQuota` (ShowId, SalesChannelId, SeatCategoryId, LimitSeats, UsedSeats; CHECK `UsedSeats BETWEEN 0 AND LimitSeats`) — counter for `OnlineSeatRule.MaxOnlinePercent`; unique (TenantId, ShowId, SalesChannelId, SeatCategoryId)
+- `SeatBlock.CarriedFromId` BIGINT NULL → SeatBlock: a block copied to a new layout version (D92, proposed; Q23)
 
 ### Tax — see tax-engine.md (migration `202612091000-tax-policies`, all tenant-scoped with RLS)
 - `TaxPolicy` (Scope INDIA/STATE, StateId only for STATE (CHECK), Name, Version (unique per scope),
@@ -289,7 +301,10 @@ files with it. CI fails if they drift from the migrations.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
 - **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
-  origin/master (static test, A4.2).
+  origin/master (static test, A4.2). CI (docs job) and `make pipe` (docs gate) fail when a
+  migration on master is changed, renamed or deleted (`.github/scripts/migrations-check.sh`, F12).
+- **Collation:** every database is created `COLLATE Latin1_General_100_CI_AS` (CI, scratch-db.js)
+  and a production boot refuses a `SQL_*` collation (`assertCollation`; elsewhere a warning).
 - **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from
   the migrator sees no tenant rows. Replacing a constraint drops and re-adds it in one
   transaction, so a failure leaves the old one in place (A4.4).

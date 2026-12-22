@@ -112,6 +112,8 @@ jobs:
         run: |
           git fetch --no-tags origin master
           bash .github/scripts/docs-check.sh origin/master HEAD
+      - name: Migrations on master are not changed or deleted (F12)
+        run: bash .github/scripts/migrations-check.sh origin/master HEAD
 
   lint:
     name: 'checks: lint & format'
@@ -280,7 +282,7 @@ jobs:
           C: ${{ job.services.mssql.id }}
         run: |
           SQL="docker exec $C /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $SA_PASSWORD -b"
-          $SQL -Q "CREATE DATABASE [$DB_NAME]"
+          $SQL -Q "CREATE DATABASE [$DB_NAME] COLLATE Latin1_General_100_CI_AS"
           sed -e "s/^:setvar DbName .*/:setvar DbName \"$DB_NAME\"/" \
               -e "s/<strong-password-app>/$DB_PASSWORD/" \
               -e "s/<strong-password-migrator>/$DB_MIGRATION_PASSWORD/" \
@@ -312,6 +314,8 @@ jobs:
         run: node scripts/db/scratch-db.js check-restore cbp_restore_scratch
       - name: Integration tests
         run: npm run test:integration
+      - name: Time-sensitive integration tests in Asia/Kolkata (F1)
+        run: npm run test:integration:tz
 
   # ───────────────────────────── gate ──────────────────────────────────────
   ci-passed:

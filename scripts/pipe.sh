@@ -57,7 +57,7 @@ access() { ALLOWED_ACTORS=local ACTOR=local bash .github/scripts/access-check.sh
 hygiene() { bash .github/scripts/hygiene.sh "$(git merge-base "$BASE" HEAD)" HEAD "$BRANCH"; }
 files() { bash .github/scripts/files-check.sh "$BASE" HEAD; }
 rebase() { bash .github/scripts/rebase-check.sh "$BASE" HEAD; }
-docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD; }
+docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD && bash .github/scripts/migrations-check.sh "$BASE" HEAD; }
 lint() { npm run --silent lint; }
 secrets() {
   need_docker secrets && export_head || return 1
@@ -117,7 +117,8 @@ integration() {
     changed="$(git status --porcelain -- db/)"
     [ -z "$changed" ] || { printf '%s\n' "$changed"; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
     if [ -n "${DB_ADMIN_USER:-}" ]; then node scripts/db/scratch-db.js check-restore "${DB_NAME%_pipe}_restore_pipe" || exit 1; fi
-    npm run test:integration
+    npm run test:integration || exit 1
+    npm run test:integration:tz
   )
 }
 

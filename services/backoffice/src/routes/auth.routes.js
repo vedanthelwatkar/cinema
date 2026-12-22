@@ -56,13 +56,16 @@ const schemas = require('../validators/auth.validators');
  *         newPassword: { type: string, minLength: 1, maxLength: 200, description: 'policy: ≥ 10 chars, ≤ 72 bytes, not a common password' }
  *     Me:
  *       type: object
- *       required: [id, email, name, tenantId, isPlatformAdmin, roles, permissions]
+ *       required: [id, email, name, tenantId, isPlatformAdmin, roles, permissions, tenantWide]
  *       properties:
  *         id: { type: integer }
  *         email: { type: string }
  *         name: { type: string }
  *         tenantId: { type: integer, nullable: true }
  *         isPlatformAdmin: { type: boolean }
+ *         tenantWide:
+ *           type: boolean
+ *           description: false for staff limited to some cinemas; they cannot change tax policies, roles, film rebates or a cinema's company, GSTIN override, state, time zone and business-day start
  *         roles: { type: array, items: { type: string } }
  *         permissions:
  *           type: object

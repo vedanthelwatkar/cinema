@@ -179,8 +179,12 @@ describe('layout model', () => {
     ];
     const l = fromSeats({ rows: 3, cols: 2 }, seats);
     expect(l.direction).toBe('rtl');
-    expect([...l.rowLabels]).toEqual([[2, 'P']]);
-    expect(toRequest(l).seats.map((s) => s.label)).toEqual(['A2', 'A1', 'P2', 'P1']);
+    // Every saved row keeps its own label (F2), so erasing one never re-letters another.
+    expect([...l.rowLabels]).toEqual([
+      [0, 'A'],
+      [2, 'P'],
+    ]);
+    expect(toRequest(l).seats.map((s) => s.label)).toEqual(['A2', 'A1', 'P1', 'P2']);
   });
 
   test('server 400 details land on the cells through the request order', () => {
@@ -286,6 +290,105 @@ describe('LayoutDesigner', () => {
     ],
   };
 
+  test('F2: before publishing, lists the seats whose label changes against the version in use', async () => {
+    const inUse = {
+      ...draft,
+      id: 8,
+      version: 1,
+      status: 'PUBLISHED',
+      isCurrent: true,
+      seats: [draft.seats[0], { ...draft.seats[1], number: 5, label: 'A5' }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/api/admin/screens/3/layouts?'))
+          return json(200, {
+            items: [draft, inUse].map((v) => ({ ...v, seats: undefined })),
+            page: 1,
+            pageSize: 100,
+            total: 2,
+          });
+        if (url === '/api/admin/screens/3/layouts/9') return json(200, draft);
+        if (url === '/api/admin/screens/3/layouts/8') return json(200, inUse);
+        return json(404, { error: { code: 'NOT_FOUND', message: 'x' } });
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AntApp>
+          <MemoryRouter>
+            <LayoutDesigner
+              screenId={3}
+              categories={cats}
+              timeZone="Asia/Kolkata"
+              canEdit
+              onScreenChanged={() => false}
+            />
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Editing draft v2')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Publish/ }));
+    const list = await screen.findByRole('alert', { name: 'Seat labels that change' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['A5 → A2']);
+  });
+
+  test('F2: a typed seat number counts once, when the field is left; a refused one changes nothing', async () => {
+    const seats = [
+      { ...draft.seats[0], number: 17, label: 'A17' },
+      { ...draft.seats[1], number: 15, label: 'A15' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.startsWith('/api/admin/screens/3/layouts?')
+          ? json(200, { items: [{ ...draft, seats: undefined }], page: 1, pageSize: 100, total: 1 })
+          : json(200, { ...draft, seats }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AntApp>
+          <MemoryRouter>
+            <LayoutDesigner
+              screenId={3}
+              categories={cats}
+              timeZone="Asia/Kolkata"
+              canEdit
+              onScreenChanged={() => false}
+            />
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Editing draft v2')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Seat number'));
+    screen.getByRole('application', { name: /^Seat layout/ }).focus();
+    await userEvent.keyboard('{Enter}'); // the first cell: A17
+    const field = screen.getByRole('spinbutton', { name: 'Seat number' });
+
+    // "15" is taken; on the way there "1" is free and must not stick.
+    await userEvent.clear(field);
+    await userEvent.type(field, '15');
+    expect(screen.getByText('Seat A17')).toBeInTheDocument();
+    await userEvent.tab();
+    expect(await screen.findByText('A15 already has number 15 in this row.')).toBeInTheDocument();
+    expect(screen.getByText('Seat A17')).toBeInTheDocument();
+    expect(field).toHaveValue('17');
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeDisabled();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, '18{Enter}');
+    expect(await screen.findByText('Seat A18')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeEnabled();
+  });
+
   test('loads the draft, saves with its rowVersion, and shows 400 details on the seats', async () => {
     const calls: { url: string; method: string; body?: string }[] = [];
     vi.stubGlobal(
@@ -328,9 +431,11 @@ describe('LayoutDesigner', () => {
     // Publish is allowed for a saved, unchanged draft; Save needs a change first.
     expect(screen.getByRole('button', { name: /Save draft/ })).toBeDisabled();
 
-    // Change the numbering direction → dirty → save.
+    // The direction alone renames no saved seat (F2); Renumber applies it → dirty → save.
     await userEvent.click(screen.getByRole('combobox', { name: 'Numbering' }));
     await userEvent.click(await screen.findByText('Numbers right → left'));
+    await userEvent.click(screen.getByRole('button', { name: 'Renumber' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'OK' }));
     expect(screen.getByRole('button', { name: /Publish/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: /Save draft/ }));
 

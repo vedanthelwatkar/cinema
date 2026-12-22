@@ -53,6 +53,12 @@ Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketi
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces). Inside a screen, `useCan(module, action)`
 hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
+Staff limited to some cinemas (`GET /auth/me` → `tenantWide: false`, F10/D89) see fields marked
+`tenantWideOnly` read-only with the reason (a cinema's company, GSTIN override, state, time zone,
+business-day start), companies (`tenantWideOnly` on the resource) and the film rebates tab read-only; the server refuses those changes anyway.
+A new record's form starts with each field's `defaultValue`, the server's default (F13): every
+switch states one, and an untouched switch is sent as it, never as `false` by accident (a new seat
+category is sold online unless switched off). `switchDefaults.test.tsx` fails on a switch without one.
 Each screen is its own download, loaded when first opened (`App.tsx`, `React.lazy`).
 
 **Unsaved edits (D87).** Forms mark themselves unsaved (`GuardedForm`, `lib/unsaved.ts`); leaving the
@@ -117,9 +123,16 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   preview as customer sees it, save draft / publish version
   - Built (`src/screens/`): `/screens` list, `/screens/:id` tabs (Screen, Formats, Seat
     layout, Seat blocks, Online seat rules) and a Screens tab on each cinema. The model
-    (`layoutModel.ts`) is pure: seats are kept per grid cell; row labels (auto A, B, …
-    or custom per grid row) and seat numbers (gaps skipped, left→right or right→left)
-    are derived when the request is built. Couple seats pair with their right neighbour.
+    (`layoutModel.ts`) is pure: seats are kept per grid cell. **A saved seat keeps its row and
+    number** (F2, D88): erasing a seat or row, or adding an aisle, renames nothing, and a layout
+    saved without edits sends exactly what was read, gaps (A1, A2, A5) and right-to-left rows
+    included. Only new seats and rows are labelled automatically: the next free number in the
+    row (left→right or right→left), the next free letter. The "Seat number" tool sets one seat's
+    number (1–999, unique in the row; empty = automatic); **Renumber** labels everything
+    again, after a confirmation. The Publish confirmation lists the labels that
+    now name another chair than in the current version; inserted aisles and gap rows are lined up
+    first, so they alone list nothing. A typed number counts when the field is left (or Enter).
+    Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
     frame and only when something it draws changed (hover moving inside one cell does
     nothing), never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
@@ -170,8 +183,10 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   (`tax/inputs.tsx`), so server 400 paths land on the right field. Tax dates are statutory
   Indian times, so the tax screens always use Asia/Kolkata.
 - Schedule: day timeline per cinema (screens as rows, drag to place shows,
-  overlap highlighted from server validation), week view, add/edit show drawer
-  with price card + tax preview, copy-paste day, bulk copy wizard with result list
+  overlap highlighted from server validation), week view, add/edit show drawer with a price and
+  a 3D price per seat category and the server's tax preview (no price cards, D77), one state shown as
+  Draft / Open / Closed / Cancelled, "Open" listing the categories still without a price,
+  copy-paste day, bulk copy wizard with result list (copies are drafts)
 - Vouchers: list, form, bulk generate, usage
 - Bookings: search by code/phone/email, detail, staff cancel + refund
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,

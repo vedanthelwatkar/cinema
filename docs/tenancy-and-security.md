@@ -123,6 +123,10 @@ WITH (STATE = ON);
   tenant A's context and asserts only A's rows come back, and with no context, zero rows from
   every policy table. Test 3b refuses a NULL-tenant row under a tenant context, and
   `migrations.int.test.js` checks every TenantId table has 1 filter + 2 block predicates.
+  `tenantTables.int.test.js` (F6) closes the other side: every `dbo` table is either on its
+  explicit global list (platform masters) or has `TenantId NOT NULL` with the three predicates
+  on that column; `Tenant` (on `Id`) and the D15 nullable identity tables are listed by name.
+  A new table without `TenantId` fails it until someone lists it as global on purpose.
   The fail-closed test reads the policy's table list from `sys.security_predicates` with the
   **migrator** login. The app login (`cbp_app`) gets no `VIEW DEFINITION`: it never needs the
   catalog, and seeing the predicate definitions would only help an attacker who already has
@@ -170,8 +174,13 @@ WITH (STATE = ON);
   token used within those seconds of the real rotation is not caught by that reuse.
 - Login throttling (A2.2, A9): per IP (flood guard on refused logins only, so a shift signing in
   from one office address is never locked out; D87); per (account, IP) in
-  memory (5 free failures, then each attempt waits 1 s, 2 s, 4 s … up to 15 min after the
-  previous failure, so one address can't lock a real user out); per account in the DB (more
+  memory (5 free attempts, then each attempt waits 1 s, 2 s, 4 s … up to 15 min after the
+  previous one; F4: the attempt is counted the moment it starts, synchronously before any await,
+  and cleared when it succeeds, and at most 4 logins per (account, IP) run at once, so a burst
+  sent at the same instant gets no more guesses through than a slow stream: ~15 per 15 min,
+  and one address can't lock a real user out. A throttled or over-the-cap attempt counts
+  nothing anywhere, does the same dummy bcrypt work and gets the same 401; a 503 from a busy
+  hash pool still costs the attempt); per account in the DB (more
   than 50 attempts in 15 min → locked 15 min). The DB counts each attempt *before* the password
   is checked, in one UPDATE, so a concurrent burst can't overshoot the lock; a successful login
   resets it. The attempt that locks an account is audited (`ACCOUNT_LOCKED`) and logged as a

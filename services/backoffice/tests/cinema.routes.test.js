@@ -252,6 +252,50 @@ describe('cinema scope (UserCinema)', () => {
     });
   });
 
+  test.each([
+    ['companyId', { companyId: 2, brandId: 2 }],
+    ['gstinOverride', { gstinOverride: '27AAPFU0939F1ZV' }],
+    ['stateId', { stateId: 2, cityId: 2 }],
+    ['timeZoneId', { timeZoneId: 2 }],
+    ['businessDayStartHour', { businessDayStartHour: 3 }],
+  ])(
+    'F10: a restricted user cannot change %s of their own cinema; a tenant-wide user can',
+    async (field, change) => {
+      db.__models.TimeZone.rows.push(seed({ Id: 2, IanaName: 'Asia/Dubai' }));
+      const mine = await create();
+      await withPrincipal(MGR_A, { cinemaIds: [mine.id] }, async () => {
+        const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
+          ...cinema(change),
+          rowVersion: mine.rowVersion,
+        });
+        expect(put.status).toBe(403);
+        expect(put.body.error.message).toContain(field);
+      });
+      const ok = await as(ADMIN_A, request(app).put(`${BASE}/${mine.id}`)).send({
+        ...cinema(change),
+        rowVersion: mine.rowVersion,
+      });
+      expect(ok.status).toBe(200);
+    },
+  );
+
+  test('F10: a restricted user may resend the same values (and leave the day start out)', async () => {
+    const mine = await create({ gstinOverride: '27AAPFU0939F1ZV', businessDayStartHour: 4 });
+    await withPrincipal(MGR_A, { cinemaIds: [mine.id] }, async () => {
+      const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
+        ...cinema({ name: 'Renamed', gstinOverride: '27AAPFU0939F1ZV' }),
+        rowVersion: mine.rowVersion,
+      });
+      expect([put.status, put.body.businessDayStartHour]).toEqual([200, 4]);
+      // Leaving the GSTIN override out clears it (PUT replaces): that is a change too.
+      const cleared = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
+        ...cinema({ name: 'Renamed' }),
+        rowVersion: put.body.rowVersion,
+      });
+      expect(cleared.status).toBe(403);
+    });
+  });
+
   test('tenant-wide users (cinemaIds null) see every cinema', async () => {
     await create();
     await create({ code: 'PUN01', name: 'Uttam Pune' });
