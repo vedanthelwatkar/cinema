@@ -25,7 +25,7 @@ const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
-const { makeApp, bearer, ADMIN_A, BOX_A, MGR_A, ADMIN_B, PLATFORM } = require('./helpers');
+const { makeApp, bearer, ADMIN_A, BOX_A, MGR_A, SITE_A, ADMIN_B, PLATFORM } = require('./helpers');
 
 const SAMPLE = {
   areas: { cityId: 1, pincode: '400053' },
@@ -319,4 +319,15 @@ describe('master-specific rules', () => {
       expect((await as(BOX_A, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(403);
     });
   });
+});
+
+test('seat categories are readable with Screens:read alone (seat map colours); nothing else is', async () => {
+  // SITE_A holds Screens:read and no Masters permission.
+  const list = (key) => as(SITE_A, request(app).get(`/api/admin/masters/${key}`));
+  expect((await list('seat-categories')).status).toBe(200);
+  expect((await list('areas')).status).toBe(403);
+  const write = await as(SITE_A, request(app).post('/api/admin/masters/seat-categories')).send(
+    body('seat-categories'),
+  );
+  expect(write.status).toBe(403);
 });

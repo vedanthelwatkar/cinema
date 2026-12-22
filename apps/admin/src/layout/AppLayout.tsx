@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Button, Layout, Menu, Typography } from 'antd';
+import { Suspense, useMemo } from 'react';
+import { Button, Layout, Menu, Spin, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/store';
@@ -51,7 +51,10 @@ export function AppLayout() {
           <Button onClick={() => void logout()}>Sign out</Button>
         </Layout.Header>
         <Layout.Content style={{ padding: 24 }}>
-          <Outlet />
+          {/* the menu stays while a screen's code is fetched */}
+          <Suspense fallback={<Spin />}>
+            <Outlet />
+          </Suspense>
         </Layout.Content>
       </Layout>
     </Layout>

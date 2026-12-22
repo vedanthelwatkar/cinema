@@ -58,4 +58,7 @@ function businessDate(utc, timeZone, startHour = 6) {
 /** ISO string of a date or date-like value, or null for null/undefined (DTO fields). */
 const isoOrNull = (v) => (v ? new Date(v).toISOString() : null);
 
-module.exports = { isoOrNull, nowUtc, toIsoUtc, addSeconds, localParts, businessDate };
+/** DATE column (string or Date, as the driver returns it) → 'YYYY-MM-DD', or null. */
+const isoDay = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : null);
+
+module.exports = { isoOrNull, isoDay, nowUtc, toIsoUtc, addSeconds, localParts, businessDate };

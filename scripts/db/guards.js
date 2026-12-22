@@ -15,7 +15,8 @@ const TEST_DB_NAME = /(^|_)(test|pipe|scratch)(_|$)/i;
  */
 function scratchDbProblems(action, name, env) {
   const problems = [];
-  if (!['create', 'drop'].includes(action)) problems.push('action must be create or drop');
+  if (!['create', 'drop', 'check-restore'].includes(action))
+    problems.push('action must be create, drop or check-restore');
   if (!SCRATCH_NAME.test(name || ''))
     problems.push('the database name must end in _pipe or _scratch (letters, digits, _; at most 64)');
   for (const k of ['DB_HOST', 'DB_ADMIN_USER', 'DB_ADMIN_PASSWORD'])

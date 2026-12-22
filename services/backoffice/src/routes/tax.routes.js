@@ -142,7 +142,7 @@ function table(s) {
           'Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges',
         response: 'TaxSimulation',
         unprocessable:
-          'UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_SLAB, PRICE_BELOW_CHARGES)',
+          'UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_GST_SLAB, PRICE_BELOW_CHARGES)',
         handler: (req) => s.simulate(req.ctx, req.body),
       },
       {

@@ -106,7 +106,9 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
   versions of a scope neither overlap nor leave a gap.
 - GST slabs split evenly: `sgstBp` must equal `cgstBp` (intra-state GST), each at most 2000
   (20%, the highest GST rate being 40%). 400 otherwise.
-- Approval workflows are out of scope; publish permission = `Tax:edit`.
+- Approval workflows are out of scope; publish permission = `Tax:edit`. A policy applies to every
+  cinema of its state (or the country), so changing one also needs tenant-wide access: staff limited
+  to some cinemas get 403 (D87).
 - The service-charge-by-language variant seen in one Maharashtra mockup is
   supported via `TaxPolicyComponent.LanguageId` (open question — see decisions.md).
 
@@ -145,8 +147,8 @@ Let `P` = selling price (paise), GST rate `g` = CGST + SGST bp of the slab conta
    `base = P − (DeductCgst ? cgst) − (DeductSgst ? sgst) − (DeductServiceCharge ? sc.net) − (DeductTmc ? tmc.net) − (DeductCess ? cess.net)`.
    INCLUSIVE: `round(base × rate / (10000 + rate))`. EXCLUSIVE: `round(base × rate / 10000)`.
    Kerala = deduct all five; Tamil Nadu = all but CESS — configuration, not code.
-4. **Net ticket value** = `P − cgst − sgst − Σ component.net − lbet`. Negative → `PRICE_BELOW_CHARGES` (the API answers 422 `UNPROCESSABLE` with that `reason`)
-   (the price can't carry its charges; the simulator and price cards show it as a 400).
+4. **Net ticket value** = `P − cgst − sgst − Σ component.net − lbet`. Negative → `PRICE_BELOW_CHARGES` (the price
+   can't carry its charges; the API answers 422 `UNPROCESSABLE` with that `reason`).
 5. Breakup: `{ sellingPricePaise, rounding, gst: { cgstBp, sgstBp, cgstPaise, sgstPaise },
    components: [{ type, basis, netPaise, grossPaise, gstPaise }], lbet: { applied, basePaise,
    rateBp, amountPaise, method }, netTicketPaise, policies: { india: {id, version}, state } }`.

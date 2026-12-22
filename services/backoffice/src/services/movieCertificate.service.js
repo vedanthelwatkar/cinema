@@ -9,6 +9,7 @@ const { invalid, NotFoundError } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
 const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 const ENTITY = 'movie-certificate';
 const ATTRS = ['CertificateNumber', 'IssuedOn', 'FilePath', 'FileName'];
@@ -46,7 +47,7 @@ function createMovieCertificate(movies, { uploadRoot }) {
       const movie = await movies.findById(ctx, movieId, ['Id', 'RowVersion']);
       return {
         certificate: await load(ctx, movieId),
-        rowVersion: Buffer.from(movie.RowVersion).toString('base64'),
+        rowVersion: rowVersionB64(movie),
       };
     });
   }

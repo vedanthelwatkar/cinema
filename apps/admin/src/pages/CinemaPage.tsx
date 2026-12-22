@@ -3,17 +3,16 @@
 // user's assigned cinemas is a 404 from the server, shown as "not found".
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { App as AntApp, Button, Form, Tabs } from 'antd';
+import { Form } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { CinemaOperatingHoursInputItemsItem } from '../api/generated/backoffice';
-import { describeError } from '../api/errors';
-import { FieldsGrid } from '../masters/fields';
 import type { FieldDef } from '../masters/fields';
 import { CINEMAS } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
-import { RecordShell } from './RecordShell';
+import { RecordShell, RecordTabs } from './RecordShell';
+import type { RecordTab } from './RecordShell';
 import { CinemaScreensTab } from '../screens/CinemaScreensTab';
 import { HouseReleaseRulesTab, SeatChannelRulesTab } from './CinemaSeatRulesTabs';
 
@@ -54,21 +53,8 @@ export function CinemaPage() {
   const [tab, setTab] = useState(sp.get('tab') ?? 'main');
   const id = idParam && idParam !== 'new' ? Number(idParam) : null;
   const navigate = useNavigate();
-  const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const rec = useRecord(CINEMAS, id, form);
-  const [stale, setStale] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    const out = await rec.save().finally(() => setSaving(false));
-    setStale(out.stale);
-    if (out.ok) {
-      void message.success('Cinema saved');
-      if (id === null && out.row) void navigate(`/cinemas/${out.row.id}`, { replace: true });
-    } else if (out.error) void message.error(describeError(out.error));
-  };
 
   const loadHours = useCallback(
     async () => (await api.getCinemaOperatingHours(id!)).data as TabData<Hours>,
@@ -76,16 +62,7 @@ export function CinemaPage() {
   );
   const row = rec.row;
 
-  const main = (
-    <Form form={form} layout="vertical">
-      <FieldsGrid groups={CINEMAS.groups} />
-      <Button type="primary" loading={saving} onClick={() => void save()}>
-        Save
-      </Button>
-    </Form>
-  );
-
-  const tabs = [{ key: 'main', label: 'Cinema', children: main }];
+  const tabs: RecordTab[] = [];
   if (id !== null && row)
     tabs.push({
       key: 'hours',
@@ -94,8 +71,7 @@ export function CinemaPage() {
         <TabListEditor<Hours>
           load={loadHours}
           save={async (body) => (await api.replaceCinemaOperatingHours(id, body)).data as TabData<Hours>}
-          rowVersion={row.rowVersion ?? ''}
-          onSaved={rec.bumpRowVersion}
+          record={rec.link}
           fields={HOUR_FIELDS}
           newItem={() => ({ isClosed: false, opensAt: '09:00', closesAt: '23:00' })}
           max={7}
@@ -107,17 +83,16 @@ export function CinemaPage() {
   if (id !== null && row)
     tabs.push({ key: 'screens', label: 'Screens', children: <CinemaScreensTab cinemaId={id} /> });
   if (id !== null && row) {
-    const rv = row.rowVersion ?? '';
     tabs.push(
       {
         key: 'channel-rules',
         label: 'Seat channel rules',
-        children: <SeatChannelRulesTab cinemaId={id} rowVersion={rv} onSaved={rec.bumpRowVersion} />,
+        children: <SeatChannelRulesTab cinemaId={id} record={rec.link} />,
       },
       {
         key: 'house-release',
         label: 'House seat release',
-        children: <HouseReleaseRulesTab cinemaId={id} rowVersion={rv} onSaved={rec.bumpRowVersion} />,
+        children: <HouseReleaseRulesTab cinemaId={id} record={rec.link} />,
       },
     );
   }
@@ -128,14 +103,17 @@ export function CinemaPage() {
       isActive={row?.isActive}
       loading={rec.loading}
       loadError={rec.loadError}
-      stale={stale}
-      onReload={() => {
-        setStale(false);
-        void rec.load();
-      }}
+      stale={rec.stale}
+      onReload={() => void rec.reload()}
       onBack={() => void navigate('/cinemas')}
     >
-      <Tabs items={tabs} activeKey={tabs.some((t) => t.key === tab) ? tab : 'main'} onChange={setTab} />
+      <RecordTabs
+        main={{ key: 'main', label: 'Cinema', children: rec.mainForm() }}
+        tabs={tabs}
+        generation={rec.generation}
+        activeKey={tabs.some((t) => t.key === tab) ? tab : 'main'}
+        onChange={setTab}
+      />
     </RecordShell>
   );
 }

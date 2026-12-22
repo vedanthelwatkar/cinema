@@ -72,8 +72,15 @@ const parts = {
     // A5.2: requests handled at once per process; more get 503 + Retry-After before their body
     // is read. Size it to roughly 2-5 times DB_POOL_MAX (docs/architecture.md → Capacity).
     MAX_IN_FLIGHT_REQUESTS: Joi.number().integer().min(1).max(10000).default(200),
-    // A44: the per-IP limit in front of every route (booking and partner raise it: NAT'd POS
-    // terminals and channel partners).
+    // D87: of those, at most this many from one IP, so one client sending slow bodies can't take
+    // every slot. Default: half of MAX_IN_FLIGHT_REQUESTS.
+    MAX_IN_FLIGHT_PER_IP: Joi.number()
+      .integer()
+      .min(1)
+      .max(Joi.ref('MAX_IN_FLIGHT_REQUESTS'))
+      .default((env) => Math.max(1, Math.floor((env.MAX_IN_FLIGHT_REQUESTS || 200) / 2))),
+    // A44/D87: the per-IP limit in front of every route. A flood guard only: a whole office shares
+    // one NAT address (backoffice, booking and partner raise it in their src/config.js).
     RATE_LIMIT_PER_IP_PER_MIN: Joi.number().integer().min(10).max(100000).default(300),
     // D85: the API docs page (<base>/docs) is public when on, so production must opt in.
     API_DOCS_ENABLED: Joi.boolean().when('NODE_ENV', {
@@ -139,6 +146,13 @@ const parts = {
     // bcrypt runs on this many worker threads (A42); more queued than BCRYPT_MAX_QUEUE → 503.
     BCRYPT_THREADS: Joi.number().integer().min(1).max(16).default(2),
     BCRYPT_MAX_QUEUE: Joi.number().integer().min(1).max(1000).default(64),
+    // D87: per IP and 15 minutes. Only refused logins count, so a shift signing in from one address
+    // is never locked out; guessing one account is stopped earlier (loginThrottle, account lock).
+    LOGIN_FAILURES_PER_IP_PER_15MIN: Joi.number().integer().min(5).max(10000).default(100),
+    SESSION_REQUESTS_PER_IP_PER_15MIN: Joi.number().integer().min(30).max(100000).default(3000),
+    // D87: a refresh token presented again this soon after its rotation is a lost response or a
+    // second tab, not theft. 0 turns it off.
+    REFRESH_REUSE_GRACE_SECONDS: Joi.number().integer().min(0).max(60).default(30),
     // Reset and invite links point here (A11): https and explicit in production.
     ADMIN_APP_URL: Joi.when('NODE_ENV', {
       is: 'production',

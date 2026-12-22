@@ -32,6 +32,8 @@ send its result with the status (streaming a file the service resolved counts as
 handler that needs more becomes a service function.
 Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
+`DEADLOCK` (the database rolled this request back to let another one finish), `ENCODING` (all
+image-encoding slots busy) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
 transaction). Nothing was written by the step that refused, so the request can be retried with
 the same `Idempotency-Key` (D59).
@@ -56,7 +58,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure); Week 4+: `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
 | 429 | rate limited | `RATE_LIMITED` |
-| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`; or image encoding slots full) |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 
 `CLIENT_CLOSED` is logged when the client hangs up first; it is never sent (A5.2).
@@ -73,13 +75,14 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `COOLDOWN` | a reset email for that user was queued less than a minute ago |
 | `NO_LAYOUT` | blocking seats on a screen with no published layout |
 | `OVERLAP` | a seat block overlaps an active one; a tax version or show-tax rule starts on or before the current one |
-| `ACTIVE_BLOCKS` | publishing a layout that drops seats with active blocks (`details.seats`) |
-| `DRAFT_EXISTS` | a second draft tax policy for the same scope |
+| `ACTIVE_BLOCKS` | publishing a layout while an active seat block runs into the new layout's time (`details.seats`) |
+| `NOT_LATEST` / `IN_EFFECT` / `SEATS_USED` | taking back a layout version that isn't the latest / is already in use / has seats that were ever blocked (D87) |
+| `DRAFT_EXISTS` | a second draft tax policy for the same scope; taking back a layout version while the screen has a draft |
 | `BACKDATED` | a tax version or show-tax rule that starts in the past |
 | `BASIS_CHANGE` | publishing a tax version whose date basis (SHOW/SALE) differs from the current one (D46) |
 | `PUBLISHED` | editing or discarding a published tax version |
 | `PUBLISH_BLOCKED` | GST slabs leave a gap or overlap, or LBET is incomplete (`details.problems`) |
-| `RELEASED` / `ENDED` | releasing a seat block that was already released / has ended |
+| `RELEASED` / `ENDED` | releasing a seat block that was already released / has ended (a bulk release answers `RELEASED` for both, with `details.blockIds`) |
 
 Error codes are constants in `@cbp/common/errors` (`packages/common/src/errors/codes.js`); the
 frontends switch on `code` (and `details.reason`), never on `message`. The OpenAPI `ErrorBody`
@@ -101,7 +104,8 @@ Sorting: `?sort=name` or `?sort=-createdAt`, mapped through an allow-list per en
 ## Idempotency
 Required (`Idempotency-Key` header, UUID) on: holds, release, payment create,
 confirm, cancel, refunds, partner POSTs, POS sales, GRN/transfer/adjustment
-approve. Optional but honoured elsewhere.
+approve. Other endpoints (all of backoffice today) ignore the header: there, a repeated edit is
+stopped by the `rowVersion` (409 `STALE_WRITE`) and a repeated create by the unique name or code.
 
 Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
 1. `requestHash = sha256(method + path + canonicalJson(body))` (key order ignored; dates and

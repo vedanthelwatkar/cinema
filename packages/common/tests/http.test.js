@@ -150,11 +150,16 @@ describe('rate limiters', () => {
     return a;
   };
 
-  test('login limiter is per IP; upload limiter is per user', async () => {
-    const login = tiny(loginLimiter({ limit: 1 }));
-    expect((await request(login).post('/')).status).toBe(204);
-    expect((await request(login).post('/')).body.code).toBe('RATE_LIMITED');
+  test('login limiter counts refusals per IP, not successes or our own 5xx (D87)', async () => {
+    const a = express();
+    a.post('/:status', loginLimiter({ limit: 2 }), (req, res) => res.sendStatus(Number(req.params.status)));
+    a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    const hit = async (s) => (await request(a).post(`/${s}`)).status;
+    for (const s of [200, 200, 200, 503, 503, 503, 401, 200, 401]) expect(await hit(s)).toBe(s);
+    expect(await hit(200)).toBe(429);
+  });
 
+  test('upload limiter is per user', async () => {
     const upload = tiny(uploadLimiter({ limit: 1 }));
     expect((await request(upload).post('/').set('x-user', '1')).status).toBe(204);
     expect((await request(upload).post('/').set('x-user', '1')).status).toBe(429);

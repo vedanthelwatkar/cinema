@@ -129,3 +129,6 @@ export function utcToZoned(utc: string, tz: string): string {
   const p = parts(new Date(utc).getTime(), tz);
   return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`;
 }
+
+/** Today's date (YYYY-MM-DD) on the wall calendar of `tz`. */
+export const todayIn = (tz: string): string => utcToZoned(new Date().toISOString(), tz).slice(0, 10);

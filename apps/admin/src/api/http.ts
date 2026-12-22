@@ -25,7 +25,7 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 /** ok: new access token; ended: the server refused the session; unreachable: try again later. */
 type RefreshResult = 'ok' | 'ended' | 'unreachable';
-let refreshing: Promise<RefreshResult> | null = null;
+let refreshing: { epoch: number; result: Promise<RefreshResult> } | null = null;
 let onSessionEnded: () => void = () => {};
 /** Bumped whenever the session ends here: a refresh started before can't revive it (A82). */
 let epoch = 0;
@@ -68,8 +68,8 @@ function claimsOf(token: string): { sub?: unknown; tid?: unknown } | null {
 
 const NO_REFRESH = ['/api/admin/auth/login', '/api/admin/auth/refresh', '/api/admin/auth/logout'];
 
-async function doRefresh(): Promise<RefreshResult> {
-  const started = epoch;
+async function doRefresh(started: number): Promise<RefreshResult> {
+  if (started !== epoch) return 'ended'; // signed out while waiting for the other tabs
   try {
     const res = await fetch('/api/admin/auth/refresh', {
       method: 'POST',
@@ -101,16 +101,23 @@ async function doRefresh(): Promise<RefreshResult> {
   }
 }
 
+/** One refresh per session: a new sign-in never waits on (or takes) the previous session's. */
 function refresh(): Promise<RefreshResult> {
-  refreshing ??= (async () => {
-    try {
+  if (refreshing?.epoch === epoch) return refreshing.result;
+  const started = epoch;
+  const mine = {
+    epoch: started,
+    result: (async () => {
       const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-      return locks ? await locks.request('cbp-admin-refresh', doRefresh) : await doRefresh();
-    } finally {
-      refreshing = null;
-    }
-  })();
-  return refreshing;
+      return locks
+        ? await locks.request('cbp-admin-refresh', () => doRefresh(started))
+        : await doRefresh(started);
+    })().finally(() => {
+      if (refreshing === mine) refreshing = null;
+    }),
+  };
+  refreshing = mine;
+  return mine.result;
 }
 
 /**
@@ -126,11 +133,16 @@ export async function refreshAccessToken(): Promise<boolean> {
 /** 401 → one refresh, then the request again. Only a refused refresh ends the session. */
 async function withRefresh(url: string, init: RequestInit): Promise<Response> {
   const used = accessToken;
+  const started = epoch;
   const res = await send(url, init);
   if (res.status !== 401 || NO_REFRESH.some((p) => url.startsWith(p))) return res;
+  // The session this request belonged to is over: its 401 says nothing about the one now signed
+  // in, and repeating it would act as another user.
+  if (epoch !== started) return res;
   // Another request already refreshed while this one was out: retry with that token (A85).
   if (accessToken && accessToken !== used) return send(url, init);
   const r = await refresh();
+  if (epoch !== started) return res;
   if (r === 'ok') return send(url, init);
   if (r === 'ended') onSessionEnded();
   return res;

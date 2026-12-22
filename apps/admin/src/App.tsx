@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { lazy, useEffect } from 'react';
+import type { ComponentType } from 'react';
 import { Spin } from 'antd';
 import { Route, Routes } from 'react-router';
 import { useAuth } from './auth/store';
@@ -6,19 +7,23 @@ import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { NAV } from './nav';
-import { MastersPage } from './pages/MastersPage';
-import { CompanyPage } from './pages/CompanyPage';
-import { CinemaPage } from './pages/CinemaPage';
-import { MasterListPage } from './masters/MasterListPage';
 import { CINEMAS, DISTRIBUTORS, MOVIES, PEOPLE, SCREENS } from './masters/resources';
-import { MoviePage } from './movies/MoviePage';
-import { TaxPoliciesPage } from './tax/TaxPoliciesPage';
-import { TaxPolicyPage } from './tax/TaxPolicyPage';
-import { ShowTaxRulesPage } from './tax/ShowTaxRulesPage';
-import { TaxSimulatorPage } from './tax/TaxSimulatorPage';
-import { ScreenPage } from './screens/ScreenPage';
-import { UsersPage } from './users/UsersPage';
-import { RolesPage } from './users/RolesPage';
+
+/** Each screen is its own download, fetched when first opened. */
+const screen = <P,>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
+
+const MastersPage = screen(async () => (await import('./pages/MastersPage')).MastersPage);
+const CompanyPage = screen(async () => (await import('./pages/CompanyPage')).CompanyPage);
+const CinemaPage = screen(async () => (await import('./pages/CinemaPage')).CinemaPage);
+const MasterListPage = screen(async () => (await import('./masters/MasterListPage')).MasterListPage);
+const MoviePage = screen(async () => (await import('./movies/MoviePage')).MoviePage);
+const TaxPoliciesPage = screen(async () => (await import('./tax/TaxPoliciesPage')).TaxPoliciesPage);
+const TaxPolicyPage = screen(async () => (await import('./tax/TaxPolicyPage')).TaxPolicyPage);
+const ShowTaxRulesPage = screen(async () => (await import('./tax/ShowTaxRulesPage')).ShowTaxRulesPage);
+const TaxSimulatorPage = screen(async () => (await import('./tax/TaxSimulatorPage')).TaxSimulatorPage);
+const ScreenPage = screen(async () => (await import('./screens/ScreenPage')).ScreenPage);
+const UsersPage = screen(async () => (await import('./users/UsersPage')).UsersPage);
+const RolesPage = screen(async () => (await import('./users/RolesPage')).RolesPage);
 
 /** Screens built so far; every other nav entry is still a placeholder. */
 const BUILT = new Set([

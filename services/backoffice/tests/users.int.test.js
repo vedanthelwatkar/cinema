@@ -156,3 +156,26 @@ test('A54/R20: user and role writes answer from the loaded row plus OUTPUT INSER
   expect(updated.status).toBe(200);
   expect(updated.body).toEqual(await read(R));
 });
+
+test('D87: changing your own email works although the password check writes to your row; a login does not make an open form stale', async () => {
+  const me = await staff(A, 'tenant_admin', 'self');
+  const U = `/api/admin/users/${me.id}`;
+  const before = await rowVersion(me.auth, me.id);
+  await login(`self-${A.code}@example.test`, 'second admin passphrase'); // LastLoginAtUtc changes
+  const email = `self2-${A.code}@example.test`;
+  const body = { email, name: 'Self', mobile: null, rowVersion: before };
+  const wrong = await as(me.auth, request(app).put(U)).send({ ...body, currentPassword: 'not this one' });
+  expect(wrong.status).toBe(400);
+  const [row] = await withSystemContext('test:audit', () =>
+    sql(`SELECT TOP 1 [Action] AS a FROM dbo.AuditLog WHERE UserId = :u ORDER BY Id DESC`, { u: me.id }),
+  );
+  expect(row.a).toBe('LOGIN_FAILED');
+  const ok = await as(me.auth, request(app).put(U)).send({
+    ...body,
+    currentPassword: 'second admin passphrase',
+  });
+  expect(ok.status).toBe(200);
+  const auth = await login(email, 'second admin passphrase');
+  const stale = await as(auth, request(app).put(U)).send(body);
+  expect(stale.body.error.code).toBe('STALE_WRITE');
+});

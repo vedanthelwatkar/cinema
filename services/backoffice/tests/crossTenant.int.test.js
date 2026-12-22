@@ -211,7 +211,7 @@ async function draftRowVersion() {
 async function bodyFor(method, specPath, url) {
   const p = specPath.replace(API, '');
   const parent = url.replace(
-    /\/(activate|deactivate|publish|copy|reset-password|release|draft.*|roles|cinemas|seat-blocks.*)$/,
+    /\/(activate|deactivate|publish|copy|reset-password|release|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
@@ -241,6 +241,7 @@ async function bodyFor(method, specPath, url) {
       fromUtc: new Date(Date.now() + 5 * 864e5).toISOString(),
       toUtc: null,
     };
+  if (p.endsWith('/seat-blocks/release')) return { blockIds: [ids.blockId] };
   if (p.endsWith('/release') || p.endsWith('/reset-password')) return {};
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
@@ -288,11 +289,20 @@ test.each(MATRIX)("%s %s: tenant B → 404 and tenant A's row is unchanged", asy
   if (readable) expect((await get(readable)).body).toEqual(before);
 });
 
-test('A61: a manager restricted to another cinema gets 404 for the layout and the block release', async () => {
+test('A61: a manager restricted to another cinema gets 404 for the layout, taking it back and the block releases', async () => {
   const S = `${API}/screens/${ids.screens}`;
   expect((await as(A.manager, request(app).get(`${S}/layouts/${ids.layoutId}`))).status).toBe(404);
   const release = await as(A.manager, request(app).post(`${S}/seat-blocks/${ids.blockId}/release`)).send({});
   expect(release.status).toBe(404);
+  const many = await as(A.manager, request(app).post(`${S}/seat-blocks/release`)).send({
+    blockIds: [ids.blockId],
+  });
+  expect(many.status).toBe(404);
+  const { rowVersion } = (await get(`/screens/${ids.screens}/layouts/${ids.layoutId}`)).body;
+  const back = await as(A.manager, request(app).post(`${S}/layouts/${ids.layoutId}/unschedule`)).send({
+    rowVersion,
+  });
+  expect(back.status).toBe(404);
   // The tenant admin still sees both: the 404 is the cinema scope, not a missing row.
   expect((await get(`/screens/${ids.screens}/layouts/${ids.layoutId}`)).status).toBe(200);
   const blocks = await get(`/screens/${ids.screens}/seat-blocks?active=true`);
@@ -395,7 +405,7 @@ describe('G11: every write is audited', () => {
     const block = '/screens/{id}/seat-blocks';
     const made = await write('post', block, await bodyFor('post', block, urlFor(block)));
     // a layout is only published once no block is active
-    await post(`${screen}/seat-blocks/${made.items[0].id}/release`, {});
+    await write('post', '/screens/{id}/seat-blocks/release', { blockIds: [made.items[0].id] });
 
     const draft = async (rowVersion) => ({
       rowVersion,
@@ -409,6 +419,17 @@ describe('G11: every write is audited', () => {
     await write('delete', '/screens/{id}/layouts/draft', undefined, {
       customise: (req) => req.query({ rowVersion }),
     });
+
+    // a version that starts later can be taken back
+    await as(A.auth, request(app).put(`${API}${screen}/layouts/draft`)).send(await draft(null));
+    const later = await post(`${screen}/layouts/draft/publish`, {
+      rowVersion: await draftRowVersion(),
+      effectiveFrom: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10),
+    });
+    const inUse = ids.layoutId;
+    ids.layoutId = later.id;
+    await write('post', '/screens/{id}/layouts/{layoutId}/unschedule', { rowVersion: later.rowVersion });
+    ids.layoutId = inUse;
 
     const icon = '/masters/seat-categories/{id}/icon';
     ids['masters/seat-categories'] = (

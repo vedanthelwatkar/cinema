@@ -4,6 +4,7 @@ import { SeatCategoryIcon } from './SeatCategoryIcon';
 // Every master screen is described here and talks to the server only through the generated
 // client (src/api/generated). The list/drawer page (MasterListPage) is the same for all.
 import * as api from '../api/generated/backoffice';
+import { enumOptions } from '../lib/labels';
 import type { FieldDef, FieldGroup, Option, RefSource } from './fields';
 
 type Res = Promise<{ data: unknown; status: number }>;
@@ -77,9 +78,17 @@ export interface Column {
   bool?: boolean;
 }
 
+export interface DrawerExtra {
+  /** the row as its own save returned it; unsaved edits in the drawer's form stay */
+  onChanged: (row: Row) => void;
+  canEdit: boolean;
+}
+
 export interface MasterResource {
   key: string;
   title: string;
+  /** permission module of its create / edit / activate calls (default Masters) */
+  module?: 'Cinemas' | 'Screens' | 'Movies';
   /** singular, for buttons and drawer titles */
   noun: string;
   api: MasterApi;
@@ -92,7 +101,7 @@ export interface MasterResource {
   /** rows that the server treats as read-only system rows */
   isSystemRow?: (row: Row) => boolean;
   /** extra panel in the edit drawer of an existing row (e.g. the seat-category icon) */
-  drawerExtra?: (row: Row, onChanged: () => void) => ReactNode;
+  drawerExtra?: (row: Row, extra: DrawerExtra) => ReactNode;
 }
 
 // ---- reference sources (dropdowns) ------------------------------------------------------------
@@ -116,66 +125,83 @@ export async function listAll<P>(list: Lister<P>, params: ListParams = {}): Prom
   return rows;
 }
 
-/** Options from a generated list call: active rows, searched by q, optionally filtered. */
+/**
+ * Options from a pair of generated calls: `list` gives active rows, searched by q; `get` names a
+ * chosen row the list didn't return (inactive, or past the first page).
+ */
 export function refFrom<P>(
   list: Lister<P>,
-  label = (r: Row) => String(r.name),
-  dependsOn?: RefSource['dependsOn'],
+  get: (id: number) => Promise<{ data: unknown }>,
+  opts: {
+    label?: (r: Row) => string;
+    dependsOn?: RefSource['dependsOn'];
+    /** fixed list filter, e.g. one cinema's screens */
+    filter?: ListParams;
+  } = {},
 ): RefSource {
+  const { label = (r: Row) => String(r.name), dependsOn, filter: fixed } = opts;
+  const marked = (r: Row): Option => ({
+    value: r.id,
+    label: r.isActive === false ? `${label(r)} (inactive)` : label(r),
+  });
   return {
     dependsOn,
-    async all() {
-      return (await listAll(list)).map((r): Option => ({
-        value: r.id,
-        label: r.isActive === false ? `${label(r)} (inactive)` : label(r),
-      }));
-    },
+    all: async () => (await listAll(list, fixed)).map(marked),
+    get: async (id) => marked((await get(id)).data as Row),
     async load(q, filter) {
-      const params: ListParams = { pageSize: 100, isActive: true, ...(q ? { q } : {}), ...filter };
+      const params: ListParams = {
+        pageSize: 100,
+        isActive: true,
+        ...(q ? { q } : {}),
+        ...filter,
+        ...fixed,
+      };
       const res = await list(params as P);
       return ((res.data as Page).items ?? []).map((r): Option => ({ value: r.id, label: label(r) }));
     },
   };
 }
 
-export const refs = {
-  state: refFrom(api.listStates),
-  city: refFrom(api.listCities, (r) => String(r.name), { field: 'stateId', param: 'stateId' }),
-  regCity: refFrom(api.listCities, (r) => String(r.name), {
-    field: 'regStateId',
-    param: 'stateId',
-  }),
-  commCity: refFrom(api.listCities, (r) => String(r.name), {
-    field: 'commStateId',
-    param: 'stateId',
-  }),
-  currency: refFrom(api.listCurrencies, (r) => `${String(r.code)} — ${String(r.name)}`),
-  timeZone: refFrom(api.listTimeZones, (r) => String(r.ianaName)),
-  company: refFrom(api.listCompanies),
-  brand: refFrom(api.listBrands, (r) => String(r.name), { field: 'companyId', param: 'companyId' }),
-  cinemaType: refFrom(api.listCinemaTypes),
-  cinemaTier: refFrom(api.listCinemaTiers),
-  cinemaRating: refFrom(api.listCinemaRatings),
-  projectionType: refFrom(api.listProjectionTypes),
-  filmIndustry: refFrom(api.listFilmIndustries),
-  area: refFrom(api.listAreas),
-  region: refFrom(api.listRegions),
-  territory: refFrom(api.listTerritories),
-  cinema: refFrom(api.listCinemas, (r) => `${String(r.code)} — ${String(r.name)}`),
-  censorRating: refFrom(api.listCensorRatings, (r) => `${String(r.code)} — ${String(r.name)}`),
-  person: refFrom(api.listPeople),
-  distributor: refFrom(api.listDistributors),
-  filmTerritory: refFrom(api.listFilmTerritories),
-};
+const codeAndName = (r: Row) => `${String(r.code)} — ${String(r.name)}`;
+const cityOf = (field: string) =>
+  refFrom(api.listCities, api.getCity, { dependsOn: { field, param: 'stateId' } });
 
-const opts = (o: Record<string, string>): Option[] =>
-  Object.values(o).map((v) => ({
-    value: v,
-    label: v
-      .replace(/_/g, ' ')
-      .toLowerCase()
-      .replace(/^\w/, (c) => c.toUpperCase()),
-  }));
+export const refs = {
+  state: refFrom(api.listStates, api.getState),
+  /** any city; `city` / `regCity` / `commCity` follow the state chosen on the same form */
+  anyCity: refFrom(api.listCities, api.getCity),
+  city: cityOf('stateId'),
+  regCity: cityOf('regStateId'),
+  commCity: cityOf('commStateId'),
+  currency: refFrom(api.listCurrencies, api.getCurrency, { label: codeAndName }),
+  timeZone: refFrom(api.listTimeZones, api.getTimeZone, { label: (r) => String(r.ianaName) }),
+  company: refFrom(api.listCompanies, api.getCompany),
+  brand: refFrom(api.listBrands, api.getBrand, {
+    dependsOn: { field: 'companyId', param: 'companyId' },
+  }),
+  cinemaType: refFrom(api.listCinemaTypes, api.getCinemaType),
+  cinemaTier: refFrom(api.listCinemaTiers, api.getCinemaTier),
+  cinemaRating: refFrom(api.listCinemaRatings, api.getCinemaRating),
+  projectionType: refFrom(api.listProjectionTypes, api.getProjectionType),
+  filmIndustry: refFrom(api.listFilmIndustries, api.getFilmIndustry),
+  area: refFrom(api.listAreas, api.getArea),
+  region: refFrom(api.listRegions, api.getRegion),
+  territory: refFrom(api.listTerritories, api.getTerritory),
+  cinema: refFrom(api.listCinemas, api.getCinema, { label: codeAndName }),
+  censorRating: refFrom(api.listCensorRatings, api.getCensorRating, { label: codeAndName }),
+  person: refFrom(api.listPeople, api.getPerson),
+  distributor: refFrom(api.listDistributors, api.getDistributor),
+  filmTerritory: refFrom(api.listFilmTerritories, api.getFilmTerritory),
+  seatCategory: refFrom(api.listSeatCategories, api.getSeatCategory),
+  /** online channels only: seat rules are about online sales (the server refuses others) */
+  onlineChannel: refFrom(api.listSalesChannels, api.getSalesChannel, {
+    filter: { channelType: 'ONLINE' },
+  }),
+  language: refFrom(api.listLanguages, api.getLanguage),
+  movie: refFrom(api.listMovies, api.getMovie, {
+    label: (r) => `${String(r.code)} — ${String(r.title)}`,
+  }),
+};
 
 // ---- simple tenant masters --------------------------------------------------------------------
 
@@ -213,7 +239,7 @@ const cityField: FieldDef = {
   name: 'cityId',
   label: 'City',
   kind: 'ref',
-  ref: refFrom(api.listCities),
+  ref: refs.anyCity,
 };
 const stateField: FieldDef = { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state };
 const channel = (name: string): FieldDef => ({
@@ -221,7 +247,7 @@ const channel = (name: string): FieldDef => ({
   label: 'Type',
   kind: 'select',
   required: true,
-  options: opts(api.SalesChannelInputChannelType),
+  options: enumOptions(api.SalesChannelInputChannelType),
 });
 
 export const SIMPLE_MASTERS: MasterResource[] = [
@@ -368,12 +394,12 @@ export const SIMPLE_MASTERS: MasterResource[] = [
         { key: 'showOnline', title: 'Online', bool: true },
       ],
     ),
-    drawerExtra: (row, onChanged) =>
+    drawerExtra: (row, extra) =>
       createElement(SeatCategoryIcon, {
         id: row.id,
         iconSha256: row.iconSha256 as string | null | undefined,
         rowVersion: String(row.rowVersion),
-        onChanged,
+        ...extra,
       }),
   },
   {
@@ -420,7 +446,7 @@ export const COMPANY_GROUPS: FieldGroup[] = [
         label: 'Company type',
         kind: 'select',
         required: true,
-        options: opts(api.CompanyInputCompanyType),
+        options: enumOptions(api.CompanyInputCompanyType),
       },
       { name: 'incorporatedOn', label: 'Incorporated on', kind: 'date' },
       { name: 'pan', label: 'PAN', kind: 'text', required: true, placeholder: 'AAAAA9999A' },
@@ -474,7 +500,7 @@ export const COMPANIES: MasterResource = {
   ],
   groups: COMPANY_GROUPS,
   filters: [
-    { name: 'companyType', label: 'Type', kind: 'select', options: opts(api.CompanyInputCompanyType) },
+    { name: 'companyType', label: 'Type', kind: 'select', options: enumOptions(api.CompanyInputCompanyType) },
   ],
   detailPath: (id) => `/masters/companies/${id}`,
 };
@@ -587,6 +613,7 @@ export const CINEMAS: MasterResource = {
   key: 'cinemas',
   title: 'Cinemas',
   noun: 'Cinema',
+  module: 'Cinemas',
   api: crud({
     list: api.listCinemas,
     get: api.getCinema,
@@ -598,7 +625,7 @@ export const CINEMAS: MasterResource = {
   columns: [
     { key: 'code', title: 'Code' },
     { key: 'name', title: 'Name' },
-    { key: 'cityId', title: 'City', ref: refFrom(api.listCities) },
+    { key: 'cityId', title: 'City', ref: refs.anyCity },
     { key: 'companyId', title: 'Company', ref: refs.company },
   ],
   groups: CINEMA_GROUPS,
@@ -613,6 +640,7 @@ export const SCREENS: MasterResource = {
   key: 'screens',
   title: 'Screens',
   noun: 'Screen',
+  module: 'Screens',
   api: crud({
     list: api.listScreens,
     get: api.getScreen,
@@ -637,7 +665,7 @@ export const SCREENS: MasterResource = {
           label: 'Screen type',
           kind: 'select',
           required: true,
-          options: opts(api.ScreenInputScreenType),
+          options: enumOptions(api.ScreenInputScreenType),
         },
         ...nameCode,
         {
@@ -657,7 +685,7 @@ export const SCREENS: MasterResource = {
   ],
   filters: [
     { name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema },
-    { name: 'screenType', label: 'Type', kind: 'select', options: opts(api.ScreenInputScreenType) },
+    { name: 'screenType', label: 'Type', kind: 'select', options: enumOptions(api.ScreenInputScreenType) },
   ],
   detailPath: (id) => `/screens/${id}`,
 };
@@ -668,6 +696,7 @@ export const DISTRIBUTORS: MasterResource = {
   key: 'distributors',
   title: 'Distributors',
   noun: 'Distributor',
+  module: 'Movies',
   api: crud({
     list: api.listDistributors,
     get: api.getDistributor,
@@ -702,6 +731,7 @@ export const PEOPLE: MasterResource = {
   key: 'people',
   title: 'Cast & crew',
   noun: 'Person',
+  module: 'Movies',
   api: crud({
     list: api.listPeople,
     get: api.getPerson,
@@ -727,6 +757,7 @@ export const MOVIES: MasterResource = {
   key: 'movies',
   title: 'Movies',
   noun: 'Movie',
+  module: 'Movies',
   api: crud({
     list: api.listMovies,
     get: api.getMovie,
@@ -762,7 +793,7 @@ export const MOVIES: MasterResource = {
           label: 'Film type',
           kind: 'select',
           required: true,
-          options: opts(api.MovieInputFilmType),
+          options: enumOptions(api.MovieInputFilmType),
           help: 'Used by the entertainment tax (LBET) slabs',
         },
         { name: 'filmIndustryId', label: 'Film industry', kind: 'ref', ref: refs.filmIndustry },
@@ -800,7 +831,7 @@ export const MOVIES: MasterResource = {
   ],
   filters: [
     { name: 'censorRatingId', label: 'Censor', kind: 'ref', ref: refs.censorRating },
-    { name: 'filmType', label: 'Film type', kind: 'select', options: opts(api.MovieInputFilmType) },
+    { name: 'filmType', label: 'Film type', kind: 'select', options: enumOptions(api.MovieInputFilmType) },
   ],
   detailPath: (id) => `/movies/${id}`,
 };

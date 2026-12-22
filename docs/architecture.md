@@ -115,7 +115,8 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_POOL_MAX`, `DB_POOL_MIN` | per process: 15 / 2 (backoffice, inventory, reporting), 40 / 5 (booking, partner); see Capacity |
 | `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
 | `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |
-| `RATE_LIMIT_PER_IP_PER_MIN` | per process, 300 (booking 1200, partner 6000); see tenancy-and-security.md → Rate limiting (A44) |
+| `MAX_IN_FLIGHT_PER_IP` | of those, at most this many from one IP; default half of `MAX_IN_FLIGHT_REQUESTS` (D87) |
+| `RATE_LIMIT_PER_IP_PER_MIN` | per process, 300 (backoffice 3000, booking 1200, partner 6000); see tenancy-and-security.md → Rate limiting (A44) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |
 | `JWT_STAFF_PUBLIC_KEY_PATH` | every service (verify staff tokens) |
@@ -124,7 +125,9 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `JWT_ISSUER`, `ACCESS_TOKEN_TTL` (15m, 1m–60m), `REFRESH_TOKEN_TTL` (30d, 1h–90d) | bounded at boot (A2.8) |
 | `REFRESH_FAMILY_MAX_AGE` | default 90d (1d–365d, ≥ `REFRESH_TOKEN_TTL`): a login's refresh family ends this long after the login, however often it rotates |
 | `BCRYPT_COST` | default 12; must be ≥ 12 outside `NODE_ENV=test` |
-| `BCRYPT_THREADS`, `BCRYPT_MAX_QUEUE` | bcrypt worker threads (default 2) and the queue bound before 503 (default 64) |
+| `BCRYPT_THREADS`, `BCRYPT_MAX_QUEUE` | bcrypt worker threads (default 2) and the queue bound before 503 (default 64); add threads if many staff sign in at once and the server has the cores |
+| `LOGIN_FAILURES_PER_IP_PER_15MIN`, `SESSION_REQUESTS_PER_IP_PER_15MIN` | backoffice: 100 refused logins, 3000 refreshes / logouts per IP and 15 minutes (D87) |
+| `REFRESH_REUSE_GRACE_SECONDS` | default 30 (0–60, 0 = off): a just-rotated refresh token presented again is not treated as theft (D87) |
 | `ADMIN_APP_URL` | base URL of the admin app, used in password-reset and invite links; required and `https://` in production (A11) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
@@ -181,8 +184,14 @@ downloaded only through authenticated API routes); a proxy that serves the whole
 let anyone who learns a stored path fetch them. The proxy samples (week 8) and `docs/deploy.md`
 state this as a required setting.
 
+**Request bodies:** the proxy must buffer them, with a client body timeout. A request takes an
+in-flight slot before its body arrives, so without buffering slow senders hold slots;
+`MAX_IN_FLIGHT_PER_IP` only limits one address. A proxy that writes `X-Forwarded-For` as
+`address:port` (IIS ARR) is fine: the services drop the port (D87).
+
 ### Process lifecycle
-Every service starts through `@cbp/common/http/startServer`:
+Every service boots through `@cbp/common/http/bootService` (config → logger → database pools → app →
+database checks → listen) and serves through `@cbp/common/http/startServer`:
 - `requestTimeout` = `HTTP_REQUEST_TIMEOUT_MS`; `headersTimeout` = the smaller of that and 60 s;
   `keepAliveTimeout` = 65 s, above the 60 s idle timeout of nginx / IIS ARR, so the proxy
   closes idle connections first (no intermittent 502s). Proxy samples (week 8) keep their idle

@@ -146,3 +146,46 @@ describe('refresh safety (A82, A85, A7.3, A7.7)', () => {
     expect(shouldRetry(1, new TypeError('Failed to fetch'))).toBe(false);
   });
 });
+
+describe('a request that outlives its session (FE-10)', () => {
+  const unauthorised = () =>
+    new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'x' } }), { status: 401 });
+
+  test('its 401 neither signs the next user out nor repeats the request as them', async () => {
+    let answer!: (r: Response) => void;
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        urls.push(url);
+        return new Promise<Response>((r) => (answer = r));
+      }),
+    );
+    tokenStore.set('first');
+    const late = apiFetch('/api/admin/cinemas').catch((e: unknown) => e);
+    tokenStore.endSession();
+    tokenStore.set('second');
+    answer(unauthorised());
+    expect(await late).toBeInstanceOf(ApiError);
+    expect(urls).toEqual(['/api/admin/cinemas']);
+    expect(ended).not.toHaveBeenCalled();
+    expect(tokenStore.get()).toBe('second');
+  });
+
+  test("a new session does not take the previous session's refresh", async () => {
+    const answers: ((r: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => answers.push(r))),
+    );
+    const old = refreshAccessToken();
+    tokenStore.endSession();
+    const fresh = refreshAccessToken();
+    expect(answers).toHaveLength(2);
+    answers[1]!(ok({ accessToken: 'new' }));
+    expect(await fresh).toBe(true);
+    answers[0]!(ok({ accessToken: 'old' }));
+    expect(await old).toBe(false);
+    expect(tokenStore.get()).toBe('new');
+  });
+});

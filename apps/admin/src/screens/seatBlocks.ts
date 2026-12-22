@@ -1,6 +1,6 @@
 // Seat-block helpers (A84): which seats show as blocked on the map, and which days the period
 // picker offers, both independent of the browser's own time zone and of table paging.
-import type { SeatBlock } from '../api/generated/backoffice';
+import type { ScreenLayout, SeatBlock } from '../api/generated/backoffice';
 import { tryZonedToUtc } from '../lib/time';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -26,4 +26,19 @@ export function blockedCells(
 export function dayAllowed(day: string, timeZone: string, nowMs: number): boolean {
   const end = tryZonedToUtc(`${day}T23:59`, timeZone);
   return end === null || Date.parse(end) >= nowMs - DAY;
+}
+
+/**
+ * Layout versions whose seats can be blocked (in use on `today` or scheduled), oldest first; not
+ * a scheduled one that a later version replaces from its own first day (no show will use it). UX
+ * only, by calendar day: the server goes by the cinema's business day.
+ */
+export function blockableVersions(versions: ScreenLayout[], today: string): ScreenLayout[] {
+  const published = versions.filter((v) => v.status === 'PUBLISHED');
+  const replaced = (v: ScreenLayout) =>
+    (v.effectiveFrom ?? '') > today &&
+    published.some((n) => n.version > v.version && n.effectiveFrom === v.effectiveFrom);
+  return published
+    .filter((v) => (v.effectiveTo === null || v.effectiveTo >= today) && !replaced(v))
+    .sort((a, b) => (a.effectiveFrom ?? '').localeCompare(b.effectiveFrom ?? ''));
 }

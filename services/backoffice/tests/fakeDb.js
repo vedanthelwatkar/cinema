@@ -107,6 +107,9 @@ function createFakeDb(specs, opts = {}) {
         if (want[Op.gte] !== undefined && !(!isNil(have) && cmp(have) >= cmp(want[Op.gte]))) return false;
         if (want instanceof Date && !(have instanceof Date && have.getTime() === want.getTime()))
           return false;
+      } else if (typeof want === 'string' && typeof have === 'number') {
+        // a BIGINT travels as a string (SQL Server compares by value)
+        if (String(have) !== want) return false;
       } else if (want === null ? !isNil(have) : have !== want) return false;
     }
     const ors = where[Op.or];
@@ -177,8 +180,22 @@ function createFakeDb(specs, opts = {}) {
         note(name, 'findAll', opts);
         const hit = rows.filter((r) => matches(r, where) && includeOk(name, r, opts.include));
         if (order && order[0]) {
-          const [[col, dir]] = order;
-          hit.sort((a, c) => (a[col] > c[col] ? 1 : a[col] < c[col] ? -1 : 0) * (dir === 'DESC' ? -1 : 1));
+          // A literal CASE WHEN <Col> IS NULL THEN 0 ELSE 1 END sorts nulls first.
+          const keys = order.map(([col, dir]) => {
+            const nulls =
+              col instanceof Literal && /^CASE WHEN (\w+) IS NULL THEN 0 ELSE 1 END$/.exec(col.val);
+            if (col instanceof Literal && !nulls) fail(`${name}.findAll: unsupported ORDER BY ${col.val}`);
+            const val = nulls ? (r) => (isNil(r[nulls[1]]) ? 0 : 1) : (r) => r[col];
+            return [val, dir === 'DESC' ? -1 : 1];
+          });
+          const by = (a, c) => {
+            for (const [val, sign] of keys) {
+              if (val(a) > val(c)) return sign;
+              if (val(a) < val(c)) return -sign;
+            }
+            return 0;
+          };
+          hit.sort(by);
         }
         return hit.map(wrap);
       },

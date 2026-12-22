@@ -17,7 +17,7 @@ Shared conventions:
   screen that fails to render shows a message with Reload (`layout/ErrorBoundary.tsx`).
 - Auth: access token in memory, refresh token in an httpOnly cookie. Never store
   tokens in localStorage.
-- Every list: server-side pagination, filters in the URL query string.
+- Every list: server-side pagination, filters in the URL query string (`lib/listParams.ts`).
 - Errors: show `error.message` from the standard error body; log `requestId` for support.
 
 ## `apps/web` — customer booking app (PWA)
@@ -51,7 +51,22 @@ on retry so a reload never creates a second payment.
 
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
-Menu items hidden by permission (cosmetic — server enforces).
+Menu items hidden by permission (cosmetic — server enforces). Inside a screen, `useCan(module, action)`
+hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
+Each screen is its own download, loaded when first opened (`App.tsx`, `React.lazy`).
+
+**Unsaved edits (D87).** Forms mark themselves unsaved (`GuardedForm`, `lib/unsaved.ts`); leaving the
+page, closing a drawer or closing the browser tab then asks first (`layout/LeaveGuard.tsx`, which
+needs the data router in `main.tsx`). A form is locked while it saves and while a file in it uploads.
+
+**Records with tabs (D87).** `masters/useRecord.tsx` holds the record and its rowVersion; `RecordTabs`
+keeps visited tabs mounted, so typing survives a tab change.
+- Only our **own save** moves the page to a new rowVersion. A tab that loads a newer version than the
+  page knows shows one page-level banner and never adopts it: the other forms on the page still show
+  old data, and their next save would overwrite the other person's edit.
+- Reload in that banner reloads the record and every tab together.
+- A tab that couldn't load stays locked with Try again: saving its empty form would delete the list.
+
 Sign-out and an ended session (refresh refused) clear the token, cancel and clear the React
 Query cache (`src/api/queryClient.ts`) and show the sign-in page at once, before the server is
 asked, so the next person at a shared counter PC never sees the previous user's data; the next
@@ -65,7 +80,9 @@ refresh that finishes after sign-out can't bring the token back (session epoch).
 Only a refused refresh (401/403) ends the session; a dropped connection, a proxy 5xx, a body
 without a token or a refresh that takes over 15 s keeps the user signed in, and a non-JSON
 error page becomes an `ApiError` with its status (`src/api/http.ts`). A 401 for a token that
-another request already replaced retries with the new token instead of refreshing again.
+another request already replaced retries with the new token instead of refreshing again. A 401 that
+arrives after its session ended is just returned: it neither ends the next user's session nor repeats
+the request as them, and a new session never shares the old one's refresh (D87).
 Queries retry once on network or 5xx errors, never on a 4xx.
 
 Screens (follow `docs/reference/mockups/` for layout and fields):
@@ -76,23 +93,21 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   non-number is ignored, page size is capped at 100, and the search box follows Back/Forward). The
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
-  banner (a tab's Reload also hands the reloaded rowVersion to the page, so the next save of
-  any tab uses it, list tabs and movie form tabs alike; a tab's loader is memoised and the page
-  keeps the same record object when the version is unchanged, so loading a tab never re-triggers
-  itself); 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
+  banner; 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
   field (`src/api/errors.ts`). Reference pickers search the server, show a failed list as an
   error (not as "no options"), follow the form's disabled state, and clear a dependent choice
   (e.g. city) when the user picks another parent (not when a record loads). Multi-pickers
   over large lists (cinemas on a user) search the server too; list cells, list filters and
   small global-master pickers read every page (`listAll`, up to 1,000 rows) with inactive rows
-  marked, so nothing shows as `#id`. Their caches are keyed per source, not per field name.
+  marked. A chosen value outside the loaded options (inactive, or past the first page) is named with
+  one `get` by id; a list the user may not read shows `—`. Caches are keyed per source, not per field.
   Picker searches wait 300 ms after typing and share one cached request per source, search
   and filter, so a form with several pickers on one master asks once; every cell of a list
   column shares one label map.
   Staff sign-in times show in IST with the zone named. System sales channels are shown read-only-ish (the server
   decides).
 - Company (`/masters/companies/:id`) and Cinema (`/cinemas/:id`): tabbed pages
-  (`useRecord` + `TabListEditor`). The main form and each sub-resource tab (GST,
+  (`useRecord` + `RecordTabs` + `TabListEditor`). The main form and each sub-resource tab (GST,
   contacts, documents; operating hours) save on their own and share the record's
   rowVersion, updated after every save. Company documents upload as PDFs and download
   through `apiDownload` (bearer token; never a public link). Brand uses the drawer.
@@ -110,27 +125,32 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     nothing), never 1,000 DOM nodes. Measured on 1,000 seats in the unit tests: build 0.25 ms,
     drag-paint 0.08 ms, request serialisation 0.55 ms (medians; asserted < 50 ms). The
     designer shows "N seats drawn in X ms" under the canvas for an in-browser reading.
+  - The map works from the keyboard: arrows move a cell cursor, Shift stretches it, Space or Enter
+    applies the tool, and the cell is announced (D87).
   - Server 400 details `body.seats.<i>.<field>` are mapped to cells through the request's
     seat order: outlined red, listed with the seat label, explained on hover.
   - The editor works on the draft, or on a copy of the current layout that becomes a new
     draft (`rowVersion: null`) on first save. Publish needs a saved, unchanged draft and
-    reloads the screen (capacity and rowVersion change). Older versions open read-only.
-- Seat blocks (calendar range), online seat rules: blocks pick seats on the current
-  layout's map, a range in the **cinema's** time zone (`lib/time.ts` converts to UTC),
+    reloads the screen (capacity and rowVersion change); with unsaved edits elsewhere on the page the
+    banner asks first. The latest version can be taken back while it hasn't started. The grid size is
+    applied on leaving the field, not per digit. Older versions open read-only.
+- Seat blocks (calendar range), online seat rules: blocks pick seats on the map of a
+  layout version in use or scheduled (default: the one in use today), a range in the **cinema's** time zone (`lib/time.ts` converts to UTC),
   reason and note; every active block is hatched on the map (loaded on its own, not from the
-  table's page), and the days offered follow the cinema's zone; release and per-seat history. Online rules
+  table's page), and the days offered follow the cinema's zone; release one or several at once,
+  and per-seat history. Online rules
   use `TabListEditor`; the channel list offers ONLINE channels only (server enforces).
 - Users (`/users`): list with search / status / role filters in the URL; drawer with
   Details, Roles (assignable roles; held roles the caller can't change shown locked) and
-  Cinemas tabs, activate/deactivate and password reset. Your own record is locked in the
-  UI (the server refuses self changes). Roles (`/roles`): permission grid
+  Cinemas tabs, activate/deactivate and password reset. Each part saves on its own and
+  the answer resets only that part. Your own record is locked in the UI (the server refuses self changes). Roles (`/roles`): permission grid
   (module × read/edit/delete); system roles read-only; cells the caller lacks are greyed.
   The module list is type-checked against the generated request type.
 - Movies (built, `src/movies/`): `/movies` list (search, censor / film type filters),
   `/movies/:id` tabs — Details, Languages & formats, Cast & crew, Distributors & share,
   Media, Sales channels, Cinema intervals — each saved on its own with the movie's
   rowVersion (`TabListEditor` for row lists, `MovieTabForm` for the others; both send the
-  whole tab and show the stale-write banner). Weekly shares are typed as `week=percent`
+  whole tab). Weekly shares are typed as `week=percent`
   pairs and sent as basis points (`distributorShares.ts`, format only: an entry that isn't
   `week=percent` with up to two decimals is a field error, and basis points come from the
   digits, not a float multiply). Poster/banner use

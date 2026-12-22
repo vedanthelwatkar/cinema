@@ -2,7 +2,8 @@
 // Seat blocks (BROKEN / HOUSE / VIP) and seat status history (docs/backoffice.md → Screens &
 // seat layout; mockup ScreenCategory_Layout 9–10, D42).
 //   GET  /screens/:id/seat-blocks                 paginated, filter active / seatId
-//   POST /screens/:id/seat-blocks                 block 1..1000 seats of the CURRENT layout
+//   POST /screens/:id/seat-blocks                 block 1..1000 seats of a layout in use or scheduled
+//   POST /screens/:id/seat-blocks/release         release 1..1000 blocks, all or none
 //   POST /screens/:id/seat-blocks/:blockId/release
 //   GET  /screens/:id/seats/:seatId/history       paginated SeatStatusHistory
 // Every block and release writes SeatStatusHistory in the same transaction. Blocks for many
@@ -14,7 +15,7 @@
 // (listing them) and to flip affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE.
 // Neither table exists yet; see the TODOs below and the test.todos in screens.routes.test.js.
 const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
-const { isoOrNull } = require('@cbp/common/time');
+const { isoOrNull, isoDay } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { BLOCK_SORT } = require('../validators/screens.validators');
@@ -35,9 +36,17 @@ const BLOCK_ATTRS = [
 
 // A53: up to 1000 seat ids go in as ONE JSON parameter (OPENJSON), not an IN list of up to 1000
 // parameters: one cached plan whatever the count, and far from the 2100-parameter limit.
-// Seats of the current layout only; UPDLOCK serialises blocks of the same seats.
-const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
-WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId
+// Seats of any published version still in use or scheduled (D87: the latest published version may
+// start in the future, while today's shows use the one before it), with that version's first and
+// last date. Not a scheduled version replaced from its own start date: no show will ever use it.
+// UPDLOCK on the seats serialises blocks of the same seats.
+const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label, l.EffectiveFromDate, l.EffectiveToDate FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
+JOIN dbo.ScreenLayout l ON l.TenantId = s.TenantId AND l.Id = s.ScreenLayoutId
+WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId
+  AND l.Status = 'PUBLISHED' AND (l.EffectiveToDate IS NULL OR l.EffectiveToDate >= :today)
+  AND NOT (l.EffectiveFromDate > :today AND EXISTS (
+    SELECT 1 FROM dbo.ScreenLayout n WHERE n.TenantId = l.TenantId AND n.ScreenId = l.ScreenId
+      AND n.Status = 'PUBLISHED' AND n.Version > l.Version AND n.EffectiveFromDate = l.EffectiveFromDate))
   AND s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds));`;
 
 // Overlap with an unreleased block: existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
@@ -55,6 +64,22 @@ SELECT :tenantId, :screenId, j.SeatId, :reason, :fromUtc, :toUtc, :note, :userId
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, Note, ByUserId)
 SELECT :tenantId, :screenId, i.SeatId, i.Id, 'AVAILABLE', 'BLOCKED', :reason, :note, :userId FROM @ins AS i;
 SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
+
+// Compare-and-set in one statement, as release() does for one block; the history rows in the same.
+const RELEASE_BLOCKS_SQL = `DECLARE @done TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL, Reason VARCHAR(20) NOT NULL);
+UPDATE b SET ReleasedAtUtc = SYSUTCDATETIME(), ReleasedBy = :userId
+OUTPUT INSERTED.Id, INSERTED.SeatId, INSERTED.Reason INTO @done
+  FROM dbo.SeatBlock b
+ WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL
+   AND (b.ToUtc IS NULL OR b.ToUtc > SYSUTCDATETIME())
+   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));
+INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, ByUserId)
+SELECT :tenantId, :screenId, d.SeatId, d.Id, 'BLOCKED', 'AVAILABLE', d.Reason, :userId FROM @done AS d;
+SELECT Id FROM @done;`;
+const BLOCK_LABELS_SQL = `SELECT s.Label FROM dbo.SeatBlock b
+  JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
+ WHERE b.TenantId = :tenantId AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds))
+ ORDER BY s.Label;`;
 
 // A block may start a little in the past (the seat broke this morning), never long ago.
 const MAX_BACKDATE_MS = 24 * 60 * 60 * 1000;
@@ -74,8 +99,11 @@ function blockDto(r, label) {
   };
 }
 
-/** @param {ReturnType<import('../masters/createMasterService').createMasterService>} screens */
-function createSeatBlocks(screens) {
+/**
+ * @param {ReturnType<import('../masters/createMasterService').createMasterService>} screens
+ * @param {{ businessDates: Function }} layouts from createScreenLayouts
+ */
+function createSeatBlocks(screens, { businessDates }) {
   const m = () => getModels();
 
   async function labelsOf(ctx, seatIds) {
@@ -141,9 +169,10 @@ function createSeatBlocks(screens) {
         throw new ConflictError(CODES.CONFLICT, 'Publish a seat layout for this screen first.', {
           reason: 'NO_LAYOUT',
         });
+      const dateOf = await businessDates(ctx, screenId);
       const seatIdsJson = JSON.stringify(input.seatIds);
       const seats = await getSequelize().query(BLOCK_SEATS_SQL, {
-        replacements: { tenantId: ctx.tenantId, screenId, layoutId: current.Id, seatIds: seatIdsJson },
+        replacements: { tenantId: ctx.tenantId, screenId, today: dateOf(new Date()), seatIds: seatIdsJson },
         type: QueryTypes.SELECT,
       });
       const found = new Map(seats.map((s) => [Number(s.Id), s.Label]));
@@ -153,10 +182,37 @@ function createSeatBlocks(screens) {
         .slice(0, 100)
         .map(([, i]) => ({
           path: `body.seatIds.${i}`,
-          message: "is not a seat of this screen's current layout",
+          message: "is not a seat of this screen's current or scheduled layout",
           type: 'ref.invalid',
         }));
       if (missing.length) throw new ValidationError('Request validation failed.', missing);
+      // The same rule as publishing over a block: it may not run on after its layout ends.
+      const lastDate = seats
+        .map((s) => isoDay(s.EffectiveToDate))
+        .filter(Boolean)
+        .sort()[0];
+      if (lastDate && (!toUtc || dateOf(new Date(toUtc.getTime() - 1)) > lastDate))
+        throw new ValidationError('Request validation failed.', [
+          {
+            path: 'body.toUtc',
+            message: `must end with this layout, whose last day is ${lastDate}; block the seats of the next layout separately`,
+            type: 'date.max',
+          },
+        ]);
+      // Nor end before it starts: it would block nothing, yet stop the version from being taken back.
+      const firstDate = seats
+        .map((s) => isoDay(s.EffectiveFromDate))
+        .filter(Boolean)
+        .sort()
+        .at(-1);
+      if (firstDate && toUtc && dateOf(new Date(toUtc.getTime() - 1)) < firstDate)
+        throw new ValidationError('Request validation failed.', [
+          {
+            path: 'body.toUtc',
+            message: `must reach this layout's first day, ${firstDate}; block the seats of the layout in use before it separately`,
+            type: 'date.min',
+          },
+        ]);
 
       const clashes = await getSequelize().query(BLOCK_CLASHES_SQL, {
         replacements: {
@@ -303,6 +359,44 @@ function createSeatBlocks(screens) {
     });
   }
 
+  /** D87: release many blocks at once (a row of seats, a whole hall): all of them or none. */
+  async function releaseMany(ctx, screenId, { blockIds }) {
+    return withTransaction(ctx, async () => {
+      await screens.findById(ctx, screenId, ['Id']);
+      const ids = JSON.stringify(blockIds);
+      const released = await getSequelize().query(RELEASE_BLOCKS_SQL, {
+        replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids, userId: ctx.userId },
+        type: QueryTypes.SELECT,
+      });
+      if (released.length !== blockIds.length) {
+        const done = new Set(released.map((r) => Number(r.Id)));
+        const rows = await m().SeatBlock.findAll({
+          where: withTenant(ctx, { ScreenId: screenId, Id: { [Op.in]: blockIds } }),
+          attributes: ['Id'],
+        });
+        const known = new Set(rows.map((r) => Number(r.Id)));
+        if (blockIds.some((id) => !known.has(id))) throw new NotFoundError();
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Some of these blocks were already released or have ended. Reload and try again.',
+          { reason: 'RELEASED', blockIds: blockIds.filter((id) => !done.has(id)).slice(0, 100) },
+        );
+      }
+      // TODO(Week 4, ShowSeat): BLOCKED → AVAILABLE for future shows these blocks covered.
+      const labels = await getSequelize().query(BLOCK_LABELS_SQL, {
+        replacements: { tenantId: ctx.tenantId, blockIds: ids },
+        type: QueryTypes.SELECT,
+      });
+      await audit(ctx, {
+        action: 'SEATS_UNBLOCKED',
+        entity: 'Screen',
+        entityId: screenId,
+        before: { blockIds, seats: labels.map((l) => l.Label) },
+      });
+      return { released: released.length };
+    });
+  }
+
   async function history(ctx, screenId, seatId, query) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
@@ -328,9 +422,21 @@ function createSeatBlocks(screens) {
       });
       const rows = found.slice(0, pageSize);
       const last = rows.at(-1);
+      // The block's period: a scheduled block is recorded when it is made, not when it starts, and
+      // one that ran out has no release row.
+      const blockIds = [...new Set(rows.map((r) => r.SeatBlockId).filter(Boolean))];
+      const periods = blockIds.length
+        ? await m().SeatBlock.findAll({
+            where: withTenant(ctx, { Id: { [Op.in]: blockIds } }),
+            attributes: ['Id', 'FromUtc', 'ToUtc'],
+          })
+        : [];
+      const periodOf = new Map(periods.map((b) => [Number(b.Id), b]));
       return {
         items: rows.map((r) => ({
           id: Number(r.Id),
+          blockFromUtc: isoOrNull(periodOf.get(Number(r.SeatBlockId))?.FromUtc),
+          blockToUtc: isoOrNull(periodOf.get(Number(r.SeatBlockId))?.ToUtc),
           seatId: Number(seatId),
           seatLabel: seat.Label,
           seatBlockId: r.SeatBlockId ? Number(r.SeatBlockId) : null,
@@ -347,7 +453,14 @@ function createSeatBlocks(screens) {
     });
   }
 
-  return { list, create, release, history };
+  return { list, create, release, releaseMany, history };
 }
 
-module.exports = { createSeatBlocks, INSERT_BLOCKS_SQL, BLOCK_SEATS_SQL, BLOCK_CLASHES_SQL };
+module.exports = {
+  createSeatBlocks,
+  RELEASE_BLOCKS_SQL,
+  BLOCK_LABELS_SQL,
+  INSERT_BLOCKS_SQL,
+  BLOCK_SEATS_SQL,
+  BLOCK_CLASHES_SQL,
+};

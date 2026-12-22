@@ -7,10 +7,9 @@
 const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
-
-const rvOf = (row) => Buffer.from(row.RowVersion).toString('base64');
-const isoDay = (v) =>
-  v === null || v === undefined ? null : String(v instanceof Date ? v.toISOString() : v).slice(0, 10);
+const { isoDay } = require('@cbp/common/time');
+const { LAYOUT_STATUS } = require('@cbp/common/constants');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 // ISO weekday 1 (Monday) … 7 (Sunday) ↔ bit 0 … bit 6 of DaysOfWeek.
 const toMask = (days) => days.reduce((m, d) => m | (1 << (d - 1)), 0);
@@ -85,7 +84,7 @@ function createCinemaSeatRules(master) {
   function getChannelRules(ctx, cinemaId) {
     return master.read(ctx, async () => {
       const cinema = await master.findById(ctx, cinemaId, ['Id', 'RowVersion']);
-      return { items: await loadChannel(ctx, cinemaId), rowVersion: rvOf(cinema) };
+      return { items: await loadChannel(ctx, cinemaId), rowVersion: rowVersionB64(cinema) };
     });
   }
 
@@ -106,29 +105,43 @@ function createCinemaSeatRules(master) {
           details.push(detail(i, 'seatCategoryId', 'does not exist or is inactive', 'ref.invalid'));
       });
     }
-    // Seat labels: must name a seat of that screen in some layout version (one query).
+    // Seat labels added by this save must name a seat of a published layout still in use or
+    // scheduled (a label only in a draft may never exist); ones already in the list may stay.
+    // No lock: a published version's seats never change.
     // Only on screens that passed the check above: a screen outside this cinema (maybe outside
     // the user's scope) must not reveal which seat labels it has.
     const badScreen = new Set(details.map((d) => d.path));
+    const hadSeat = new Set(before.map((b) => `${b.screenId}|${b.seatLabel}`));
     const seatItems = items.filter(
-      (it, i) => it.seatLabel !== null && !badScreen.has(`body.items.${i}.screenId`),
+      (it, i) =>
+        it.seatLabel !== null &&
+        !badScreen.has(`body.items.${i}.screenId`) &&
+        !hadSeat.has(`${it.screenId}|${it.seatLabel}`),
     );
     if (seatItems.length) {
-      const seats = await m().Seat.findAll({
+      const layouts = await m().ScreenLayout.findAll({
         where: withTenant(ctx, {
           ScreenId: { [Op.in]: [...new Set(seatItems.map((s) => s.screenId))] },
+          Status: LAYOUT_STATUS.PUBLISHED,
+          // one day of slack: the last date is cinema-local
+          [Op.or]: [
+            { EffectiveToDate: null },
+            { EffectiveToDate: { [Op.gte]: isoDay(new Date(Date.now() - 86400000)) } },
+          ],
+        }),
+        attributes: ['Id'],
+      });
+      const seats = await m().Seat.findAll({
+        where: withTenant(ctx, {
+          ScreenLayoutId: { [Op.in]: layouts.map((l) => l.Id).concat(-1) },
           Label: { [Op.in]: [...new Set(seatItems.map((s) => s.seatLabel))] },
         }),
         attributes: ['ScreenId', 'Label'],
-        ...LOCK.HOLD,
       });
       const known = new Set(seats.map((s) => `${s.ScreenId}|${s.Label}`));
+      const checked = new Set(seatItems);
       items.forEach((it, i) => {
-        if (
-          it.seatLabel !== null &&
-          !badScreen.has(`body.items.${i}.screenId`) &&
-          !known.has(`${it.screenId}|${it.seatLabel}`)
-        )
+        if (checked.has(it) && !known.has(`${it.screenId}|${it.seatLabel}`))
           details.push(detail(i, 'seatLabel', 'is not a seat of that screen', 'ref.invalid'));
       });
     }
@@ -182,7 +195,7 @@ function createCinemaSeatRules(master) {
   function getReleaseRules(ctx, cinemaId) {
     return master.read(ctx, async () => {
       const cinema = await master.findById(ctx, cinemaId, ['Id', 'RowVersion']);
-      return { items: await loadRelease(ctx, cinemaId), rowVersion: rvOf(cinema) };
+      return { items: await loadRelease(ctx, cinemaId), rowVersion: rowVersionB64(cinema) };
     });
   }
 

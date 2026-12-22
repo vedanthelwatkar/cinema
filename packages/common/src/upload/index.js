@@ -11,7 +11,7 @@ const path = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const multer = require('multer');
 const sharp = require('sharp');
-const { AppError, ValidationError, NotFoundError, CODES } = require('../errors');
+const { AppError, ServiceBusyError, ValidationError, NotFoundError, CODES } = require('../errors');
 const { MODULES, ACTIONS, UPLOAD_ENTITIES } = require('../constants');
 
 const VARIANTS = Object.freeze({ thumb: 200, md: 600, lg: 1200 });
@@ -30,7 +30,7 @@ function createGate(max, waitMs) {
   let active = 0;
   const queue = [];
   const busy = () =>
-    new AppError(503, CODES.SERVICE_BUSY, 'Too many images are being processed. Try again shortly.');
+    new ServiceBusyError('Too many images are being processed. Try again shortly.', { reason: 'ENCODING' });
   async function acquire() {
     if (active < max) {
       active += 1;
@@ -148,10 +148,18 @@ function assertOwnUploadPath(ctx, rel, entity) {
 }
 
 function uploadMiddleware(maxMb) {
-  return multer({
+  const single = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: maxMb * 1024 * 1024, files: 1, fields: 0, parts: 1, headerPairs: 50 },
   }).single('file');
+  // Nothing here touches the disk or the database, so any other error is a body the parser could
+  // not read (no boundary, cut off): the client's 400, not our 500.
+  return (req, res, next) =>
+    single(req, res, (err) => {
+      if (err && !(err instanceof multer.MulterError))
+        return next(new AppError(400, CODES.VALIDATION_ERROR, 'Invalid upload.'));
+      return next(err);
+    });
 }
 
 async function writeExclusive(abs, data) {
@@ -199,17 +207,20 @@ async function encodeIcon(buffer) {
     throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'Upload a JPEG, PNG or WebP image.');
   let out;
   try {
-    out = await sharp(buffer, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS })
-      .rotate()
-      .resize({
-        width: ICON_SIZE,
-        height: ICON_SIZE,
-        fit: 'contain',
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
-      })
-      .webp({ quality: 90 })
-      .toBuffer();
-  } catch {
+    out = await encodeGate.run(() =>
+      sharp(buffer, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS })
+        .rotate()
+        .resize({
+          width: ICON_SIZE,
+          height: ICON_SIZE,
+          fit: 'contain',
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
+        .webp({ quality: 90 })
+        .toBuffer(),
+    );
+  } catch (err) {
+    if (err instanceof ServiceBusyError) throw err;
     throw new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'The file is not a readable image.');
   }
   if (out.length > ICON_MAX_BYTES)

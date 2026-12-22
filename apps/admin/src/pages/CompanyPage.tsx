@@ -1,10 +1,11 @@
 // Company record (mockups Company1/2): main details, then GST / Contacts / Documents tabs, each
 // saved on its own (one transaction per tab on the server) with the shared rowVersion.
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { App as AntApp, Button, Form, Tabs, Upload } from 'antd';
+import { App as AntApp, Button, Form, Upload } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import type { FormInstance } from 'antd';
+import type { RecordTab } from './RecordShell';
 import * as api from '../api/generated/backoffice';
 import type {
   CompanyContactsInputItemsItem,
@@ -14,16 +15,14 @@ import type {
 import { apiDownload } from '../api/http';
 import { describeError } from '../api/errors';
 import { saveBlob } from '../lib/saveBlob';
-import { FieldsGrid } from '../masters/fields';
-import type { FieldDef, Option } from '../masters/fields';
+import { enumOptions } from '../lib/labels';
+import { useUploadTracker } from '../lib/GuardedForm';
+import type { FieldDef } from '../masters/fields';
 import { COMPANIES, refs } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
-import { RecordShell } from './RecordShell';
-
-const enumOptions = (o: Record<string, string>): Option[] =>
-  Object.values(o).map((v) => ({ value: v, label: v }));
+import { RecordShell, RecordTabs } from './RecordShell';
 
 const GST_FIELDS: FieldDef[] = [
   { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true, span: 5 },
@@ -68,6 +67,7 @@ type Doc = CompanyDocumentsInputItemsItem & { id?: number };
 /** Upload a PDF into a document row: sets the row's filePath and (if blank) its fileName. */
 function DocumentFile({ form, index, companyId }: { form: FormInstance; index: number; companyId: number }) {
   const { message } = AntApp.useApp();
+  const track = useUploadTracker();
   return (
     <Form.Item noStyle shouldUpdate>
       {() => {
@@ -78,7 +78,7 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
               accept="application/pdf"
               showUploadList={false}
               customRequest={({ file, onSuccess, onError }) => {
-                api
+                const upload = api
                   .postApiAdminUploadsEntity('company-document', { file: file as Blob })
                   .then((res) => {
                     const body = res.data as { paths: { document?: string } };
@@ -92,12 +92,14 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
                     void message.error(describeError(e));
                     onError?.(e as Error);
                   });
+                track(upload);
               }}
             >
               <Button icon={<UploadOutlined />}>{doc?.filePath ? 'Replace' : 'Upload PDF'}</Button>
             </Upload>
             {doc?.id && (
               <Button
+                disabled={false}
                 icon={<DownloadOutlined />}
                 aria-label="Download"
                 onClick={() =>
@@ -122,25 +124,14 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
   );
 }
 
+const NEW_COMPANY = { commSameAsRegistered: true };
+
 export function CompanyPage() {
   const { id: idParam } = useParams();
   const id = idParam && idParam !== 'new' ? Number(idParam) : null;
   const navigate = useNavigate();
-  const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const rec = useRecord(COMPANIES, id, form);
-  const [stale, setStale] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    const out = await rec.save().finally(() => setSaving(false));
-    setStale(out.stale);
-    if (out.ok) {
-      void message.success('Company saved');
-      if (id === null && out.row) void navigate(`/masters/companies/${out.row.id}`, { replace: true });
-    } else if (out.error) void message.error(describeError(out.error));
-  };
 
   const loadGst = useCallback(
     async () => (await api.getCompanyGst(id!)).data as TabData<CompanyGstInputItemsItem>,
@@ -153,21 +144,10 @@ export function CompanyPage() {
   const loadDocs = useCallback(async () => (await api.getCompanyDocuments(id!)).data as TabData<Doc>, [id]);
 
   const row = rec.row;
-  const rv = row?.rowVersion ?? '';
-  const main = (
-    <Form form={form} layout="vertical" initialValues={{ commSameAsRegistered: true }}>
-      <FieldsGrid groups={COMPANIES.groups} />
-      <Button type="primary" loading={saving} onClick={() => void save()}>
-        Save
-      </Button>
-    </Form>
-  );
-
-  const tabs =
+  const tabs: RecordTab[] =
     id === null || !row
-      ? [{ key: 'main', label: 'Company', children: main }]
+      ? []
       : [
-          { key: 'main', label: 'Company', children: main },
           {
             key: 'gst',
             label: 'GST',
@@ -177,8 +157,7 @@ export function CompanyPage() {
                 save={async (body) =>
                   (await api.replaceCompanyGst(id, body)).data as TabData<CompanyGstInputItemsItem>
                 }
-                rowVersion={rv}
-                onSaved={rec.bumpRowVersion}
+                record={rec.link}
                 fields={GST_FIELDS}
                 newItem={() => ({ isActive: true, registrationType: 'REGULAR' })}
                 max={40}
@@ -195,8 +174,7 @@ export function CompanyPage() {
                 save={async (body) =>
                   (await api.replaceCompanyContacts(id, body)).data as TabData<CompanyContactsInputItemsItem>
                 }
-                rowVersion={rv}
-                onSaved={rec.bumpRowVersion}
+                record={rec.link}
                 fields={CONTACT_FIELDS}
                 newItem={() => ({ isPrimary: false })}
                 max={20}
@@ -211,8 +189,7 @@ export function CompanyPage() {
               <TabListEditor<Doc>
                 load={loadDocs}
                 save={async (body) => (await api.replaceCompanyDocuments(id, body)).data as TabData<Doc>}
-                rowVersion={rv}
-                onSaved={rec.bumpRowVersion}
+                record={rec.link}
                 fields={DOCUMENT_FIELDS}
                 newItem={() => ({ isActive: true, documentType: 'OTHER' })}
                 max={30}
@@ -238,14 +215,15 @@ export function CompanyPage() {
       isActive={row?.isActive}
       loading={rec.loading}
       loadError={rec.loadError}
-      stale={stale}
-      onReload={() => {
-        setStale(false);
-        void rec.load();
-      }}
+      stale={rec.stale}
+      onReload={() => void rec.reload()}
       onBack={() => void navigate('/masters/companies')}
     >
-      <Tabs items={tabs} destroyOnHidden={false} />
+      <RecordTabs
+        main={{ key: 'main', label: 'Company', children: rec.mainForm(NEW_COMPANY) }}
+        tabs={tabs}
+        generation={rec.generation}
+      />
     </RecordShell>
   );
 }

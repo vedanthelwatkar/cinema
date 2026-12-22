@@ -104,7 +104,7 @@ async function main() {
   );
   const indexRows = await q(`
     SELECT i.object_id AS id, i.index_id AS ix, i.name, i.type_desc AS kind, i.is_unique, i.is_primary_key AS pk,
-           i.is_unique_constraint AS uq, i.filter_definition AS filter,
+           i.is_unique_constraint AS uq, i.filter_definition AS filter, CAST(i.optimize_for_sequential_key AS INT) AS seqkey,
            c.name AS col, ic.key_ordinal AS ko, ic.is_descending_key AS descending, ic.is_included_column AS included,
            ic.index_column_id AS ico, kc.is_system_named AS sysnamed
       FROM sys.indexes i
@@ -171,6 +171,7 @@ async function main() {
   const appTables = tables.filter((t) => t.tbl !== 'SequelizeMeta');
 
   // ── db/backup/schema.sql ──────────────────────────────────────────────────────────────
+  const SEQ = ' WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)';
   const out = [];
   const go = () => out.push('GO', '');
   out.push(
@@ -200,11 +201,16 @@ async function main() {
     );
     go();
   }
-  for (const m of modules) {
-    // No comment line in front: SQL Server stores it as part of the module text.
-    out.push(m.definition.trim());
-    go();
-  }
+  // Functions first (constraints and the RLS policy use them); triggers after their tables.
+  const isTrigger = (m) => m.kind === 'SQL_TRIGGER';
+  const pushModules = (list) => {
+    for (const m of list) {
+      // No comment line in front: SQL Server stores it as part of the module text.
+      out.push(m.definition.trim());
+      go();
+    }
+  };
+  pushModules(modules.filter((m) => !isTrigger(m)));
   for (const t of tables) {
     const cols = columns.get(t.id) || [];
     const lines = cols.map((c) => {
@@ -220,7 +226,9 @@ async function main() {
       if (!x.pk && !x.uq) continue;
       const keys = x.keys.map((k) => `${br(k.col)}${k.desc ? ' DESC' : ''}`).join(', ');
       const name = named(x.name, x.sysnamed).trimStart();
-      lines.push(`  ${name ? `${name} ` : ''}${x.pk ? 'PRIMARY KEY' : 'UNIQUE'} ${x.kind} (${keys})`);
+      lines.push(
+        `  ${name ? `${name} ` : ''}${x.pk ? 'PRIMARY KEY' : 'UNIQUE'} ${x.kind} (${keys})${x.seqkey ? SEQ : ''}`,
+      );
     }
     out.push(`CREATE TABLE ${full(t.sch, t.tbl)} (`, lines.join(',\n'), ');');
     for (const x of indexesByTable.get(t.id) || []) {
@@ -230,6 +238,7 @@ async function main() {
       if (x.includes.length) s += ` INCLUDE (${x.includes.map(br).join(', ')})`;
       // eslint-disable-next-line no-restricted-syntax -- DDL text written to db/backup/schema.sql, never executed here
       if (x.filter) s += ` WHERE ${x.filter}`;
+      if (x.seqkey) s += SEQ;
       out.push(`${s};`);
     }
     for (const c of checks.get(t.id) || [])
@@ -244,6 +253,7 @@ async function main() {
     out.push(`${s};`);
   }
   go();
+  pushModules(modules.filter(isTrigger));
   for (const p of policies) {
     const preds = predicates
       .filter((x) => x.psch === p.sch && x.policy === p.name)

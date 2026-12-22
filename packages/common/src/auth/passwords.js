@@ -56,13 +56,14 @@ function dummyHash(cost) {
 
 /**
  * Compare a password with a stored hash. A value that isn't a bcrypt hash (the invite sentinel)
- * is never a match, and still costs the same work as a real compare.
+ * is never a match, and neither is a password over MAX_BYTES (bcrypt would ignore the rest and let
+ * "<real 72 bytes>+anything" in); both still cost the same work as a real compare.
  * @param {string} password
  * @param {string} hash
  * @param {number} [cost] the configured cost, for the stand-in compare
  */
 async function verifyPassword(password, hash, cost = 12) {
-  if (hashCost(hash) === null) {
+  if (hashCost(hash) === null || Buffer.byteLength(password, 'utf8') > MAX_BYTES) {
     await pool.compareOnPool(password, await dummyHash(cost));
     return false;
   }

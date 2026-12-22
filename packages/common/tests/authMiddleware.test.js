@@ -130,6 +130,14 @@ describe('authorize', () => {
     expect((await run(mw, ctx(o))).status).toBe(403);
   });
 
+  test('any: one of several modules is enough; none, or an unknown name, is refused', async () => {
+    expect(await run(authorize.any(['Masters', 'Screens'], 'read'), ctx())).toBeUndefined();
+    expect((await run(authorize.any(['Masters', 'Users'], 'read'), ctx())).status).toBe(403);
+    expect((await run(authorize.any(['Masters', 'Screens'], 'edit'), ctx())).status).toBe(403);
+    expect(() => authorize.any(['Masters', 'Screenz'], 'read')).toThrow(/unknown module/);
+    expect(() => authorize.any([], 'read')).toThrow(/no module/);
+  });
+
   test('no ctx → 401', async () => {
     expect((await run(authorize('Screens', 'read'), req())).status).toBe(401);
   });

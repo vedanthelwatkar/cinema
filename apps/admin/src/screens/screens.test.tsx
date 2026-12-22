@@ -312,13 +312,19 @@ describe('LayoutDesigner', () => {
       <QueryClientProvider client={qc}>
         <AntApp>
           <MemoryRouter>
-            <LayoutDesigner screenId={3} categories={cats} onPublished={() => {}} />
+            <LayoutDesigner
+              screenId={3}
+              categories={cats}
+              timeZone="Asia/Kolkata"
+              canEdit
+              onScreenChanged={() => false}
+            />
           </MemoryRouter>
         </AntApp>
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Editing draft v2')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Seat layout, 2 seats' })).toBeInTheDocument();
+    expect(screen.getByRole('application', { name: /^Seat layout, 2 seats/ })).toBeInTheDocument();
     // Publish is allowed for a saved, unchanged draft; Save needs a change first.
     expect(screen.getByRole('button', { name: /Save draft/ })).toBeDisabled();
 

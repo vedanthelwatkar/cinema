@@ -20,6 +20,7 @@ const {
   invalid,
   staleWrite,
   NotFoundError,
+  ForbiddenError,
   ConflictError,
   UnprocessableError,
   CODES,
@@ -379,12 +380,16 @@ function createTaxService() {
     LbetDeductCess: body.lbet.deductCess,
   });
 
-  async function replaceChildren(ctx, policyId, body) {
-    const base = { TenantId: ctx.tenantId, TaxPolicyId: policyId, CreatedBy: ctx.userId };
+  async function destroyChildren(ctx, policyId) {
     const where = withTenant(ctx, { TaxPolicyId: policyId });
     await m().TaxPolicyGstSlab.destroy({ where });
     await m().TaxPolicyComponent.destroy({ where });
     await m().TaxPolicyLbetRate.destroy({ where });
+  }
+
+  async function replaceChildren(ctx, policyId, body) {
+    const base = { TenantId: ctx.tenantId, TaxPolicyId: policyId, CreatedBy: ctx.userId };
+    await destroyChildren(ctx, policyId);
     if (body.slabs.length)
       await m().TaxPolicyGstSlab.bulkCreate(
         body.slabs.map((s) => ({
@@ -436,8 +441,17 @@ function createTaxService() {
     }
   }
 
+  /** A policy applies to every cinema of the state, so staff limited to some can't change it (D87). */
+  function assertTenantWide(ctx) {
+    if (ctx.cinemaIds !== null)
+      throw new ForbiddenError(
+        'Tax policies apply to every cinema; only a tenant-wide user can change them.',
+      );
+  }
+
   function createPolicy(ctx, body) {
     return withTransaction(ctx, async () => {
+      assertTenantWide(ctx);
       if (body.scope === TAX_SCOPES.STATE) {
         const st = await m().State.findOne({
           where: { Id: body.stateId, IsActive: true },
@@ -478,6 +492,7 @@ function createTaxService() {
 
   function updatePolicy(ctx, id, body) {
     return withTransaction(ctx, async () => {
+      assertTenantWide(ctx);
       const before = await detail(ctx, await findPolicy(ctx, id));
       if (before.status === TAX_POLICY_STATUS.DRAFT) await checkContent(ctx, before.scope, body);
       await casDraft(ctx, id, body.rowVersion, columns(body));
@@ -495,6 +510,7 @@ function createTaxService() {
 
   function copyPolicy(ctx, id, body) {
     return withTransaction(ctx, async () => {
+      assertTenantWide(ctx);
       const src = await detail(ctx, await findPolicy(ctx, id));
       const content = {
         name: body.name || src.name,
@@ -520,12 +536,10 @@ function createTaxService() {
 
   function discardPolicy(ctx, id, { rowVersion }) {
     return withTransaction(ctx, async () => {
+      assertTenantWide(ctx);
       const before = await detail(ctx, await findPolicy(ctx, id));
       await casDraft(ctx, id, rowVersion, {});
-      const where = withTenant(ctx, { TaxPolicyId: id });
-      await m().TaxPolicyGstSlab.destroy({ where });
-      await m().TaxPolicyComponent.destroy({ where });
-      await m().TaxPolicyLbetRate.destroy({ where });
+      await destroyChildren(ctx, id);
       await m().TaxPolicy.destroy({ where: withTenant(ctx, { Id: id, Status: TAX_POLICY_STATUS.DRAFT }) });
       await audit(ctx, { action: 'TAX_POLICY_DISCARDED', entity: 'TaxPolicy', entityId: id, before });
     });
@@ -533,6 +547,7 @@ function createTaxService() {
 
   function publishPolicy(ctx, id, { rowVersion }) {
     return withTransaction(ctx, async () => {
+      assertTenantWide(ctx);
       const row = await findPolicy(ctx, id);
       const kids = (await loadChildren(ctx, [id])).get(id);
       if (row.Status !== TAX_POLICY_STATUS.DRAFT)

@@ -2634,6 +2634,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
+                  "nullable": true,
                   "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                   "type": "string"
                 },
@@ -2694,6 +2695,7 @@
               "properties": {
                 "designation": {
                   "maxLength": 100,
+                  "nullable": true,
                   "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
                   "type": "string"
                 },
@@ -7256,6 +7258,7 @@
             "type": "integer"
           },
           "isCurrent": {
+            "description": "the latest published version; it may start in the future",
             "type": "boolean"
           },
           "publishedAtUtc": {
@@ -7341,6 +7344,7 @@
             "type": "integer"
           },
           "isCurrent": {
+            "description": "the latest published version; it may start in the future",
             "type": "boolean"
           },
           "publishedAtUtc": {
@@ -7677,6 +7681,17 @@
         ],
         "type": "object"
       },
+      "SeatBlocksReleased": {
+        "properties": {
+          "released": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "released"
+        ],
+        "type": "object"
+      },
       "SeatCategory": {
         "properties": {
           "code": {
@@ -7923,6 +7938,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "blockFromUtc": {
+            "description": "the period of that block",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "blockToUtc": {
+            "description": "null = open-ended, or no block",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "byUserId": {
             "nullable": true,
             "type": "integer"
@@ -7960,6 +7987,8 @@
           "seatId",
           "seatLabel",
           "seatBlockId",
+          "blockFromUtc",
+          "blockToUtc",
           "oldStatus",
           "newStatus",
           "reason",
@@ -18209,7 +18238,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SeatCategories (Masters:read).",
+        "summary": "List SeatCategories (Masters:read or Screens:read).",
         "tags": [
           "Masters"
         ]
@@ -18302,7 +18331,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SeatCategory (Masters:read).",
+        "summary": "Get one SeatCategory (Masters:read or Screens:read).",
         "tags": [
           "Masters"
         ]
@@ -18619,7 +18648,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.",
+        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.",
         "tags": [
           "Masters"
         ]
@@ -28348,10 +28377,10 @@
                 }
               }
             },
-            "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)"
+            "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: a seat block of an older version runs into the new version’s time)"
           }
         },
-        "summary": "Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)",
+        "summary": "Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -28407,6 +28436,90 @@
           }
         },
         "summary": "One layout version with its seat map (one query) (Screens:read)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/layouts/{layoutId}/unschedule": {
+      "post": {
+        "operationId": "unscheduleScreenLayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "layoutId",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenLayoutDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SEATS_USED: a seat of it was blocked)"
+          }
+        },
+        "summary": "Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -28771,7 +28884,88 @@
             "description": "CONFLICT (NO_LAYOUT or OVERLAP)"
           }
         },
-        "summary": "Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)",
+        "summary": "Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)",
+        "tags": [
+          "Screens"
+        ]
+      }
+    },
+    "/api/admin/screens/{id}/seat-blocks/release": {
+      "post": {
+        "operationId": "releaseSeatBlocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "blockIds": {
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "blockIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatBlocksReleased"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (RELEASED: details.blockIds were already released or have ended)"
+          }
+        },
+        "summary": "Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -30171,7 +30365,7 @@
                 }
               }
             },
-            "description": "UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_SLAB, PRICE_BELOW_CHARGES)"
+            "description": "UNPROCESSABLE (details.reason: the tax calculator code, e.g. NO_GST_SLAB, PRICE_BELOW_CHARGES)"
           }
         },
         "summary": "Tax breakup of one ticket at a cinema, price and time with the policies that apply (or a draft in place of its scope); 422 when no slab covers the price or the price cannot carry its charges (Tax:read)",

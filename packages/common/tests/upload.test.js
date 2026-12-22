@@ -196,6 +196,19 @@ describe('uploadMiddleware', () => {
       .attach('file', Buffer.alloc(10, 1), 'a.png');
     expect(refusal(field)).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
   });
+
+  test('D87: a multipart body that cannot be read (no boundary, cut off) is the client’s 400', async () => {
+    const noBoundary = await request(app(1))
+      .post('/u')
+      .set('Content-Type', 'multipart/form-data')
+      .send('hello');
+    expect(refusal(noBoundary)).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
+    const cut = await request(app(1))
+      .post('/u')
+      .set('Content-Type', 'multipart/form-data; boundary=x')
+      .send('--x\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\nabc');
+    expect(refusal(cut)).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
+  });
 });
 
 test('A27: an entity name from Object.prototype is an unknown entity, not a crash', async () => {

@@ -17,19 +17,19 @@ copies differ. So they always match the migrations on `master`.
 
 ## How the data is organised
 
-**66 tables** in two schemas: `dbo` (data) and `sec` (the Row-Level Security function and policy).
+**75 tables** (plus `SequelizeMeta`, the list of applied migrations) in two schemas: `dbo` (data) and `sec` (the Row-Level Security function and policy).
 
 | Group | Tables | Notes |
 | --- | --- | --- |
 | Platform & tenancy | `Tenant`, `TenantDomain`, `TenantSetting` | One row per cinema company. The customer app finds its tenant by host name through `TenantDomain`. |
 | Users & access | `User`, `Role`, `RolePermission`, `UserRole`, `UserCinema`, `RefreshToken`, `PasswordResetToken` | Staff logins. `UserCinema` limits a user to some cinemas. Platform admins are the only users with no tenant. |
 | Audit & plumbing | `AuditLog`, `IdempotencyKey`, `EmailOutbox` | Every admin write is audited. Idempotency keys make retried requests safe. Emails go out through the outbox. |
-| Global masters (shared by all tenants, no RLS) | `Country`, `State`, `City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`, `MovieFormat`, `SoundFormat`, `UnitOfMeasure` | Seeded and maintained by platform admins only. |
-| Tenant masters | `Area`, `Region`, `Territory`, `FilmTerritory`, `FilmTerritoryState`, `CinemaType`, `CinemaTier`, `PaymentMode`, `SeatCategory`, `SalesChannel` | Each company's own lists. Name and Code are unique per tenant. |
+| Global masters (shared by all tenants, no RLS) | `Country`, `State`, `City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`, `MovieFormat`, `SoundFormat`, `UnitOfMeasure`, `Bank`, `PaymentGateway`, `ProjectionType`, `FilmIndustry` | Seeded and maintained by platform admins only. |
+| Tenant masters | `Area`, `Region`, `Territory`, `FilmTerritory`, `FilmTerritoryState`, `CinemaType`, `CinemaTier`, `CinemaRating`, `PaymentMode`, `SeatCategory`, `SalesChannel` | Each company's own lists. Name and Code are unique per tenant. |
 | Organisation | `Company`, `CompanyGst`, `CompanyContact`, `CompanyDocument`, `Brand` | The legal entity (PAN, GST per state, documents) and its brands. |
 | Cinemas & screens | `Cinema`, `CinemaOperatingHours`, `Screen`, `ScreenFormat` | A cinema belongs to one company (and optionally a brand). Screens list the formats they support. |
-| Seat layouts | `ScreenLayout`, `Seat`, `SeatBlock`, `SeatStatusHistory`, `OnlineSeatRule` | Layouts are versioned: one draft and one current version per screen. Seats belong to one layout version. Blocks take seats out of sale for a time range, and every block and release is recorded in history. |
-| Movies | `Distributor`, `Person`, `Movie`, `MovieGenre`, `MovieLanguage`, `MovieVideoFormat`, `MovieSoundFormat`, `MovieSalesChannel`, `MovieCinemaSetting`, `MovieDistributor`, `MovieShareTerm`, `MovieCredit`, `MovieMedia` | Distributors and people (cast & crew) are tenant masters. A movie's tabs are child tables saved as whole lists. Share terms are basis points per week. |
+| Seat layouts | `ScreenLayout`, `Seat`, `SeatBlock`, `SeatStatusHistory`, `OnlineSeatRule`, `SeatChannelRule`, `HouseSeatReleaseRule` | Layouts are versioned, with start and end dates: one draft and one latest published version per screen. Seats belong to one layout version. Blocks take seats out of sale for a time range, and every block and release is recorded in history. |
+| Movies | `Distributor`, `Person`, `Movie`, `MovieGenre`, `MovieLanguage`, `MovieVideoFormat`, `MovieSoundFormat`, `MovieSalesChannel`, `MovieCinemaSetting`, `MovieDistributor`, `MovieShareTerm`, `MovieCredit`, `MovieMedia`, `MovieCertificate`, `MovieRebate` | Distributors and people (cast & crew) are tenant masters. A movie's tabs are child tables saved as whole lists. Share terms are basis points per week. |
 | Tax | `TaxPolicy`, `TaxPolicyComponent`, `TaxPolicyGstSlab`, `TaxPolicyLbetRate`, `ShowTaxRule` | Tax policies are versioned per state with effective dates; a published version is never edited. Show tax rules are per cinema. |
 
 Later weeks add shows and bookings (`ShowSeat` is the only source of seat availability),
@@ -42,7 +42,7 @@ vouchers, partners and inventory. Each arrives as a migration, and these files u
     The exceptions are the identity tables that also hold platform rows (User, RefreshToken,
     PasswordResetToken, AuditLog, EmailOutbox): `TenantId` is NULL there for platform admins and
     platform events (D15).
-  - On top of that, **every tenant table** (55 today) carries SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
+  - On top of that, **every tenant table** (60 tables today) carries SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
     `schema.dbml`). A filter predicate hides other tenants' rows, and block predicates stop inserting or
     moving a row into another tenant.
   - If the request hasn't set `SESSION_CONTEXT('TenantId')`, RLS returns **nothing** (fail closed).

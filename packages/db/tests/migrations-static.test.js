@@ -85,7 +85,7 @@ describe('migrations: conventions', () => {
 
   // A4.2: a migration added on a branch must sort after every migration already on master.
   // Otherwise a fresh database runs it earlier than an upgraded one does, and the two schemas
-  // can differ. Needs origin/master (make pipe fetches it); skipped in shallow checkouts.
+  // can differ. Needs origin/master (make pipe and the CI unit job fetch it): CI fails without it.
   const onMaster = (() => {
     try {
       const out = execFileSync(
@@ -101,7 +101,8 @@ describe('migrations: conventions', () => {
         .split('\n')
         .filter((l) => l.endsWith('.js'))
         .map((l) => path.basename(l));
-    } catch {
+    } catch (err) {
+      if (process.env.CI) throw err;
       return null;
     }
   })();

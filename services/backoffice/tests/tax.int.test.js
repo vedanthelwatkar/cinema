@@ -172,3 +172,35 @@ test('list query count does not grow with page size', async () => {
   expect(big.body.items.length).toBeGreaterThanOrEqual(3);
   expect(bigCount).toBe(smallCount);
 });
+
+test('MT-4: two publishes of one draft, and two show tax rules for one cinema, at once: one wins, no overlap', async () => {
+  const draft = await as(B.auth, request(app).post(`${BASE}/policies`)).send({
+    scope: 'INDIA',
+    name: 'Race',
+    effectiveFromUtc: '2026-04-01T00:00:00Z',
+    slabs: SLABS,
+  });
+  const publish = () =>
+    as(B.auth, request(app).post(`${BASE}/policies/${draft.body.id}/publish`)).send({
+      rowVersion: draft.body.rowVersion,
+    });
+  const both = await Promise.all([publish(), publish()]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+
+  const from = new Date(Date.now() + 400 * 86400000).toISOString();
+  const rule = () =>
+    as(A.auth, request(app).post(`${BASE}/show-tax-rules`)).send({
+      cinemaId,
+      amountPaise: 12000,
+      effectiveFromUtc: from,
+    });
+  const rules = await Promise.all([rule(), rule()]);
+  expect(rules.map((r) => r.status).sort()).toEqual([201, 409]);
+  const [{ n }] = await withTransaction({ tenantId: A.id }, () =>
+    sql(
+      'SELECT COUNT(*) AS n FROM dbo.ShowTaxRule WHERE TenantId = :t AND CinemaId = :c AND EffectiveToUtc IS NULL',
+      { t: A.id, c: cinemaId },
+    ),
+  );
+  expect(n).toBe(1);
+});

@@ -1,6 +1,7 @@
 // Inputs that show rupees / percent / India time but hold the API's own units (paise, basis
 // points, UTC instants), so form values are request bodies as-is and server 400 paths such as
 // body.slabs.1.fromPaise land on the right field. Conversion only; the server decides validity.
+import { useState } from 'react';
 import { Input, InputNumber } from 'antd';
 import { formatDateTime, tryZonedToUtc, utcToZoned } from '../lib/time';
 
@@ -69,7 +70,10 @@ export function PercentInput({ value, onChange, ...rest }: NumProps) {
   );
 }
 
-/** UTC ISO value, edited as IST wall time. */
+/**
+ * UTC ISO value, edited as IST wall time. What was typed stays on screen as typed: half a date
+ * (a year passes through 0002, 0020, 0202) has no UTC value, and showing that would wipe it.
+ */
 export function IstInput({
   value,
   onChange,
@@ -79,12 +83,20 @@ export function IstInput({
   onChange?: (v: string | null) => void;
   'aria-label'?: string;
 }) {
+  const [typed, setTyped] = useState<{ text: string; utc: string | null } | null>(null);
+  const shown = value ? utcToZoned(value, TAX_TZ) : '';
   return (
     <Input
       {...rest}
       type="datetime-local"
-      value={value ? utcToZoned(value, TAX_TZ) : ''}
-      onChange={(e) => onChange?.(e.target.value ? tryZonedToUtc(e.target.value, TAX_TZ) : null)}
+      // a value set from outside (load, reset) is not the typed one
+      value={typed && typed.utc === value ? typed.text : shown}
+      onChange={(e) => {
+        const text = e.target.value;
+        const utc = text ? tryZonedToUtc(text, TAX_TZ) : null;
+        setTyped({ text, utc });
+        onChange?.(utc);
+      }}
     />
   );
 }

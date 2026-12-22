@@ -26,11 +26,18 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
-const { INSERT_SEATS_SQL, SEAT_MAP_SQL, TODAY_SQL } = require('../src/services/screenLayouts.service');
+const {
+  INSERT_SEATS_SQL,
+  SEAT_MAP_SQL,
+  TODAY_SQL,
+  LAYOUT_BLOCKED_SQL,
+} = require('../src/services/screenLayouts.service');
 const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
+  RELEASE_BLOCKS_SQL,
+  BLOCK_LABELS_SQL,
 } = require('../src/services/seatBlocks.service');
 const { CATEGORY_IN_USE_SQL } = require('../src/masters/screenMasters');
 const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
@@ -53,7 +60,8 @@ const seed = (r) => ({
 });
 
 /** Emulates the services' raw SQL against the fake tables. */
-function sqlHandler(sql, { replacements: p }, models) {
+function sqlHandler(sql, { replacements, bind }, models) {
+  const p = replacements || bind;
   if (sql === INSERT_SEATS_SQL) {
     let id = Math.max(0, ...models.Seat.rows.map((s) => s.Id)) + 1;
     for (const s of JSON.parse(p.seats))
@@ -94,15 +102,85 @@ function sqlHandler(sql, { replacements: p }, models) {
   }
   if (sql === BLOCK_SEATS_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
+    const live = new Map(
+      models.ScreenLayout.rows
+        .filter((l) => l.TenantId === p.tenantId && l.Status === 'PUBLISHED')
+        .filter((l) => !l.EffectiveToDate || l.EffectiveToDate >= p.today)
+        .filter(
+          (l) =>
+            l.EffectiveFromDate <= p.today ||
+            !models.ScreenLayout.rows.some(
+              (n) =>
+                n.TenantId === l.TenantId &&
+                n.ScreenId === l.ScreenId &&
+                n.Status === 'PUBLISHED' &&
+                n.Version > l.Version &&
+                n.EffectiveFromDate === l.EffectiveFromDate,
+            ),
+        )
+        .map((l) => [l.Id, l]),
+    );
     return models.Seat.rows
       .filter(
         (s) =>
           s.TenantId === p.tenantId &&
           s.ScreenId === p.screenId &&
-          s.ScreenLayoutId === p.layoutId &&
+          live.has(s.ScreenLayoutId) &&
           ids.has(s.Id),
       )
-      .map((s) => ({ Id: s.Id, Label: s.Label }));
+      .map((s) => ({
+        Id: s.Id,
+        Label: s.Label,
+        EffectiveFromDate: live.get(s.ScreenLayoutId).EffectiveFromDate,
+        EffectiveToDate: live.get(s.ScreenLayoutId).EffectiveToDate || null,
+      }));
+  }
+  if (sql === LAYOUT_BLOCKED_SQL) {
+    const seatIds = new Set(
+      models.Seat.rows
+        .filter((x) => x.TenantId === p.tenantId && x.ScreenLayoutId === p.layoutId)
+        .map((x) => x.Id),
+    );
+    return models.SeatBlock.rows
+      .filter((b) => b.TenantId === p.tenantId && b.ScreenId === p.screenId && seatIds.has(b.SeatId))
+      .slice(0, 1)
+      .map((b) => ({ Id: b.Id }));
+  }
+  if (sql === RELEASE_BLOCKS_SQL) {
+    const ids = new Set(JSON.parse(p.blockIds));
+    const now = new Date();
+    const hit = models.SeatBlock.rows.filter(
+      (b) =>
+        b.TenantId === p.tenantId &&
+        b.ScreenId === p.screenId &&
+        b.ReleasedAtUtc === null &&
+        (b.ToUtc === null || new Date(b.ToUtc) > now) &&
+        ids.has(b.Id),
+    );
+    for (const b of hit) {
+      Object.assign(b, { ReleasedAtUtc: now, ReleasedBy: p.userId });
+      models.SeatStatusHistory.rows.push({
+        Id: models.SeatStatusHistory.rows.length + 1,
+        TenantId: p.tenantId,
+        ScreenId: p.screenId,
+        SeatId: b.SeatId,
+        SeatBlockId: b.Id,
+        OldStatus: 'BLOCKED',
+        NewStatus: 'AVAILABLE',
+        Reason: b.Reason,
+        AtUtc: now,
+      });
+    }
+    return hit.map((b) => ({ Id: b.Id }));
+  }
+  if (sql === BLOCK_LABELS_SQL) {
+    const ids = new Set(JSON.parse(p.blockIds));
+    const seatIds = new Set(
+      models.SeatBlock.rows.filter((b) => b.TenantId === p.tenantId && ids.has(b.Id)).map((b) => b.SeatId),
+    );
+    return models.Seat.rows
+      .filter((x) => x.TenantId === p.tenantId && seatIds.has(x.Id))
+      .map((x) => ({ Label: x.Label }));
   }
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
@@ -153,7 +231,14 @@ function sqlHandler(sql, { replacements: p }, models) {
   if (sql === CATEGORY_IN_USE_SQL) {
     const layouts = new Set(
       models.ScreenLayout.rows
-        .filter((l) => l.TenantId === p.tenantId && (l.IsCurrent || l.Status === 'DRAFT'))
+        .filter((l) => l.TenantId === p.tenantId)
+        .filter(
+          (l) =>
+            l.IsCurrent ||
+            l.Status === 'DRAFT' ||
+            (l.EffectiveToDate &&
+              l.EffectiveToDate >= new Date(Date.now() - 864e5).toISOString().slice(0, 10)),
+        )
         .map((l) => l.Id),
     );
     const hit = models.Seat.rows.find(
@@ -396,6 +481,144 @@ describe('seat layouts', () => {
     ]);
   });
 
+  describe('versions with dates and their seat blocks (D87)', () => {
+    const { businessDate } = require('@cbp/common/time');
+    const today = businessDate(new Date(), 'Asia/Kolkata', 6);
+    const day = (n) => {
+      const [y, mo, d] = today.split('-').map(Number);
+      return new Date(Date.UTC(y, mo - 1, d + n)).toISOString().slice(0, 10);
+    };
+    // 06:00 IST, the first instant of that business date
+    const startOf = (n) => `${day(n)}T00:30:00.000Z`;
+    const publishFrom = async (id, effectiveFrom, n = 4) => {
+      const d = await draft(ADMIN_A, id, {
+        rowVersion: null,
+        grid: { rows: 1, cols: 40 },
+        seats: seats(n),
+      });
+      expect(d.status).toBe(200);
+      return as(ADMIN_A, request(app).post(`${S}/${id}/layouts/draft/publish`)).send({
+        rowVersion: d.body.rowVersion,
+        effectiveFrom,
+      });
+    };
+    const takeBack = (id, l, p = ADMIN_A) =>
+      as(p, request(app).post(`${S}/${id}/layouts/${l.id}/unschedule`)).send({ rowVersion: l.rowVersion });
+    const block = (id, body) =>
+      as(ADMIN_A, request(app).post(`${S}/${id}/seat-blocks`)).send({ reason: 'BROKEN', ...body });
+
+    test('a scheduled version can be taken back: draft again, the one before it runs on', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today, 4)).body;
+      const v2 = (await publishFrom(s.id, day(10), 6)).body;
+      expect((await takeBack(s.id, v2, ADMIN_B)).status).toBe(404);
+      expect((await takeBack(s.id, v2, BOX_A)).status).toBe(403);
+      expect((await takeBack(s.id, { ...v2, id: 9999 })).status).toBe(404);
+      expect((await takeBack(s.id, v1)).body.error.details).toEqual({ reason: 'NOT_LATEST' });
+      expect((await takeBack(s.id, { ...v2, rowVersion: v1.rowVersion })).body.error.code).toBe(
+        'STALE_WRITE',
+      );
+      const back = await takeBack(s.id, v2);
+      expect(back.status).toBe(200);
+      expect(back.body).toMatchObject({
+        id: v2.id,
+        status: 'DRAFT',
+        isCurrent: false,
+        effectiveFrom: null,
+        publishedAtUtc: null,
+      });
+      expect(back.body.seats).toHaveLength(6);
+      expect(M.ScreenLayout.rows.find((l) => l.Id === v1.id)).toMatchObject({
+        IsCurrent: true,
+        EffectiveToDate: null,
+      });
+      expect(M.Screen.rows[0].Capacity).toBe(4);
+      expect(audit).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ action: 'LAYOUT_UNSCHEDULED', entityId: v2.id }),
+      );
+      const now = (await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts/${v1.id}`))).body;
+      expect((await takeBack(s.id, now)).body.error.details).toEqual({ reason: 'IN_EFFECT' });
+    });
+
+    test('taking back is refused with a draft open, or once a seat of it was blocked; a first version leaves capacity 0', async () => {
+      const s = await screen();
+      const only = (await publishFrom(s.id, day(5))).body;
+      expect((await takeBack(s.id, only)).status).toBe(200);
+      expect(M.Screen.rows[0].Capacity).toBe(0);
+      const d = (await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts/${only.id}`))).body;
+      const again = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+        rowVersion: d.rowVersion,
+        effectiveFrom: day(5),
+      });
+      expect(again.status).toBe(200);
+      const open = await draft(ADMIN_A, s.id, {
+        rowVersion: null,
+        grid: { rows: 1, cols: 40 },
+        seats: seats(1),
+      });
+      expect((await takeBack(s.id, again.body)).body.error.details).toEqual({ reason: 'DRAFT_EXISTS' });
+      await as(ADMIN_A, request(app).delete(`${S}/${s.id}/layouts/draft`)).query({
+        rowVersion: open.body.rowVersion,
+      });
+      const b = await block(s.id, { seatIds: [again.body.seats[0].id], fromUtc: startOf(6), toUtc: null });
+      expect(b.status).toBe(201);
+      await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${b.body.items[0].id}/release`));
+      expect((await takeBack(s.id, again.body)).body.error.details).toEqual({ reason: 'SEATS_USED' });
+    });
+
+    test('a block that could never apply is refused: over before its version starts, or on a replaced version', async () => {
+      const s = await screen();
+      await publishFrom(s.id, today);
+      const v2 = (await publishFrom(s.id, day(10))).body;
+      const seatIds = [v2.seats[0].id];
+      const early = await block(s.id, { seatIds, fromUtc: startOf(1), toUtc: startOf(10) });
+      expect(early.status).toBe(400);
+      expect(early.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.min' });
+      await publishFrom(s.id, day(10)); // v3 replaces v2 from its own first day
+      const dead = await block(s.id, { seatIds, fromUtc: startOf(10), toUtc: startOf(11) });
+      expect(dead.body.error.details[0]).toMatchObject({ path: 'body.seatIds.0', type: 'ref.invalid' });
+      expect(M.SeatBlock.rows).toHaveLength(0);
+    });
+
+    test('with a scheduled version, seats of today’s version can still be blocked, up to its last day', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      const v2 = (await publishFrom(s.id, day(10))).body;
+      const fromUtc = new Date().toISOString();
+      const seatIds = [v1.seats[0].id];
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: startOf(10) })).status).toBe(201);
+      for (const toUtc of [null, startOf(11)]) {
+        const res = await block(s.id, { seatIds: [v1.seats[1].id], fromUtc, toUtc });
+        expect(res.status).toBe(400);
+        expect(res.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
+        expect(res.body.error.details[0].message).toContain(day(9));
+      }
+      expect((await block(s.id, { seatIds: [v2.seats[0].id], fromUtc, toUtc: null })).status).toBe(201);
+    });
+
+    test('a block that ends before the new version starts does not stop the publish; one that reaches it does', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      const fromUtc = new Date().toISOString();
+      await block(s.id, { seatIds: [v1.seats[0].id], fromUtc, toUtc: startOf(10) });
+      const reach = await block(s.id, { seatIds: [v1.seats[1].id], fromUtc, toUtc: startOf(11) });
+      const d = await draft(ADMIN_A, s.id, {
+        rowVersion: null,
+        grid: { rows: 1, cols: 40 },
+        seats: seats(4),
+      });
+      const publish = () =>
+        as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+          rowVersion: d.body.rowVersion,
+          effectiveFrom: day(10),
+        });
+      expect((await publish()).body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A2'] });
+      await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${reach.body.items[0].id}/release`));
+      expect((await publish()).status).toBe(200);
+    });
+  });
+
   test('400 details point at the offending seats', async () => {
     const s = await screen();
     const bad = [
@@ -624,6 +847,37 @@ describe('seat blocks and history', () => {
     expect(deep.status).toBe(400);
     const active = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seat-blocks`).query({ active: true }));
     expect(active.body.items.map((b) => b.seatLabel).sort()).toEqual(['A2', 'A2']);
+  });
+
+  test('D87: many blocks are released together, all or none; tenant B → 404; 403 without edit', async () => {
+    const { s, layout } = await published();
+    const made = await block(ADMIN_A, s.id, {
+      seatIds: layout.seats.map((x) => x.id),
+      reason: 'HOUSE',
+      ...range,
+    });
+    const ids = made.body.items.map((b) => b.id);
+    const release = (p, blockIds) =>
+      as(p, request(app).post(`${S}/${s.id}/seat-blocks/release`)).send({ blockIds });
+    expect((await release(ADMIN_B, ids)).status).toBe(404);
+    expect((await release(BOX_A, ids)).status).toBe(403);
+    expect((await release(ADMIN_A, [...ids, 9999])).status).toBe(404);
+    expect(M.SeatBlock.rows.every((b) => b.ReleasedAtUtc === null)).toBe(true);
+    const first = await release(ADMIN_A, ids.slice(0, 2));
+    expect(first.body).toEqual({ released: 2 });
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'SEATS_UNBLOCKED',
+        before: { blockIds: ids.slice(0, 2), seats: ['A1', 'A2'] },
+      }),
+    );
+    const mixed = await release(ADMIN_A, ids);
+    expect(mixed.status).toBe(409);
+    expect(mixed.body.error.details).toEqual({ reason: 'RELEASED', blockIds: ids.slice(0, 2) });
+    expect(M.SeatBlock.rows.filter((b) => b.ReleasedAtUtc === null)).toHaveLength(3); // rolled back
+    expect(M.SeatStatusHistory.rows.filter((h) => h.NewStatus === 'AVAILABLE')).toHaveLength(2);
+    for (const bad of [[], [ids[2], ids[2]], ['x']]) expect((await release(ADMIN_A, bad)).status).toBe(400);
   });
 
   test('400: a seat of another layout / screen, toUtc before fromUtc; tenant B → 404; 403 without edit', async () => {

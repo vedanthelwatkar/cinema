@@ -24,7 +24,7 @@ else
   echo "Git hooks are not enabled (run npm install: its prepare script enables them); hygiene and files checks will fail."
 fi
 
-git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }
+timeout 60 git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }
 BASE=origin/master
 BRANCH="$(git branch --show-current)"
 GENERATED=(openapi apps/admin/src/api/generated apps/web/src/api/generated)
@@ -108,13 +108,15 @@ integration() {
       echo "Leftovers in that database can hide schema drift that CI will catch."
     fi
     npm run db:migrate || exit 1
-    second="$(npm run db:migrate 2>&1)"; printf '%s\n' "$second"
+    second="$(npm run db:migrate 2>&1)" || { printf '%s\n' "$second"; echo "Second migration run failed"; exit 1; }
+    printf '%s\n' "$second"
     grep -q ': migrating' <<<"$second" && { echo "Second migration run was not a no-op"; exit 1; }
     npm run db:seed && npm run db:seed || { echo "Seeding failed or is not re-runnable"; exit 1; }
     npm run db:export || exit 1
     local changed
     changed="$(git status --porcelain -- db/)"
     [ -z "$changed" ] || { printf '%s\n' "$changed"; echo "db/ is out of date with the migrations: commit the regenerated files."; exit 1; }
+    if [ -n "${DB_ADMIN_USER:-}" ]; then node scripts/db/scratch-db.js check-restore "${DB_NAME%_pipe}_restore_pipe" || exit 1; fi
     npm run test:integration
   )
 }

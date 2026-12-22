@@ -343,6 +343,36 @@ describe('POST /api/admin/auth/refresh', () => {
     });
   });
 
+  test('D87: a token rotated seconds ago (lost answer, two tabs) refreshes again; no family revoke', async () => {
+    system.findRefreshToken.mockResolvedValue({
+      ...live,
+      IsRevoked: 1,
+      IsJustRotated: 1,
+      RevokedReason: 'ROTATED',
+    });
+    system.rotateRefreshToken.mockResolvedValue({ id: 7, tokenVersion: 2 });
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
+    expect(res.status).toBe(200);
+    expect(system.findRefreshToken).toHaveBeenLastCalledWith(expect.any(String), 30);
+    expect(system.rotateRefreshToken).toHaveBeenLastCalledWith(
+      expect.objectContaining({ oldId: 5, reuseGraceSeconds: 30 }),
+    );
+    expect(system.revokeRefreshFamily).not.toHaveBeenCalled();
+  });
+
+  test('D87: a 5xx keeps the cookie, so the session survives a short outage', async () => {
+    system.findRefreshToken.mockRejectedValue(new Error('database away'));
+    const res = await request(app)
+      .post('/api/admin/auth/refresh')
+      .set(SAME_ORIGIN)
+      .set('Cookie', `cbp_rt=${RT}`);
+    expect(res.status).toBe(500);
+    expect(cookieOf(res)).toBe('');
+  });
+
   test('A15: deactivated or logged out meanwhile is not theft: no family revoke', async () => {
     system.findRefreshToken.mockResolvedValue(live);
     system.rotateRefreshToken.mockResolvedValueOnce({ failed: 'INACTIVE' });

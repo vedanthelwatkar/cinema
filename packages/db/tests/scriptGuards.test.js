@@ -42,7 +42,9 @@ describe('scratch-db', () => {
     expect(DB_PASSWORD).toBeDefined();
     expect(scratchDbProblems('create', 'cbp_pipe', noApp)).toEqual(['DB_PASSWORD is not set']);
     expect(scratchDbProblems('drop', 'cbp_pipe', noApp)).toEqual([]);
-    expect(scratchDbProblems('truncate', 'cbp_pipe', ENV)).toEqual(['action must be create or drop']);
+    expect(scratchDbProblems('truncate', 'cbp_pipe', ENV)).toEqual([
+      'action must be create, drop or check-restore',
+    ]);
     expect(scratchDbProblems('drop', 'cbp_pipe', { DB_HOST: 'localhost' })).toEqual([
       'DB_ADMIN_USER is not set',
       'DB_ADMIN_PASSWORD is not set',

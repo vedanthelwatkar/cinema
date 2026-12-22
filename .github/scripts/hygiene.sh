@@ -20,9 +20,8 @@ err() { echo "::error::$*"; errors=$((errors + 1)); }
 [ -n "${HYGIENE_PATTERN:-}" ] || { echo "::error::Repository variable HYGIENE_PATTERN is not set (Settings → Secrets and variables → Actions → Variables)."; exit 1; }
 valid_ere() { local rc=0; printf '' | grep -E -e "$1" >/dev/null 2>&1 || rc=$?; [ "$rc" -le 1 ]; }
 valid_ere "$HYGIENE_PATTERN" || { echo "::error::HYGIENE_PATTERN is not a valid extended regex."; exit 1; }
-if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
-  valid_ere "$HYGIENE_PATTERN_ALL_FILES" || { echo "::error::HYGIENE_PATTERN_ALL_FILES is not a valid extended regex."; exit 1; }
-fi
+[ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ] || { echo "::error::Repository variable HYGIENE_PATTERN_ALL_FILES is not set."; exit 1; }
+valid_ere "$HYGIENE_PATTERN_ALL_FILES" || { echo "::error::HYGIENE_PATTERN_ALL_FILES is not a valid extended regex."; exit 1; }
 
 # has <regex> <text>: true on a match (patterns were validated above, so 1 means no match).
 # A here-string, not a pipe: with pipefail, grep -q stopping early would make printf's SIGPIPE
@@ -62,11 +61,9 @@ while IFS= read -r sha; do
     hits="$(grep_tree "$HYGIENE_PATTERN" "$sha" "${files[@]}")"
     while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden word in ${f#"$sha":}"; done <<<"$hits"
   fi
-  if [ -n "${HYGIENE_PATTERN_ALL_FILES:-}" ]; then
-    if [ "${#all[@]}" -gt 0 ]; then
-      hits="$(grep_tree "$HYGIENE_PATTERN_ALL_FILES" "$sha" "${all[@]}")"
-      while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden name in ${f#"$sha":}"; done <<<"$hits"
-    fi
+  if [ "${#all[@]}" -gt 0 ]; then
+    hits="$(grep_tree "$HYGIENE_PATTERN_ALL_FILES" "$sha" "${all[@]}")"
+    while IFS= read -r f; do [ -n "$f" ] && err "Commit $short: forbidden name in ${f#"$sha":}"; done <<<"$hits"
   fi
 done < <(git rev-list --no-merges "$BASE..$HEAD")
 

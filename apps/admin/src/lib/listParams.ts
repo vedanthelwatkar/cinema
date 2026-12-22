@@ -1,0 +1,44 @@
+// List state (search, filters, page) lives in the URL so a view can be bookmarked, shared and
+// walked with Back/Forward. One parser and one set of setters for every list page.
+import { useSearchParams } from 'react-router';
+
+export const DEFAULT_PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 100;
+
+/** A positive whole number from the URL, or null (a hand-edited "abc" or "1.5" is ignored; A90). */
+export const positiveInt = (v: string | null): number | null => {
+  const n = Number(v);
+  return v !== null && Number.isInteger(n) && n > 0 ? n : null;
+};
+
+export const pageParams = (sp: URLSearchParams): { page: number; pageSize: number } => ({
+  page: positiveInt(sp.get('page')) ?? 1,
+  pageSize: Math.min(positiveInt(sp.get('pageSize')) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+});
+
+export function useListParams() {
+  const [sp, setSp] = useSearchParams();
+  /** Set or clear one filter; a changed filter starts again at page 1. */
+  const setParam = (k: string, v: string | null | undefined) => {
+    const next = new URLSearchParams(sp);
+    if (!v) next.delete(k);
+    else next.set(k, v);
+    next.delete('page');
+    setSp(next);
+  };
+  /** Table pagination props for a loaded page of the list. */
+  const pagination = (data: { page: number; pageSize: number; total: number } | undefined) => ({
+    current: data?.page ?? 1,
+    pageSize: data?.pageSize ?? DEFAULT_PAGE_SIZE,
+    total: data?.total ?? 0,
+    showSizeChanger: true,
+    pageSizeOptions: [DEFAULT_PAGE_SIZE, 50, MAX_PAGE_SIZE],
+    onChange: (page: number, pageSize: number) => {
+      const next = new URLSearchParams(sp);
+      next.set('page', String(page));
+      next.set('pageSize', String(pageSize));
+      setSp(next);
+    },
+  });
+  return { sp, setParam, pagination };
+}

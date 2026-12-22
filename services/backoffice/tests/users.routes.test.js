@@ -22,6 +22,7 @@ jest.mock('@cbp/db/system', () => ({
   createPasswordReset: jest.fn(async () => true),
   beginLoginAttempt: jest.fn(async () => ({ allowed: true, lockedNow: false, repeated: false })),
   clearLoginFailures: jest.fn(async () => 1),
+  recordAuthAudit: jest.fn(async () => {}),
 }));
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -52,7 +53,14 @@ let rv = 1;
 const seed = (r) => {
   const b = Buffer.alloc(8);
   b.writeUInt32BE(1000 + rv++, 4);
-  return { IsActive: true, RowVersion: b, CreatedAtUtc: new Date(), UpdatedAtUtc: new Date(), ...r };
+  return {
+    IsActive: true,
+    EditVersion: 0,
+    RowVersion: b,
+    CreatedAtUtc: new Date(),
+    UpdatedAtUtc: new Date(),
+    ...r,
+  };
 };
 const ALL = Object.values(MODULES);
 
@@ -332,6 +340,11 @@ describe('users: update, status, reset', () => {
       ...body,
       currentPassword: 'Right-Password-1',
     });
+    // Each refusal leaves the trail a refused login leaves.
+    expect(system.recordAuthAudit.mock.calls.map(([a]) => [a.action, a.userId, a.details.reason])).toEqual([
+      ['LOGIN_FAILED', 1, 'bad_current_password'],
+      ['LOGIN_FAILED', 1, 'locked'],
+    ]);
     expect(locked.status).toBe(400); // a locked account can't be re-emailed by guessing
     expect(system.clearLoginFailures).not.toHaveBeenCalled();
     expect(M.User.rows.find((r) => r.Id === 1).Email).toBe('admin@a.test');
@@ -352,6 +365,19 @@ describe('users: update, status, reset', () => {
       rowVersion: ok.body.rowVersion,
     });
     expect(rename.status).toBe(200);
+  });
+
+  test('D87: a login between two edits does not make the second one stale; another edit does', async () => {
+    const me = (await get(ADMIN_A, 9)).body;
+    const row = M.User.rows.find((r) => r.Id === 9);
+    // what a login writes: SQL Server's own ROWVERSION moves, the edit version doesn't
+    Object.assign(row, { LastLoginAtUtc: new Date(), RowVersion: Buffer.alloc(8, 9) });
+    const body = { email: row.Email, name: 'After login', mobile: null, rowVersion: me.rowVersion };
+    const ok = await as(ADMIN_A, request(app).put(`${U}/9`)).send(body);
+    expect(ok.status).toBe(200);
+    expect(ok.body.rowVersion).not.toBe(me.rowVersion);
+    const stale = await as(ADMIN_A, request(app).put(`${U}/9`)).send(body);
+    expect(stale.body.error.code).toBe('STALE_WRITE');
   });
 
   test('a peer can’t re-email a tenant admin; an admin re-emailing staff notifies the old address (A2.1)', async () => {

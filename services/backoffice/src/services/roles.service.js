@@ -14,7 +14,7 @@ const { escapeLike } = require('@cbp/common/pagination');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { ACTIONS } = require('@cbp/common/constants');
-const { rowVersionOf } = require('../masters/createMasterService');
+const { rowVersionOf, rowVersionB64 } = require('../masters/createMasterService');
 
 const ROLE_ATTRS = ['Id', 'Name', 'IsSystem', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
 const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'];
@@ -40,7 +40,7 @@ function toDto(role, permissions) {
     name: r.Name,
     isSystem: Boolean(r.IsSystem),
     permissions,
-    rowVersion: rowVersionOf(r).toString('base64'),
+    rowVersion: rowVersionB64(r),
     createdAtUtc: new Date(r.CreatedAtUtc).toISOString(),
     updatedAtUtc: new Date(r.UpdatedAtUtc).toISOString(),
   };

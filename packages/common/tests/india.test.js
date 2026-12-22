@@ -24,6 +24,17 @@ describe('GSTIN', () => {
   });
 });
 
+test('gstinProblem: check digit, then the state code, then the PAN', () => {
+  const G = '27AAPFU0939F1ZV';
+  const mh = { GstStateCode: '27' };
+  expect(india.gstinProblem(G, { state: mh, pan: 'AAPFU0939F' })).toBeNull();
+  expect(india.gstinProblem(G, {})).toBeNull();
+  expect(india.gstinProblem('27AAPFU0939F1ZW', { state: mh }).type).toBe('gstin.checksum');
+  expect(india.gstinProblem(G, { state: { GstStateCode: '32' } }).type).toBe('gstin.state');
+  expect(india.gstinProblem(G, { state: { GstStateCode: null } }).type).toBe('gstin.state');
+  expect(india.gstinProblem(G, { state: mh, pan: 'AAAPA1234A' }).type).toBe('gstin.pan');
+});
+
 test('PAN, CIN, LLPIN, TAN, FSSAI shapes', () => {
   expect(india.isPan('AAPFU0939F')).toBe(true);
   expect(india.isPan('AAPF00939F')).toBe(false);

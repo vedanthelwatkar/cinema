@@ -1774,9 +1774,10 @@ export interface Company {
 export type CompanyContactsItemsItem = {
   /**
      * @maxLength 100
+     * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
-  designation?: string;
+  designation?: string | null;
   /**
      * @maxLength 254
      * @nullable
@@ -1812,9 +1813,10 @@ export interface CompanyContacts {
 export type CompanyContactsInputItemsItem = {
   /**
      * @maxLength 100
+     * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
-  designation?: string;
+  designation?: string | null;
   /**
      * @maxLength 254
      * @nullable
@@ -4599,6 +4601,7 @@ export interface ScreenLayout {
   effectiveTo: string | null;
   grid: ScreenLayoutGrid;
   id: number;
+  /** the latest published version; it may start in the future */
   isCurrent: boolean;
   /** @nullable */
   publishedAtUtc: string | null;
@@ -4660,6 +4663,7 @@ export interface ScreenLayoutDetail {
   effectiveTo: string | null;
   grid: ScreenLayoutDetailGrid;
   id: number;
+  /** the latest published version; it may start in the future */
   isCurrent: boolean;
   /** @nullable */
   publishedAtUtc: string | null;
@@ -4784,6 +4788,10 @@ export interface SeatBlockPage {
   page: number;
   pageSize: number;
   total: number;
+}
+
+export interface SeatBlocksReleased {
+  released: number;
 }
 
 export interface SeatCategory {
@@ -4916,6 +4924,16 @@ export interface SeatChannelRules {
 
 export interface SeatStatusHistory {
   atUtc: string;
+  /**
+     * the period of that block
+     * @nullable
+     */
+  blockFromUtc: string | null;
+  /**
+     * null = open-ended, or no block
+     * @nullable
+     */
+  blockToUtc: string | null;
   /** @nullable */
   byUserId: number | null;
   id: number;
@@ -8545,6 +8563,11 @@ export type PublishScreenLayoutDraftBody = {
   rowVersion: string;
 };
 
+export type UnscheduleScreenLayoutBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
 export type ReplaceOnlineSeatRulesBodyItemsItem = {
   /**
      * @minimum 0
@@ -8641,6 +8664,16 @@ export type CreateSeatBlocksBody = {
      * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
      */
   toUtc?: string | null;
+};
+
+export type ReleaseSeatBlocksBody = {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     * @items.minimum 1
+     * @items.maximum 9007199254740991
+     */
+  blockIds: number[];
 };
 
 export type ListSeatStatusHistoryParams = {
@@ -25270,7 +25303,7 @@ export const getListSeatCategoriesUrl = (params?: ListSeatCategoriesParams,) => 
 }
 
 /**
- * @summary List SeatCategories (Masters:read).
+ * @summary List SeatCategories (Masters:read or Screens:read).
  */
 export const listSeatCategories = async (params?: ListSeatCategoriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatCategoriesResponse> => {
 
@@ -25316,7 +25349,7 @@ export type ListSeatCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type ListSeatCategoriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SeatCategories (Masters:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSeatCategoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25327,7 +25360,7 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25338,12 +25371,12 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -25511,7 +25544,7 @@ export const getGetSeatCategoryUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SeatCategory (Masters:read).
+ * @summary Get one SeatCategory (Masters:read or Screens:read).
  */
 export const getSeatCategory = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryResponse> => {
 
@@ -25557,7 +25590,7 @@ export type GetSeatCategoryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSeatCategoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SeatCategory (Masters:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25568,7 +25601,7 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25579,12 +25612,12 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26098,7 +26131,7 @@ export const getGetSeatCategoryIconUrl = (id: number,) => {
 }
 
 /**
- * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.
+ * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.
  */
 export const getSeatCategoryIcon = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryIconResponse> => {
 
@@ -26144,7 +26177,7 @@ export type GetSeatCategoryIconQueryResult = NonNullable<Awaited<ReturnType<type
 export type GetSeatCategoryIconQueryError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -26155,7 +26188,7 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -26166,12 +26199,12 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -42957,7 +42990,7 @@ export const getPublishScreenLayoutDraftUrl = (id: number,) => {
 }
 
 /**
- * @summary Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)
+ * @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)
  */
 export const publishScreenLayoutDraft = async (id: number,
     publishScreenLayoutDraftBody: PublishScreenLayoutDraftBody, options?: Parameters<typeof apiFetch>[1]): Promise<publishScreenLayoutDraftResponse> => {
@@ -43009,7 +43042,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PublishScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type PublishScreenLayoutDraftMutationVariables = {id: number;data: PublishScreenLayoutDraftBody}
 
-    /** @summary Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit) */
+    /** @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit) */
 export const usePublishScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -43163,6 +43196,120 @@ export function useGetScreenLayout<TData = Awaited<ReturnType<typeof getScreenLa
 
 
 
+
+export type unscheduleScreenLayoutResponse200 = {
+  data: ScreenLayoutDetail
+  status: 200
+}
+
+export type unscheduleScreenLayoutResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type unscheduleScreenLayoutResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type unscheduleScreenLayoutResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type unscheduleScreenLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type unscheduleScreenLayoutResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type unscheduleScreenLayoutResponseSuccess = (unscheduleScreenLayoutResponse200) & {
+  headers: Headers;
+};
+export type unscheduleScreenLayoutResponseError = (unscheduleScreenLayoutResponse400 | unscheduleScreenLayoutResponse401 | unscheduleScreenLayoutResponse403 | unscheduleScreenLayoutResponse404 | unscheduleScreenLayoutResponse409) & {
+  headers: Headers;
+};
+
+export type unscheduleScreenLayoutResponse = (unscheduleScreenLayoutResponseSuccess | unscheduleScreenLayoutResponseError)
+
+export const getUnscheduleScreenLayoutUrl = (id: number,
+    layoutId: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/layouts/${layoutId}/unschedule`
+}
+
+/**
+ * @summary Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion (Screens:edit)
+ */
+export const unscheduleScreenLayout = async (id: number,
+    layoutId: number,
+    unscheduleScreenLayoutBody: UnscheduleScreenLayoutBody, options?: Parameters<typeof apiFetch>[1]): Promise<unscheduleScreenLayoutResponse> => {
+
+  return apiFetch<unscheduleScreenLayoutResponse>(getUnscheduleScreenLayoutUrl(id,layoutId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(unscheduleScreenLayoutBody)
+  }
+);}
+
+
+
+
+
+export const getUnscheduleScreenLayoutMutationKey = () => ['unscheduleScreenLayout'] as const;
+
+export const getUnscheduleScreenLayoutMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unscheduleScreenLayout>>, TError,UnscheduleScreenLayoutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unscheduleScreenLayout>>, TError,UnscheduleScreenLayoutMutationVariables, TContext> => {
+
+const mutationKey = getUnscheduleScreenLayoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unscheduleScreenLayout>>, UnscheduleScreenLayoutMutationVariables> = (props) => {
+          const {id,layoutId,data} = props ?? {};
+
+          return  unscheduleScreenLayout(id,layoutId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnscheduleScreenLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof unscheduleScreenLayout>>>
+    export type UnscheduleScreenLayoutMutationBody = UnscheduleScreenLayoutBody
+    export type UnscheduleScreenLayoutMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UnscheduleScreenLayoutMutationVariables = {id: number;layoutId: number;data: UnscheduleScreenLayoutBody}
+
+    /** @summary Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion (Screens:edit) */
+export const useUnscheduleScreenLayout = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unscheduleScreenLayout>>, TError,UnscheduleScreenLayoutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unscheduleScreenLayout>>,
+        TError,
+        UnscheduleScreenLayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnscheduleScreenLayoutMutationOptions(options), queryClient);
+    }
 
 export type getOnlineSeatRulesResponse200 = {
   data: OnlineSeatRules
@@ -43609,7 +43756,7 @@ export const getCreateSeatBlocksUrl = (id: number,) => {
 }
 
 /**
- * @summary Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)
+ * @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)
  */
 export const createSeatBlocks = async (id: number,
     createSeatBlocksBody: CreateSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<createSeatBlocksResponse> => {
@@ -43661,7 +43808,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateSeatBlocksMutationVariables = {id: number;data: CreateSeatBlocksBody}
 
-    /** @summary Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit) */
+    /** @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit) */
 export const useCreateSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -43671,6 +43818,118 @@ export const useCreateSeatBlocks = <TError = BadRequestResponse | Unauthenticate
         TContext
       > => {
       return useMutation(getCreateSeatBlocksMutationOptions(options), queryClient);
+    }
+
+export type releaseSeatBlocksResponse200 = {
+  data: SeatBlocksReleased
+  status: 200
+}
+
+export type releaseSeatBlocksResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type releaseSeatBlocksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type releaseSeatBlocksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type releaseSeatBlocksResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type releaseSeatBlocksResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type releaseSeatBlocksResponseSuccess = (releaseSeatBlocksResponse200) & {
+  headers: Headers;
+};
+export type releaseSeatBlocksResponseError = (releaseSeatBlocksResponse400 | releaseSeatBlocksResponse401 | releaseSeatBlocksResponse403 | releaseSeatBlocksResponse404 | releaseSeatBlocksResponse409) & {
+  headers: Headers;
+};
+
+export type releaseSeatBlocksResponse = (releaseSeatBlocksResponseSuccess | releaseSeatBlocksResponseError)
+
+export const getReleaseSeatBlocksUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/screens/${id}/seat-blocks/release`
+}
+
+/**
+ * @summary Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit)
+ */
+export const releaseSeatBlocks = async (id: number,
+    releaseSeatBlocksBody: ReleaseSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<releaseSeatBlocksResponse> => {
+
+  return apiFetch<releaseSeatBlocksResponse>(getReleaseSeatBlocksUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(releaseSeatBlocksBody)
+  }
+);}
+
+
+
+
+
+export const getReleaseSeatBlocksMutationKey = () => ['releaseSeatBlocks'] as const;
+
+export const getReleaseSeatBlocksMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlocks>>, TError,ReleaseSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlocks>>, TError,ReleaseSeatBlocksMutationVariables, TContext> => {
+
+const mutationKey = getReleaseSeatBlocksMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseSeatBlocks>>, ReleaseSeatBlocksMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  releaseSeatBlocks(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseSeatBlocksMutationResult = NonNullable<Awaited<ReturnType<typeof releaseSeatBlocks>>>
+    export type ReleaseSeatBlocksMutationBody = ReleaseSeatBlocksBody
+    export type ReleaseSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReleaseSeatBlocksMutationVariables = {id: number;data: ReleaseSeatBlocksBody}
+
+    /** @summary Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit) */
+export const useReleaseSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlocks>>, TError,ReleaseSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof releaseSeatBlocks>>,
+        TError,
+        ReleaseSeatBlocksMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReleaseSeatBlocksMutationOptions(options), queryClient);
     }
 
 export type releaseSeatBlockResponse200 = {

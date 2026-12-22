@@ -189,14 +189,17 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   items: [{ screenId, seatCategoryId, seatLabel, blockFor ONLINE|POS, note }] }` (max 200).
   Empty screen/category/seat = the whole cinema; a seat label needs a screen and no category.
   The server checks that each screen belongs to this cinema, that newly used screens and
-  categories are active, and that a seat label is a seat of that screen (in any layout version); 400 on the
+  categories are active, and that a newly added seat label is a seat of that screen in a published layout still in use or
+  scheduled (D87); 400 on the
   item's field. The same scope + side twice is a 400. Replaced in one transaction with the
   cinema's RowVersion compare-and-set; audited `SEAT_CHANNEL_RULES_REPLACED` (before/after).
 - **House-seat release rules** (D83): `GET`/`PUT /cinemas/:id/house-release-rules`
   `{ rowVersion, items: [{ screenId, releaseMinutesBeforeShow 1–1440, daysOfWeek [1–7],
   fromDate, toDate, note }] }` (max 50). Dates are cinema-local and inclusive (`toDate ≥
   fromDate`); the screen must belong to the cinema (active when newly used); the same rule twice
-  is a 400. Blocking a scope both ONLINE and POS is allowed (the seats are then sold nowhere). Audited `HOUSE_RELEASE_RULES_REPLACED`.
+  is a 400. Rules add up: a seat is blocked on a side if **any** rule covering it says so; no rule re-opens what a
+  wider one blocks. Blocking a scope both ONLINE and POS is allowed (the seats are then sold nowhere).
+  Days and dates mean the show's **business date** at the cinema (a 01:00 show belongs to the day before). Audited `HOUSE_RELEASE_RULES_REPLACED`.
   The release itself runs once ShowSeat exists (booking engine); several matching rules → the
   earliest release wins.
 - Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
@@ -210,8 +213,8 @@ out of scope = 404), D42.
 - Screen CRUD on the generic master pattern: `cinemaId` (list filter; never changes after
   create), `code` (unique per cinema), `name` (unique per cinema), `screenType`
   (STANDARD/PREMIUM/IMAX/4DX/SCREENX/OTHER), description, width/height (m),
-  `cleaningMinutes` 0–120 (default 15). `capacity` is read-only: publishing a layout sets it
-  to the seat count. Supported formats: `GET/PUT /:id/formats { rowVersion, movieFormatIds }`
+  `cleaningMinutes` 0–120 (default 15). `capacity` is read-only: the seat count of the
+  **latest published** layout version, which may start in the future (D87). Supported formats: `GET/PUT /:id/formats { rowVersion, movieFormatIds }`
   (MovieFormat master; saved as a whole list against the screen's rowVersion).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
@@ -229,18 +232,28 @@ out of scope = 404), D42.
   `label` is exactly `row + number` (what the ticket shows is where the seat is);
   WHEELCHAIR / COMPANION allowed. This route accepts a 300 KB JSON body (1,000 seats in the
   designer's shape are ~110–130 KB; every other route keeps 100 KB).
-- Publishing is refused while any seat block of the screen is active (409 `ACTIVE_BLOCKS`
-  listing the seats): blocks point at the old layout's seats. Release, publish, block again
+- Publishing is refused while a seat block reaches into the new version's time (409 `ACTIVE_BLOCKS`
+  listing the seats): it points at the old version's seats and would silently stop blocking anything.
+  Blocks that end before the new version starts stay (D87). Otherwise: release, publish, block again
   (Q23). Block creation reads the current layout with HOLDLOCK, so it can't race a publish.
   Seats are inserted with one `INSERT … SELECT FROM OPENJSON(:seats)` (one parameter: no
   2,100-parameter limit, fixed query count). At most one draft and one current version per
   screen (filtered unique indexes); published versions never change.
+- **Taking a version back** (D87): `POST /:id/layouts/:layoutId/unschedule { rowVersion }` turns the
+  latest published version back into the draft while it hasn't started; the version before it runs on
+  without an end date. 409 with `reason`: `NOT_LATEST`, `IN_EFFECT` (already started), `DRAFT_EXISTS`,
+  `SEATS_USED` (its seats were blocked at some time, so history points at them: publish a corrected
+  version from the same date instead).
 - Publishing a new version affects only shows created after it.
 - **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
-  toUtc|null, note }` blocks seats of the **current** layout (409 `NO_LAYOUT` without one);
+  toUtc|null, note }` blocks 1–1,000 seats of any published layout version in use or scheduled
+  (each version has its own seats; 409 `NO_LAYOUT` without one). A block may not run past the last day
+  of its version, nor end before its first day, and a scheduled version replaced from its own first
+  day can't be blocked: such a block would never apply (D87). Block each version's seats separately;
   an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
   `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
-  `ENDED` once its range is over); times need `Z` or an offset (never a server-local wall
+  `ENDED` once its range is over); `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,
+  all or none (409 `RELEASED` names those already released); times need `Z` or an offset (never a server-local wall
   time), may start at most 24 h back and must end in the future;
   `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
   range is refused, listing the bookings, and on block `ShowSeat` AVAILABLE → BLOCKED is
@@ -251,7 +264,7 @@ out of scope = 404), D42.
   cap % online (0–100), exactly one (CHECK).
 - `SeatStatusHistory` written for every block/unblock in the same transaction
   (`GET /:id/seats/:seatId/history`, newest first, keyset paged by `cursor`, A49).
-- A seat category used by a current or draft layout or by an online seat rule can't be
+- A seat category used by a layout in use, scheduled or in draft or by an online seat rule can't be
   deactivated (409 `IN_USE`); a sales channel used by a rule can't be deactivated or made
   OFFLINE.
 

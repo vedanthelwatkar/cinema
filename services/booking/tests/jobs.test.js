@@ -64,11 +64,12 @@ describe('purge (A5.7, A59)', () => {
     ]);
     for (const { sql } of PURGES) {
       expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
-      expect(sql).toMatch(/DELETE TOP \(:batch\)/);
+      expect(sql).toMatch(/(DELETE|SELECT) TOP \(:batch\)/);
       expect(sql).not.toMatch(/\$\{/);
     }
     expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED'\)/);
-    expect(PURGES[1].sql).toMatch(/NOT EXISTS \(SELECT 1 FROM dbo\.RefreshToken o WHERE o\.ReplacedById/);
+    // the links into the batch are cleared before its rows go (self-FK)
+    expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     expect(purgeJobs().map((j) => j.intervalMs)).toEqual(Array(4).fill(24 * 60 * 60 * 1000));
     expect(bookingJobs().map((j) => j.name)).toEqual(PURGES.map((p) => p.name));
   });

@@ -6,15 +6,15 @@ import { useCallback, useRef } from 'react';
 import * as api from '../api/generated/backoffice';
 import type { MovieRebates, ReplaceMovieRebatesBodyItemsItem } from '../api/generated/backoffice';
 import { TabListEditor } from '../masters/TabListEditor';
+import type { RecordLink } from '../masters/useVersionedTab';
 import { fromRebates, REBATE_FIELDS, toRebateItems } from './rebates';
 
 interface Props {
   id: number;
-  rowVersion: string;
-  onSaved: (rowVersion: string) => void;
+  record: RecordLink;
 }
 
-export function RebatesTab({ id, rowVersion, onSaved }: Props) {
+export function RebatesTab({ id, record }: Props) {
   const { message, modal } = AntApp.useApp();
   const available = useRef(false);
   const load = useCallback(async () => {
@@ -50,8 +50,7 @@ export function RebatesTab({ id, rowVersion, onSaved }: Props) {
           void message.info(`${data.correctedBookings} past bookings corrected`);
         return fromRebates(data);
       }}
-      rowVersion={rowVersion}
-      onSaved={onSaved}
+      record={record}
       fields={REBATE_FIELDS}
       toItems={toRebateItems}
       newItem={() => ({ benefitType: 'TAX_REBATE' })}

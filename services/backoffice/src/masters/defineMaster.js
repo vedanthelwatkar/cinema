@@ -24,6 +24,7 @@ function presence(field) {
  * @param {string} config.plural     operationId suffix for lists, e.g. 'Areas'
  * @param {'tenant'|'global'} [config.scope]
  * @param {string} [config.module]   permission module (default Masters)
+ * @param {string[]} [config.readableWith] other modules whose read permission also opens the reads
  * @param {Record<string, object>} config.fields
  * @param {string} config.defaultSort
  * @param {Record<string, string>} [config.unique] constraint name → field name (409 DUPLICATE details)

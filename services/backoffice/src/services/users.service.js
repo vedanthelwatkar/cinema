@@ -38,8 +38,9 @@ const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
 const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
-const { TENANT_WIDE_ROLES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
-const { rowVersionOf } = require('../masters/createMasterService');
+const { TENANT_WIDE_ROLES, USER_STATUS } = require('@cbp/common/constants');
+const { reportLock } = require('./auth.service');
+const { beyondCaller, permsFromRows } = require('./roles.service');
 // Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
 const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
 
@@ -63,11 +64,21 @@ const USER_ATTRS = [
   'Status',
   'LastLoginAtUtc',
   'LockedUntilUtc',
-  'RowVersion',
+  'EditVersion',
   'CreatedAtUtc',
   'UpdatedAtUtc',
 ];
 const { USER_SORT: SORT } = require('../validators/users.validators');
+
+// The rowVersion staff users see is EditVersion (8 bytes, like the others), not SQL Server's
+// RowVersion: every login attempt writes the User row, so a login elsewhere would make an open
+// edit form stale (D87).
+const versionOf = (r) => {
+  const b = Buffer.alloc(8);
+  b.writeBigInt64BE(BigInt(r.EditVersion));
+  return b.toString('base64');
+};
+const readVersion = (rv) => Buffer.from(rv, 'base64').readBigInt64BE().toString();
 
 function toDto(u, roles, cinemaIds) {
   const r = typeof u.get === 'function' ? u.get({ plain: true }) : u;
@@ -81,14 +92,12 @@ function toDto(u, roles, cinemaIds) {
     lockedUntilUtc: isoOrNull(r.LockedUntilUtc),
     roles,
     ...(cinemaIds ? { cinemaIds } : {}),
-    rowVersion: rowVersionOf(r).toString('base64'),
+    rowVersion: versionOf(r),
     createdAtUtc: isoOrNull(r.CreatedAtUtc),
     updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
   };
 }
 
-/** Caller holds module:action (from the principal loaded this request). */
-const holds = (ctx, module, action) => ((ctx.permissions || {})[module] || []).includes(action);
 const restricted = (ctx) => ctx.cinemaIds !== null;
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -246,13 +255,13 @@ function createUsersService({ env }) {
     const gap = await missingPermission(ctx, roles);
     if (gap)
       throw new ForbiddenError(
-        `You can't change this user: their ${gap.role} role holds ${gap.module}:${gap.action}, which you don't.`,
+        `You can't change this user: their ${gap.role} role holds ${gap.permission}, which you don't.`,
       );
     return { row, existing: row.get({ plain: true }), roles, cinemaIds };
   }
 
   function assertRowVersion(row, rv) {
-    if (!Buffer.from(rv, 'base64').equals(rowVersionOf(row))) throw staleWrite();
+    if (rv !== versionOf(plainOf(row))) throw staleWrite();
   }
 
   /**
@@ -289,11 +298,11 @@ function createUsersService({ env }) {
     const gap = await missingPermission(ctx, roles);
     if (gap)
       throw new ForbiddenError(
-        `You can't grant or remove the ${gap.role} role: it holds ${gap.module}:${gap.action}, which you don't.`,
+        `You can't grant or remove the ${gap.role} role: it holds ${gap.permission}, which you don't.`,
       );
   }
 
-  /** First (role, module, action) of `roles` the caller doesn't hold; null if none. One query. */
+  /** First { role, permission } of `roles` the caller doesn't hold; null if none. One query. */
   async function missingPermission(ctx, roles) {
     if (!roles.length) return null;
     const perms = await m().RolePermission.findAll({
@@ -301,13 +310,8 @@ function createUsersService({ env }) {
       attributes: ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'],
     });
     for (const p of perms) {
-      const need = [
-        p.CanRead && ACTIONS.read,
-        p.CanEdit && ACTIONS.edit,
-        p.CanDelete && ACTIONS.delete,
-      ].filter(Boolean);
-      const action = need.find((a) => !holds(ctx, p.Module, a));
-      if (action) return { role: roles.find((r) => r.id === p.RoleId).name, module: p.Module, action };
+      const [gap] = beyondCaller(ctx, permsFromRows([p]));
+      if (gap) return { role: roles.find((r) => r.id === p.RoleId).name, permission: gap };
     }
     return null;
   }
@@ -363,19 +367,19 @@ function createUsersService({ env }) {
       );
   }
 
-  /** Compare-and-set; returns the new { RowVersion, UpdatedAtUtc } (OUTPUT INSERTED, A54). */
+  /** Compare-and-set; returns the new { EditVersion, UpdatedAtUtc } (OUTPUT INSERTED, A54). */
   async function casUser(ctx, id, rv, values) {
     const [n, rows] = await m().User.update(
-      { ...values, UpdatedBy: ctx.userId },
+      { ...values, EditVersion: literal('EditVersion + 1'), UpdatedBy: ctx.userId },
       {
-        where: withTenant(ctx, { Id: id, RowVersion: Buffer.from(rv, 'base64') }),
-        fields: [...Object.keys(values), 'UpdatedBy', 'UpdatedAtUtc'],
-        returning: ['RowVersion', 'UpdatedAtUtc'],
+        where: withTenant(ctx, { Id: id, EditVersion: readVersion(rv) }),
+        fields: [...Object.keys(values), 'EditVersion', 'UpdatedBy', 'UpdatedAtUtc'],
+        returning: ['EditVersion', 'UpdatedAtUtc'],
       },
     );
     if (n !== 1) throw staleWrite();
     const out = plainOf(rows[0]);
-    return { RowVersion: out.RowVersion, UpdatedAtUtc: out.UpdatedAtUtc };
+    return { EditVersion: out.EditVersion, UpdatedAtUtc: out.UpdatedAtUtc };
   }
 
   const duplicateEmail = () =>
@@ -417,6 +421,7 @@ function createUsersService({ env }) {
           Status: USER_STATUS.ACTIVE,
           IsPlatformAdmin: false,
           FailedLoginCount: 0,
+          EditVersion: 0,
           CreatedBy: ctx.userId,
           UpdatedBy: ctx.userId,
         };
@@ -470,7 +475,17 @@ function createUsersService({ env }) {
       attempt.allowed ? me.PasswordHash : INVITED_SENTINEL,
       env.BCRYPT_COST,
     );
-    if (!ok || !attempt.allowed) throw refuse('is not your current password');
+    if (!ok || !attempt.allowed) {
+      // Same trail as a refused login: this is a password guess too.
+      const who = { userId: id, tenantId: ctx.tenantId, ip: ctx.ip, requestId: ctx.requestId };
+      if (attempt.lockedNow) await reportLock(attempt, who);
+      await system.recordAuthAudit({
+        ...who,
+        action: 'LOGIN_FAILED',
+        details: { reason: attempt.allowed ? 'bad_current_password' : 'locked' },
+      });
+      throw refuse('is not your current password');
+    }
     // Right password: end the failure window, as a login would (the check counted an attempt).
     await system.clearLoginFailures({ userId: id, tenantId: ctx.tenantId });
   }
@@ -687,15 +702,9 @@ function createUsersService({ env }) {
         where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.Id).concat(-1) } }),
         attributes: ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'],
       });
-      const denied = new Set();
-      for (const p of perms) {
-        if (
-          (p.CanRead && !holds(ctx, p.Module, ACTIONS.read)) ||
-          (p.CanEdit && !holds(ctx, p.Module, ACTIONS.edit)) ||
-          (p.CanDelete && !holds(ctx, p.Module, ACTIONS.delete))
-        )
-          denied.add(p.RoleId);
-      }
+      const denied = new Set(
+        perms.filter((p) => beyondCaller(ctx, permsFromRows([p])).length).map((p) => p.RoleId),
+      );
       return {
         items: roles
           .filter((r) => !denied.has(r.Id))

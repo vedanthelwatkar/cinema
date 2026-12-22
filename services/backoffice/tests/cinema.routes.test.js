@@ -24,6 +24,7 @@ jest.mock('@cbp/db', () =>
     Currency: {},
     TenantSetting: {},
     Screen: {},
+    ScreenLayout: {},
     SeatCategory: {},
     Seat: {},
     SeatChannelRule: {},
@@ -138,6 +139,21 @@ describe('cinema master', () => {
     const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema(extra));
     expect(res.status).toBe(400);
     expect(res.body.error.details.map((d) => d.path)).toContain(field);
+  });
+
+  test('D87: a city closed to new cinemas takes none, but its cinemas can still be edited', async () => {
+    const c = await create();
+    const city = db.__models.City.rows.find((r) => r.Id === c.cityId);
+    city.AllowNewCinemaCreation = false;
+    const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema({ code: 'NEW', name: 'New' }));
+    expect(res.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.cityId', type: 'ref.closed' }),
+    ]);
+    const put = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({
+      ...cinema({ name: 'Renamed' }),
+      rowVersion: c.rowVersion,
+    });
+    expect(put.status).toBe(200);
   });
 
   test("GSTIN override: check digit, the cinema state's code and the company PAN", async () => {
@@ -346,7 +362,23 @@ describe('seat rules (D83)', () => {
       seed({ Id: 61, TenantId: 10, Code: 'GOLD', Name: 'Gold' }),
       seed({ Id: 62, TenantId: 10, Code: 'OLD', Name: 'Old', IsActive: false }),
     );
-    M.Seat.rows.push({ Id: 71, TenantId: 10, ScreenId: 51, ScreenLayoutId: 1, Label: 'A1' });
+    M.ScreenLayout.rows.push(
+      seed({
+        Id: 1,
+        TenantId: 10,
+        ScreenId: 51,
+        Status: 'PUBLISHED',
+        IsCurrent: true,
+        EffectiveToDate: null,
+      }),
+      seed({ Id: 2, TenantId: 10, ScreenId: 51, Status: 'PUBLISHED', EffectiveToDate: '2020-01-01' }),
+      seed({ Id: 3, TenantId: 10, ScreenId: 51, Status: 'DRAFT', EffectiveToDate: null }),
+    );
+    M.Seat.rows.push(
+      { Id: 71, TenantId: 10, ScreenId: 51, ScreenLayoutId: 1, Label: 'A1' },
+      { Id: 72, TenantId: 10, ScreenId: 51, ScreenLayoutId: 2, Label: 'B2' },
+      { Id: 73, TenantId: 10, ScreenId: 51, ScreenLayoutId: 3, Label: 'C3' },
+    );
   }
 
   test('channel rules: saved whole, sorted, labels upper-cased; GET round-trips; stale → 409; B → 404', async () => {
@@ -389,6 +421,16 @@ describe('seat rules (D83)', () => {
     ['screen of another cinema', [{ screenId: 52, blockFor: 'ONLINE' }], 'body.items.0.screenId'],
     ['inactive category', [{ seatCategoryId: 62, blockFor: 'ONLINE' }], 'body.items.0.seatCategoryId'],
     ['unknown seat', [{ screenId: 51, seatLabel: 'Z9', blockFor: 'ONLINE' }], 'body.items.0.seatLabel'],
+    [
+      'seat of a layout no longer used',
+      [{ screenId: 51, seatLabel: 'B2', blockFor: 'ONLINE' }],
+      'body.items.0.seatLabel',
+    ],
+    [
+      'seat only in a draft',
+      [{ screenId: 51, seatLabel: 'C3', blockFor: 'ONLINE' }],
+      'body.items.0.seatLabel',
+    ],
     ['seat without screen', [{ seatLabel: 'A1', blockFor: 'ONLINE' }], 'body.items.0.seatLabel'],
     [
       'seat and category',
