@@ -123,6 +123,10 @@ WITH (STATE = ON);
   tenant A's context and asserts only A's rows come back, and with no context, zero rows from
   every policy table. Test 3b refuses a NULL-tenant row under a tenant context, and
   `migrations.int.test.js` checks every TenantId table has 1 filter + 2 block predicates.
+  `tenantTables.int.test.js` (F6) closes the other side: every `dbo` table is either on its
+  explicit global list (platform masters) or has `TenantId NOT NULL` with the three predicates
+  on that column; `Tenant` (on `Id`) and the D15 nullable identity tables are listed by name.
+  A new table without `TenantId` fails it until someone lists it as global on purpose.
   The fail-closed test reads the policy's table list from `sys.security_predicates` with the
   **migrator** login. The app login (`cbp_app`) gets no `VIEW DEFINITION`: it never needs the
   catalog, and seeing the predicate definitions would only help an attacker who already has
