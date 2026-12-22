@@ -1293,7 +1293,7 @@ Table dbo.Screen {
   ProjectionTypeId "int" [null]
 
   indexes {
-    (ProjectionTypeId) [name: 'IX_Screen_ProjectionTypeId', note: 'where ([ProjectionTypeId] IS NOT NULL)']
+    (TenantId, ProjectionTypeId) [name: 'IX_Screen_TenantId_ProjectionTypeId', note: 'where ([ProjectionTypeId] IS NOT NULL)']
     (TenantId, CinemaId, Code) [unique, name: 'UQ_Screen_TenantId_CinemaId_Code']
     (TenantId, CinemaId, Name) [unique, name: 'UQ_Screen_TenantId_CinemaId_Name']
     (TenantId, Id) [unique, name: 'UQ_Screen_TenantId_Id']

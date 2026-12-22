@@ -154,8 +154,8 @@ module.exports = {
     await createIndex(
       qi,
       'dbo.Screen',
-      'IX_Screen_ProjectionTypeId',
-      'CREATE INDEX IX_Screen_ProjectionTypeId ON dbo.Screen (ProjectionTypeId) WHERE ProjectionTypeId IS NOT NULL;',
+      'IX_Screen_TenantId_ProjectionTypeId',
+      'CREATE INDEX IX_Screen_TenantId_ProjectionTypeId ON dbo.Screen (TenantId, ProjectionTypeId) WHERE ProjectionTypeId IS NOT NULL;',
     );
 
     if (!(await columnExists(qi, 'dbo.Movie', 'FilmIndustryId')))

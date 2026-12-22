@@ -1129,7 +1129,7 @@ CREATE TABLE [dbo].[Screen] (
   CONSTRAINT [UQ_Screen_TenantId_CinemaId_Name] UNIQUE NONCLUSTERED ([TenantId], [CinemaId], [Name]),
   CONSTRAINT [UQ_Screen_TenantId_Id] UNIQUE NONCLUSTERED ([TenantId], [Id])
 );
-CREATE NONCLUSTERED INDEX [IX_Screen_ProjectionTypeId] ON [dbo].[Screen] ([ProjectionTypeId]) WHERE ([ProjectionTypeId] IS NOT NULL);
+CREATE NONCLUSTERED INDEX [IX_Screen_TenantId_ProjectionTypeId] ON [dbo].[Screen] ([TenantId], [ProjectionTypeId]) WHERE ([ProjectionTypeId] IS NOT NULL);
 ALTER TABLE [dbo].[Screen] ADD CONSTRAINT [CK_Screen_Capacity] CHECK ([Capacity]>=(0) AND [Capacity]<=(1000));
 ALTER TABLE [dbo].[Screen] ADD CONSTRAINT [CK_Screen_CleaningMinutes] CHECK ([CleaningMinutes]>=(0) AND [CleaningMinutes]<=(120));
 ALTER TABLE [dbo].[Screen] ADD CONSTRAINT [CK_Screen_Code] CHECK ([Code]=(upper([Code])) collate Latin1_General_BIN2 AND len([Code])>=(1));

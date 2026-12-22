@@ -110,28 +110,27 @@ module.exports = {
       'SELECT Code FROM dbo.SoundFormat',
       (r) => r.Code,
     );
-    // Scope v2 masters (migration 202612220900).
-    await insertMissing(
-      qi,
+    // Scope v2 masters (migration 202612220900). Code and Name are both unique here: skip a
+    // row when either is already taken (a row an admin renamed or re-coded must not make the
+    // seed fail on the other key).
+    const missingByCodeOrName = async (table, rows, sql) => {
+      const have = await keys(qi, sql);
+      const codes = new Set(have.map((r) => norm(r.Code)));
+      const names = new Set(have.map((r) => norm(r.Name)));
+      const missing = rows.filter((r) => !codes.has(norm(r.Code)) && !names.has(norm(r.Name)));
+      if (missing.length) await qi.bulkInsert(table, missing);
+    };
+    await missingByCodeOrName(
       'ProjectionType',
       data.projectionTypes,
-      'SELECT Code FROM dbo.ProjectionType',
-      (r) => r.Code,
+      'SELECT Code, Name FROM dbo.ProjectionType',
     );
-    await insertMissing(
-      qi,
-      'FilmIndustry',
-      data.filmIndustries,
-      'SELECT Code FROM dbo.FilmIndustry',
-      (r) => r.Code,
-    );
-    await insertMissing(qi, 'Bank', data.banks, 'SELECT Code FROM dbo.Bank', (r) => r.Code);
-    await insertMissing(
-      qi,
+    await missingByCodeOrName('FilmIndustry', data.filmIndustries, 'SELECT Code, Name FROM dbo.FilmIndustry');
+    await missingByCodeOrName('Bank', data.banks, 'SELECT Code, Name FROM dbo.Bank');
+    await missingByCodeOrName(
       'PaymentGateway',
       data.paymentGateways,
-      'SELECT Code FROM dbo.PaymentGateway',
-      (r) => r.Code,
+      'SELECT Code, Name FROM dbo.PaymentGateway',
     );
     await insertMissing(
       qi,
