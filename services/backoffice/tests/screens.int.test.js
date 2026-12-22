@@ -230,9 +230,12 @@ test('D87: taking a version back waits for a block being created on it, and then
   const S = `/api/admin/screens/${screen.id}`;
   const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
   const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const left = (await as(A.auth, request(app).get(`${S}/seat-blocks?active=true`))).body.items;
+  if (left.length) await post('/seat-blocks/release', { blockIds: left.map((b) => b.id) });
   const d = await draft({ rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(5) });
   const v = (await post('/layouts/draft/publish', { rowVersion: d.body.rowVersion, effectiveFrom: date(20) }))
     .body;
+  expect(v.status).toBe('PUBLISHED');
 
   // Pause the block after it checked its seats, before it writes.
   const db = getSequelize();
