@@ -11,7 +11,7 @@ import { useCan } from '../auth/useCan';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
 import { hasUnsaved, useUnsaved } from '../lib/unsaved';
-import { FieldsGrid, toBody, toFormValues } from './fields';
+import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import type { RecordLink } from './useVersionedTab';
@@ -107,12 +107,13 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     return true;
   };
 
+  // F13: a new record starts with the server's defaults; a loaded record overwrites them all.
   const mainForm = (initialValues?: Record<string, unknown>): ReactNode => (
     <GuardedForm
       form={form}
       unsaved={unsaved}
       disabled={saving || !canEdit}
-      {...(initialValues ? { initialValues } : {})}
+      initialValues={{ ...newRecordValues(fields), ...initialValues }}
     >
       <FieldsGrid groups={resource.groups} />
       {canEdit && (

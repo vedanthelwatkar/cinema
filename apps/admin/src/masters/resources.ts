@@ -362,7 +362,10 @@ export const SIMPLE_MASTERS: MasterResource[] = [
       activate: api.activatePaymentMode,
       deactivate: api.deactivatePaymentMode,
     }),
-    [channel('modeType'), { name: 'requiresGateway', label: 'Requires gateway', kind: 'switch' }],
+    [
+      channel('modeType'),
+      { name: 'requiresGateway', label: 'Requires gateway', kind: 'switch', defaultValue: false },
+    ],
     [{ key: 'modeType', title: 'Type' }],
   ),
   {
@@ -385,6 +388,7 @@ export const SIMPLE_MASTERS: MasterResource[] = [
           name: 'showOnline',
           label: 'Show online',
           kind: 'switch',
+          defaultValue: true,
           help: 'Offered on the website, app and partner channels',
         },
       ],
@@ -462,7 +466,13 @@ export const COMPANY_GROUPS: FieldGroup[] = [
   {
     title: 'Communication address',
     fields: [
-      { name: 'commSameAsRegistered', label: 'Same as registered', kind: 'switch', span: 24 },
+      {
+        name: 'commSameAsRegistered',
+        label: 'Same as registered',
+        kind: 'switch',
+        span: 24,
+        defaultValue: true,
+      },
       ...address('comm', refs.commCity),
     ],
   },
@@ -618,6 +628,7 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         name: 'showBrokenSeatsOnline',
         label: 'Show broken seats to customers',
         kind: 'switch',
+        defaultValue: false,
         help: 'Off: broken seats look like any unavailable seat',
       },
       { name: 'gstinOverride', label: 'GSTIN override', kind: 'text', tenantWideOnly: true },

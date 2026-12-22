@@ -29,7 +29,7 @@ const HOUR_FIELDS: FieldDef[] = [
     options: DAYS.map((d, i) => ({ value: i + 1, label: d })),
     span: 6,
   },
-  { name: 'isClosed', label: 'Closed', kind: 'switch', span: 3 },
+  { name: 'isClosed', label: 'Closed', kind: 'switch', span: 3, defaultValue: false },
   { name: 'opensAt', label: 'Opens', kind: 'time', span: 5 },
   { name: 'closesAt', label: 'Closes', kind: 'time', span: 5, help: 'Earlier than opening = after midnight' },
 ];

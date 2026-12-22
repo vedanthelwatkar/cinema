@@ -23,7 +23,7 @@ import { useCan } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
-import { FieldsGrid, toBody, toFormValues } from './fields';
+import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import type { FieldDef, RefSource } from './fields';
 import { useAllOptions, useRefLabel } from './refLabels';
 import { allFields } from './resources';
@@ -109,7 +109,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     }
     setStale(false);
     form.resetFields();
-    if (row !== 'new') form.setFieldsValue(toFormValues(row, fields));
+    form.setFieldsValue(row === 'new' ? newRecordValues(fields) : toFormValues(row, fields));
     setEditing(row);
   };
 

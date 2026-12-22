@@ -64,6 +64,18 @@ export interface FieldDef {
    * 403); shown read-only to the rest. Cosmetic, like useCan.
    */
   tenantWideOnly?: boolean;
+  /**
+   * F13: the server's default for a new record. A new form starts with it, and an untouched
+   * switch is sent as it (not as false). Every switch states one, matching the server.
+   */
+  defaultValue?: unknown;
+}
+
+/** Starting values of a new record: each field's `defaultValue`. */
+export function newRecordValues(fields: FieldDef[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) if (f.defaultValue !== undefined) out[f.name] = f.defaultValue;
+  return out;
 }
 
 export const TENANT_WIDE_ONLY_HELP = 'Only staff with access to every cinema can change this';
@@ -88,13 +100,14 @@ export function toFormValues(row: Record<string, unknown>, fields: FieldDef[]): 
 
 /**
  * Form values → request body: empty strings and undefined become null (whole-record PUT); an
- * untouched switch is false, not null.
+ * untouched switch is its `defaultValue` (F13: the server's default, e.g. "show online" on), else
+ * false, never null.
  */
 export function toBody(values: Record<string, unknown>, fields: FieldDef[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
     const v = values[f.name];
-    out[f.name] = v === undefined || v === '' ? (f.kind === 'switch' ? false : null) : v;
+    out[f.name] = v === undefined || v === '' ? (f.kind === 'switch' ? (f.defaultValue ?? false) : null) : v;
   }
   return out;
 }
