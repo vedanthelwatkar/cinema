@@ -74,9 +74,12 @@ Foreign keys are composite with `TenantId`, like everywhere else (D20).
   paid; the response lists those seats so staff can check them.
 - **Releasing a block** never just clears the seat. For the rows with that `SeatBlockId`, one UPDATE
   stores the next block that still covers the show, or NULL when there is none.
-- **House seats:** the job clears HOUSE blocks for one show at its release time (`HouseSeatReleaseRule`,
-  earliest matching rule) and stamps `Show.HouseSeatsReleasedAtUtc`. From then on HOUSE blocks don't
-  cover that show, so a later recalculation can't take the seats back. BROKEN and VIP stay.
+- **House seats:** at a show's release time (`HouseSeatReleaseRule`, earliest matching rule) the job takes
+  the screen lock, stamps `Show.HouseSeatsReleasedAtUtc`, and in the same transaction recalculates the
+  seats stored as HOUSE exactly as a release does: the next block that covers the show, or NULL. It
+  never just clears them: the row stores one block, and a VIP block may lie behind the HOUSE one.
+  Once stamped, HOUSE blocks don't cover that show, so a later recalculation can't take the seats
+  back. BROKEN and VIP stay.
 
 ### Which "sold online" setting wins
 **Every one of them must allow it; the strictest wins and none re-opens what another closed.**
@@ -218,11 +221,15 @@ Taking a show off sale and closing it use the same order. Lock order everywhere:
 Triggered by verified payment (payments.md), or directly for partner/POS
 channels that collect payment themselves.
 
-One transaction, after the shared lock on the show row. **Show cancelled:** no booking is made;
-the payment is refunded in full exactly as when the seats are gone (below). A CLOSED show still
-confirms a hold taken before it closed. The block state is not checked: the hold was allowed.
+One transaction, after the shared lock on the show row. **First look at the hold:** already CONVERTED →
+return its booking as it is now, whatever happened to the show since (a retry never refunds twice).
+Otherwise only an OPEN or CLOSED show confirms (CLOSED: a hold taken before it closed). **Show
+CANCELLED, or back to DRAFT:** no booking is made; the payment is refunded in full exactly as when the
+seats are gone (below). The block state is not checked: the hold was allowed.
 1. `UPDATE SeatHold SET Status='CONVERTED' WHERE TenantId=@t AND Id=@holdId AND Status='ACTIVE'` —
-   0 rows → already converted (return the existing booking: idempotent) or released.
+   0 rows → read it again: converted by a parallel confirm (return that booking: idempotent), else
+   released or expired. What a captured payment does then is still to be settled before the
+   booking engine is built (review D6): it must end as a booking or a full refund, never neither.
 2. Insert `Booking` (Status CONFIRMED) and one `BookingSeat` per seat with the
    price/tax snapshot from the hold.
 3. `UPDATE ShowSeat SET Status='BOOKED', BookingId=@b, HoldId=NULL, HoldExpiresAtUtc=NULL

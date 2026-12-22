@@ -343,8 +343,14 @@ open-ended broken or house seats must put them back on sale to get a new layout.
 - **Publishing carries blocks over by seat label.** For every unreleased block that reaches into the
   new version's time, a copy is made on the seat with the same label in the new version, from that
   version's start, with the same reason, end and note, and `SeatBlock.CarriedFromId` pointing at the
-  original. The original stays for shows that use the old version. This relies on labels meaning the
-  same chair, which the designer now keeps (frontend.md, F2).
+  original. The original stays for shows that use the old version.
+- **Never onto another chair unnoticed.** The designer keeps labels (frontend.md, F2), but Renumber, the
+  seat number field and row labels can still move one to another chair: a broken A5 would go back on
+  sale and its neighbour be blocked. So the **server** compares the blocked seats' grid positions in the
+  two versions. When any differs, publish answers 409 `BLOCKED_SEATS_MOVED` listing each label with both
+  positions, and saves nothing; staff check the list and send again with `confirmMovedBlocks` holding
+  exactly those labels (an inserted aisle moves them too, and is confirmed the same way). Seats named
+  in a `SeatChannelRule` are checked and listed with them. The list in the designer is only a help.
 - **Refused only for seats that disappear:** 409 `ACTIVE_BLOCKS` lists the blocked labels the new
   version doesn't have. Staff release those or put the seats back.
 - Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair.
@@ -380,15 +386,15 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 | DRAFT → OPEN | the **one moment** seats are created (below) |
 | OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold; deletes its `ShowSeat` rows |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
-| DRAFT, OPEN → CANCELLED | bookings must be cancelled and refunded with it; order of steps in booking-engine.md (D93) |
+| DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); bookings must be cancelled and refunded with it; order of steps in booking-engine.md (D93) |
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
 time can't. To pause sales, close the channels.
 
 **Opening** runs in one transaction: take the screen lock; check that the screen, cinema and film are
 still active; pick the layout version for the show's business date (D81) and store it in
-`ScreenLayoutId`; require a price for every category in that layout, else 422 listing the ones
-missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
+`ScreenLayoutId`; require a price **above 0 in the column the show sells at** (the 3D price for a 3D
+show) for every category in that layout, else 422 listing the ones missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
 (booking-engine.md). Several shows can be opened at once, with a result per show.
 
 ### One lock per screen (D91)
@@ -402,7 +408,8 @@ missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and
 - **The lock:** `sp_getapplock('screen:{tenantId}:{screenId}')`, exclusive, owned by the transaction,
   5 s timeout then 503 `SERVICE_BUSY`. No date in the name: a lock per date is what let those two shows both save.
 - **Everything that depends on a screen's shows, seats or blocks takes it first**, before any
-  other lock: show create, edit, open, take off sale and cancel; seat block create and release;
+  other lock: show create, edit, open, take off sale and cancel; seat block create and release; the
+  house-seat job (one show at a time);
   layout publish and take-back; screen deactivation. Without it, a show could open with a seat that
   was being blocked at that moment.
 - Work on several screens (bulk copy, moving a show to another screen) takes the locks **in ascending
@@ -413,6 +420,8 @@ missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and
 - One price per seat category on the show (`ShowPrice`), plus a **3D price** column. A 3D show sells at
   the 3D price, any other show at the normal one (our reading of the column, Q40). There are no
   price cards.
+- While the show is OPEN that price can be changed but not emptied or set to 0: every purchase would fail
+  (payments.md refuses a zero total without a voucher).
 - Every change writes `PriceHistory` in the same transaction: old and new price, who, when, and whether
   it was typed or copied.
 - The drawer shows the tax parts from the `TaxProvider` (tax-engine.md); the server never prices
