@@ -188,14 +188,15 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
 - **Seat channel rules** (D83): `GET`/`PUT /cinemas/:id/seat-channel-rules` `{ rowVersion,
   items: [{ screenId, seatCategoryId, seatLabel, blockFor ONLINE|POS, note }] }` (max 200).
   Empty screen/category/seat = the whole cinema; a seat label needs a screen and no category.
-  The server checks that each screen belongs to this cinema, that newly used categories are
-  active, and that a seat label is a seat of that screen (in any layout version); 400 on the
+  The server checks that each screen belongs to this cinema, that newly used screens and
+  categories are active, and that a seat label is a seat of that screen (in any layout version); 400 on the
   item's field. The same scope + side twice is a 400. Replaced in one transaction with the
   cinema's RowVersion compare-and-set; audited `SEAT_CHANNEL_RULES_REPLACED` (before/after).
 - **House-seat release rules** (D83): `GET`/`PUT /cinemas/:id/house-release-rules`
   `{ rowVersion, items: [{ screenId, releaseMinutesBeforeShow 1–1440, daysOfWeek [1–7],
   fromDate, toDate, note }] }` (max 50). Dates are cinema-local and inclusive (`toDate ≥
-  fromDate`); the screen must belong to the cinema. Audited `HOUSE_RELEASE_RULES_REPLACED`.
+  fromDate`); the screen must belong to the cinema (active when newly used); the same rule twice
+  is a 400. Blocking a scope both ONLINE and POS is allowed (the seats are then sold nowhere). Audited `HOUSE_RELEASE_RULES_REPLACED`.
   The release itself runs once ShowSeat exists (booking engine); several matching rules → the
   earliest release wins.
 - Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and

@@ -34,7 +34,7 @@ const operatingHours = {
 };
 
 const cinemaParam = { id: f.id().required() };
-const note = () => f.text(300).allow(null).default(null);
+const note = () => f.text(300).empty('').allow(null).default(null);
 const optId = () => f.id().allow(null).default(null);
 const sameScope = (a, b) =>
   a.screenId === b.screenId &&
@@ -110,6 +110,15 @@ const houseReleaseRules = {
           }),
         )
         .max(50)
+        .unique(
+          (a, b) =>
+            a.screenId === b.screenId &&
+            a.releaseMinutesBeforeShow === b.releaseMinutesBeforeShow &&
+            a.fromDate === b.fromDate &&
+            a.toDate === b.toDate &&
+            [...a.daysOfWeek].sort().join() === [...b.daysOfWeek].sort().join(),
+        )
+        .messages({ 'array.unique': 'the same rule is listed twice' })
         .required(),
     },
   },

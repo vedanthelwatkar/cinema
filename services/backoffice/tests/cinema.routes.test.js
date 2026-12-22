@@ -340,6 +340,7 @@ describe('seat rules (D83)', () => {
     M.Screen.rows.push(
       seed({ Id: 51, TenantId: 10, CinemaId: cinemaId, Code: 'S1', Name: 'Audi 1' }),
       seed({ Id: 52, TenantId: 10, CinemaId: 999, Code: 'S2', Name: 'Elsewhere' }),
+      seed({ Id: 53, TenantId: 10, CinemaId: cinemaId, Code: 'S3', Name: 'Closed', IsActive: false }),
     );
     M.SeatCategory.rows.push(
       seed({ Id: 61, TenantId: 10, Code: 'GOLD', Name: 'Gold' }),
@@ -395,6 +396,12 @@ describe('seat rules (D83)', () => {
       'body.items.0.seatLabel',
     ],
     ['bad side', [{ blockFor: 'KIOSK' }], 'body.items.0.blockFor'],
+    ['inactive screen not on the list yet', [{ screenId: 53, blockFor: 'ONLINE' }], 'body.items.0.screenId'],
+    [
+      'seat on a screen of another cinema: only the screen error',
+      [{ screenId: 52, seatLabel: 'Z9', blockFor: 'ONLINE' }],
+      'body.items.0.screenId',
+    ],
     ['same scope twice', [{ blockFor: 'POS' }, { blockFor: 'POS' }], 'body.items.1'],
   ])('channel rules: %s → 400', async (_, items, path) => {
     const c = await create();
@@ -457,6 +464,14 @@ describe('seat rules (D83)', () => {
       'body.items.0.toDate',
       'body.items.1.screenId',
     ]);
+    const twice = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: res.body.rowVersion,
+      items: [
+        { releaseMinutesBeforeShow: 30, daysOfWeek: [1, 2], note: '' },
+        { releaseMinutesBeforeShow: 30, daysOfWeek: [2, 1] },
+      ],
+    });
+    expect(twice.body.error.details.map((d) => d.path)).toEqual(['body.items.1']);
     const none = await as(ADMIN_A, request(app).put(url)).send({
       rowVersion: res.body.rowVersion,
       items: [{ releaseMinutesBeforeShow: 30, daysOfWeek: [] }],
@@ -465,6 +480,33 @@ describe('seat rules (D83)', () => {
     expect(
       (await as(ADMIN_B, request(app).put(url)).send({ rowVersion: res.body.rowVersion, items: [] })).status,
     ).toBe(404);
+  });
+
+  test('a manager of another cinema gets 404 on every seat-rule route (A61)', async () => {
+    const c = await create();
+    const restore = overridePrincipal(MGR_A, { cinemaIds: [c.id + 1] });
+    try {
+      for (const tab of ['seat-channel-rules', 'house-release-rules']) {
+        expect((await as(MGR_A, request(app).get(`${BASE}/${c.id}/${tab}`))).status).toBe(404);
+        const put = await as(MGR_A, request(app).put(`${BASE}/${c.id}/${tab}`)).send({
+          rowVersion: c.rowVersion,
+          items: [],
+        });
+        expect(put.status).toBe(404);
+      }
+    } finally {
+      restore();
+    }
+  });
+
+  test('a seat label on a rejected screen is not looked up', async () => {
+    const c = await create();
+    seedScreens(c.id);
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/seat-channel-rules`)).send({
+      rowVersion: c.rowVersion,
+      items: [{ screenId: 52, seatLabel: 'Z9', blockFor: 'ONLINE' }],
+    });
+    expect(res.body.error.details.map((d) => d.path)).toEqual(['body.items.0.screenId']);
   });
 
   test('broken-seat setting defaults off and saves on the cinema', async () => {

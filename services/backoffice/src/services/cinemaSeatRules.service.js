@@ -48,21 +48,28 @@ const detail = (i, field, message, type) => ({ path: `body.items.${i}.${field}`,
 function createCinemaSeatRules(master) {
   const m = () => getModels();
 
-  /** Screens named by the items belong to this cinema (one query; LOCK.HOLD like other refs). */
-  async function screenProblems(ctx, cinemaId, items) {
+  /**
+   * Screens named by the items belong to this cinema (one query; LOCK.HOLD like other refs).
+   * Newly used screens must be active; ones the list already had may stay (like categories).
+   */
+  async function screenProblems(ctx, cinemaId, items, before) {
     const ids = [...new Set(items.map((i) => i.screenId).filter((v) => v !== null))];
     if (!ids.length) return [];
     const rows = await m().Screen.findAll({
       where: withTenant(ctx, { Id: { [Op.in]: ids }, CinemaId: cinemaId }),
-      attributes: ['Id'],
+      attributes: ['Id', 'IsActive'],
       ...LOCK.HOLD,
     });
-    const ok = new Set(rows.map((r) => r.Id));
-    return items.flatMap((it, i) =>
-      it.screenId !== null && !ok.has(it.screenId)
-        ? [detail(i, 'screenId', 'is not a screen of this cinema', 'ref.invalid')]
-        : [],
-    );
+    const active = new Map(rows.map((r) => [r.Id, Boolean(r.IsActive)]));
+    const had = new Set(before.map((b) => b.screenId));
+    return items.flatMap((it, i) => {
+      if (it.screenId === null) return [];
+      if (!active.has(it.screenId))
+        return [detail(i, 'screenId', 'is not a screen of this cinema', 'ref.invalid')];
+      if (!active.get(it.screenId) && !had.has(it.screenId))
+        return [detail(i, 'screenId', 'is inactive', 'ref.inactive')];
+      return [];
+    });
   }
 
   // ---- seat channel rules ---------------------------------------------------------------------
@@ -83,7 +90,7 @@ function createCinemaSeatRules(master) {
   }
 
   async function channelProblems(ctx, cinemaId, items, before) {
-    const details = await screenProblems(ctx, cinemaId, items);
+    const details = await screenProblems(ctx, cinemaId, items, before);
     // Categories: newly referenced ones must be active in the tenant (ones already used stay).
     const had = new Set(before.map((b) => b.seatCategoryId));
     const catIds = [...new Set(items.map((i) => i.seatCategoryId).filter((v) => v !== null && !had.has(v)))];
@@ -100,7 +107,12 @@ function createCinemaSeatRules(master) {
       });
     }
     // Seat labels: must name a seat of that screen in some layout version (one query).
-    const seatItems = items.filter((it) => it.seatLabel !== null);
+    // Only on screens that passed the check above: a screen outside this cinema (maybe outside
+    // the user's scope) must not reveal which seat labels it has.
+    const badScreen = new Set(details.map((d) => d.path));
+    const seatItems = items.filter(
+      (it, i) => it.seatLabel !== null && !badScreen.has(`body.items.${i}.screenId`),
+    );
     if (seatItems.length) {
       const seats = await m().Seat.findAll({
         where: withTenant(ctx, {
@@ -108,10 +120,15 @@ function createCinemaSeatRules(master) {
           Label: { [Op.in]: [...new Set(seatItems.map((s) => s.seatLabel))] },
         }),
         attributes: ['ScreenId', 'Label'],
+        ...LOCK.HOLD,
       });
       const known = new Set(seats.map((s) => `${s.ScreenId}|${s.Label}`));
       items.forEach((it, i) => {
-        if (it.seatLabel !== null && !known.has(`${it.screenId}|${it.seatLabel}`))
+        if (
+          it.seatLabel !== null &&
+          !badScreen.has(`body.items.${i}.screenId`) &&
+          !known.has(`${it.screenId}|${it.seatLabel}`)
+        )
           details.push(detail(i, 'seatLabel', 'is not a seat of that screen', 'ref.invalid'));
       });
     }
@@ -178,7 +195,7 @@ function createCinemaSeatRules(master) {
           ? [detail(i, 'toDate', '"toDate" must be on or after "fromDate"', 'date.min')]
           : [],
       );
-      if (items.length) details.push(...(await screenProblems(ctx, cinemaId, items)));
+      if (items.length) details.push(...(await screenProblems(ctx, cinemaId, items, before)));
       if (details.length) throw invalid(details.slice(0, 100));
       await m().HouseSeatReleaseRule.destroy({ where: withTenant(ctx, { CinemaId: cinemaId }) });
       const rows = items.map((it) => ({

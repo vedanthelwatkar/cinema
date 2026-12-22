@@ -12,7 +12,13 @@
 //   broken instead of plain unavailable. Default off.
 // Both tables are tenant tables joined to sec.TenantPolicy in the same transaction. Adds tables
 // and a defaulted column: down() refuses.
-const { createTenantTable, createIndex, columnExists, run } = require('../src/migrationHelpers');
+const {
+  createTenantTable,
+  createIndex,
+  columnExists,
+  addConstraint,
+  run,
+} = require('../src/migrationHelpers');
 
 const SEAT_CHANNEL_RULE = `CREATE TABLE dbo.SeatChannelRule (
         Id INT IDENTITY(1,1) NOT NULL,

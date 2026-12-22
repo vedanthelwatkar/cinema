@@ -10642,7 +10642,8 @@
                       "type": "object"
                     },
                     "maxItems": 50,
-                    "type": "array"
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rowVersion": {
                     "pattern": "^[A-Za-z0-9+/]{11}=$",
