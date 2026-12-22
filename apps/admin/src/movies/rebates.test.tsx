@@ -61,3 +61,47 @@ test('every save asks; Yes and No are sent as answered', async () => {
 test('procedure not connected: Yes is disabled, No still saves', async () => {
   expect(await saveWith(false, 'No')).toMatchObject({ correctPastBookings: false });
 });
+
+test('F10: staff limited to some cinemas see the rebates read-only, with the reason', async () => {
+  const { useAuth } = await import('../auth/store');
+  useAuth.setState({
+    me: {
+      id: 1,
+      tenantId: 10,
+      email: 'm@a.test',
+      name: 'Manager',
+      isPlatformAdmin: false,
+      roles: [],
+      permissions: {},
+      tenantWide: false,
+    },
+  });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          json({ items: [], correctionAvailable: false, correctedBookings: null, rowVersion: 'rv1' }),
+        ),
+      ),
+    );
+    view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AntApp>
+          <RebatesTab
+            id={5}
+            record={{ rowVersion: 'rv1', onSaved: () => {}, onStale: () => {}, canEdit: true }}
+          />
+        </AntApp>
+      </QueryClientProvider>,
+    );
+    await settle();
+    expect(screen.getByText(/only staff with access to every cinema can change them/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add rebate/ })).toBeNull();
+  } finally {
+    view?.unmount();
+    useAuth.setState({ me: null });
+  }
+});

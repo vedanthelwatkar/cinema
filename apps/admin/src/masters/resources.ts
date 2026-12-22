@@ -555,7 +555,14 @@ export const CINEMA_GROUPS: FieldGroup[] = [
       { name: 'code', label: 'Code', kind: 'text', required: true },
       { name: 'displayName', label: 'Display name', kind: 'text' },
       { name: 'erpCode', label: 'ERP code', kind: 'text' },
-      { name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company, required: true },
+      {
+        name: 'companyId',
+        label: 'Company',
+        kind: 'ref',
+        ref: refs.company,
+        required: true,
+        tenantWideOnly: true,
+      },
       { name: 'brandId', label: 'Brand', kind: 'ref', ref: refs.brand },
       { name: 'cinemaTypeId', label: 'Cinema type', kind: 'ref', ref: refs.cinemaType },
       { name: 'cinemaTierId', label: 'Cinema tier', kind: 'ref', ref: refs.cinemaTier },
@@ -565,7 +572,15 @@ export const CINEMA_GROUPS: FieldGroup[] = [
   {
     title: 'Location',
     fields: [
-      { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true, span: 8 },
+      {
+        name: 'stateId',
+        label: 'State',
+        kind: 'ref',
+        ref: refs.state,
+        required: true,
+        span: 8,
+        tenantWideOnly: true,
+      },
       { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
       { name: 'pincode', label: 'Pincode', kind: 'text', span: 8 },
       { name: 'addressLine1', label: 'Address line 1', kind: 'text', required: true, span: 24 },
@@ -581,7 +596,14 @@ export const CINEMA_GROUPS: FieldGroup[] = [
   {
     title: 'Operations & compliance',
     fields: [
-      { name: 'timeZoneId', label: 'Time zone', kind: 'ref', ref: refs.timeZone, required: true },
+      {
+        name: 'timeZoneId',
+        label: 'Time zone',
+        kind: 'ref',
+        ref: refs.timeZone,
+        required: true,
+        tenantWideOnly: true,
+      },
       { name: 'currencyId', label: 'Currency', kind: 'ref', ref: refs.currency },
       {
         name: 'businessDayStartHour',
@@ -590,6 +612,7 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         min: 0,
         max: 23,
         help: 'Empty on a new cinema = tenant default; empty on edit keeps the current hour',
+        tenantWideOnly: true,
       },
       {
         name: 'showBrokenSeatsOnline',
@@ -597,7 +620,7 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         kind: 'switch',
         help: 'Off: broken seats look like any unavailable seat',
       },
-      { name: 'gstinOverride', label: 'GSTIN override', kind: 'text' },
+      { name: 'gstinOverride', label: 'GSTIN override', kind: 'text', tenantWideOnly: true },
       { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },
       { name: 'fssaiExpiresOn', label: 'FSSAI expires on', kind: 'date' },
       { name: 'phone', label: 'Phone', kind: 'text' },

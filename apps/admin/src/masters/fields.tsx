@@ -21,6 +21,7 @@ import {
 import { UploadOutlined } from '@ant-design/icons';
 import { postApiAdminUploadsEntity } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
+import { useAuth } from '../auth/store';
 
 export interface Option {
   value: string | number;
@@ -58,6 +59,19 @@ export interface FieldDef {
   validate?: (value: unknown) => string | null;
   /** select only: pick several values (the value is an array) */
   multiple?: boolean;
+  /**
+   * F10: only staff with access to every cinema may change it (the server refuses others with
+   * 403); shown read-only to the rest. Cosmetic, like useCan.
+   */
+  tenantWideOnly?: boolean;
+}
+
+export const TENANT_WIDE_ONLY_HELP = 'Only staff with access to every cinema can change this';
+
+/** Whether this signed-in user may edit the field (no user known: offered, the server decides). */
+export function useFieldEditable(field: FieldDef): boolean {
+  const me = useAuth((s) => s.me);
+  return !field.tenantWideOnly || me === null || me.tenantWide;
 }
 
 export interface FieldGroup {
@@ -147,12 +161,14 @@ function RefSelect({
   value,
   onChange,
   id,
+  readOnly,
 }: {
   field: FieldDef;
   value?: number | null;
   onChange?: (v: number | null) => void;
   /** from Form.Item, so the label points at the control */
   id?: string;
+  readOnly?: boolean;
 }) {
   const form = Form.useFormInstance();
   const dep = field.ref?.dependsOn;
@@ -190,7 +206,7 @@ function RefSelect({
       status={failed ? 'error' : undefined}
       notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
       // undefined, not false: an explicit false would override a disabled form
-      disabled={dep && depValue == null ? true : undefined}
+      disabled={readOnly || (dep && depValue == null) ? true : undefined}
     />
   );
 }
@@ -301,20 +317,22 @@ export function ImageField({
   );
 }
 
-function control(field: FieldDef) {
+function control(field: FieldDef, readOnly: boolean) {
+  // undefined, not false: an explicit false would override a disabled form
+  const disabled = readOnly || undefined;
   switch (field.kind) {
     case 'textarea':
-      return <Input.TextArea rows={3} placeholder={field.placeholder} />;
+      return <Input.TextArea rows={3} placeholder={field.placeholder} disabled={disabled} />;
     case 'number':
-      return <InputNumber style={{ width: '100%' }} min={field.min} max={field.max} />;
+      return <InputNumber style={{ width: '100%' }} min={field.min} max={field.max} disabled={disabled} />;
     case 'switch':
-      return <Switch />;
+      return <Switch disabled={disabled} />;
     case 'color':
-      return <ColorPicker format="hex" disabledAlpha showText />;
+      return <ColorPicker format="hex" disabledAlpha showText disabled={disabled} />;
     case 'date':
-      return <Input type="date" />;
+      return <Input type="date" disabled={disabled} />;
     case 'time':
-      return <Input type="time" />;
+      return <Input type="time" disabled={disabled} />;
     case 'select':
       return (
         <Select
@@ -322,24 +340,26 @@ function control(field: FieldDef) {
           mode={field.multiple ? 'multiple' : undefined}
           options={field.options}
           placeholder={field.placeholder ?? 'Select'}
+          disabled={disabled}
         />
       );
     case 'ref':
-      return <RefSelect field={field} />;
+      return <RefSelect field={field} readOnly={readOnly} />;
     case 'image':
       return <ImageField entity={field.entity!} />;
     default:
-      return <Input placeholder={field.placeholder} />;
+      return <Input placeholder={field.placeholder} disabled={disabled} />;
   }
 }
 
 /** One labelled Form.Item for a field; `name` may be a path inside a Form.List. */
 export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string | number)[] }) {
+  const readOnly = !useFieldEditable(f);
   return (
     <Form.Item
       name={name ?? f.name}
       label={f.label}
-      help={f.help}
+      help={readOnly ? TENANT_WIDE_ONLY_HELP : f.help}
       valuePropName={f.kind === 'switch' ? 'checked' : 'value'}
       getValueFromEvent={
         f.kind === 'color' ? (c: { toHexString: () => string }) => c.toHexString().toUpperCase() : undefined
@@ -358,7 +378,7 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
           : []),
       ]}
     >
-      {control(f)}
+      {control(f, readOnly)}
     </Form.Item>
   );
 }
