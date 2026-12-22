@@ -63,6 +63,7 @@ function createApp(env, deps = {}) {
 
   return buildApp({
     env,
+    docs: { service: 'backoffice', base: '/api/admin' },
     limits,
     // A 1,000-seat draft from the designer is ~110–130 KB (8 fields per seat).
     jsonLimits: { '/api/admin/screens/:id/layouts/draft': '300kb' },

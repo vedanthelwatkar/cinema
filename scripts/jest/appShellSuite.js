@@ -4,7 +4,7 @@
 const request = require('supertest');
 const { loadEnv, parts } = require('@cbp/common/env');
 
-function appShellSuite(name, createApp) {
+function appShellSuite(name, createApp, { base }) {
   const env = loadEnv([parts.base], {
     NODE_ENV: 'test',
     PORT: '1',
@@ -34,6 +34,19 @@ function appShellSuite(name, createApp) {
       expect(ok.headers['access-control-allow-origin']).toBe('http://allowed.test');
       const bad = await request(app).get('/health').set('Origin', 'http://evil.test');
       expect(bad.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    test('API docs: page and spec on, nothing when API_DOCS_ENABLED is off', async () => {
+      const page = await request(app).get(`${base}/docs`);
+      expect(page.status).toBe(200);
+      expect(page.headers['content-type']).toMatch(/text\/html/);
+      expect(page.headers['content-security-policy']).toMatch(/^default-src 'none'/);
+      expect(page.text).toContain(`${name} API`);
+      const spec = await request(app).get(`${base}/docs/openapi.json`);
+      expect(spec.body.info.title).toBe(`${name} API`);
+      const off = createApp({ ...env, API_DOCS_ENABLED: false });
+      expect((await request(off).get(`${base}/docs`)).status).toBe(404);
+      expect((await request(off).get(`${base}/docs/openapi.json`)).status).toBe(404);
     });
 
     test('unknown route → standard 404 body', async () => {

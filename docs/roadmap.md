@@ -53,7 +53,7 @@ queue with a daily review (D78); the sections below are in build order.
 - [x] Film: censor certificate upload (private document, D84)
 - [ ] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
 - [ ] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
-- [ ] API docs published as a URL per service, with request/response examples and a partner guide
+- [x] API docs published as a URL per service, with request/response examples and a draft partner guide (D85)
 
 ## Show creation & schedule (needs the go-ahead)
 - [ ] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check under applock
@@ -76,7 +76,7 @@ queue with a daily review (D78); the sections below are in build order.
 - [ ] Partner + key management (admin), signing middleware, IP allow-list, per-key limits, request log
 - [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (confirm offline payment, ticket, check-in)
 - [ ] BMS/District adapters if their docs are available (Q10)
-- [ ] Partner guide with signing examples, published with the API docs
+- [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
 ## Hardening & handover
 - [ ] Load test (k6 or autocannon) against the agreed target: browse, seat map, hold, confirm; record results

@@ -182,6 +182,14 @@ annotation must state the same constraints (reviewed together).
   `openapi/<service>.json` (committed).
 - Orval reads them to generate `apps/*/src/api/generated`.
 - Never hand-edit generated files. Regenerate once at the end of a change.
+- **Published docs (D85):** each service serves `<base>/docs` (a readable page: parameters, body
+  fields, curl example, example response per operation) and `<base>/docs/openapi.json`, both from
+  the committed spec: `/api/admin/docs`, `/api/booking/docs`, `/api/inventory/docs`,
+  `/api/reports/docs`, `/api/partner/docs`. The page is plain HTML without scripts
+  (`@cbp/common/http/apiDocs`). `API_DOCS_ENABLED` switches it (off by default in production).
+- Examples are generated from the schemas (`http/apiExamples.js`); an `example` in a schema wins.
+  `packages/common/tests/apiDocs.test.js` checks every example against its own schema, so a new
+  pattern may need a sample there. They don't model rules across fields or database references.
 - Backoffice builds most paths from the same Joi schemas the validator uses (route tables and
   master configs; `toOpenApi` carries min/max, length, pattern, positive/greater/less, minItems,
   uniqueItems). A route's `conflict` / `unprocessable` text lists the 409 / 422 codes and
