@@ -45,8 +45,10 @@ multiple cinema companies (tenants) from **one deployment and one database**.
 - **No caching layer** (no Redis). Correctness and speed come from the database:
   good indexes, atomic SQL, no N+1.
 
-Scope (what is and isn't included): [docs/scope.md](docs/scope.md).
-8-week plan with checklists: [docs/roadmap.md](docs/roadmap.md).
+Scope (what is and isn't included): [docs/scope.md](docs/scope.md), from the client's Scope of Work v2
+(`docs/reference/scope/`, D73): Phase 1 = admin application + booking engine, partner API and API docs.
+Tax and rebate come from the client's stored procedures (D75, D76). Plan with checklists, in topic
+order: [docs/roadmap.md](docs/roadmap.md).
 
 ## Repository layout (npm workspaces monorepo)
 
