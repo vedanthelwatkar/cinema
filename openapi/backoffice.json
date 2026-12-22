@@ -237,6 +237,160 @@
         ],
         "type": "object"
       },
+      "Bank": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "ifscPrefix": {
+            "maxLength": 4,
+            "nullable": true,
+            "pattern": "^[A-Z]{4}$",
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "ifscPrefix",
+          "sortOrder",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "BankInput": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "ifscPrefix": {
+            "default": null,
+            "maxLength": 4,
+            "nullable": true,
+            "pattern": "^[A-Z]{4}$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BankPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Bank"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "BankUpdate": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "ifscPrefix": {
+            "default": null,
+            "maxLength": 4,
+            "nullable": true,
+            "pattern": "^[A-Z]{4}$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "Brand": {
         "properties": {
           "code": {
@@ -798,6 +952,12 @@
             "nullable": true,
             "type": "integer"
           },
+          "cinemaRatingId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "cinemaTierId": {
             "maximum": 2147483647,
             "minimum": 1,
@@ -962,6 +1122,7 @@
           "displayName",
           "cinemaTypeId",
           "cinemaTierId",
+          "cinemaRatingId",
           "areaId",
           "regionId",
           "territoryId",
@@ -1031,6 +1192,13 @@
             "default": null,
             "maximum": 23,
             "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "cinemaRatingId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
             "nullable": true,
             "type": "integer"
           },
@@ -1313,6 +1481,160 @@
           "page",
           "pageSize",
           "total"
+        ],
+        "type": "object"
+      },
+      "CinemaRating": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "sortOrder",
+          "description",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "CinemaRatingInput": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "description": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "code"
+        ],
+        "type": "object"
+      },
+      "CinemaRatingPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CinemaRating"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "CinemaRatingUpdate": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "description": {
+            "default": null,
+            "maxLength": 300,
+            "nullable": true,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "code",
+          "rowVersion"
         ],
         "type": "object"
       },
@@ -1626,6 +1948,13 @@
             "default": null,
             "maximum": 23,
             "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "cinemaRatingId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
             "nullable": true,
             "type": "integer"
           },
@@ -3969,6 +4298,139 @@
         ],
         "type": "object"
       },
+      "FilmIndustry": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "sortOrder",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "FilmIndustryInput": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FilmIndustryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FilmIndustry"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "FilmIndustryUpdate": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "FilmTerritory": {
         "properties": {
           "code": {
@@ -4565,6 +5027,12 @@
             "nullable": true,
             "type": "integer"
           },
+          "filmIndustryId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "filmType": {
             "enum": [
               "REGIONAL",
@@ -4640,6 +5108,7 @@
           "censorRatingId",
           "releaseDate",
           "filmType",
+          "filmIndustryId",
           "displayOrder",
           "trailerUrl",
           "isActive",
@@ -5028,6 +5497,13 @@
             "nullable": true,
             "type": "integer"
           },
+          "filmIndustryId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "filmType": {
             "enum": [
               "REGIONAL",
@@ -5227,6 +5703,13 @@
             "nullable": true,
             "type": "integer"
           },
+          "filmIndustryId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "filmType": {
             "enum": [
               "REGIONAL",
@@ -5328,6 +5811,139 @@
         },
         "required": [
           "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "PaymentGateway": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "sortOrder",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "PaymentGatewayInput": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PaymentGatewayPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentGateway"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PaymentGatewayUpdate": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
           "rowVersion"
         ],
         "type": "object"
@@ -5648,6 +6264,139 @@
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
             "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "ProjectionType": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "description": "send back unchanged on update (optimistic concurrency)",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 32767,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "sortOrder",
+          "isActive",
+          "rowVersion",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object"
+      },
+      "ProjectionTypeInput": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProjectionTypePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectionType"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ProjectionTypeUpdate": {
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
+          },
+          "rowVersion": {
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "sortOrder": {
+            "default": 0,
+            "maximum": 32767,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -6143,6 +6892,12 @@
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
+          "projectionTypeId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "rowVersion": {
             "description": "send back unchanged on update (optimistic concurrency)",
             "type": "string"
@@ -6176,6 +6931,7 @@
           "code",
           "name",
           "screenType",
+          "projectionTypeId",
           "description",
           "widthMeters",
           "heightMeters",
@@ -6244,6 +7000,13 @@
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
+          },
+          "projectionTypeId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
           },
           "screenType": {
             "enum": [
@@ -6512,6 +7275,13 @@
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
+          },
+          "projectionTypeId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
@@ -9238,6 +10008,15 @@
           },
           {
             "in": "query",
+            "name": "cinemaRatingId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
             "name": "regionId",
             "schema": {
               "maximum": 2147483647,
@@ -9682,6 +10461,137 @@
         "summary": "Replace the week in one transaction; send the cinema rowVersion. closesAt <= opensAt means after midnight (Cinemas:edit).",
         "tags": [
           "Cinemas"
+        ]
+      }
+    },
+    "/api/admin/global-masters/banks": {
+      "get": {
+        "operationId": "listBanks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Banks (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/banks/{id}": {
+      "get": {
+        "operationId": "getBank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Bank (any signed-in staff user).",
+        "tags": [
+          "Global masters"
         ]
       }
     },
@@ -10221,6 +11131,137 @@
         ]
       }
     },
+    "/api/admin/global-masters/film-industries": {
+      "get": {
+        "operationId": "listFilmIndustries",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustryPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List FilmIndustries (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/film-industries/{id}": {
+      "get": {
+        "operationId": "getFilmIndustry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one FilmIndustry (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
     "/api/admin/global-masters/genres": {
       "get": {
         "operationId": "listGenres",
@@ -10605,6 +11646,268 @@
           }
         },
         "summary": "Get one MovieFormat (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/payment-gateways": {
+      "get": {
+        "operationId": "listPaymentGateways",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGatewayPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List PaymentGateways (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/payment-gateways/{id}": {
+      "get": {
+        "operationId": "getPaymentGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one PaymentGateway (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/projection-types": {
+      "get": {
+        "operationId": "listProjectionTypes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionTypePage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List ProjectionTypes (any signed-in staff user).",
+        "tags": [
+          "Global masters"
+        ]
+      }
+    },
+    "/api/admin/global-masters/projection-types/{id}": {
+      "get": {
+        "operationId": "getProjectionType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one ProjectionType (any signed-in staff user).",
         "tags": [
           "Global masters"
         ]
@@ -11913,6 +13216,378 @@
           }
         },
         "summary": "Deactivate Brand (Masters:edit).",
+        "tags": [
+          "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/cinema-ratings": {
+      "get": {
+        "operationId": "listCinemaRatings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "name",
+                "-name",
+                "code",
+                "-code",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRatingPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List CinemaRatings (Masters:read).",
+        "tags": [
+          "Masters"
+        ]
+      },
+      "post": {
+        "operationId": "createCinemaRating",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CinemaRatingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRating"
+                }
+              }
+            },
+            "description": "CinemaRating"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Create CinemaRating (Masters:edit).",
+        "tags": [
+          "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/cinema-ratings/{id}": {
+      "get": {
+        "operationId": "getCinemaRating",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRating"
+                }
+              }
+            },
+            "description": "CinemaRating"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one CinemaRating (Masters:read).",
+        "tags": [
+          "Masters"
+        ]
+      },
+      "put": {
+        "operationId": "updateCinemaRating",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CinemaRatingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRating"
+                }
+              }
+            },
+            "description": "CinemaRating"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Replace CinemaRating (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).",
+        "tags": [
+          "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/cinema-ratings/{id}/activate": {
+      "post": {
+        "operationId": "activateCinemaRating",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRating"
+                }
+              }
+            },
+            "description": "CinemaRating"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
+          }
+        },
+        "summary": "Activate CinemaRating (Masters:edit).",
+        "tags": [
+          "Masters"
+        ]
+      }
+    },
+    "/api/admin/masters/cinema-ratings/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateCinemaRating",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaRating"
+                }
+              }
+            },
+            "description": "CinemaRating"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
+          }
+        },
+        "summary": "Deactivate CinemaRating (Masters:edit).",
         "tags": [
           "Masters"
         ]
@@ -16617,6 +18292,15 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "filmIndustryId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -17868,6 +19552,378 @@
         "summary": "Replace the movie sales channels the movie may be sold on (a channel without a row is allowed); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
         "tags": [
           "Movies"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/banks": {
+      "get": {
+        "operationId": "platformListBanks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List Banks (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "post": {
+        "operationId": "platformCreateBank",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Create Bank (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/banks/{id}": {
+      "get": {
+        "operationId": "platformGetBank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one Bank (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "put": {
+        "operationId": "platformUpdateBank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Replace Bank (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/banks/{id}/activate": {
+      "post": {
+        "operationId": "platformActivateBank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
+          }
+        },
+        "summary": "Activate Bank (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/banks/{id}/deactivate": {
+      "post": {
+        "operationId": "platformDeactivateBank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bank"
+                }
+              }
+            },
+            "description": "Bank"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
+          }
+        },
+        "summary": "Deactivate Bank (platform admin only, audited).",
+        "tags": [
+          "Platform"
         ]
       }
     },
@@ -19371,6 +21427,378 @@
         ]
       }
     },
+    "/api/admin/platform/masters/film-industries": {
+      "get": {
+        "operationId": "platformListFilmIndustries",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustryPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List FilmIndustries (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "post": {
+        "operationId": "platformCreateFilmIndustry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilmIndustryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Create FilmIndustry (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/film-industries/{id}": {
+      "get": {
+        "operationId": "platformGetFilmIndustry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one FilmIndustry (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "put": {
+        "operationId": "platformUpdateFilmIndustry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilmIndustryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Replace FilmIndustry (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/film-industries/{id}/activate": {
+      "post": {
+        "operationId": "platformActivateFilmIndustry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
+          }
+        },
+        "summary": "Activate FilmIndustry (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/film-industries/{id}/deactivate": {
+      "post": {
+        "operationId": "platformDeactivateFilmIndustry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmIndustry"
+                }
+              }
+            },
+            "description": "FilmIndustry"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
+          }
+        },
+        "summary": "Deactivate FilmIndustry (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
     "/api/admin/platform/masters/genres": {
       "get": {
         "operationId": "platformListGenres",
@@ -20478,6 +22906,750 @@
           }
         },
         "summary": "Deactivate MovieFormat (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/payment-gateways": {
+      "get": {
+        "operationId": "platformListPaymentGateways",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGatewayPage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List PaymentGateways (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "post": {
+        "operationId": "platformCreatePaymentGateway",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentGatewayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Create PaymentGateway (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/payment-gateways/{id}": {
+      "get": {
+        "operationId": "platformGetPaymentGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one PaymentGateway (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "put": {
+        "operationId": "platformUpdatePaymentGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentGatewayUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Replace PaymentGateway (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/payment-gateways/{id}/activate": {
+      "post": {
+        "operationId": "platformActivatePaymentGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
+          }
+        },
+        "summary": "Activate PaymentGateway (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/payment-gateways/{id}/deactivate": {
+      "post": {
+        "operationId": "platformDeactivatePaymentGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGateway"
+                }
+              }
+            },
+            "description": "PaymentGateway"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
+          }
+        },
+        "summary": "Deactivate PaymentGateway (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/projection-types": {
+      "get": {
+        "operationId": "platformListProjectionTypes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "sortOrder",
+              "enum": [
+                "id",
+                "-id",
+                "updatedAt",
+                "-updatedAt",
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "sortOrder",
+                "-sortOrder"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionTypePage"
+                }
+              }
+            },
+            "description": "Page"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "summary": "List ProjectionTypes (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "post": {
+        "operationId": "platformCreateProjectionType",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectionTypeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Create ProjectionType (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/projection-types/{id}": {
+      "get": {
+        "operationId": "platformGetProjectionType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Get one ProjectionType (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      },
+      "put": {
+        "operationId": "platformUpdateProjectionType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectionTypeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
+          }
+        },
+        "summary": "Replace ProjectionType (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/projection-types/{id}/activate": {
+      "post": {
+        "operationId": "platformActivateProjectionType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
+          }
+        },
+        "summary": "Activate ProjectionType (platform admin only, audited).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/masters/projection-types/{id}/deactivate": {
+      "post": {
+        "operationId": "platformDeactivateProjectionType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionType"
+                }
+              }
+            },
+            "description": "ProjectionType"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
+          }
+        },
+        "summary": "Deactivate ProjectionType (platform admin only, audited).",
         "tags": [
           "Platform"
         ]
@@ -23085,6 +26257,15 @@
                 "OTHER"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projectionTypeId",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],

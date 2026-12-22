@@ -117,6 +117,14 @@ const TENANT_MASTERS = [
     usedBy: [{ model: 'Cinema', column: 'CinemaTierId', label: 'cinema' }],
   }),
   simple({
+    key: 'cinema-ratings',
+    model: 'CinemaRating',
+    plural: 'CinemaRatings',
+    defaultSort: 'sortOrder',
+    fields: { sortOrder: { column: 'SortOrder', schema: f.sortOrder(), default: 0, sort: true } },
+    usedBy: [{ model: 'Cinema', column: 'CinemaRatingId', label: 'cinema' }],
+  }),
+  simple({
     key: 'payment-modes',
     model: 'PaymentMode',
     plural: 'PaymentModes',

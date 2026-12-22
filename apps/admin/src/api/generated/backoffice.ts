@@ -132,6 +132,97 @@ export interface AreaUpdate {
   rowVersion: string;
 }
 
+export interface Bank {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  id: number;
+  /**
+     * @maxLength 4
+     * @nullable
+     * @pattern ^[A-Z]{4}$
+     */
+  ifscPrefix: string | null;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     * @nullable
+     */
+  sortOrder: number | null;
+  updatedAtUtc: string;
+}
+
+export interface BankInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 4
+     * @nullable
+     * @pattern ^[A-Z]{4}$
+     */
+  ifscPrefix?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
+export interface BankPage {
+  items: Bank[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface BankUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 4
+     * @nullable
+     * @pattern ^[A-Z]{4}$
+     */
+  ifscPrefix?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
 export interface Brand {
   /**
      * @maxLength 20
@@ -532,6 +623,12 @@ export interface Cinema {
      * @maximum 2147483647
      * @nullable
      */
+  cinemaRatingId: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
   cinemaTierId: number | null;
   /**
      * @minimum 1
@@ -705,6 +802,12 @@ export interface CinemaInput {
      * @nullable
      */
   businessDayStartHour?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  cinemaRatingId?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -901,6 +1004,97 @@ export interface CinemaPage {
   total: number;
 }
 
+export interface CinemaRating {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description: string | null;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     * @nullable
+     */
+  sortOrder: number | null;
+  updatedAtUtc: string;
+}
+
+export interface CinemaRatingInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
+export interface CinemaRatingPage {
+  items: CinemaRating[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface CinemaRatingUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
 export interface CinemaTier {
   /**
      * @maxLength 20
@@ -1088,6 +1282,12 @@ export interface CinemaUpdate {
      * @nullable
      */
   businessDayStartHour?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  cinemaRatingId?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -2773,6 +2973,79 @@ export interface ErrorBody {
   error: ErrorBodyError;
 }
 
+export interface FilmIndustry {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     * @nullable
+     */
+  sortOrder: number | null;
+  updatedAtUtc: string;
+}
+
+export interface FilmIndustryInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
+export interface FilmIndustryPage {
+  items: FilmIndustry[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface FilmIndustryUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
 export interface FilmTerritory {
   /**
      * @maxLength 20
@@ -3107,6 +3380,12 @@ export interface Movie {
      * @nullable
      */
   endCreditMinutes: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  filmIndustryId: number | null;
   filmType: MovieFilmType;
   id: number;
   /**
@@ -3337,6 +3616,12 @@ export interface MovieInput {
      * @nullable
      */
   endCreditMinutes?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  filmIndustryId?: number | null;
   filmType: MovieInputFilmType;
   /**
      * @minimum 0
@@ -3450,6 +3735,12 @@ export interface MovieUpdate {
      * @nullable
      */
   endCreditMinutes?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  filmIndustryId?: number | null;
   filmType: MovieUpdateFilmType;
   /**
      * @minimum 0
@@ -3499,6 +3790,79 @@ export interface OnlineSeatRule {
 export interface OnlineSeatRules {
   items: OnlineSeatRule[];
   rowVersion: string;
+}
+
+export interface PaymentGateway {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     * @nullable
+     */
+  sortOrder: number | null;
+  updatedAtUtc: string;
+}
+
+export interface PaymentGatewayInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
+export interface PaymentGatewayPage {
+  items: PaymentGateway[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface PaymentGatewayUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
 }
 
 export type PaymentModeModeType = typeof PaymentModeModeType[keyof typeof PaymentModeModeType];
@@ -3695,6 +4059,79 @@ export interface PersonUpdate {
   photoPath?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
+}
+
+export interface ProjectionType {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  createdAtUtc: string;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     * @nullable
+     */
+  sortOrder: number | null;
+  updatedAtUtc: string;
+}
+
+export interface ProjectionTypeInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
+}
+
+export interface ProjectionTypePage {
+  items: ProjectionType[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface ProjectionTypeUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @minimum 0
+     * @maximum 32767
+     */
+  sortOrder?: number;
 }
 
 export interface Region {
@@ -3980,6 +4417,12 @@ export interface Screen {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  projectionTypeId: number | null;
   /** send back unchanged on update (optimistic concurrency) */
   rowVersion: string;
   screenType: ScreenScreenType;
@@ -4043,6 +4486,12 @@ export interface ScreenInput {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  projectionTypeId?: number | null;
   screenType: ScreenInputScreenType;
   /**
      * @maximum 999.99
@@ -4192,6 +4641,12 @@ export interface ScreenUpdate {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  projectionTypeId?: number | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
   screenType: ScreenUpdateScreenType;
@@ -5429,6 +5884,11 @@ export type ListCinemasParams = {
    * @minimum 1
    * @maximum 2147483647
    */
+  cinemaRatingId?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
   regionId?: number;
   /**
    * @minimum 1
@@ -5456,6 +5916,36 @@ export const ListCinemasSort = {
   '-name': '-name',
   cityId: 'cityId',
   '-cityId': '-cityId',
+} as const;
+
+export type ListBanksParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListBanksSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListBanksSort = typeof ListBanksSort[keyof typeof ListBanksSort];
+
+
+export const ListBanksSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
 } as const;
 
 export type ListCensorRatingsParams = {
@@ -5582,6 +6072,36 @@ export const ListCurrenciesSort = {
   '-name': '-name',
 } as const;
 
+export type ListFilmIndustriesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListFilmIndustriesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListFilmIndustriesSort = typeof ListFilmIndustriesSort[keyof typeof ListFilmIndustriesSort];
+
+
+export const ListFilmIndustriesSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
 export type ListGenresParams = {
   /** @minimum 1 */
   page?: number;
@@ -5656,6 +6176,66 @@ export type ListMovieFormatsSort = typeof ListMovieFormatsSort[keyof typeof List
 
 
 export const ListMovieFormatsSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
+export type ListPaymentGatewaysParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListPaymentGatewaysSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListPaymentGatewaysSort = typeof ListPaymentGatewaysSort[keyof typeof ListPaymentGatewaysSort];
+
+
+export const ListPaymentGatewaysSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
+export type ListProjectionTypesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListProjectionTypesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListProjectionTypesSort = typeof ListProjectionTypesSort[keyof typeof ListProjectionTypesSort];
+
+
+export const ListProjectionTypesSort = {
   id: 'id',
   '-id': '-id',
   updatedAt: 'updatedAt',
@@ -5868,6 +6448,36 @@ export const ListBrandsSort = {
   '-name': '-name',
   code: 'code',
   '-code': '-code',
+} as const;
+
+export type ListCinemaRatingsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListCinemaRatingsSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListCinemaRatingsSort = typeof ListCinemaRatingsSort[keyof typeof ListCinemaRatingsSort];
+
+
+export const ListCinemaRatingsSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  name: 'name',
+  '-name': '-name',
+  code: 'code',
+  '-code': '-code',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
 } as const;
 
 export type ListCinemaTiersParams = {
@@ -6241,6 +6851,11 @@ export type ListMoviesParams = {
    */
   censorRatingId?: number;
   filmType?: ListMoviesFilmType;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  filmIndustryId?: number;
 };
 
 export type ListMoviesSort = typeof ListMoviesSort[keyof typeof ListMoviesSort];
@@ -6454,6 +7069,36 @@ export type ReplaceMovieSalesChannelsBody = {
   rowVersion: string;
 };
 
+export type PlatformListBanksParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListBanksSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type PlatformListBanksSort = typeof PlatformListBanksSort[keyof typeof PlatformListBanksSort];
+
+
+export const PlatformListBanksSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
 export type PlatformListCensorRatingsParams = {
   /** @minimum 1 */
   page?: number;
@@ -6578,6 +7223,36 @@ export const PlatformListCurrenciesSort = {
   '-name': '-name',
 } as const;
 
+export type PlatformListFilmIndustriesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListFilmIndustriesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type PlatformListFilmIndustriesSort = typeof PlatformListFilmIndustriesSort[keyof typeof PlatformListFilmIndustriesSort];
+
+
+export const PlatformListFilmIndustriesSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
 export type PlatformListGenresParams = {
   /** @minimum 1 */
   page?: number;
@@ -6652,6 +7327,66 @@ export type PlatformListMovieFormatsSort = typeof PlatformListMovieFormatsSort[k
 
 
 export const PlatformListMovieFormatsSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
+export type PlatformListPaymentGatewaysParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListPaymentGatewaysSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type PlatformListPaymentGatewaysSort = typeof PlatformListPaymentGatewaysSort[keyof typeof PlatformListPaymentGatewaysSort];
+
+
+export const PlatformListPaymentGatewaysSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  code: 'code',
+  '-code': '-code',
+  name: 'name',
+  '-name': '-name',
+  sortOrder: 'sortOrder',
+  '-sortOrder': '-sortOrder',
+} as const;
+
+export type PlatformListProjectionTypesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListProjectionTypesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type PlatformListProjectionTypesSort = typeof PlatformListProjectionTypesSort[keyof typeof PlatformListProjectionTypesSort];
+
+
+export const PlatformListProjectionTypesSort = {
   id: 'id',
   '-id': '-id',
   updatedAt: 'updatedAt',
@@ -7332,6 +8067,11 @@ export type ListScreensParams = {
    */
   cinemaId?: number;
   screenType?: ListScreensScreenType;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  projectionTypeId?: number;
 };
 
 export type ListScreensSort = typeof ListScreensSort[keyof typeof ListScreensSort];
@@ -9848,6 +10588,278 @@ export const useReplaceCinemaOperatingHours = <TError = BadRequestResponse | Una
       return useMutation(getReplaceCinemaOperatingHoursMutationOptions(options), queryClient);
     }
 
+export type listBanksResponse200 = {
+  data: BankPage
+  status: 200
+}
+
+export type listBanksResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listBanksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listBanksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listBanksResponseSuccess = (listBanksResponse200) & {
+  headers: Headers;
+};
+export type listBanksResponseError = (listBanksResponse400 | listBanksResponse401 | listBanksResponse403) & {
+  headers: Headers;
+};
+
+export type listBanksResponse = (listBanksResponseSuccess | listBanksResponseError)
+
+export const getListBanksUrl = (params?: ListBanksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/banks?${stringifiedParams}` : `/api/admin/global-masters/banks`
+}
+
+/**
+ * @summary List Banks (any signed-in staff user).
+ */
+export const listBanks = async (params?: ListBanksParams, options?: Parameters<typeof apiFetch>[1]): Promise<listBanksResponse> => {
+
+  return apiFetch<listBanksResponse>(getListBanksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBanksQueryKey = (params?: ListBanksParams,) => {
+    return [
+    `/api/admin/global-masters/banks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListBanksQueryOptions = <TData = Awaited<ReturnType<typeof listBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBanksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBanks>>> = ({ signal }) => listBanks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBanksQueryResult = NonNullable<Awaited<ReturnType<typeof listBanks>>>
+export type ListBanksQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List Banks (any signed-in staff user). */
+export function useListBanks<TData = Awaited<ReturnType<typeof listBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListBanksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBanks>>,
+          TError,
+          Awaited<ReturnType<typeof listBanks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (any signed-in staff user). */
+export function useListBanks<TData = Awaited<ReturnType<typeof listBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBanks>>,
+          TError,
+          Awaited<ReturnType<typeof listBanks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (any signed-in staff user). */
+export function useListBanks<TData = Awaited<ReturnType<typeof listBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (any signed-in staff user). */
+export function useListBanks<TData = Awaited<ReturnType<typeof listBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBanksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getBankResponse200 = {
+  data: Bank
+  status: 200
+}
+
+export type getBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getBankResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getBankResponseSuccess = (getBankResponse200) & {
+  headers: Headers;
+};
+export type getBankResponseError = (getBankResponse400 | getBankResponse401 | getBankResponse403 | getBankResponse404) & {
+  headers: Headers;
+};
+
+export type getBankResponse = (getBankResponseSuccess | getBankResponseError)
+
+export const getGetBankUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/banks/${id}`
+}
+
+/**
+ * @summary Get one Bank (any signed-in staff user).
+ */
+export const getBank = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getBankResponse> => {
+
+  return apiFetch<getBankResponse>(getGetBankUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBankQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/banks/${id}`
+    ] as const;
+    }
+
+
+export const getGetBankQueryOptions = <TData = Awaited<ReturnType<typeof getBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBankQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBank>>> = ({ signal }) => getBank(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBankQueryResult = NonNullable<Awaited<ReturnType<typeof getBank>>>
+export type GetBankQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one Bank (any signed-in staff user). */
+export function useGetBank<TData = Awaited<ReturnType<typeof getBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBank>>,
+          TError,
+          Awaited<ReturnType<typeof getBank>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (any signed-in staff user). */
+export function useGetBank<TData = Awaited<ReturnType<typeof getBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBank>>,
+          TError,
+          Awaited<ReturnType<typeof getBank>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (any signed-in staff user). */
+export function useGetBank<TData = Awaited<ReturnType<typeof getBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (any signed-in staff user). */
+export function useGetBank<TData = Awaited<ReturnType<typeof getBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBankQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type listCensorRatingsResponse200 = {
   data: CensorRatingPage
   status: 200
@@ -10936,6 +11948,278 @@ export function useGetCurrency<TData = Awaited<ReturnType<typeof getCurrency>>, 
 
 
 
+export type listFilmIndustriesResponse200 = {
+  data: FilmIndustryPage
+  status: 200
+}
+
+export type listFilmIndustriesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listFilmIndustriesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listFilmIndustriesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listFilmIndustriesResponseSuccess = (listFilmIndustriesResponse200) & {
+  headers: Headers;
+};
+export type listFilmIndustriesResponseError = (listFilmIndustriesResponse400 | listFilmIndustriesResponse401 | listFilmIndustriesResponse403) & {
+  headers: Headers;
+};
+
+export type listFilmIndustriesResponse = (listFilmIndustriesResponseSuccess | listFilmIndustriesResponseError)
+
+export const getListFilmIndustriesUrl = (params?: ListFilmIndustriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/film-industries?${stringifiedParams}` : `/api/admin/global-masters/film-industries`
+}
+
+/**
+ * @summary List FilmIndustries (any signed-in staff user).
+ */
+export const listFilmIndustries = async (params?: ListFilmIndustriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listFilmIndustriesResponse> => {
+
+  return apiFetch<listFilmIndustriesResponse>(getListFilmIndustriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListFilmIndustriesQueryKey = (params?: ListFilmIndustriesParams,) => {
+    return [
+    `/api/admin/global-masters/film-industries`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListFilmIndustriesQueryOptions = <TData = Awaited<ReturnType<typeof listFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListFilmIndustriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listFilmIndustries>>> = ({ signal }) => listFilmIndustries(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListFilmIndustriesQueryResult = NonNullable<Awaited<ReturnType<typeof listFilmIndustries>>>
+export type ListFilmIndustriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List FilmIndustries (any signed-in staff user). */
+export function useListFilmIndustries<TData = Awaited<ReturnType<typeof listFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListFilmIndustriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFilmIndustries>>,
+          TError,
+          Awaited<ReturnType<typeof listFilmIndustries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (any signed-in staff user). */
+export function useListFilmIndustries<TData = Awaited<ReturnType<typeof listFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFilmIndustries>>,
+          TError,
+          Awaited<ReturnType<typeof listFilmIndustries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (any signed-in staff user). */
+export function useListFilmIndustries<TData = Awaited<ReturnType<typeof listFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (any signed-in staff user). */
+export function useListFilmIndustries<TData = Awaited<ReturnType<typeof listFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListFilmIndustriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getFilmIndustryResponse200 = {
+  data: FilmIndustry
+  status: 200
+}
+
+export type getFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getFilmIndustryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getFilmIndustryResponseSuccess = (getFilmIndustryResponse200) & {
+  headers: Headers;
+};
+export type getFilmIndustryResponseError = (getFilmIndustryResponse400 | getFilmIndustryResponse401 | getFilmIndustryResponse403 | getFilmIndustryResponse404) & {
+  headers: Headers;
+};
+
+export type getFilmIndustryResponse = (getFilmIndustryResponseSuccess | getFilmIndustryResponseError)
+
+export const getGetFilmIndustryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/film-industries/${id}`
+}
+
+/**
+ * @summary Get one FilmIndustry (any signed-in staff user).
+ */
+export const getFilmIndustry = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getFilmIndustryResponse> => {
+
+  return apiFetch<getFilmIndustryResponse>(getGetFilmIndustryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetFilmIndustryQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/film-industries/${id}`
+    ] as const;
+    }
+
+
+export const getGetFilmIndustryQueryOptions = <TData = Awaited<ReturnType<typeof getFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetFilmIndustryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getFilmIndustry>>> = ({ signal }) => getFilmIndustry(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetFilmIndustryQueryResult = NonNullable<Awaited<ReturnType<typeof getFilmIndustry>>>
+export type GetFilmIndustryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one FilmIndustry (any signed-in staff user). */
+export function useGetFilmIndustry<TData = Awaited<ReturnType<typeof getFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFilmIndustry>>,
+          TError,
+          Awaited<ReturnType<typeof getFilmIndustry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (any signed-in staff user). */
+export function useGetFilmIndustry<TData = Awaited<ReturnType<typeof getFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFilmIndustry>>,
+          TError,
+          Awaited<ReturnType<typeof getFilmIndustry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (any signed-in staff user). */
+export function useGetFilmIndustry<TData = Awaited<ReturnType<typeof getFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (any signed-in staff user). */
+export function useGetFilmIndustry<TData = Awaited<ReturnType<typeof getFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetFilmIndustryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type listGenresResponse200 = {
   data: GenrePage
   status: 200
@@ -11740,6 +13024,550 @@ export function useGetMovieFormat<TData = Awaited<ReturnType<typeof getMovieForm
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMovieFormatQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listPaymentGatewaysResponse200 = {
+  data: PaymentGatewayPage
+  status: 200
+}
+
+export type listPaymentGatewaysResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listPaymentGatewaysResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listPaymentGatewaysResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listPaymentGatewaysResponseSuccess = (listPaymentGatewaysResponse200) & {
+  headers: Headers;
+};
+export type listPaymentGatewaysResponseError = (listPaymentGatewaysResponse400 | listPaymentGatewaysResponse401 | listPaymentGatewaysResponse403) & {
+  headers: Headers;
+};
+
+export type listPaymentGatewaysResponse = (listPaymentGatewaysResponseSuccess | listPaymentGatewaysResponseError)
+
+export const getListPaymentGatewaysUrl = (params?: ListPaymentGatewaysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/payment-gateways?${stringifiedParams}` : `/api/admin/global-masters/payment-gateways`
+}
+
+/**
+ * @summary List PaymentGateways (any signed-in staff user).
+ */
+export const listPaymentGateways = async (params?: ListPaymentGatewaysParams, options?: Parameters<typeof apiFetch>[1]): Promise<listPaymentGatewaysResponse> => {
+
+  return apiFetch<listPaymentGatewaysResponse>(getListPaymentGatewaysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPaymentGatewaysQueryKey = (params?: ListPaymentGatewaysParams,) => {
+    return [
+    `/api/admin/global-masters/payment-gateways`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPaymentGatewaysQueryOptions = <TData = Awaited<ReturnType<typeof listPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPaymentGatewaysQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPaymentGateways>>> = ({ signal }) => listPaymentGateways(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPaymentGatewaysQueryResult = NonNullable<Awaited<ReturnType<typeof listPaymentGateways>>>
+export type ListPaymentGatewaysQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List PaymentGateways (any signed-in staff user). */
+export function useListPaymentGateways<TData = Awaited<ReturnType<typeof listPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListPaymentGatewaysParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentGateways>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentGateways>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (any signed-in staff user). */
+export function useListPaymentGateways<TData = Awaited<ReturnType<typeof listPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentGateways>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentGateways>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (any signed-in staff user). */
+export function useListPaymentGateways<TData = Awaited<ReturnType<typeof listPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (any signed-in staff user). */
+export function useListPaymentGateways<TData = Awaited<ReturnType<typeof listPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPaymentGatewaysQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getPaymentGatewayResponse200 = {
+  data: PaymentGateway
+  status: 200
+}
+
+export type getPaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getPaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getPaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getPaymentGatewayResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getPaymentGatewayResponseSuccess = (getPaymentGatewayResponse200) & {
+  headers: Headers;
+};
+export type getPaymentGatewayResponseError = (getPaymentGatewayResponse400 | getPaymentGatewayResponse401 | getPaymentGatewayResponse403 | getPaymentGatewayResponse404) & {
+  headers: Headers;
+};
+
+export type getPaymentGatewayResponse = (getPaymentGatewayResponseSuccess | getPaymentGatewayResponseError)
+
+export const getGetPaymentGatewayUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/payment-gateways/${id}`
+}
+
+/**
+ * @summary Get one PaymentGateway (any signed-in staff user).
+ */
+export const getPaymentGateway = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getPaymentGatewayResponse> => {
+
+  return apiFetch<getPaymentGatewayResponse>(getGetPaymentGatewayUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPaymentGatewayQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/payment-gateways/${id}`
+    ] as const;
+    }
+
+
+export const getGetPaymentGatewayQueryOptions = <TData = Awaited<ReturnType<typeof getPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPaymentGatewayQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPaymentGateway>>> = ({ signal }) => getPaymentGateway(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPaymentGatewayQueryResult = NonNullable<Awaited<ReturnType<typeof getPaymentGateway>>>
+export type GetPaymentGatewayQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one PaymentGateway (any signed-in staff user). */
+export function useGetPaymentGateway<TData = Awaited<ReturnType<typeof getPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentGateway>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentGateway>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (any signed-in staff user). */
+export function useGetPaymentGateway<TData = Awaited<ReturnType<typeof getPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentGateway>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentGateway>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (any signed-in staff user). */
+export function useGetPaymentGateway<TData = Awaited<ReturnType<typeof getPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (any signed-in staff user). */
+export function useGetPaymentGateway<TData = Awaited<ReturnType<typeof getPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPaymentGatewayQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listProjectionTypesResponse200 = {
+  data: ProjectionTypePage
+  status: 200
+}
+
+export type listProjectionTypesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listProjectionTypesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listProjectionTypesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listProjectionTypesResponseSuccess = (listProjectionTypesResponse200) & {
+  headers: Headers;
+};
+export type listProjectionTypesResponseError = (listProjectionTypesResponse400 | listProjectionTypesResponse401 | listProjectionTypesResponse403) & {
+  headers: Headers;
+};
+
+export type listProjectionTypesResponse = (listProjectionTypesResponseSuccess | listProjectionTypesResponseError)
+
+export const getListProjectionTypesUrl = (params?: ListProjectionTypesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/projection-types?${stringifiedParams}` : `/api/admin/global-masters/projection-types`
+}
+
+/**
+ * @summary List ProjectionTypes (any signed-in staff user).
+ */
+export const listProjectionTypes = async (params?: ListProjectionTypesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listProjectionTypesResponse> => {
+
+  return apiFetch<listProjectionTypesResponse>(getListProjectionTypesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProjectionTypesQueryKey = (params?: ListProjectionTypesParams,) => {
+    return [
+    `/api/admin/global-masters/projection-types`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListProjectionTypesQueryOptions = <TData = Awaited<ReturnType<typeof listProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProjectionTypesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjectionTypes>>> = ({ signal }) => listProjectionTypes(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProjectionTypesQueryResult = NonNullable<Awaited<ReturnType<typeof listProjectionTypes>>>
+export type ListProjectionTypesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List ProjectionTypes (any signed-in staff user). */
+export function useListProjectionTypes<TData = Awaited<ReturnType<typeof listProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListProjectionTypesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectionTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectionTypes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (any signed-in staff user). */
+export function useListProjectionTypes<TData = Awaited<ReturnType<typeof listProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectionTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectionTypes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (any signed-in staff user). */
+export function useListProjectionTypes<TData = Awaited<ReturnType<typeof listProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (any signed-in staff user). */
+export function useListProjectionTypes<TData = Awaited<ReturnType<typeof listProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProjectionTypesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getProjectionTypeResponse200 = {
+  data: ProjectionType
+  status: 200
+}
+
+export type getProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getProjectionTypeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getProjectionTypeResponseSuccess = (getProjectionTypeResponse200) & {
+  headers: Headers;
+};
+export type getProjectionTypeResponseError = (getProjectionTypeResponse400 | getProjectionTypeResponse401 | getProjectionTypeResponse403 | getProjectionTypeResponse404) & {
+  headers: Headers;
+};
+
+export type getProjectionTypeResponse = (getProjectionTypeResponseSuccess | getProjectionTypeResponseError)
+
+export const getGetProjectionTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/projection-types/${id}`
+}
+
+/**
+ * @summary Get one ProjectionType (any signed-in staff user).
+ */
+export const getProjectionType = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getProjectionTypeResponse> => {
+
+  return apiFetch<getProjectionTypeResponse>(getGetProjectionTypeUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectionTypeQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/projection-types/${id}`
+    ] as const;
+    }
+
+
+export const getGetProjectionTypeQueryOptions = <TData = Awaited<ReturnType<typeof getProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectionTypeQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectionType>>> = ({ signal }) => getProjectionType(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectionTypeQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectionType>>>
+export type GetProjectionTypeQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one ProjectionType (any signed-in staff user). */
+export function useGetProjectionType<TData = Awaited<ReturnType<typeof getProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectionType>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectionType>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (any signed-in staff user). */
+export function useGetProjectionType<TData = Awaited<ReturnType<typeof getProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectionType>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectionType>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (any signed-in staff user). */
+export function useGetProjectionType<TData = Awaited<ReturnType<typeof getProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (any signed-in staff user). */
+export function useGetProjectionType<TData = Awaited<ReturnType<typeof getProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectionTypeQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -14266,6 +16094,720 @@ export const useDeactivateBrand = <TError = BadRequestResponse | Unauthenticated
         TContext
       > => {
       return useMutation(getDeactivateBrandMutationOptions(options), queryClient);
+    }
+
+export type listCinemaRatingsResponse200 = {
+  data: CinemaRatingPage
+  status: 200
+}
+
+export type listCinemaRatingsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listCinemaRatingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listCinemaRatingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listCinemaRatingsResponseSuccess = (listCinemaRatingsResponse200) & {
+  headers: Headers;
+};
+export type listCinemaRatingsResponseError = (listCinemaRatingsResponse400 | listCinemaRatingsResponse401 | listCinemaRatingsResponse403) & {
+  headers: Headers;
+};
+
+export type listCinemaRatingsResponse = (listCinemaRatingsResponseSuccess | listCinemaRatingsResponseError)
+
+export const getListCinemaRatingsUrl = (params?: ListCinemaRatingsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/masters/cinema-ratings?${stringifiedParams}` : `/api/admin/masters/cinema-ratings`
+}
+
+/**
+ * @summary List CinemaRatings (Masters:read).
+ */
+export const listCinemaRatings = async (params?: ListCinemaRatingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listCinemaRatingsResponse> => {
+
+  return apiFetch<listCinemaRatingsResponse>(getListCinemaRatingsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCinemaRatingsQueryKey = (params?: ListCinemaRatingsParams,) => {
+    return [
+    `/api/admin/masters/cinema-ratings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListCinemaRatingsQueryOptions = <TData = Awaited<ReturnType<typeof listCinemaRatings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListCinemaRatingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCinemaRatingsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCinemaRatings>>> = ({ signal }) => listCinemaRatings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListCinemaRatingsQueryResult = NonNullable<Awaited<ReturnType<typeof listCinemaRatings>>>
+export type ListCinemaRatingsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List CinemaRatings (Masters:read). */
+export function useListCinemaRatings<TData = Awaited<ReturnType<typeof listCinemaRatings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListCinemaRatingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCinemaRatings>>,
+          TError,
+          Awaited<ReturnType<typeof listCinemaRatings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaRatings (Masters:read). */
+export function useListCinemaRatings<TData = Awaited<ReturnType<typeof listCinemaRatings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaRatingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCinemaRatings>>,
+          TError,
+          Awaited<ReturnType<typeof listCinemaRatings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaRatings (Masters:read). */
+export function useListCinemaRatings<TData = Awaited<ReturnType<typeof listCinemaRatings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaRatingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaRatings (Masters:read). */
+export function useListCinemaRatings<TData = Awaited<ReturnType<typeof listCinemaRatings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaRatingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaRatings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListCinemaRatingsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createCinemaRatingResponse201 = {
+  data: CinemaRating
+  status: 201
+}
+
+export type createCinemaRatingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createCinemaRatingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createCinemaRatingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createCinemaRatingResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createCinemaRatingResponseSuccess = (createCinemaRatingResponse201) & {
+  headers: Headers;
+};
+export type createCinemaRatingResponseError = (createCinemaRatingResponse400 | createCinemaRatingResponse401 | createCinemaRatingResponse403 | createCinemaRatingResponse409) & {
+  headers: Headers;
+};
+
+export type createCinemaRatingResponse = (createCinemaRatingResponseSuccess | createCinemaRatingResponseError)
+
+export const getCreateCinemaRatingUrl = () => {
+
+
+
+
+  return `/api/admin/masters/cinema-ratings`
+}
+
+/**
+ * @summary Create CinemaRating (Masters:edit).
+ */
+export const createCinemaRating = async (cinemaRatingInput: CinemaRatingInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCinemaRatingResponse> => {
+
+  return apiFetch<createCinemaRatingResponse>(getCreateCinemaRatingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cinemaRatingInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCinemaRatingMutationKey = () => ['createCinemaRating'] as const;
+
+export const getCreateCinemaRatingMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinemaRating>>, TError,CreateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCinemaRating>>, TError,CreateCinemaRatingMutationVariables, TContext> => {
+
+const mutationKey = getCreateCinemaRatingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCinemaRating>>, CreateCinemaRatingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCinemaRating(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCinemaRatingMutationResult = NonNullable<Awaited<ReturnType<typeof createCinemaRating>>>
+    export type CreateCinemaRatingMutationBody = CinemaRatingInput
+    export type CreateCinemaRatingMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type CreateCinemaRatingMutationVariables = {data: CinemaRatingInput}
+
+    /** @summary Create CinemaRating (Masters:edit). */
+export const useCreateCinemaRating = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinemaRating>>, TError,CreateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createCinemaRating>>,
+        TError,
+        CreateCinemaRatingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCinemaRatingMutationOptions(options), queryClient);
+    }
+
+export type getCinemaRatingResponse200 = {
+  data: CinemaRating
+  status: 200
+}
+
+export type getCinemaRatingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getCinemaRatingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getCinemaRatingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getCinemaRatingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getCinemaRatingResponseSuccess = (getCinemaRatingResponse200) & {
+  headers: Headers;
+};
+export type getCinemaRatingResponseError = (getCinemaRatingResponse400 | getCinemaRatingResponse401 | getCinemaRatingResponse403 | getCinemaRatingResponse404) & {
+  headers: Headers;
+};
+
+export type getCinemaRatingResponse = (getCinemaRatingResponseSuccess | getCinemaRatingResponseError)
+
+export const getGetCinemaRatingUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/cinema-ratings/${id}`
+}
+
+/**
+ * @summary Get one CinemaRating (Masters:read).
+ */
+export const getCinemaRating = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getCinemaRatingResponse> => {
+
+  return apiFetch<getCinemaRatingResponse>(getGetCinemaRatingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCinemaRatingQueryKey = (id: number,) => {
+    return [
+    `/api/admin/masters/cinema-ratings/${id}`
+    ] as const;
+    }
+
+
+export const getGetCinemaRatingQueryOptions = <TData = Awaited<ReturnType<typeof getCinemaRating>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCinemaRatingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCinemaRating>>> = ({ signal }) => getCinemaRating(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCinemaRatingQueryResult = NonNullable<Awaited<ReturnType<typeof getCinemaRating>>>
+export type GetCinemaRatingQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one CinemaRating (Masters:read). */
+export function useGetCinemaRating<TData = Awaited<ReturnType<typeof getCinemaRating>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCinemaRating>>,
+          TError,
+          Awaited<ReturnType<typeof getCinemaRating>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaRating (Masters:read). */
+export function useGetCinemaRating<TData = Awaited<ReturnType<typeof getCinemaRating>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCinemaRating>>,
+          TError,
+          Awaited<ReturnType<typeof getCinemaRating>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaRating (Masters:read). */
+export function useGetCinemaRating<TData = Awaited<ReturnType<typeof getCinemaRating>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaRating (Masters:read). */
+export function useGetCinemaRating<TData = Awaited<ReturnType<typeof getCinemaRating>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaRating>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCinemaRatingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateCinemaRatingResponse200 = {
+  data: CinemaRating
+  status: 200
+}
+
+export type updateCinemaRatingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateCinemaRatingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateCinemaRatingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateCinemaRatingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateCinemaRatingResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateCinemaRatingResponseSuccess = (updateCinemaRatingResponse200) & {
+  headers: Headers;
+};
+export type updateCinemaRatingResponseError = (updateCinemaRatingResponse400 | updateCinemaRatingResponse401 | updateCinemaRatingResponse403 | updateCinemaRatingResponse404 | updateCinemaRatingResponse409) & {
+  headers: Headers;
+};
+
+export type updateCinemaRatingResponse = (updateCinemaRatingResponseSuccess | updateCinemaRatingResponseError)
+
+export const getUpdateCinemaRatingUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/cinema-ratings/${id}`
+}
+
+/**
+ * @summary Replace CinemaRating (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit).
+ */
+export const updateCinemaRating = async (id: number,
+    cinemaRatingUpdate: CinemaRatingUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<updateCinemaRatingResponse> => {
+
+  return apiFetch<updateCinemaRatingResponse>(getUpdateCinemaRatingUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cinemaRatingUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateCinemaRatingMutationKey = () => ['updateCinemaRating'] as const;
+
+export const getUpdateCinemaRatingMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCinemaRating>>, TError,UpdateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCinemaRating>>, TError,UpdateCinemaRatingMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCinemaRatingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCinemaRating>>, UpdateCinemaRatingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateCinemaRating(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCinemaRatingMutationResult = NonNullable<Awaited<ReturnType<typeof updateCinemaRating>>>
+    export type UpdateCinemaRatingMutationBody = CinemaRatingUpdate
+    export type UpdateCinemaRatingMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateCinemaRatingMutationVariables = {id: number;data: CinemaRatingUpdate}
+
+    /** @summary Replace CinemaRating (send rowVersion; 409 STALE_WRITE if it changed) (Masters:edit). */
+export const useUpdateCinemaRating = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCinemaRating>>, TError,UpdateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateCinemaRating>>,
+        TError,
+        UpdateCinemaRatingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCinemaRatingMutationOptions(options), queryClient);
+    }
+
+export type activateCinemaRatingResponse200 = {
+  data: CinemaRating
+  status: 200
+}
+
+export type activateCinemaRatingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type activateCinemaRatingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type activateCinemaRatingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type activateCinemaRatingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type activateCinemaRatingResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type activateCinemaRatingResponseSuccess = (activateCinemaRatingResponse200) & {
+  headers: Headers;
+};
+export type activateCinemaRatingResponseError = (activateCinemaRatingResponse400 | activateCinemaRatingResponse401 | activateCinemaRatingResponse403 | activateCinemaRatingResponse404 | activateCinemaRatingResponse409) & {
+  headers: Headers;
+};
+
+export type activateCinemaRatingResponse = (activateCinemaRatingResponseSuccess | activateCinemaRatingResponseError)
+
+export const getActivateCinemaRatingUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/cinema-ratings/${id}/activate`
+}
+
+/**
+ * @summary Activate CinemaRating (Masters:edit).
+ */
+export const activateCinemaRating = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<activateCinemaRatingResponse> => {
+
+  return apiFetch<activateCinemaRatingResponse>(getActivateCinemaRatingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getActivateCinemaRatingMutationKey = () => ['activateCinemaRating'] as const;
+
+export const getActivateCinemaRatingMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateCinemaRating>>, TError,ActivateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activateCinemaRating>>, TError,ActivateCinemaRatingMutationVariables, TContext> => {
+
+const mutationKey = getActivateCinemaRatingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateCinemaRating>>, ActivateCinemaRatingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activateCinemaRating(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivateCinemaRatingMutationResult = NonNullable<Awaited<ReturnType<typeof activateCinemaRating>>>
+    export type ActivateCinemaRatingMutationBody = RowVersionInput
+    export type ActivateCinemaRatingMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ActivateCinemaRatingMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate CinemaRating (Masters:edit). */
+export const useActivateCinemaRating = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateCinemaRating>>, TError,ActivateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activateCinemaRating>>,
+        TError,
+        ActivateCinemaRatingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivateCinemaRatingMutationOptions(options), queryClient);
+    }
+
+export type deactivateCinemaRatingResponse200 = {
+  data: CinemaRating
+  status: 200
+}
+
+export type deactivateCinemaRatingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deactivateCinemaRatingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deactivateCinemaRatingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deactivateCinemaRatingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deactivateCinemaRatingResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deactivateCinemaRatingResponseSuccess = (deactivateCinemaRatingResponse200) & {
+  headers: Headers;
+};
+export type deactivateCinemaRatingResponseError = (deactivateCinemaRatingResponse400 | deactivateCinemaRatingResponse401 | deactivateCinemaRatingResponse403 | deactivateCinemaRatingResponse404 | deactivateCinemaRatingResponse409) & {
+  headers: Headers;
+};
+
+export type deactivateCinemaRatingResponse = (deactivateCinemaRatingResponseSuccess | deactivateCinemaRatingResponseError)
+
+export const getDeactivateCinemaRatingUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/masters/cinema-ratings/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate CinemaRating (Masters:edit).
+ */
+export const deactivateCinemaRating = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<deactivateCinemaRatingResponse> => {
+
+  return apiFetch<deactivateCinemaRatingResponse>(getDeactivateCinemaRatingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getDeactivateCinemaRatingMutationKey = () => ['deactivateCinemaRating'] as const;
+
+export const getDeactivateCinemaRatingMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateCinemaRating>>, TError,DeactivateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deactivateCinemaRating>>, TError,DeactivateCinemaRatingMutationVariables, TContext> => {
+
+const mutationKey = getDeactivateCinemaRatingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deactivateCinemaRating>>, DeactivateCinemaRatingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deactivateCinemaRating(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeactivateCinemaRatingMutationResult = NonNullable<Awaited<ReturnType<typeof deactivateCinemaRating>>>
+    export type DeactivateCinemaRatingMutationBody = RowVersionInput
+    export type DeactivateCinemaRatingMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeactivateCinemaRatingMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate CinemaRating (Masters:edit). */
+export const useDeactivateCinemaRating = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateCinemaRating>>, TError,DeactivateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deactivateCinemaRating>>,
+        TError,
+        DeactivateCinemaRatingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeactivateCinemaRatingMutationOptions(options), queryClient);
     }
 
 export type listCinemaTiersResponse200 = {
@@ -25449,6 +27991,720 @@ export const useReplaceMovieSalesChannels = <TError = BadRequestResponse | Unaut
       return useMutation(getReplaceMovieSalesChannelsMutationOptions(options), queryClient);
     }
 
+export type platformListBanksResponse200 = {
+  data: BankPage
+  status: 200
+}
+
+export type platformListBanksResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListBanksResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListBanksResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListBanksResponseSuccess = (platformListBanksResponse200) & {
+  headers: Headers;
+};
+export type platformListBanksResponseError = (platformListBanksResponse400 | platformListBanksResponse401 | platformListBanksResponse403) & {
+  headers: Headers;
+};
+
+export type platformListBanksResponse = (platformListBanksResponseSuccess | platformListBanksResponseError)
+
+export const getPlatformListBanksUrl = (params?: PlatformListBanksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/banks?${stringifiedParams}` : `/api/admin/platform/masters/banks`
+}
+
+/**
+ * @summary List Banks (platform admin only).
+ */
+export const platformListBanks = async (params?: PlatformListBanksParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListBanksResponse> => {
+
+  return apiFetch<platformListBanksResponse>(getPlatformListBanksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListBanksQueryKey = (params?: PlatformListBanksParams,) => {
+    return [
+    `/api/admin/platform/masters/banks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListBanksQueryOptions = <TData = Awaited<ReturnType<typeof platformListBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListBanksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListBanks>>> = ({ signal }) => platformListBanks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListBanksQueryResult = NonNullable<Awaited<ReturnType<typeof platformListBanks>>>
+export type PlatformListBanksQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List Banks (platform admin only). */
+export function usePlatformListBanks<TData = Awaited<ReturnType<typeof platformListBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListBanksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListBanks>>,
+          TError,
+          Awaited<ReturnType<typeof platformListBanks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (platform admin only). */
+export function usePlatformListBanks<TData = Awaited<ReturnType<typeof platformListBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListBanks>>,
+          TError,
+          Awaited<ReturnType<typeof platformListBanks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (platform admin only). */
+export function usePlatformListBanks<TData = Awaited<ReturnType<typeof platformListBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Banks (platform admin only). */
+export function usePlatformListBanks<TData = Awaited<ReturnType<typeof platformListBanks>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListBanksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListBanks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListBanksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreateBankResponse201 = {
+  data: Bank
+  status: 201
+}
+
+export type platformCreateBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreateBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreateBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreateBankResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreateBankResponseSuccess = (platformCreateBankResponse201) & {
+  headers: Headers;
+};
+export type platformCreateBankResponseError = (platformCreateBankResponse400 | platformCreateBankResponse401 | platformCreateBankResponse403 | platformCreateBankResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreateBankResponse = (platformCreateBankResponseSuccess | platformCreateBankResponseError)
+
+export const getPlatformCreateBankUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/banks`
+}
+
+/**
+ * @summary Create Bank (platform admin only, audited).
+ */
+export const platformCreateBank = async (bankInput: BankInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreateBankResponse> => {
+
+  return apiFetch<platformCreateBankResponse>(getPlatformCreateBankUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bankInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreateBankMutationKey = () => ['platformCreateBank'] as const;
+
+export const getPlatformCreateBankMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateBank>>, TError,PlatformCreateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreateBank>>, TError,PlatformCreateBankMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreateBankMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreateBank>>, PlatformCreateBankMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreateBank(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreateBankMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreateBank>>>
+    export type PlatformCreateBankMutationBody = BankInput
+    export type PlatformCreateBankMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreateBankMutationVariables = {data: BankInput}
+
+    /** @summary Create Bank (platform admin only, audited). */
+export const usePlatformCreateBank = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateBank>>, TError,PlatformCreateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreateBank>>,
+        TError,
+        PlatformCreateBankMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreateBankMutationOptions(options), queryClient);
+    }
+
+export type platformGetBankResponse200 = {
+  data: Bank
+  status: 200
+}
+
+export type platformGetBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetBankResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetBankResponseSuccess = (platformGetBankResponse200) & {
+  headers: Headers;
+};
+export type platformGetBankResponseError = (platformGetBankResponse400 | platformGetBankResponse401 | platformGetBankResponse403 | platformGetBankResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetBankResponse = (platformGetBankResponseSuccess | platformGetBankResponseError)
+
+export const getPlatformGetBankUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/banks/${id}`
+}
+
+/**
+ * @summary Get one Bank (platform admin only).
+ */
+export const platformGetBank = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetBankResponse> => {
+
+  return apiFetch<platformGetBankResponse>(getPlatformGetBankUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetBankQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/banks/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetBankQueryOptions = <TData = Awaited<ReturnType<typeof platformGetBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetBankQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetBank>>> = ({ signal }) => platformGetBank(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetBankQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetBank>>>
+export type PlatformGetBankQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one Bank (platform admin only). */
+export function usePlatformGetBank<TData = Awaited<ReturnType<typeof platformGetBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetBank>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetBank>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (platform admin only). */
+export function usePlatformGetBank<TData = Awaited<ReturnType<typeof platformGetBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetBank>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetBank>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (platform admin only). */
+export function usePlatformGetBank<TData = Awaited<ReturnType<typeof platformGetBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Bank (platform admin only). */
+export function usePlatformGetBank<TData = Awaited<ReturnType<typeof platformGetBank>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetBank>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetBankQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdateBankResponse200 = {
+  data: Bank
+  status: 200
+}
+
+export type platformUpdateBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdateBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdateBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdateBankResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdateBankResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdateBankResponseSuccess = (platformUpdateBankResponse200) & {
+  headers: Headers;
+};
+export type platformUpdateBankResponseError = (platformUpdateBankResponse400 | platformUpdateBankResponse401 | platformUpdateBankResponse403 | platformUpdateBankResponse404 | platformUpdateBankResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdateBankResponse = (platformUpdateBankResponseSuccess | platformUpdateBankResponseError)
+
+export const getPlatformUpdateBankUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/banks/${id}`
+}
+
+/**
+ * @summary Replace Bank (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdateBank = async (id: number,
+    bankUpdate: BankUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdateBankResponse> => {
+
+  return apiFetch<platformUpdateBankResponse>(getPlatformUpdateBankUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bankUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdateBankMutationKey = () => ['platformUpdateBank'] as const;
+
+export const getPlatformUpdateBankMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateBank>>, TError,PlatformUpdateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdateBank>>, TError,PlatformUpdateBankMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdateBankMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdateBank>>, PlatformUpdateBankMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdateBank(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdateBankMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdateBank>>>
+    export type PlatformUpdateBankMutationBody = BankUpdate
+    export type PlatformUpdateBankMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdateBankMutationVariables = {id: number;data: BankUpdate}
+
+    /** @summary Replace Bank (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdateBank = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateBank>>, TError,PlatformUpdateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdateBank>>,
+        TError,
+        PlatformUpdateBankMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdateBankMutationOptions(options), queryClient);
+    }
+
+export type platformActivateBankResponse200 = {
+  data: Bank
+  status: 200
+}
+
+export type platformActivateBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivateBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivateBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivateBankResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivateBankResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivateBankResponseSuccess = (platformActivateBankResponse200) & {
+  headers: Headers;
+};
+export type platformActivateBankResponseError = (platformActivateBankResponse400 | platformActivateBankResponse401 | platformActivateBankResponse403 | platformActivateBankResponse404 | platformActivateBankResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivateBankResponse = (platformActivateBankResponseSuccess | platformActivateBankResponseError)
+
+export const getPlatformActivateBankUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/banks/${id}/activate`
+}
+
+/**
+ * @summary Activate Bank (platform admin only, audited).
+ */
+export const platformActivateBank = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivateBankResponse> => {
+
+  return apiFetch<platformActivateBankResponse>(getPlatformActivateBankUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivateBankMutationKey = () => ['platformActivateBank'] as const;
+
+export const getPlatformActivateBankMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateBank>>, TError,PlatformActivateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivateBank>>, TError,PlatformActivateBankMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivateBankMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivateBank>>, PlatformActivateBankMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivateBank(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivateBankMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivateBank>>>
+    export type PlatformActivateBankMutationBody = RowVersionInput
+    export type PlatformActivateBankMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivateBankMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate Bank (platform admin only, audited). */
+export const usePlatformActivateBank = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateBank>>, TError,PlatformActivateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivateBank>>,
+        TError,
+        PlatformActivateBankMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivateBankMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivateBankResponse200 = {
+  data: Bank
+  status: 200
+}
+
+export type platformDeactivateBankResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivateBankResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivateBankResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivateBankResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivateBankResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivateBankResponseSuccess = (platformDeactivateBankResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivateBankResponseError = (platformDeactivateBankResponse400 | platformDeactivateBankResponse401 | platformDeactivateBankResponse403 | platformDeactivateBankResponse404 | platformDeactivateBankResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivateBankResponse = (platformDeactivateBankResponseSuccess | platformDeactivateBankResponseError)
+
+export const getPlatformDeactivateBankUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/banks/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate Bank (platform admin only, audited).
+ */
+export const platformDeactivateBank = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivateBankResponse> => {
+
+  return apiFetch<platformDeactivateBankResponse>(getPlatformDeactivateBankUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivateBankMutationKey = () => ['platformDeactivateBank'] as const;
+
+export const getPlatformDeactivateBankMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateBank>>, TError,PlatformDeactivateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateBank>>, TError,PlatformDeactivateBankMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivateBankMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivateBank>>, PlatformDeactivateBankMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivateBank(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivateBankMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivateBank>>>
+    export type PlatformDeactivateBankMutationBody = RowVersionInput
+    export type PlatformDeactivateBankMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivateBankMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate Bank (platform admin only, audited). */
+export const usePlatformDeactivateBank = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateBank>>, TError,PlatformDeactivateBankMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivateBank>>,
+        TError,
+        PlatformDeactivateBankMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivateBankMutationOptions(options), queryClient);
+    }
+
 export type platformListCensorRatingsResponse200 = {
   data: CensorRatingPage
   status: 200
@@ -28305,6 +31561,720 @@ export const usePlatformDeactivateCurrency = <TError = BadRequestResponse | Unau
       return useMutation(getPlatformDeactivateCurrencyMutationOptions(options), queryClient);
     }
 
+export type platformListFilmIndustriesResponse200 = {
+  data: FilmIndustryPage
+  status: 200
+}
+
+export type platformListFilmIndustriesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListFilmIndustriesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListFilmIndustriesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListFilmIndustriesResponseSuccess = (platformListFilmIndustriesResponse200) & {
+  headers: Headers;
+};
+export type platformListFilmIndustriesResponseError = (platformListFilmIndustriesResponse400 | platformListFilmIndustriesResponse401 | platformListFilmIndustriesResponse403) & {
+  headers: Headers;
+};
+
+export type platformListFilmIndustriesResponse = (platformListFilmIndustriesResponseSuccess | platformListFilmIndustriesResponseError)
+
+export const getPlatformListFilmIndustriesUrl = (params?: PlatformListFilmIndustriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/film-industries?${stringifiedParams}` : `/api/admin/platform/masters/film-industries`
+}
+
+/**
+ * @summary List FilmIndustries (platform admin only).
+ */
+export const platformListFilmIndustries = async (params?: PlatformListFilmIndustriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListFilmIndustriesResponse> => {
+
+  return apiFetch<platformListFilmIndustriesResponse>(getPlatformListFilmIndustriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListFilmIndustriesQueryKey = (params?: PlatformListFilmIndustriesParams,) => {
+    return [
+    `/api/admin/platform/masters/film-industries`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListFilmIndustriesQueryOptions = <TData = Awaited<ReturnType<typeof platformListFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListFilmIndustriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListFilmIndustries>>> = ({ signal }) => platformListFilmIndustries(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListFilmIndustriesQueryResult = NonNullable<Awaited<ReturnType<typeof platformListFilmIndustries>>>
+export type PlatformListFilmIndustriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List FilmIndustries (platform admin only). */
+export function usePlatformListFilmIndustries<TData = Awaited<ReturnType<typeof platformListFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListFilmIndustriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListFilmIndustries>>,
+          TError,
+          Awaited<ReturnType<typeof platformListFilmIndustries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (platform admin only). */
+export function usePlatformListFilmIndustries<TData = Awaited<ReturnType<typeof platformListFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListFilmIndustries>>,
+          TError,
+          Awaited<ReturnType<typeof platformListFilmIndustries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (platform admin only). */
+export function usePlatformListFilmIndustries<TData = Awaited<ReturnType<typeof platformListFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List FilmIndustries (platform admin only). */
+export function usePlatformListFilmIndustries<TData = Awaited<ReturnType<typeof platformListFilmIndustries>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListFilmIndustriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListFilmIndustries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListFilmIndustriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreateFilmIndustryResponse201 = {
+  data: FilmIndustry
+  status: 201
+}
+
+export type platformCreateFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreateFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreateFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreateFilmIndustryResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreateFilmIndustryResponseSuccess = (platformCreateFilmIndustryResponse201) & {
+  headers: Headers;
+};
+export type platformCreateFilmIndustryResponseError = (platformCreateFilmIndustryResponse400 | platformCreateFilmIndustryResponse401 | platformCreateFilmIndustryResponse403 | platformCreateFilmIndustryResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreateFilmIndustryResponse = (platformCreateFilmIndustryResponseSuccess | platformCreateFilmIndustryResponseError)
+
+export const getPlatformCreateFilmIndustryUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/film-industries`
+}
+
+/**
+ * @summary Create FilmIndustry (platform admin only, audited).
+ */
+export const platformCreateFilmIndustry = async (filmIndustryInput: FilmIndustryInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreateFilmIndustryResponse> => {
+
+  return apiFetch<platformCreateFilmIndustryResponse>(getPlatformCreateFilmIndustryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(filmIndustryInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreateFilmIndustryMutationKey = () => ['platformCreateFilmIndustry'] as const;
+
+export const getPlatformCreateFilmIndustryMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateFilmIndustry>>, TError,PlatformCreateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreateFilmIndustry>>, TError,PlatformCreateFilmIndustryMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreateFilmIndustryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreateFilmIndustry>>, PlatformCreateFilmIndustryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreateFilmIndustry(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreateFilmIndustryMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreateFilmIndustry>>>
+    export type PlatformCreateFilmIndustryMutationBody = FilmIndustryInput
+    export type PlatformCreateFilmIndustryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreateFilmIndustryMutationVariables = {data: FilmIndustryInput}
+
+    /** @summary Create FilmIndustry (platform admin only, audited). */
+export const usePlatformCreateFilmIndustry = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateFilmIndustry>>, TError,PlatformCreateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreateFilmIndustry>>,
+        TError,
+        PlatformCreateFilmIndustryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreateFilmIndustryMutationOptions(options), queryClient);
+    }
+
+export type platformGetFilmIndustryResponse200 = {
+  data: FilmIndustry
+  status: 200
+}
+
+export type platformGetFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetFilmIndustryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetFilmIndustryResponseSuccess = (platformGetFilmIndustryResponse200) & {
+  headers: Headers;
+};
+export type platformGetFilmIndustryResponseError = (platformGetFilmIndustryResponse400 | platformGetFilmIndustryResponse401 | platformGetFilmIndustryResponse403 | platformGetFilmIndustryResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetFilmIndustryResponse = (platformGetFilmIndustryResponseSuccess | platformGetFilmIndustryResponseError)
+
+export const getPlatformGetFilmIndustryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/film-industries/${id}`
+}
+
+/**
+ * @summary Get one FilmIndustry (platform admin only).
+ */
+export const platformGetFilmIndustry = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetFilmIndustryResponse> => {
+
+  return apiFetch<platformGetFilmIndustryResponse>(getPlatformGetFilmIndustryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetFilmIndustryQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/film-industries/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetFilmIndustryQueryOptions = <TData = Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetFilmIndustryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetFilmIndustry>>> = ({ signal }) => platformGetFilmIndustry(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetFilmIndustryQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetFilmIndustry>>>
+export type PlatformGetFilmIndustryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one FilmIndustry (platform admin only). */
+export function usePlatformGetFilmIndustry<TData = Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetFilmIndustry>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetFilmIndustry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (platform admin only). */
+export function usePlatformGetFilmIndustry<TData = Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetFilmIndustry>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetFilmIndustry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (platform admin only). */
+export function usePlatformGetFilmIndustry<TData = Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one FilmIndustry (platform admin only). */
+export function usePlatformGetFilmIndustry<TData = Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetFilmIndustry>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetFilmIndustryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdateFilmIndustryResponse200 = {
+  data: FilmIndustry
+  status: 200
+}
+
+export type platformUpdateFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdateFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdateFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdateFilmIndustryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdateFilmIndustryResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdateFilmIndustryResponseSuccess = (platformUpdateFilmIndustryResponse200) & {
+  headers: Headers;
+};
+export type platformUpdateFilmIndustryResponseError = (platformUpdateFilmIndustryResponse400 | platformUpdateFilmIndustryResponse401 | platformUpdateFilmIndustryResponse403 | platformUpdateFilmIndustryResponse404 | platformUpdateFilmIndustryResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdateFilmIndustryResponse = (platformUpdateFilmIndustryResponseSuccess | platformUpdateFilmIndustryResponseError)
+
+export const getPlatformUpdateFilmIndustryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/film-industries/${id}`
+}
+
+/**
+ * @summary Replace FilmIndustry (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdateFilmIndustry = async (id: number,
+    filmIndustryUpdate: FilmIndustryUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdateFilmIndustryResponse> => {
+
+  return apiFetch<platformUpdateFilmIndustryResponse>(getPlatformUpdateFilmIndustryUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(filmIndustryUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdateFilmIndustryMutationKey = () => ['platformUpdateFilmIndustry'] as const;
+
+export const getPlatformUpdateFilmIndustryMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateFilmIndustry>>, TError,PlatformUpdateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdateFilmIndustry>>, TError,PlatformUpdateFilmIndustryMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdateFilmIndustryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdateFilmIndustry>>, PlatformUpdateFilmIndustryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdateFilmIndustry(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdateFilmIndustryMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdateFilmIndustry>>>
+    export type PlatformUpdateFilmIndustryMutationBody = FilmIndustryUpdate
+    export type PlatformUpdateFilmIndustryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdateFilmIndustryMutationVariables = {id: number;data: FilmIndustryUpdate}
+
+    /** @summary Replace FilmIndustry (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdateFilmIndustry = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateFilmIndustry>>, TError,PlatformUpdateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdateFilmIndustry>>,
+        TError,
+        PlatformUpdateFilmIndustryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdateFilmIndustryMutationOptions(options), queryClient);
+    }
+
+export type platformActivateFilmIndustryResponse200 = {
+  data: FilmIndustry
+  status: 200
+}
+
+export type platformActivateFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivateFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivateFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivateFilmIndustryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivateFilmIndustryResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivateFilmIndustryResponseSuccess = (platformActivateFilmIndustryResponse200) & {
+  headers: Headers;
+};
+export type platformActivateFilmIndustryResponseError = (platformActivateFilmIndustryResponse400 | platformActivateFilmIndustryResponse401 | platformActivateFilmIndustryResponse403 | platformActivateFilmIndustryResponse404 | platformActivateFilmIndustryResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivateFilmIndustryResponse = (platformActivateFilmIndustryResponseSuccess | platformActivateFilmIndustryResponseError)
+
+export const getPlatformActivateFilmIndustryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/film-industries/${id}/activate`
+}
+
+/**
+ * @summary Activate FilmIndustry (platform admin only, audited).
+ */
+export const platformActivateFilmIndustry = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivateFilmIndustryResponse> => {
+
+  return apiFetch<platformActivateFilmIndustryResponse>(getPlatformActivateFilmIndustryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivateFilmIndustryMutationKey = () => ['platformActivateFilmIndustry'] as const;
+
+export const getPlatformActivateFilmIndustryMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateFilmIndustry>>, TError,PlatformActivateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivateFilmIndustry>>, TError,PlatformActivateFilmIndustryMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivateFilmIndustryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivateFilmIndustry>>, PlatformActivateFilmIndustryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivateFilmIndustry(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivateFilmIndustryMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivateFilmIndustry>>>
+    export type PlatformActivateFilmIndustryMutationBody = RowVersionInput
+    export type PlatformActivateFilmIndustryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivateFilmIndustryMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate FilmIndustry (platform admin only, audited). */
+export const usePlatformActivateFilmIndustry = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateFilmIndustry>>, TError,PlatformActivateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivateFilmIndustry>>,
+        TError,
+        PlatformActivateFilmIndustryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivateFilmIndustryMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivateFilmIndustryResponse200 = {
+  data: FilmIndustry
+  status: 200
+}
+
+export type platformDeactivateFilmIndustryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivateFilmIndustryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivateFilmIndustryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivateFilmIndustryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivateFilmIndustryResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivateFilmIndustryResponseSuccess = (platformDeactivateFilmIndustryResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivateFilmIndustryResponseError = (platformDeactivateFilmIndustryResponse400 | platformDeactivateFilmIndustryResponse401 | platformDeactivateFilmIndustryResponse403 | platformDeactivateFilmIndustryResponse404 | platformDeactivateFilmIndustryResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivateFilmIndustryResponse = (platformDeactivateFilmIndustryResponseSuccess | platformDeactivateFilmIndustryResponseError)
+
+export const getPlatformDeactivateFilmIndustryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/film-industries/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate FilmIndustry (platform admin only, audited).
+ */
+export const platformDeactivateFilmIndustry = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivateFilmIndustryResponse> => {
+
+  return apiFetch<platformDeactivateFilmIndustryResponse>(getPlatformDeactivateFilmIndustryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivateFilmIndustryMutationKey = () => ['platformDeactivateFilmIndustry'] as const;
+
+export const getPlatformDeactivateFilmIndustryMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>, TError,PlatformDeactivateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>, TError,PlatformDeactivateFilmIndustryMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivateFilmIndustryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>, PlatformDeactivateFilmIndustryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivateFilmIndustry(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivateFilmIndustryMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>>
+    export type PlatformDeactivateFilmIndustryMutationBody = RowVersionInput
+    export type PlatformDeactivateFilmIndustryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivateFilmIndustryMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate FilmIndustry (platform admin only, audited). */
+export const usePlatformDeactivateFilmIndustry = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>, TError,PlatformDeactivateFilmIndustryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivateFilmIndustry>>,
+        TError,
+        PlatformDeactivateFilmIndustryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivateFilmIndustryMutationOptions(options), queryClient);
+    }
+
 export type platformListGenresResponse200 = {
   data: GenrePage
   status: 200
@@ -30445,6 +34415,1434 @@ export const usePlatformDeactivateMovieFormat = <TError = BadRequestResponse | U
         TContext
       > => {
       return useMutation(getPlatformDeactivateMovieFormatMutationOptions(options), queryClient);
+    }
+
+export type platformListPaymentGatewaysResponse200 = {
+  data: PaymentGatewayPage
+  status: 200
+}
+
+export type platformListPaymentGatewaysResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListPaymentGatewaysResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListPaymentGatewaysResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListPaymentGatewaysResponseSuccess = (platformListPaymentGatewaysResponse200) & {
+  headers: Headers;
+};
+export type platformListPaymentGatewaysResponseError = (platformListPaymentGatewaysResponse400 | platformListPaymentGatewaysResponse401 | platformListPaymentGatewaysResponse403) & {
+  headers: Headers;
+};
+
+export type platformListPaymentGatewaysResponse = (platformListPaymentGatewaysResponseSuccess | platformListPaymentGatewaysResponseError)
+
+export const getPlatformListPaymentGatewaysUrl = (params?: PlatformListPaymentGatewaysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/payment-gateways?${stringifiedParams}` : `/api/admin/platform/masters/payment-gateways`
+}
+
+/**
+ * @summary List PaymentGateways (platform admin only).
+ */
+export const platformListPaymentGateways = async (params?: PlatformListPaymentGatewaysParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListPaymentGatewaysResponse> => {
+
+  return apiFetch<platformListPaymentGatewaysResponse>(getPlatformListPaymentGatewaysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListPaymentGatewaysQueryKey = (params?: PlatformListPaymentGatewaysParams,) => {
+    return [
+    `/api/admin/platform/masters/payment-gateways`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListPaymentGatewaysQueryOptions = <TData = Awaited<ReturnType<typeof platformListPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListPaymentGatewaysQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListPaymentGateways>>> = ({ signal }) => platformListPaymentGateways(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListPaymentGatewaysQueryResult = NonNullable<Awaited<ReturnType<typeof platformListPaymentGateways>>>
+export type PlatformListPaymentGatewaysQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List PaymentGateways (platform admin only). */
+export function usePlatformListPaymentGateways<TData = Awaited<ReturnType<typeof platformListPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListPaymentGatewaysParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListPaymentGateways>>,
+          TError,
+          Awaited<ReturnType<typeof platformListPaymentGateways>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (platform admin only). */
+export function usePlatformListPaymentGateways<TData = Awaited<ReturnType<typeof platformListPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListPaymentGateways>>,
+          TError,
+          Awaited<ReturnType<typeof platformListPaymentGateways>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (platform admin only). */
+export function usePlatformListPaymentGateways<TData = Awaited<ReturnType<typeof platformListPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List PaymentGateways (platform admin only). */
+export function usePlatformListPaymentGateways<TData = Awaited<ReturnType<typeof platformListPaymentGateways>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListPaymentGatewaysParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListPaymentGateways>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListPaymentGatewaysQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreatePaymentGatewayResponse201 = {
+  data: PaymentGateway
+  status: 201
+}
+
+export type platformCreatePaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreatePaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreatePaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreatePaymentGatewayResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreatePaymentGatewayResponseSuccess = (platformCreatePaymentGatewayResponse201) & {
+  headers: Headers;
+};
+export type platformCreatePaymentGatewayResponseError = (platformCreatePaymentGatewayResponse400 | platformCreatePaymentGatewayResponse401 | platformCreatePaymentGatewayResponse403 | platformCreatePaymentGatewayResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreatePaymentGatewayResponse = (platformCreatePaymentGatewayResponseSuccess | platformCreatePaymentGatewayResponseError)
+
+export const getPlatformCreatePaymentGatewayUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/payment-gateways`
+}
+
+/**
+ * @summary Create PaymentGateway (platform admin only, audited).
+ */
+export const platformCreatePaymentGateway = async (paymentGatewayInput: PaymentGatewayInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreatePaymentGatewayResponse> => {
+
+  return apiFetch<platformCreatePaymentGatewayResponse>(getPlatformCreatePaymentGatewayUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(paymentGatewayInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreatePaymentGatewayMutationKey = () => ['platformCreatePaymentGateway'] as const;
+
+export const getPlatformCreatePaymentGatewayMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreatePaymentGateway>>, TError,PlatformCreatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreatePaymentGateway>>, TError,PlatformCreatePaymentGatewayMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreatePaymentGatewayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreatePaymentGateway>>, PlatformCreatePaymentGatewayMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreatePaymentGateway(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreatePaymentGatewayMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreatePaymentGateway>>>
+    export type PlatformCreatePaymentGatewayMutationBody = PaymentGatewayInput
+    export type PlatformCreatePaymentGatewayMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreatePaymentGatewayMutationVariables = {data: PaymentGatewayInput}
+
+    /** @summary Create PaymentGateway (platform admin only, audited). */
+export const usePlatformCreatePaymentGateway = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreatePaymentGateway>>, TError,PlatformCreatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreatePaymentGateway>>,
+        TError,
+        PlatformCreatePaymentGatewayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreatePaymentGatewayMutationOptions(options), queryClient);
+    }
+
+export type platformGetPaymentGatewayResponse200 = {
+  data: PaymentGateway
+  status: 200
+}
+
+export type platformGetPaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetPaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetPaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetPaymentGatewayResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetPaymentGatewayResponseSuccess = (platformGetPaymentGatewayResponse200) & {
+  headers: Headers;
+};
+export type platformGetPaymentGatewayResponseError = (platformGetPaymentGatewayResponse400 | platformGetPaymentGatewayResponse401 | platformGetPaymentGatewayResponse403 | platformGetPaymentGatewayResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetPaymentGatewayResponse = (platformGetPaymentGatewayResponseSuccess | platformGetPaymentGatewayResponseError)
+
+export const getPlatformGetPaymentGatewayUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/payment-gateways/${id}`
+}
+
+/**
+ * @summary Get one PaymentGateway (platform admin only).
+ */
+export const platformGetPaymentGateway = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetPaymentGatewayResponse> => {
+
+  return apiFetch<platformGetPaymentGatewayResponse>(getPlatformGetPaymentGatewayUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetPaymentGatewayQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/payment-gateways/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetPaymentGatewayQueryOptions = <TData = Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetPaymentGatewayQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetPaymentGateway>>> = ({ signal }) => platformGetPaymentGateway(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetPaymentGatewayQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetPaymentGateway>>>
+export type PlatformGetPaymentGatewayQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one PaymentGateway (platform admin only). */
+export function usePlatformGetPaymentGateway<TData = Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetPaymentGateway>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetPaymentGateway>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (platform admin only). */
+export function usePlatformGetPaymentGateway<TData = Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetPaymentGateway>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetPaymentGateway>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (platform admin only). */
+export function usePlatformGetPaymentGateway<TData = Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one PaymentGateway (platform admin only). */
+export function usePlatformGetPaymentGateway<TData = Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetPaymentGateway>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetPaymentGatewayQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdatePaymentGatewayResponse200 = {
+  data: PaymentGateway
+  status: 200
+}
+
+export type platformUpdatePaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdatePaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdatePaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdatePaymentGatewayResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdatePaymentGatewayResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdatePaymentGatewayResponseSuccess = (platformUpdatePaymentGatewayResponse200) & {
+  headers: Headers;
+};
+export type platformUpdatePaymentGatewayResponseError = (platformUpdatePaymentGatewayResponse400 | platformUpdatePaymentGatewayResponse401 | platformUpdatePaymentGatewayResponse403 | platformUpdatePaymentGatewayResponse404 | platformUpdatePaymentGatewayResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdatePaymentGatewayResponse = (platformUpdatePaymentGatewayResponseSuccess | platformUpdatePaymentGatewayResponseError)
+
+export const getPlatformUpdatePaymentGatewayUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/payment-gateways/${id}`
+}
+
+/**
+ * @summary Replace PaymentGateway (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdatePaymentGateway = async (id: number,
+    paymentGatewayUpdate: PaymentGatewayUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdatePaymentGatewayResponse> => {
+
+  return apiFetch<platformUpdatePaymentGatewayResponse>(getPlatformUpdatePaymentGatewayUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(paymentGatewayUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdatePaymentGatewayMutationKey = () => ['platformUpdatePaymentGateway'] as const;
+
+export const getPlatformUpdatePaymentGatewayMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdatePaymentGateway>>, TError,PlatformUpdatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdatePaymentGateway>>, TError,PlatformUpdatePaymentGatewayMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdatePaymentGatewayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdatePaymentGateway>>, PlatformUpdatePaymentGatewayMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdatePaymentGateway(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdatePaymentGatewayMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdatePaymentGateway>>>
+    export type PlatformUpdatePaymentGatewayMutationBody = PaymentGatewayUpdate
+    export type PlatformUpdatePaymentGatewayMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdatePaymentGatewayMutationVariables = {id: number;data: PaymentGatewayUpdate}
+
+    /** @summary Replace PaymentGateway (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdatePaymentGateway = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdatePaymentGateway>>, TError,PlatformUpdatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdatePaymentGateway>>,
+        TError,
+        PlatformUpdatePaymentGatewayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdatePaymentGatewayMutationOptions(options), queryClient);
+    }
+
+export type platformActivatePaymentGatewayResponse200 = {
+  data: PaymentGateway
+  status: 200
+}
+
+export type platformActivatePaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivatePaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivatePaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivatePaymentGatewayResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivatePaymentGatewayResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivatePaymentGatewayResponseSuccess = (platformActivatePaymentGatewayResponse200) & {
+  headers: Headers;
+};
+export type platformActivatePaymentGatewayResponseError = (platformActivatePaymentGatewayResponse400 | platformActivatePaymentGatewayResponse401 | platformActivatePaymentGatewayResponse403 | platformActivatePaymentGatewayResponse404 | platformActivatePaymentGatewayResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivatePaymentGatewayResponse = (platformActivatePaymentGatewayResponseSuccess | platformActivatePaymentGatewayResponseError)
+
+export const getPlatformActivatePaymentGatewayUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/payment-gateways/${id}/activate`
+}
+
+/**
+ * @summary Activate PaymentGateway (platform admin only, audited).
+ */
+export const platformActivatePaymentGateway = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivatePaymentGatewayResponse> => {
+
+  return apiFetch<platformActivatePaymentGatewayResponse>(getPlatformActivatePaymentGatewayUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivatePaymentGatewayMutationKey = () => ['platformActivatePaymentGateway'] as const;
+
+export const getPlatformActivatePaymentGatewayMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivatePaymentGateway>>, TError,PlatformActivatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivatePaymentGateway>>, TError,PlatformActivatePaymentGatewayMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivatePaymentGatewayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivatePaymentGateway>>, PlatformActivatePaymentGatewayMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivatePaymentGateway(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivatePaymentGatewayMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivatePaymentGateway>>>
+    export type PlatformActivatePaymentGatewayMutationBody = RowVersionInput
+    export type PlatformActivatePaymentGatewayMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivatePaymentGatewayMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate PaymentGateway (platform admin only, audited). */
+export const usePlatformActivatePaymentGateway = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivatePaymentGateway>>, TError,PlatformActivatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivatePaymentGateway>>,
+        TError,
+        PlatformActivatePaymentGatewayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivatePaymentGatewayMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivatePaymentGatewayResponse200 = {
+  data: PaymentGateway
+  status: 200
+}
+
+export type platformDeactivatePaymentGatewayResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivatePaymentGatewayResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivatePaymentGatewayResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivatePaymentGatewayResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivatePaymentGatewayResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivatePaymentGatewayResponseSuccess = (platformDeactivatePaymentGatewayResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivatePaymentGatewayResponseError = (platformDeactivatePaymentGatewayResponse400 | platformDeactivatePaymentGatewayResponse401 | platformDeactivatePaymentGatewayResponse403 | platformDeactivatePaymentGatewayResponse404 | platformDeactivatePaymentGatewayResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivatePaymentGatewayResponse = (platformDeactivatePaymentGatewayResponseSuccess | platformDeactivatePaymentGatewayResponseError)
+
+export const getPlatformDeactivatePaymentGatewayUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/payment-gateways/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate PaymentGateway (platform admin only, audited).
+ */
+export const platformDeactivatePaymentGateway = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivatePaymentGatewayResponse> => {
+
+  return apiFetch<platformDeactivatePaymentGatewayResponse>(getPlatformDeactivatePaymentGatewayUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivatePaymentGatewayMutationKey = () => ['platformDeactivatePaymentGateway'] as const;
+
+export const getPlatformDeactivatePaymentGatewayMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>, TError,PlatformDeactivatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>, TError,PlatformDeactivatePaymentGatewayMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivatePaymentGatewayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>, PlatformDeactivatePaymentGatewayMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivatePaymentGateway(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivatePaymentGatewayMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>>
+    export type PlatformDeactivatePaymentGatewayMutationBody = RowVersionInput
+    export type PlatformDeactivatePaymentGatewayMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivatePaymentGatewayMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate PaymentGateway (platform admin only, audited). */
+export const usePlatformDeactivatePaymentGateway = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>, TError,PlatformDeactivatePaymentGatewayMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivatePaymentGateway>>,
+        TError,
+        PlatformDeactivatePaymentGatewayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivatePaymentGatewayMutationOptions(options), queryClient);
+    }
+
+export type platformListProjectionTypesResponse200 = {
+  data: ProjectionTypePage
+  status: 200
+}
+
+export type platformListProjectionTypesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListProjectionTypesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListProjectionTypesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListProjectionTypesResponseSuccess = (platformListProjectionTypesResponse200) & {
+  headers: Headers;
+};
+export type platformListProjectionTypesResponseError = (platformListProjectionTypesResponse400 | platformListProjectionTypesResponse401 | platformListProjectionTypesResponse403) & {
+  headers: Headers;
+};
+
+export type platformListProjectionTypesResponse = (platformListProjectionTypesResponseSuccess | platformListProjectionTypesResponseError)
+
+export const getPlatformListProjectionTypesUrl = (params?: PlatformListProjectionTypesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/projection-types?${stringifiedParams}` : `/api/admin/platform/masters/projection-types`
+}
+
+/**
+ * @summary List ProjectionTypes (platform admin only).
+ */
+export const platformListProjectionTypes = async (params?: PlatformListProjectionTypesParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListProjectionTypesResponse> => {
+
+  return apiFetch<platformListProjectionTypesResponse>(getPlatformListProjectionTypesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListProjectionTypesQueryKey = (params?: PlatformListProjectionTypesParams,) => {
+    return [
+    `/api/admin/platform/masters/projection-types`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListProjectionTypesQueryOptions = <TData = Awaited<ReturnType<typeof platformListProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListProjectionTypesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListProjectionTypes>>> = ({ signal }) => platformListProjectionTypes(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListProjectionTypesQueryResult = NonNullable<Awaited<ReturnType<typeof platformListProjectionTypes>>>
+export type PlatformListProjectionTypesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List ProjectionTypes (platform admin only). */
+export function usePlatformListProjectionTypes<TData = Awaited<ReturnType<typeof platformListProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListProjectionTypesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListProjectionTypes>>,
+          TError,
+          Awaited<ReturnType<typeof platformListProjectionTypes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (platform admin only). */
+export function usePlatformListProjectionTypes<TData = Awaited<ReturnType<typeof platformListProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListProjectionTypes>>,
+          TError,
+          Awaited<ReturnType<typeof platformListProjectionTypes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (platform admin only). */
+export function usePlatformListProjectionTypes<TData = Awaited<ReturnType<typeof platformListProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List ProjectionTypes (platform admin only). */
+export function usePlatformListProjectionTypes<TData = Awaited<ReturnType<typeof platformListProjectionTypes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListProjectionTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListProjectionTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListProjectionTypesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreateProjectionTypeResponse201 = {
+  data: ProjectionType
+  status: 201
+}
+
+export type platformCreateProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreateProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreateProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreateProjectionTypeResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreateProjectionTypeResponseSuccess = (platformCreateProjectionTypeResponse201) & {
+  headers: Headers;
+};
+export type platformCreateProjectionTypeResponseError = (platformCreateProjectionTypeResponse400 | platformCreateProjectionTypeResponse401 | platformCreateProjectionTypeResponse403 | platformCreateProjectionTypeResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreateProjectionTypeResponse = (platformCreateProjectionTypeResponseSuccess | platformCreateProjectionTypeResponseError)
+
+export const getPlatformCreateProjectionTypeUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/projection-types`
+}
+
+/**
+ * @summary Create ProjectionType (platform admin only, audited).
+ */
+export const platformCreateProjectionType = async (projectionTypeInput: ProjectionTypeInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreateProjectionTypeResponse> => {
+
+  return apiFetch<platformCreateProjectionTypeResponse>(getPlatformCreateProjectionTypeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(projectionTypeInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreateProjectionTypeMutationKey = () => ['platformCreateProjectionType'] as const;
+
+export const getPlatformCreateProjectionTypeMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateProjectionType>>, TError,PlatformCreateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreateProjectionType>>, TError,PlatformCreateProjectionTypeMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreateProjectionTypeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreateProjectionType>>, PlatformCreateProjectionTypeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreateProjectionType(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreateProjectionTypeMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreateProjectionType>>>
+    export type PlatformCreateProjectionTypeMutationBody = ProjectionTypeInput
+    export type PlatformCreateProjectionTypeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreateProjectionTypeMutationVariables = {data: ProjectionTypeInput}
+
+    /** @summary Create ProjectionType (platform admin only, audited). */
+export const usePlatformCreateProjectionType = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateProjectionType>>, TError,PlatformCreateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreateProjectionType>>,
+        TError,
+        PlatformCreateProjectionTypeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreateProjectionTypeMutationOptions(options), queryClient);
+    }
+
+export type platformGetProjectionTypeResponse200 = {
+  data: ProjectionType
+  status: 200
+}
+
+export type platformGetProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetProjectionTypeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetProjectionTypeResponseSuccess = (platformGetProjectionTypeResponse200) & {
+  headers: Headers;
+};
+export type platformGetProjectionTypeResponseError = (platformGetProjectionTypeResponse400 | platformGetProjectionTypeResponse401 | platformGetProjectionTypeResponse403 | platformGetProjectionTypeResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetProjectionTypeResponse = (platformGetProjectionTypeResponseSuccess | platformGetProjectionTypeResponseError)
+
+export const getPlatformGetProjectionTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/projection-types/${id}`
+}
+
+/**
+ * @summary Get one ProjectionType (platform admin only).
+ */
+export const platformGetProjectionType = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetProjectionTypeResponse> => {
+
+  return apiFetch<platformGetProjectionTypeResponse>(getPlatformGetProjectionTypeUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetProjectionTypeQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/projection-types/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetProjectionTypeQueryOptions = <TData = Awaited<ReturnType<typeof platformGetProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetProjectionTypeQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetProjectionType>>> = ({ signal }) => platformGetProjectionType(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetProjectionTypeQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetProjectionType>>>
+export type PlatformGetProjectionTypeQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one ProjectionType (platform admin only). */
+export function usePlatformGetProjectionType<TData = Awaited<ReturnType<typeof platformGetProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetProjectionType>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetProjectionType>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (platform admin only). */
+export function usePlatformGetProjectionType<TData = Awaited<ReturnType<typeof platformGetProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetProjectionType>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetProjectionType>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (platform admin only). */
+export function usePlatformGetProjectionType<TData = Awaited<ReturnType<typeof platformGetProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one ProjectionType (platform admin only). */
+export function usePlatformGetProjectionType<TData = Awaited<ReturnType<typeof platformGetProjectionType>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetProjectionType>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetProjectionTypeQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdateProjectionTypeResponse200 = {
+  data: ProjectionType
+  status: 200
+}
+
+export type platformUpdateProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdateProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdateProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdateProjectionTypeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdateProjectionTypeResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdateProjectionTypeResponseSuccess = (platformUpdateProjectionTypeResponse200) & {
+  headers: Headers;
+};
+export type platformUpdateProjectionTypeResponseError = (platformUpdateProjectionTypeResponse400 | platformUpdateProjectionTypeResponse401 | platformUpdateProjectionTypeResponse403 | platformUpdateProjectionTypeResponse404 | platformUpdateProjectionTypeResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdateProjectionTypeResponse = (platformUpdateProjectionTypeResponseSuccess | platformUpdateProjectionTypeResponseError)
+
+export const getPlatformUpdateProjectionTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/projection-types/${id}`
+}
+
+/**
+ * @summary Replace ProjectionType (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdateProjectionType = async (id: number,
+    projectionTypeUpdate: ProjectionTypeUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdateProjectionTypeResponse> => {
+
+  return apiFetch<platformUpdateProjectionTypeResponse>(getPlatformUpdateProjectionTypeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(projectionTypeUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdateProjectionTypeMutationKey = () => ['platformUpdateProjectionType'] as const;
+
+export const getPlatformUpdateProjectionTypeMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateProjectionType>>, TError,PlatformUpdateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdateProjectionType>>, TError,PlatformUpdateProjectionTypeMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdateProjectionTypeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdateProjectionType>>, PlatformUpdateProjectionTypeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdateProjectionType(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdateProjectionTypeMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdateProjectionType>>>
+    export type PlatformUpdateProjectionTypeMutationBody = ProjectionTypeUpdate
+    export type PlatformUpdateProjectionTypeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdateProjectionTypeMutationVariables = {id: number;data: ProjectionTypeUpdate}
+
+    /** @summary Replace ProjectionType (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdateProjectionType = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateProjectionType>>, TError,PlatformUpdateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdateProjectionType>>,
+        TError,
+        PlatformUpdateProjectionTypeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdateProjectionTypeMutationOptions(options), queryClient);
+    }
+
+export type platformActivateProjectionTypeResponse200 = {
+  data: ProjectionType
+  status: 200
+}
+
+export type platformActivateProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivateProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivateProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivateProjectionTypeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivateProjectionTypeResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivateProjectionTypeResponseSuccess = (platformActivateProjectionTypeResponse200) & {
+  headers: Headers;
+};
+export type platformActivateProjectionTypeResponseError = (platformActivateProjectionTypeResponse400 | platformActivateProjectionTypeResponse401 | platformActivateProjectionTypeResponse403 | platformActivateProjectionTypeResponse404 | platformActivateProjectionTypeResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivateProjectionTypeResponse = (platformActivateProjectionTypeResponseSuccess | platformActivateProjectionTypeResponseError)
+
+export const getPlatformActivateProjectionTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/projection-types/${id}/activate`
+}
+
+/**
+ * @summary Activate ProjectionType (platform admin only, audited).
+ */
+export const platformActivateProjectionType = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivateProjectionTypeResponse> => {
+
+  return apiFetch<platformActivateProjectionTypeResponse>(getPlatformActivateProjectionTypeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivateProjectionTypeMutationKey = () => ['platformActivateProjectionType'] as const;
+
+export const getPlatformActivateProjectionTypeMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateProjectionType>>, TError,PlatformActivateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivateProjectionType>>, TError,PlatformActivateProjectionTypeMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivateProjectionTypeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivateProjectionType>>, PlatformActivateProjectionTypeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivateProjectionType(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivateProjectionTypeMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivateProjectionType>>>
+    export type PlatformActivateProjectionTypeMutationBody = RowVersionInput
+    export type PlatformActivateProjectionTypeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivateProjectionTypeMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate ProjectionType (platform admin only, audited). */
+export const usePlatformActivateProjectionType = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateProjectionType>>, TError,PlatformActivateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivateProjectionType>>,
+        TError,
+        PlatformActivateProjectionTypeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivateProjectionTypeMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivateProjectionTypeResponse200 = {
+  data: ProjectionType
+  status: 200
+}
+
+export type platformDeactivateProjectionTypeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivateProjectionTypeResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivateProjectionTypeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivateProjectionTypeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivateProjectionTypeResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivateProjectionTypeResponseSuccess = (platformDeactivateProjectionTypeResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivateProjectionTypeResponseError = (platformDeactivateProjectionTypeResponse400 | platformDeactivateProjectionTypeResponse401 | platformDeactivateProjectionTypeResponse403 | platformDeactivateProjectionTypeResponse404 | platformDeactivateProjectionTypeResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivateProjectionTypeResponse = (platformDeactivateProjectionTypeResponseSuccess | platformDeactivateProjectionTypeResponseError)
+
+export const getPlatformDeactivateProjectionTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/projection-types/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate ProjectionType (platform admin only, audited).
+ */
+export const platformDeactivateProjectionType = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivateProjectionTypeResponse> => {
+
+  return apiFetch<platformDeactivateProjectionTypeResponse>(getPlatformDeactivateProjectionTypeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivateProjectionTypeMutationKey = () => ['platformDeactivateProjectionType'] as const;
+
+export const getPlatformDeactivateProjectionTypeMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateProjectionType>>, TError,PlatformDeactivateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateProjectionType>>, TError,PlatformDeactivateProjectionTypeMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivateProjectionTypeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivateProjectionType>>, PlatformDeactivateProjectionTypeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivateProjectionType(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivateProjectionTypeMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivateProjectionType>>>
+    export type PlatformDeactivateProjectionTypeMutationBody = RowVersionInput
+    export type PlatformDeactivateProjectionTypeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivateProjectionTypeMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate ProjectionType (platform admin only, audited). */
+export const usePlatformDeactivateProjectionType = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateProjectionType>>, TError,PlatformDeactivateProjectionTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivateProjectionType>>,
+        TError,
+        PlatformDeactivateProjectionTypeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivateProjectionTypeMutationOptions(options), queryClient);
     }
 
 export type platformListSoundFormatsResponse200 = {

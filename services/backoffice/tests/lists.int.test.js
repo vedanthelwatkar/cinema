@@ -62,7 +62,8 @@ beforeAll(async () => {
     await post('/masters/territories', { code: `TR${i}`, name: `Territory ${i}`, stateId: geo.StateId });
     await post('/masters/film-territories', { code: `FT${i}`, name: `Film territory ${i}` });
     await post('/masters/cinema-types', { code: `CT${i}`, name: `Type ${i}` });
-    await post('/masters/cinema-tiers', { code: `TI${i}`, name: `Tier ${i}` });
+    await post('/masters/cinema-tiers', { code: `TI${i}`, name: `Test tier ${i}` });
+    await post('/masters/cinema-ratings', { code: `CR${i}`, name: `Rating ${i}` });
     await post('/masters/payment-modes', { code: `PM${i}`, name: `Mode ${i}`, modeType: 'ONLINE' });
     await post('/masters/seat-categories', { code: `SC${i}`, name: `Cat ${i}`, colorHex: '#FFAA00' });
     await post('/masters/distributors', { code: `D${i}`, name: `Distributor ${i}` });
@@ -165,9 +166,13 @@ const GLOBAL = [
   'cities',
   'countries',
   'currencies',
+  'banks',
+  'film-industries',
   'genres',
   'languages',
   'movie-formats',
+  'payment-gateways',
+  'projection-types',
   'sound-formats',
   'states',
   'time-zones',
@@ -187,6 +192,7 @@ const TENANT_LISTS = [
   ['/roles', () => '/roles'],
   ...[
     'brands',
+    'cinema-ratings',
     'cinema-tiers',
     'cinema-types',
     'companies',

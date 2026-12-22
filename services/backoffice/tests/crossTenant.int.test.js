@@ -34,6 +34,7 @@ const MASTERS = {
   'film-territories': () => ({ code: 'FT1', name: 'Film territory' }),
   'cinema-types': () => ({ code: 'CT1', name: 'Type' }),
   'cinema-tiers': () => ({ code: 'TI1', name: 'Tier' }),
+  'cinema-ratings': () => ({ code: 'CR1', name: 'Rating' }),
   'payment-modes': () => ({ code: 'PM1', name: 'Mode', modeType: 'ONLINE' }),
   'seat-categories': () => ({ code: 'SC1', name: 'Gold', colorHex: '#FFAA00' }),
   'sales-channels': () => ({ code: 'KIOSK', name: 'Kiosk', channelType: 'OFFLINE' }),

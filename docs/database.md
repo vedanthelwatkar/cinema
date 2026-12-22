@@ -105,6 +105,8 @@ Prevents two admins silently overwriting each other.
 **Global (no TenantId, platform-admin managed, seeded):** `Country`, `State`,
 `City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`,
 `MovieFormat` (2D/3D/IMAX/4DX…), `SoundFormat`, `UnitOfMeasure` (base set),
+`ProjectionType` (DCI / non-DCI), `FilmIndustry`, `Bank` (+ `IfscPrefix`), `PaymentGateway`
+(scope v2, migration `202612220900`; Code + Name unique, SortOrder),
 `Permission` modules/actions, status lookup tables.
 
 **Everything else is tenant-owned.** If unsure, make it tenant-owned.
@@ -134,6 +136,8 @@ Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per t
 upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
 - `Area` (+ `CityId` → City, `Pincode`), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
 - `FilmTerritoryState` (TenantId, FilmTerritoryId, StateId) — the territory's states, edited as one sub-resource
+- `CinemaRating` (scope v2: A+, B+, C+, C seeded per tenant; SortOrder; Q37) and default `CinemaTier` rows Tier 1–4,
+  both seeded at tenant creation and for existing tenants by migration `202612220900`
 - `CinemaType`, `CinemaTier`, `PaymentMode` (+ `ModeType` ONLINE/OFFLINE, `RequiresGateway`)
 - `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`)
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
@@ -142,9 +146,9 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
 - `Brand` (CompanyId, Name, LogoPath, colours); `UQ_Brand_TenantId_CompanyId_Id` also serves lookups by (TenantId, CompanyId) (the separate index was dropped in `202612091100-review-cleanup`)
 
 ### Cinema & screens
-- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
+- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, CinemaRatingId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
 - `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
-- `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
+- `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, ProjectionTypeId (global, scope v2), Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
 - `ScreenLayout` (ScreenId, Version, Status DRAFT/PUBLISHED, IsCurrent, GridRows/GridCols 1–100, SeatCount 1–1000, PublishedAtUtc, RowVersion) — layouts are versioned; filtered unique indexes allow one DRAFT and one IsCurrent per screen
 - `Seat` BIGINT (ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label e.g. "E7", GridX, GridY, SeatCategoryId, SeatType NORMAL/WHEELCHAIR/COMPANION/COUPLE, CoupleGroup (COUPLE only), IsActive); unique per layout: Label, (GridY, GridX), (RowLabel, SeatNumber); FK (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout so a seat's screen is DB-checked. Not a full master on purpose: only CreatedAtUtc (draft seats are deleted and re-inserted on each save, published seats never change; who did it is in AuditLog)
@@ -157,7 +161,7 @@ Migration `202612081000-movies`. Every table carries TenantId, joins `sec.Tenant
 references its parents through composite `(TenantId, Id)` FKs; global refs are plain FKs.
 - `Distributor` (Code + Name unique per tenant, Gstin (CHECK: 15 characters of the GSTIN pattern; the service also checks the check digit and, with a state, the state code), ContactName/Email/Phone, AddressLine, StateId → State, Remarks; master columns). The draft's `DistributorState` isn't built: the territory a distributor covers is per movie (`MovieDistributor.FilmTerritoryId`)
 - `Person` (Code unique per tenant, Name, PhotoPath (upload entity `person`), Bio; master columns): cast & crew
-- `Movie` (Code unique per tenant, Title, OriginalTitle, TagLine, Synopsis ≤1000, DurationMinutes 1–600, IntervalMinutes 0–60 default 15, EndCreditMinutes 0–60, CensorRatingId → CensorRating, ReleaseDate, FilmType REGIONAL/HOLLYWOOD/OTHERS for LBET by film type, DisplayOrder, TrailerUrl https only (CHECK); master columns). Indexes `(TenantId, ReleaseDate) INCLUDE (Title, IsActive)` and `(TenantId, Title)` for the list
+- `Movie` (Code unique per tenant, FilmIndustryId (global, scope v2), Title, OriginalTitle, TagLine, Synopsis ≤1000, DurationMinutes 1–600, IntervalMinutes 0–60 default 15, EndCreditMinutes 0–60, CensorRatingId → CensorRating, ReleaseDate, FilmType REGIONAL/HOLLYWOOD/OTHERS for LBET by film type, DisplayOrder, TrailerUrl https only (CHECK); master columns). Indexes `(TenantId, ReleaseDate) INCLUDE (Title, IsActive)` and `(TenantId, Title)` for the list
 - `MovieLanguage`, `MovieGenre`, `MovieVideoFormat` (→ global `MovieFormat` 2D/3D/IMAX…; named so it doesn't clash with that master), `MovieSoundFormat`: (MovieId, ref, SortOrder), unique per movie
 - `MovieCredit` (MovieId, PersonId, CreditType ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW, CharacterName (actors only, CHECK), SortOrder); unique (movie, person, credit type); `(TenantId, PersonId)` index for "person in use"
 - `MovieDistributor` (MovieId, DistributorId, FilmTerritoryId → FilmTerritory, FromDate, ToDate ≥ FromDate or NULL = open, AgreementPath); unique (movie, territory, from date); overlapping periods for one territory are refused by the service; `(TenantId, DistributorId)` and `(TenantId, FilmTerritoryId)` indexes for "in use"

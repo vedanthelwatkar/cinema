@@ -66,7 +66,7 @@ describe('platform tenants', () => {
   let adminEmail;
   let tenantId;
 
-  test('create → 201 with system roles, settings and the first tenant_admin; duplicate code → 409', async () => {
+  test('create → 201 with system roles, settings, default tiers and ratings and the first tenant_admin; duplicate code → 409', async () => {
     tenantCode = `c-${suffix()}`;
     adminEmail = `admin-${suffix()}@example.test`;
     const res = await request(app)
@@ -88,6 +88,24 @@ describe('platform tenants', () => {
       sql('SELECT Name FROM dbo.Role WHERE TenantId = :t ORDER BY Name', { t: tenantId }),
     );
     expect(roles.map((r) => r.Name)).toContain('tenant_admin');
+    // Scope v2: default cinema tiers and ratings come with the tenant.
+    const defaults = await withSystemContext('test:check', () =>
+      sql(
+        `SELECT 'tier' AS kind, Code FROM dbo.CinemaTier WHERE TenantId = :t
+         UNION ALL SELECT 'rating', Code FROM dbo.CinemaRating WHERE TenantId = :t ORDER BY kind, Code`,
+        { t: tenantId },
+      ),
+    );
+    expect(defaults.map((r) => `${r.kind}:${r.Code}`)).toEqual([
+      'rating:A_PLUS',
+      'rating:B_PLUS',
+      'rating:C',
+      'rating:C_PLUS',
+      'tier:TIER_1',
+      'tier:TIER_2',
+      'tier:TIER_3',
+      'tier:TIER_4',
+    ]);
     const audit = await withSystemContext('test:check', () =>
       sql(`SELECT COUNT(*) AS n FROM dbo.AuditLog WHERE TenantId = :t AND Action = 'TENANT_CREATED'`, {
         t: tenantId,
