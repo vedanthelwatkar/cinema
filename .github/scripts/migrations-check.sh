@@ -9,9 +9,12 @@ git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null || { echo "::error::U
 git rev-parse --quiet --verify "$HEAD^{commit}" >/dev/null || { echo "::error::Unknown head revision: $HEAD"; exit 1; }
 
 # --no-renames: a rename shows as delete + add, so it is caught as a delete.
-mapfile -t touched < <(git diff --name-status --no-renames --diff-filter=DMT "$BASE...$HEAD" -- packages/db/migrations)
-if [ "${#touched[@]}" -gt 0 ]; then
-  printf '  %s\n' "${touched[@]}"
+# A plain assignment, so a git failure (no merge base in a shallow clone) stops the check instead of
+# passing with an empty list.
+touched="$(git diff --name-status --no-renames --diff-filter=DMT "$BASE...$HEAD" -- packages/db/migrations)" ||
+  { echo "::error::Could not compare $BASE and $HEAD (is the history complete?)"; exit 1; }
+if [ -n "$touched" ]; then
+  printf '%s\n' "$touched"
   echo "::error::Migrations already on master were changed or deleted. Leave them as they are and add a new migration."
   exit 1
 fi
