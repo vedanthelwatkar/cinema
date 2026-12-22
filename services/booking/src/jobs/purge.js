@@ -35,15 +35,19 @@ END
 SELECT @r AS locked, @n AS deleted;`,
   },
   {
+    // Each rotation links old → new (ReplacedById, FK). The links into a batch are cleared first, so
+    // a login's whole chain can go in one batch; nothing reads the link of an expired token.
     name: 'purgeRefreshTokens',
     sql: `
 DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:RefreshToken', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
-  DELETE TOP (:batch) FROM dbo.RefreshToken
-  WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME())
-    AND NOT EXISTS (SELECT 1 FROM dbo.RefreshToken o WHERE o.ReplacedById = dbo.RefreshToken.Id);
+  DECLARE @old TABLE (Id BIGINT NOT NULL PRIMARY KEY);
+  INSERT INTO @old (Id)
+  SELECT TOP (:batch) Id FROM dbo.RefreshToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME()) ORDER BY ExpiresAtUtc;
+  UPDATE dbo.RefreshToken SET ReplacedById = NULL WHERE ReplacedById IN (SELECT Id FROM @old);
+  DELETE FROM dbo.RefreshToken WHERE Id IN (SELECT Id FROM @old);
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,

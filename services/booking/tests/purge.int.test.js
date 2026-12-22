@@ -42,7 +42,7 @@ test('IdempotencyKey: expired rows go, live ones stay', async () => {
   expect(left.map((r) => Number(r.Id))).toEqual([Number(liveId)]);
 });
 
-test('RefreshToken: past retention goes, a row still pointed at waits for its predecessor, live stays', async () => {
+test('RefreshToken: past retention goes in any batch size, a login’s whole chain too; live stays', async () => {
   const insert = (expiresDays, replacedById = null) =>
     sql(
       `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, CreatedAtUtc, ReplacedById, RevokedAtUtc, RevokedReason)
@@ -59,6 +59,17 @@ test('RefreshToken: past retention goes, a row still pointed at waits for its pr
   expect(out.skipped).toBe(false);
   const left = await sql('SELECT Id FROM dbo.RefreshToken WHERE Id IN (:ids)', { ids: [newer, older, live] });
   expect(left.map((r) => Number(r.Id))).toEqual([live]);
+
+  // D87: a chain of rotations (each row points at the next) goes in one run at the real batch size.
+  const chain = [await insert(-10)];
+  for (let i = 0; i < 4; i += 1) chain.push(await insert(-10, chain.at(-1)));
+  const kept = await insert(-10, live); // its successor is live
+  const run = await purge(byName('purgeRefreshTokens'));
+  expect(run.deleted).toBeGreaterThanOrEqual(6);
+  const rest = await sql('SELECT Id FROM dbo.RefreshToken WHERE Id IN (:ids)', {
+    ids: [...chain, kept, live],
+  });
+  expect(rest.map((r) => Number(r.Id))).toEqual([live]);
 });
 
 test('PasswordResetToken: 7 days past expiry goes; recent stays', async () => {

@@ -2,12 +2,7 @@
 // One JSON line per request: requestId, tenantId, principal, method, route pattern, status, latency.
 // Never bodies, never raw URLs (ids/tokens in paths stay out of logs).
 const { logger } = require('../logger');
-
-function principalOf(ctx) {
-  if (!ctx) return undefined;
-  const id = ctx.userId || ctx.customerId || ctx.partnerId;
-  return ctx.principalType && id ? `${ctx.principalType}:${id}` : undefined;
-}
+const { principalKeyOf } = require('../principalKey');
 
 function requestLogger({ log = logger } = {}) {
   return function requestLoggerMiddleware(req, res, next) {
@@ -15,7 +10,7 @@ function requestLogger({ log = logger } = {}) {
     const line = (status, aborted) => ({
       requestId: req.id,
       tenantId: req.ctx ? req.ctx.tenantId : undefined,
-      principal: principalOf(req.ctx),
+      principal: principalKeyOf(req.ctx),
       method: req.method,
       route: req.route && req.route.path ? `${req.routerBase || ''}${req.route.path}` : 'unmatched',
       status,

@@ -55,7 +55,19 @@ module.exports = {
       TimeZoneId: tz.get(t),
       LanguageId: lang.get(l),
     }));
-    await insertMissing(qi, 'Country', countries, 'SELECT Iso2 FROM dbo.Country', (r) => r.Iso2);
+    // Admins can correct codes and names, and every one of them is unique: a row is missing only
+    // when none of its unique values is taken.
+    const taken = async (table, sql, keysOf, rows) => {
+      const have = new Set((await keys(qi, sql)).flatMap(keysOf).map(norm));
+      const missing = rows.filter((r) => !keysOf(r).some((k) => have.has(norm(k))));
+      if (missing.length) await qi.bulkInsert(table, missing);
+    };
+    await taken(
+      'Country',
+      'SELECT Iso2, Iso3, Name FROM dbo.Country',
+      (r) => [`2:${r.Iso2}`, `3:${r.Iso3}`, `n:${r.Name}`],
+      countries,
+    );
     const country = await idMap(qi, 'SELECT Id, Iso2 FROM dbo.Country', 'Iso2');
     const india = country.get('IN');
 
@@ -65,27 +77,30 @@ module.exports = {
       TimeZoneId: tz.get('Asia/Kolkata'),
       CurrencyId: currency.get('INR'),
     }));
-    await insertMissing(
-      qi,
+    await taken(
       'State',
+      'SELECT CountryId, Code, Name FROM dbo.State',
+      (r) => [`${r.CountryId}:c:${r.Code}`, `${r.CountryId}:n:${r.Name}`],
       states,
-      'SELECT CountryId, Code FROM dbo.State',
-      (r) => `${r.CountryId}:${r.Code}`,
     );
-    const stateRows = await keys(qi, 'SELECT Id, CountryId, Code FROM dbo.State');
-    const stateId = new Map(stateRows.filter((r) => r.CountryId === india).map((r) => [r.Code, r.Id]));
+    // A seeded city's state: by its code, else by its name (an admin corrected the code).
+    const stateRows = (await keys(qi, 'SELECT Id, CountryId, Code, Name FROM dbo.State')).filter(
+      (r) => r.CountryId === india,
+    );
+    const byCode = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.Code), r.Id]));
+    const byName = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.Name), r.Id]));
+    const stateId = new Map(data.states.map((s) => [s.Code, byCode.get(s.Code) ?? byName.get(s.Name)]));
 
     const cities = data.cities.map(({ state, ...c }) => ({
       ...c,
       StateId: stateId.get(state),
       TimeZoneId: tz.get('Asia/Kolkata'),
     }));
-    await insertMissing(
-      qi,
+    await taken(
       'City',
+      'SELECT StateId, Code, Name FROM dbo.City',
+      (r) => [...(r.Code ? [`${r.StateId}:c:${r.Code}`] : []), `${r.StateId}:n:${r.Name}`],
       cities,
-      'SELECT StateId, Name FROM dbo.City',
-      (r) => `${r.StateId}:${r.Name}`,
     );
 
     await insertMissing(qi, 'Genre', data.genres, 'SELECT Name FROM dbo.Genre', (r) => r.Name);

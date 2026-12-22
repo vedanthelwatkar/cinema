@@ -38,6 +38,7 @@ const {
 } = require('@cbp/db');
 const { ValidationError, ConflictError, CODES } = require('./errors');
 const { logger } = require('./logger');
+const { principalKeyOf } = require('./principalKey');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TTL_HOURS = 24;
@@ -74,10 +75,10 @@ function requestHash(method, path, body) {
     .digest('hex');
 }
 
-function principalKeyOf(ctx) {
-  const id = ctx.userId || ctx.customerId || ctx.partnerId;
-  if (!ctx.principalType || !Number.isSafeInteger(id)) throw new Error('idempotency: ctx has no principal');
-  return `${ctx.principalType}:${id}`;
+function requiredPrincipalKey(ctx) {
+  const key = principalKeyOf(ctx);
+  if (!key) throw new Error('idempotency: ctx has no principal');
+  return key;
 }
 
 const q = (sql, replacements, type = QueryTypes.SELECT) => getSequelize().query(sql, { replacements, type });
@@ -248,7 +249,7 @@ function idempotency({ required = true, scope, staleSeconds, releaseWaitMs = REL
         throw new Error('idempotency: mount after tenantContext');
       const rec = {
         tenantId: ctx.tenantId,
-        principalKey: principalKeyOf(ctx),
+        principalKey: requiredPrincipalKey(ctx),
         scope: (
           scope ||
           `${req.method} ${req.routerBase || req.baseUrl || ''}${req.route ? req.route.path : req.path}`

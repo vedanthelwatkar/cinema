@@ -21,6 +21,7 @@ const LOCKOUT_WINDOW_MINUTES = 15;
 const LOCKOUT_MINUTES = 15;
 
 const select = (sql, replacements) => state.sequelize().query(sql, { replacements, type: QueryTypes.SELECT });
+const selectBound = (sql, bind) => state.sequelize().query(sql, { bind, type: QueryTypes.SELECT });
 const update = async (sql, replacements) => {
   const [, rowCount] = await state.sequelize().query(sql, { replacements, type: QueryTypes.UPDATE });
   return rowCount;
@@ -157,22 +158,27 @@ function completeLogin({
 
 // ---- refresh tokens --------------------------------------------------------------------------
 
-/** Refresh token by hash, with what's needed to re-issue an access token. */
-function findRefreshToken(tokenHash) {
+/**
+ * Refresh token by hash, with what's needed to re-issue an access token. IsJustRotated: rotated
+ * less than reuseGraceSeconds ago (D87). Bound parameters: one cached plan for every token.
+ */
+function findRefreshToken(tokenHash, reuseGraceSeconds = 0) {
   return withSystemContext('auth:refresh-lookup', async () => {
-    const [row] = await select(
+    const [row] = await selectBound(
       `SELECT r.Id, r.TenantId, r.UserId, r.FamilyId, r.RevokedReason,
               CASE WHEN r.RevokedAtUtc IS NULL THEN 0 ELSE 1 END AS IsRevoked,
               CASE WHEN r.ExpiresAtUtc <= SYSUTCDATETIME() OR r.FamilyExpiresAtUtc <= SYSUTCDATETIME()
                    THEN 1 ELSE 0 END AS IsExpired,
+              CASE WHEN r.RevokedReason = 'ROTATED' AND r.RevokedAtUtc > DATEADD(SECOND, 0 - $grace, SYSUTCDATETIME())
+                   THEN 1 ELSE 0 END AS IsJustRotated,
               u.Status AS UserStatus, u.TenantId AS UserTenantId, u.IsPlatformAdmin, u.TokenVersion,
               t.Status AS TenantStatus
          FROM dbo.RefreshToken r
          JOIN dbo.[User] u ON u.Id = r.UserId
           AND (u.TenantId = r.TenantId OR (u.TenantId IS NULL AND r.TenantId IS NULL))
          LEFT JOIN dbo.Tenant t ON t.Id = u.TenantId
-        WHERE r.TokenHash = CAST(:tokenHash AS CHAR(64))`,
-      { tokenHash },
+        WHERE r.TokenHash = CAST($tokenHash AS CHAR(64))`,
+      { tokenHash, grace: reuseGraceSeconds },
     );
     return row || null;
   });
@@ -192,6 +198,9 @@ class RotationAbort extends Error {
  *      can never miss the successor, and a deactivated user gets no new token.
  *   2. compare-and-set the old token to ROTATED (a concurrent use of the same token blocks here
  *      and then finds 0 rows).
+ *      D87: when it was rotated less than reuseGraceSeconds ago, the response was lost or two tabs
+ *      refreshed at once: the family's live token is rotated instead, so there is still only one
+ *      live token and a later use of any older one is still reuse.
  *   3. insert the successor, which inherits the family's end (A2.8; families from before it was
  *      recorded end familyMaxAgeSeconds after the presented token was created), and link it.
  * Returns { id, tokenVersion }, or { failed: 'INACTIVE' } (user or tenant not active),
@@ -206,6 +215,7 @@ async function rotateRefreshToken({
   newTokenHash,
   ttlSeconds,
   familyMaxAgeSeconds,
+  reuseGraceSeconds = 0,
 }) {
   try {
     return await writeFor(tenantId, 'auth:refresh-rotate', async () => {
@@ -218,21 +228,33 @@ async function rotateRefreshToken({
         { userId, tenantId: t },
       );
       if (!user) throw new RotationAbort('INACTIVE');
-      const n = await update(
-        `UPDATE dbo.RefreshToken
-            SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
-          WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL
-            AND ExpiresAtUtc > SYSUTCDATETIME()
-            AND (FamilyExpiresAtUtc IS NULL OR FamilyExpiresAtUtc > SYSUTCDATETIME())`,
-        { oldId, tenantId: t },
-      );
-      if (n !== 1) {
-        const [old] = await select(
-          `SELECT RevokedReason FROM dbo.RefreshToken
-            WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
-          { oldId, tenantId: t },
+      const markRotated = (id) =>
+        update(
+          `UPDATE dbo.RefreshToken
+              SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
+            WHERE Id = :id AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL
+              AND ExpiresAtUtc > SYSUTCDATETIME()
+              AND (FamilyExpiresAtUtc IS NULL OR FamilyExpiresAtUtc > SYSUTCDATETIME())`,
+          { id, tenantId: t },
         );
-        throw new RotationAbort(old && old.RevokedReason === 'ROTATED' ? 'REUSE' : 'GONE');
+      let fromId = oldId;
+      if ((await markRotated(oldId)) !== 1) {
+        const [old] = await select(
+          `SELECT o.RevokedReason,
+                  CASE WHEN o.RevokedAtUtc > DATEADD(SECOND, 0 - :grace, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Recent,
+                  (SELECT TOP 1 l.Id FROM dbo.RefreshToken l
+                    WHERE l.FamilyId = o.FamilyId AND l.RevokedAtUtc IS NULL
+                      AND (l.TenantId = :tenantId OR (l.TenantId IS NULL AND :tenantId IS NULL))
+                    ORDER BY l.Id DESC) AS LiveId
+             FROM dbo.RefreshToken o
+            WHERE o.Id = :oldId AND (o.TenantId = :tenantId OR (o.TenantId IS NULL AND :tenantId IS NULL))`,
+          { oldId, tenantId: t, grace: reuseGraceSeconds },
+        );
+        if (!old || old.RevokedReason !== 'ROTATED') throw new RotationAbort('GONE');
+        if (!old.Recent) throw new RotationAbort('REUSE');
+        // No live token left: the family was signed out meanwhile.
+        if (!old.LiveId || (await markRotated(old.LiveId)) !== 1) throw new RotationAbort('GONE');
+        fromId = old.LiveId;
       }
       const [row] = await select(
         `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
@@ -251,13 +273,13 @@ async function rotateRefreshToken({
           familyId,
           ttl: ttlSeconds,
           familyMaxAge: familyMaxAgeSeconds,
-          oldId,
+          oldId: fromId,
         },
       );
       await update(
         `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
         {
-          oldId,
+          oldId: fromId,
           newId: row.id,
           tenantId: t,
         },
@@ -288,7 +310,9 @@ function clearLoginFailures({ userId, tenantId }) {
 /**
  * Revoke every live token in the family and bump the user's TokenVersion (A6), so the access
  * tokens already issued die with it; with `audit`, its row is written in the same transaction
- * (A35). Used for reuse detection and logout. Returns how many tokens were revoked.
+ * (A35). Used for reuse detection and logout. Returns how many tokens were revoked. Replaying a
+ * token of a family that is already dead changes nothing: otherwise an old token could be used to
+ * sign the user out again and again.
  */
 function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', audit = null }) {
   return writeFor(tenantId, 'auth:refresh-revoke-family', async () => {
@@ -306,6 +330,7 @@ function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', aud
         WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       { familyId, tenantId: t, reason },
     );
+    if (!n && reason === 'REUSE') return 0;
     await bumpTokenVersion({ userId, tenantId: t });
     if (audit) await insertAudit({ ...audit, tenantId: t, userId });
     return n;

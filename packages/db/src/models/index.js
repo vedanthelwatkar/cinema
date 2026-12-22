@@ -259,6 +259,8 @@ function defineModels(sequelize) {
     PasswordChangedAtUtc: { type: DATETIME2() },
     // Bumped to revoke every access token already issued (A6); never set from a request.
     TokenVersion: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    // Bumped by every edit in Users (not by logins, which also write this row): the API's rowVersion.
+    EditVersion: { type: BIGINT, allowNull: false, defaultValue: 0 },
     RowVersion: { type: BLOB },
     ...timestamps,
     ...audited,

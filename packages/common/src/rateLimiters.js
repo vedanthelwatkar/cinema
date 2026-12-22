@@ -2,6 +2,7 @@
 // In-memory, per-process limits (no Redis; see tenancy-and-security.md → Rate limiting).
 // req.ip is correct only because app.set('trust proxy', env.TRUST_PROXY).
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { principalKeyOf } = require('./principalKey');
 const { RateLimitedError } = require('./errors');
 
 const MAX_KEYS = 50000;
@@ -72,6 +73,7 @@ function limiter({
   limit,
   keyGenerator,
   skipSuccessfulRequests = false,
+  requestWasSuccessful,
   maxKeys = MAX_KEYS,
   store,
 }) {
@@ -82,6 +84,7 @@ function limiter({
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skipSuccessfulRequests,
+    ...(requestWasSuccessful ? { requestWasSuccessful } : {}),
     keyGenerator,
     handler: (req, res, next) => next(new RateLimitedError()),
   });
@@ -95,14 +98,23 @@ const MIN = 60 * 1000;
  * gets its real limit per API key in Week 5 (docs/partner-api.md → Rate limits).
  */
 const globalLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
-/** 30 login attempts / 15 minutes per IP (account lockout lives in the User row). */
-const loginLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
+/** Auth routes: `limit` requests / 15 minutes per IP (account lockout lives in the User row). */
+const authLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
+/**
+ * D87: refused logins / 15 minutes per IP. A successful login is not counted (an office shares one
+ * address), nor is a 5xx: a busy server is not a failed guess.
+ */
+const loginLimiter = (opts = {}) =>
+  authLimiter({
+    limit: 100,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode < 400 || res.statusCode >= 500,
+    ...opts,
+  });
 /** The principal a request runs as (`staff:5`, `customer:9`, `partner:2`), else its IP. */
 function principalKey(req) {
-  const c = req.ctx;
-  const id = c && (c.userId || c.customerId || c.partnerId);
   // ipKeyGenerator groups an IPv6 client's /56, so rotating addresses doesn't reset the count.
-  return c && c.principalType && id ? `${c.principalType}:${id}` : `ip:${ipKeyGenerator(req.ip)}`;
+  return principalKeyOf(req.ctx) || `ip:${ipKeyGenerator(req.ip)}`;
 }
 
 /**
@@ -132,6 +144,7 @@ const userWriteLimiter = (opts = {}) =>
 
 module.exports = {
   globalLimiter,
+  authLimiter,
   loginLimiter,
   uploadLimiter,
   userWriteLimiter,

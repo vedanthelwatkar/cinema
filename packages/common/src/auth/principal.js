@@ -6,7 +6,8 @@ const system = require('@cbp/db/system');
 const { UnauthenticatedError, ForbiddenError, CODES } = require('../errors');
 const { PLATFORM_ADMIN_ROLE, TENANT_WIDE_ROLES, ACTIONS } = require('../constants');
 
-const select = (sql, replacements) => getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
+// Runs on every request: bound parameters, so all users share one cached plan.
+const select = (sql, bind) => getSequelize().query(sql, { bind, type: QueryTypes.SELECT });
 
 /**
  * A6/A8: the token's version must be the user's current TokenVersion. Logout, refresh reuse,
@@ -71,7 +72,7 @@ async function loadStaffPrincipal(claims) {
                 ORDER BY uc.CinemaId
                   FOR JSON PATH) AS CinemasJson
          FROM dbo.[User] u JOIN dbo.Tenant t ON t.Id = u.TenantId
-        WHERE u.TenantId = :tenantId AND u.Id = :userId AND u.IsPlatformAdmin = 0`,
+        WHERE u.TenantId = $tenantId AND u.Id = $userId AND u.IsPlatformAdmin = 0`,
       { tenantId: claims.tenantId, userId: claims.userId },
     );
     if (!u || staleToken(claims, u.TokenVersion)) throw new UnauthenticatedError();

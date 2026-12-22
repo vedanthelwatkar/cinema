@@ -10,8 +10,8 @@ jest.mock('@cbp/db', () => ({
   withTransaction: async (ctx, fn) => fn(),
   QueryTypes: { SELECT: 'SELECT' },
   getSequelize: () => ({
-    query: async (sql, { replacements }) => {
-      mockQueries.push({ sql, replacements });
+    query: async (sql, { bind }) => {
+      mockQueries.push({ sql, bind });
       if (!sql.includes('FROM dbo.[User]')) throw new Error(`unexpected SQL ${sql}`);
       // One statement (A5.1): roles and cinemas come back as FOR JSON columns, NULL when empty.
       if (!mockUser) return [];
@@ -66,8 +66,8 @@ test('a cinema manager gets their cinemas, tenant-filtered', async () => {
   expect(p.cinemaIds).toEqual([3, 5]);
   const [q] = mockQueries;
   expect(q.sql).toMatch(/uc\.TenantId = u\.TenantId AND uc\.UserId = u\.Id/);
-  expect(q.sql).toMatch(/u\.TenantId = :tenantId AND u\.Id = :userId/);
-  expect(q.replacements).toEqual({ tenantId: 10, userId: 7 });
+  expect(q.sql).toMatch(/u\.TenantId = \$tenantId AND u\.Id = \$userId/);
+  expect(q.bind).toEqual({ tenantId: 10, userId: 7 });
 });
 
 test('no cinemas and no tenant-wide role → [] (sees nothing)', async () => {

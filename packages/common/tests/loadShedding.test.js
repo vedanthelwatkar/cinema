@@ -1,6 +1,7 @@
 'use strict';
 // A5.2/A45: overload is shed with a retryable 503 before any work, and a request past its
 // deadline (or whose client left) starts no new transaction.
+const { EventEmitter } = require('node:events');
 const express = require('express');
 const request = require('supertest');
 const { checkRequestSignal, withoutRequestSignal } = require('@cbp/db');
@@ -35,6 +36,27 @@ describe('concurrencyGate', () => {
     expect((await slow).status).toBe(204);
     expect(gate.inFlight()).toBe(0);
     expect((await request(app).get('/fast')).status).toBe(204);
+  });
+});
+
+describe('concurrencyGate per IP (D87)', () => {
+  test('one address holds at most maxPerIp slots; others still get in; its slots come back', () => {
+    const gate = concurrencyGate({ maxInFlight: 3, maxPerIp: 2 });
+    const open = (ip) => {
+      const res = new EventEmitter();
+      let err = 'not called';
+      gate({ ip }, res, (e) => (err = e));
+      return { res, err };
+    };
+    const a1 = open('1.1.1.1');
+    const a2 = open('1.1.1.1');
+    expect([a1.err, a2.err]).toEqual([undefined, undefined]);
+    expect(open('1.1.1.1').err).toMatchObject({ status: 503, details: { reason: 'IN_FLIGHT' } });
+    expect(open('2.2.2.2').err).toBeUndefined();
+    expect(open('3.3.3.3').err).toMatchObject({ status: 503 }); // the process limit
+    a1.res.emit('close');
+    expect(open('1.1.1.1').err).toBeUndefined();
+    expect(gate.inFlight()).toBe(3);
   });
 });
 

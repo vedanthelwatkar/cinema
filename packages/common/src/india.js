@@ -32,6 +32,22 @@ const isPan = (v) => typeof v === 'string' && PAN.test(v);
 const isGstin = (v) => typeof v === 'string' && GSTIN.test(v) && gstinCheckChar(v.slice(0, 14)) === v[14];
 const gstinStateCode = (v) => v.slice(0, 2);
 const gstinPan = (v) => v.slice(2, 12);
+/**
+ * Why a GSTIN can't be used: wrong check digit, not the state's GST code, or not the company's PAN.
+ * @param {{ state?: { GstStateCode?: string|null }, pan?: string }} against leave out what doesn't apply
+ * @returns {{ message: string, type: string } | null}
+ */
+function gstinProblem(gstin, { state, pan }) {
+  if (!isGstin(gstin)) return { message: 'check digit does not match', type: 'gstin.checksum' };
+  if (state && (!state.GstStateCode || gstinStateCode(gstin) !== state.GstStateCode))
+    return {
+      message: `must start with the state's GST code (${state.GstStateCode || 'none set'})`,
+      type: 'gstin.state',
+    };
+  if (pan !== undefined && gstinPan(gstin) !== pan)
+    return { message: "must contain the company's PAN", type: 'gstin.pan' };
+  return null;
+}
 const isCin = (v) => typeof v === 'string' && CIN.test(v);
 const isLlpin = (v) => typeof v === 'string' && LLPIN.test(v);
 const isTan = (v) => typeof v === 'string' && TAN.test(v);
@@ -49,6 +65,7 @@ module.exports = {
   isGstin,
   gstinStateCode,
   gstinPan,
+  gstinProblem,
   isCin,
   isLlpin,
   isTan,

@@ -23,6 +23,34 @@ function appThrowing(err) {
   return app;
 }
 
+describe('client mistakes and deadlocks (D87)', () => {
+  test.each([
+    ['request.aborted', 400, 'VALIDATION_ERROR'],
+    ['request.size.invalid', 400, 'VALIDATION_ERROR'],
+    ['encoding.unsupported', 415, 'UNSUPPORTED_MEDIA_TYPE'],
+    ['charset.unsupported', 415, 'UNSUPPORTED_MEDIA_TYPE'],
+  ])('body-parser %s → %i', async (type, status, code) => {
+    const res = await request(appThrowing(Object.assign(new Error('x'), { type }))).get('/x');
+    expect([res.status, res.body.error.code]).toEqual([status, code]);
+  });
+
+  test('a path parameter that is not valid percent-encoding → 400', async () => {
+    const app = express();
+    app.get('/m/:id', (req, res) => res.sendStatus(204));
+    app.use(errorHandler({ log: silent }));
+    expect((await request(app).get('/m/%E0%A4%A')).status).toBe(400);
+  });
+
+  test('a deadlock victim → 503 DEADLOCK with Retry-After', async () => {
+    const err = new Error('deadlock');
+    err.parent = { number: 1205 };
+    const res = await request(appThrowing(err)).get('/x');
+    expect(res.status).toBe(503);
+    expect(res.headers['retry-after']).toBe('1');
+    expect(res.body.error).toMatchObject({ code: 'SERVICE_BUSY', details: { reason: 'DEADLOCK' } });
+  });
+});
+
 describe('errorHandler', () => {
   test('AppError → its status and code with requestId', async () => {
     const res = await request(appThrowing(new NotFoundError())).get('/x');

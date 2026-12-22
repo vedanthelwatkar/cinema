@@ -62,6 +62,22 @@ function identityProblems(app, system) {
   return out;
 }
 
+// D87: Row-Level Security reads SESSION_CONTEXT, which Microsoft documents as able to return wrong
+// results (or fail the query) inside a parallel plan on several SQL Server versions. Trace flag 11042
+// keeps such queries serial. withTenant() still filters every query, so this only warns.
+const TRACE_SQL = 'DBCC TRACESTATUS(11042, -1) WITH NO_INFOMSGS';
+async function warnParallelSessionContext() {
+  try {
+    const [row] = await state.sequelize().query(TRACE_SQL, { type: QueryTypes.SELECT });
+    if (row && Number(row.Global) === 1) return;
+    state
+      .logger()
+      .warn('SQL Server trace flag 11042 is off: set -T11042 as a startup parameter (docs/database.md)');
+  } catch (err) {
+    state.logger().warn('trace flag 11042 could not be checked', { err: err.message });
+  }
+}
+
 /**
  * Boot checks: database collation, then the identity of each pool. In production any problem
  * stops the boot; elsewhere it is logged. An unreachable database skips the checks.
@@ -80,6 +96,7 @@ async function assertDatabase({ strict }) {
     state.logger().warn('login check skipped: database not reachable', { err: err.message });
     return;
   }
+  await warnParallelSessionContext();
   const problems = identityProblems(app, system);
   if (!problems.length) return;
   if (strict) throw new Error(problems.join('; '));

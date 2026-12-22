@@ -51,8 +51,15 @@ function tenantContext() {
 
 /** Permission check. Module/action names are validated when the route is mounted (typo = boot failure). */
 function authorize(module, action) {
-  if (!Object.prototype.hasOwnProperty.call(MODULES, module))
-    throw new Error(`authorize(): unknown module "${module}"`);
+  return authorize.any([module], action);
+}
+
+/** Like authorize(), satisfied by the action on any one of several modules (shared reference data). */
+authorize.any = function authorizeAny(modules, action) {
+  if (!modules.length) throw new Error('authorize(): no module');
+  for (const module of modules)
+    if (!Object.prototype.hasOwnProperty.call(MODULES, module))
+      throw new Error(`authorize(): unknown module "${module}"`);
   if (!Object.prototype.hasOwnProperty.call(ACTIONS, action))
     throw new Error(`authorize(): unknown action "${action}"`);
   return function authorizeMiddleware(req, res, next) {
@@ -60,11 +67,12 @@ function authorize(module, action) {
     if (!ctx) return next(new UnauthenticatedError());
     // Platform admins act on tenants only through /platform/* routes.
     if (ctx.isPlatformAdmin || !Number.isSafeInteger(ctx.tenantId)) return next(new ForbiddenError());
-    const allowed = ctx.permissions && ctx.permissions[module];
-    if (!allowed || !allowed.includes(action)) return next(new ForbiddenError());
+    const granted = ctx.permissions || {};
+    if (!modules.some((module) => (granted[module] || []).includes(action)))
+      return next(new ForbiddenError());
     next();
   };
-}
+};
 
 /** For routes about the caller themself (e.g. /auth/me): any authenticated principal. */
 authorize.self = function authorizeSelf() {

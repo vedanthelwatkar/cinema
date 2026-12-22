@@ -9,6 +9,7 @@
 
 const KEEP_ALIVE_MS = 65000;
 const HEADERS_MS = 60000;
+const IDLE_SWEEP_MS = 100;
 
 /**
  * @param {{ app: import('express').Express, env: { PORT: number, HTTP_REQUEST_TIMEOUT_MS: number },
@@ -16,7 +17,15 @@ const HEADERS_MS = 60000;
  *   proc?: NodeJS.Process, graceMs?: number }} opts  proc and graceMs: tests only
  */
 function startServer({ app, env, logger, onShutdown = async () => {}, proc = process, graceMs = 15000 }) {
-  const server = app.listen(env.PORT, () => logger.info('listening', { port: server.address().port }));
+  const server = app.listen(env.PORT, (err) => {
+    // Express 5 also calls this for a listen error, e.g. the port is already in use.
+    if (err) {
+      logger.error('could not listen', { port: env.PORT, err });
+      proc.exit(1);
+      return;
+    }
+    logger.info('listening', { port: server.address().port });
+  });
   server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;
   server.headersTimeout = Math.min(HEADERS_MS, env.HTTP_REQUEST_TIMEOUT_MS);
   server.keepAliveTimeout = KEEP_ALIVE_MS;
@@ -42,8 +51,10 @@ function startServer({ app, env, logger, onShutdown = async () => {}, proc = pro
         proc.exit(1);
       }
     });
-    // Idle keep-alive sockets would otherwise hold close() open for up to keepAliveTimeout.
+    // Idle keep-alive sockets would otherwise hold close() open for up to keepAliveTimeout. Again
+    // and again: a socket that is answering a request now goes idle only afterwards (D87).
     server.closeIdleConnections();
+    setInterval(() => server.closeIdleConnections(), IDLE_SWEEP_MS).unref();
   }
   proc.on('SIGTERM', () => shutdown('SIGTERM'));
   proc.on('SIGINT', () => shutdown('SIGINT'));

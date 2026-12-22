@@ -2,6 +2,7 @@
 // Standard error body: { error: { code, message, details?, requestId } }.
 // Never leaks stacks, SQL text or internal ids; unknown errors are logged and become 500 INTERNAL.
 const { AppError, ServiceBusyError, CODES } = require('./errors');
+const { isDeadlock } = require('@cbp/db');
 const { logger } = require('./logger');
 
 function joiDetails(joiError) {
@@ -23,6 +24,21 @@ function toAppError(err) {
   }
   if (err && err.type === 'entity.too.large') {
     return new AppError(413, CODES.PAYLOAD_TOO_LARGE, 'Request body too large.');
+  }
+  // Requests the client broke off or encoded in a way we don't read (body-parser), and a path
+  // parameter that isn't valid percent-encoding (router): the client's mistake, not ours.
+  if (err && ['request.aborted', 'request.size.invalid'].includes(err.type)) {
+    return new AppError(400, CODES.VALIDATION_ERROR, 'The request body was cut off.');
+  }
+  if (err && ['encoding.unsupported', 'charset.unsupported'].includes(err.type)) {
+    return new AppError(415, CODES.UNSUPPORTED_MEDIA_TYPE, 'Unsupported body encoding.');
+  }
+  if (err instanceof URIError) {
+    return new AppError(400, CODES.VALIDATION_ERROR, 'Malformed URL.');
+  }
+  // A deadlock victim was rolled back whole, so the same request can simply be sent again.
+  if (err && isDeadlock(err)) {
+    return new ServiceBusyError('The service is busy. Try again shortly.', { reason: 'DEADLOCK' });
   }
   // A5.2: no pool connection within DB_POOL_ACQUIRE_MS. The pool is saturated: shed the request
   // with a retryable 503 instead of a 500.

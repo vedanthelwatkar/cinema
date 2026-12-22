@@ -1,6 +1,6 @@
 'use strict';
 // Shared Express app skeleton. Middleware order (docs/api-conventions.md):
-// requestId → helmet → cors → no-store → /health → concurrency gate → deadline signal
+// forwarded-for ports off → requestId → helmet → cors → no-store → /health → concurrency gate → deadline signal
 // → (raw body for webhooks) → rateLimit → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
 // → errorHandler
 const express = require('express');
@@ -16,6 +16,7 @@ const { concurrencyGate, requestDeadline } = require('./loadShedding');
 const { configureIdempotency } = require('../idempotency');
 const { errorHandler, notFoundHandler } = require('../errorHandler');
 const { mountApiDocs } = require('./apiDocs');
+const { forwardedForWithoutPorts } = require('./forwardedFor');
 
 /**
  * @openapi
@@ -59,6 +60,7 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) 
 
   const allowed = new Set(env.CORS_ALLOWED_ORIGINS_LIST || []);
 
+  app.use(forwardedForWithoutPorts());
   app.use(requestId());
   app.use(requestLogger());
   app.use(helmet());
@@ -80,7 +82,9 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) 
   healthRoute(app);
   // A5.2/A45: shed load before any body is read; give every request a deadline its data access
   // checks before starting new work.
-  app.use(concurrencyGate({ maxInFlight: env.MAX_IN_FLIGHT_REQUESTS || 200 }));
+  app.use(
+    concurrencyGate({ maxInFlight: env.MAX_IN_FLIGHT_REQUESTS || 200, maxPerIp: env.MAX_IN_FLIGHT_PER_IP }),
+  );
   app.use(requestDeadline({ timeoutMs: env.HTTP_REQUEST_TIMEOUT_MS || 30000 }));
   if (webhooks) webhooks(app);
   // A16: a rate-limited client is refused before its body is read and parsed.

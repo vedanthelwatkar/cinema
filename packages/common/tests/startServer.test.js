@@ -71,6 +71,40 @@ test('SIGTERM lets the in-flight request finish, then closes the DB and exits 0'
   expect(proc.exit).toHaveBeenCalledTimes(1);
 });
 
+test('D87: a keep-alive socket that was busy at SIGTERM is closed once its answer is out', async () => {
+  let release;
+  const { server, proc, arrived, exited } = setup((req, res) => {
+    release = () => res.end('done');
+  }, 10000);
+  await listening(server);
+  const { port } = server.address();
+  const agent = new http.Agent({ keepAlive: true });
+  const answered = new Promise((resolve) => {
+    http.get({ port, path: '/slow', agent }, (res) => res.resume().on('end', resolve));
+  });
+  await arrived;
+  proc.emit('SIGTERM');
+  release();
+  await answered;
+  expect(await exited).toBe(0); // long before the grace period or the 65 s keep-alive
+  agent.destroy();
+});
+
+test('D87: a port that is already in use is logged and exits 1', async () => {
+  const taken = http.createServer().listen(0);
+  await new Promise((r) => taken.once('listening', r));
+  const proc = new EventEmitter();
+  const exited = new Promise((r) => (proc.exit = r));
+  const { port } = taken.address();
+  startServer({ app: express(), env: { PORT: port, HTTP_REQUEST_TIMEOUT_MS: 30000 }, logger, proc });
+  expect(await exited).toBe(1);
+  expect(logger.error).toHaveBeenCalledWith('could not listen', {
+    port,
+    err: expect.objectContaining({ code: 'EADDRINUSE' }),
+  });
+  await new Promise((r) => taken.close(r));
+});
+
 test('A71: a request still open after graceMs forces exit 1 without waiting for it', async () => {
   let res;
   const { server, proc, onShutdown, arrived, exited } = setup((req, r) => (res = r), 100);
