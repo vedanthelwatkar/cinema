@@ -55,7 +55,7 @@ Foreign keys are composite with `TenantId`, like everywhere else (D20).
   of the layout version for the show's business date. A draft show has no rows. "Published" in
   older text means opened.
 - Publishing another layout later does not affect open shows (they point at their version).
-- Seat-map read = one query on the clustered key: `WHERE ShowId = @showId`.
+- Seat-map read = one query on the clustered key: `WHERE TenantId = @t AND ShowId = @showId`.
   Seats whose hold has expired are reported as AVAILABLE even before the
   sweeper runs (`CASE WHEN Status='HELD' AND HoldExpiresAtUtc < SYSUTCDATETIME() THEN 'AVAILABLE' …`).
   A blocked seat is reported as unavailable, or as broken when `BlockReason = 'BROKEN'` and
@@ -96,7 +96,7 @@ the online settings (`ShowOnline`, `BlockedOnline`, `OnlineSeatRule`).
 (our reading, Q42). By percentage it needs a counter that is safe under load, never a count in
 JS: `ShowOnlineQuota (ShowId, SalesChannelId, SeatCategoryId, LimitSeats, UsedSeats)`, created
 when the show opens with the limit rounded down. The hold takes from it with one conditional
-UPDATE (`UsedSeats = UsedSeats + @n … WHERE UsedSeats + @n <= LimitSeats`) in its own transaction;
+UPDATE (`UsedSeats = UsedSeats + @n … WHERE TenantId = @t AND ShowId = @showId AND … AND UsedSeats + @n <= LimitSeats`) in its own transaction;
 0 rows is 409 `SEATS_UNAVAILABLE`. Release, expiry and cancel give the seats back.
 
 ### Customer seat-map payload (design, A58; built in Week 4)
@@ -139,7 +139,7 @@ UPDATE ShowSeat
    SET Status = 'HELD', HoldId = @holdId,
        HoldExpiresAtUtc = DATEADD(second, @ttl, SYSUTCDATETIME()),
        UpdatedAtUtc = SYSUTCDATETIME()
- WHERE ShowId = @showId
+ WHERE TenantId = @t AND ShowId = @showId
    AND SeatId IN (@seatIds)              -- bound parameters, never string-built
    AND (Status = 'AVAILABLE'
         OR (Status = 'HELD' AND HoldExpiresAtUtc < SYSUTCDATETIME()))
@@ -160,7 +160,11 @@ UPDATE ShowSeat
 
 ### Release
 - Customer/partner releases explicitly, or a new hold for the same show replaces it.
-- `UPDATE ShowSeat SET Status='AVAILABLE', HoldId=NULL, HoldExpiresAtUtc=NULL WHERE HoldId=@holdId AND Status='HELD'`
+- **Own holds only:** release and confirm find the hold by `PublicId` with `TenantId` and the caller
+  (`CustomerId = ctx.customerId`, or `PartnerId = ctx.partnerId`); anybody else's is 404. RLS separates
+  tenants, not two customers or two partners of one tenant. Both get a test. A confirm started by a
+  verified payment takes the hold from the payment row instead.
+- `UPDATE ShowSeat SET Status='AVAILABLE', HoldId=NULL, HoldExpiresAtUtc=NULL WHERE TenantId=@t AND HoldId=@holdId AND Status='HELD'`
   + `SeatHold.Status = 'RELEASED'`. Idempotent.
 
 ### Expiry sweeper (`releaseExpiredHolds`, every 30 s)
@@ -179,9 +183,10 @@ UPDATE ShowSeat
   `@LockTimeout = 5000` and answer 503 `SERVICE_BUSY` past it.
 - **Small batches that skip what's busy, per hold, never per seat:** each batch first
   compare-and-sets the holds: `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status =
-  'EXPIRED' OUTPUT INSERTED.Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now` (grace-window
-  holds excluded), then frees their seats in the same transaction: `UPDATE ShowSeat … WHERE
-  HoldId IN (those) AND Status = 'HELD'`. A hold a confirm has locked is skipped whole (the
+  'EXPIRED' OUTPUT INSERTED.TenantId, INSERTED.Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now` (grace-window
+  holds excluded), then frees their seats in the same transaction: `UPDATE ShowSeat …
+  FROM ShowSeat JOIN those ON TenantId and HoldId WHERE Status = 'HELD'` (the job runs for every
+  tenant with RLS bypassed, so the join carries the tenant). A hold a confirm has locked is skipped whole (the
   confirm wins; the sweeper comes back in 30 s); READPAST is never applied to `ShowSeat`
   directly, where it could skip one seat of a hold and free another, failing the confirm's
   count check and forcing a refund. One short transaction per batch, at most 20 batches a run.
@@ -216,12 +221,12 @@ channels that collect payment themselves.
 One transaction, after the shared lock on the show row. **Show cancelled:** no booking is made;
 the payment is refunded in full exactly as when the seats are gone (below). A CLOSED show still
 confirms a hold taken before it closed. The block state is not checked: the hold was allowed.
-1. `UPDATE SeatHold SET Status='CONVERTED' WHERE Id=@holdId AND Status='ACTIVE'` —
+1. `UPDATE SeatHold SET Status='CONVERTED' WHERE TenantId=@t AND Id=@holdId AND Status='ACTIVE'` —
    0 rows → already converted (return the existing booking: idempotent) or released.
 2. Insert `Booking` (Status CONFIRMED) and one `BookingSeat` per seat with the
    price/tax snapshot from the hold.
 3. `UPDATE ShowSeat SET Status='BOOKED', BookingId=@b, HoldId=NULL, HoldExpiresAtUtc=NULL
-    WHERE ShowId=@s AND HoldId=@holdId AND Status='HELD'` — rowcount must equal seat
+    WHERE TenantId=@t AND ShowId=@s AND HoldId=@holdId AND Status='HELD'` — rowcount must equal seat
    count. Note: no expiry condition here: a held seat whose hold expired but was
    not yet re-claimed by someone else can still be confirmed.
 4. `BookingSeat` has filtered unique index
