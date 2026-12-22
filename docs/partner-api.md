@@ -88,7 +88,10 @@ The client's POS uses a key of type POS. Extra endpoints for POS keys only:
 Backoffice screens to create partners, issue/rotate/revoke keys (secret shown
 once), set IPs, rate limit, hold TTL, and view request logs.
 
-## OpenAPI
-Published as `openapi/partner.json` and rendered by Swagger UI at
-`/api/partner/docs` (disable in production or protect behind auth — client's choice).
-Include a signing example in Node and curl.
+## OpenAPI and partner guide
+`openapi/partner.json` is rendered at `/api/partner/docs` (`API_DOCS_ENABLED`, off by default in
+production; D85). The page starts with the partner guide (`services/partner/src/docs/guide.js`):
+signing with a tested Node example (`services/partner/examples/signRequest.js`), a shell example
+and a known-good test vector, retries, and the planned endpoints. The guide says it is a draft:
+the signature check and the endpoints above are not built yet. When they are, verify them against
+the same test vector and remove the draft note.

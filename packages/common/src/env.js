@@ -71,6 +71,12 @@ const parts = {
     // A44: the per-IP limit in front of every route (booking and partner raise it: NAT'd POS
     // terminals and channel partners).
     RATE_LIMIT_PER_IP_PER_MIN: Joi.number().integer().min(10).max(100000).default(300),
+    // D85: the API docs page (<base>/docs) is public when on, so production must opt in.
+    API_DOCS_ENABLED: Joi.boolean().when('NODE_ENV', {
+      is: 'production',
+      then: Joi.boolean().default(false),
+      otherwise: Joi.boolean().default(true),
+    }),
   },
   db: {
     DB_HOST: Joi.string().required(),

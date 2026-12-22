@@ -2,4 +2,4 @@
 const { appShellSuite } = require('../../../scripts/jest/appShellSuite');
 const { createApp } = require('../src/app');
 
-appShellSuite('booking', createApp);
+appShellSuite('booking', createApp, { base: '/api/booking' });

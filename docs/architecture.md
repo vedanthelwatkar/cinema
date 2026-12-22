@@ -137,6 +137,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |
+| `API_DOCS_ENABLED` | the API docs page at `<base>/docs` (D85): default `true`, but `false` in production. The page needs no login, so to publish it set `true` and, if it should not be public, restrict `/api/*/docs` at the proxy |
 
 Gateway credentials are **per tenant, in the database, encrypted** — never env vars.
 
