@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# F12: a migration already on master is never changed, renamed or deleted. Databases that ran it
+# keep the old version (SequelizeMeta records the file name only), so an edit would split the
+# schema between machines. Fix forward with a new migration instead.
+# Usage: migrations-check.sh <base> <head>   (compares the merge base of the two with <head>)
+set -euo pipefail
+BASE="$1" HEAD="$2"
+git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null || { echo "::error::Unknown base revision: $BASE"; exit 1; }
+git rev-parse --quiet --verify "$HEAD^{commit}" >/dev/null || { echo "::error::Unknown head revision: $HEAD"; exit 1; }
+
+# --no-renames: a rename shows as delete + add, so it is caught as a delete.
+mapfile -t touched < <(git diff --name-status --no-renames --diff-filter=DMT "$BASE...$HEAD" -- packages/db/migrations)
+if [ "${#touched[@]}" -gt 0 ]; then
+  printf '  %s\n' "${touched[@]}"
+  echo "::error::Migrations already on master were changed or deleted. Leave them as they are and add a new migration."
+  exit 1
+fi
+echo "No migration on master was changed or deleted."

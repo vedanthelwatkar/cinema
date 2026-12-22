@@ -57,7 +57,7 @@ access() { ALLOWED_ACTORS=local ACTOR=local bash .github/scripts/access-check.sh
 hygiene() { bash .github/scripts/hygiene.sh "$(git merge-base "$BASE" HEAD)" HEAD "$BRANCH"; }
 files() { bash .github/scripts/files-check.sh "$BASE" HEAD; }
 rebase() { bash .github/scripts/rebase-check.sh "$BASE" HEAD; }
-docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD; }
+docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD && bash .github/scripts/migrations-check.sh "$BASE" HEAD; }
 lint() { npm run --silent lint; }
 secrets() {
   need_docker secrets && export_head || return 1
