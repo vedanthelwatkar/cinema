@@ -20,12 +20,15 @@ answer changes the adapter only.
 | Procedure | Parameters | Result |
 | --- | --- | --- |
 | Tax | `@TenantId, @CinemaId, @MovieId, @LanguageId` (nullable)`, @SellingPricePaise` BIGINT`, @ShowAtUtc, @SaleAtUtc` DATETIME2 | one row per part: `ComponentCode` (`CGST`, `SGST`, …; one row must be `NET`), `AmountPaise` ≥ 0; the parts add up to the selling price exactly |
-| Rebate | `@TenantId, @MovieId, @RequestedBy` (user id); reads `dbo.MovieRebate` | one row: `CorrectedBookings` |
+| Rebate | `@TenantId, @MovieId, @RequestedBy` (user id); recomputes every past booking of the movie from its current `dbo.MovieRebate` rows (none left = no rebate) | one row: `CorrectedBookings`, how many changed |
 
-Rules for both: they run inside our transaction, so they must not commit or roll back; Row-Level
-Security applies inside them (only the caller's tenant is visible); raise an error to refuse, and
+Rules for both: they run inside our transaction, so they must not commit or roll back; filter every
+table by `@TenantId` (Row-Level Security also applies, but only to our tables) and never call
+`sp_set_session_context`; raise an error to refuse, and
 everything rolls back; finish within `DB_REQUEST_TIMEOUT_MS` (30 s by default); live in `dbo`,
-where the service login may execute.
+where the service login may execute. The rebate procedure must be **repeat-safe**: it computes from the
+current rows, never as a change on top of the last run, because staff may run it again after a lost
+response; a second run then changes nothing.
 
 **Provider** (`packages/tax/src/provider.js`): the tax procedure when connected (`PROCEDURE`);
 otherwise the in-house engine in development and tests (`IN_HOUSE`); otherwise, in production,

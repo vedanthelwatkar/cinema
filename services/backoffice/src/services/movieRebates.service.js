@@ -1,7 +1,8 @@
 'use strict';
 // Film rebates (scope v2 3.5, D76, D86): per state and period, a tax-free flag or a rebate rate,
 // saved whole with the movie's RowVersion like the other movie tabs. Every save answers "correct
-// past bookings?": Yes runs the client's rebate procedure in the same transaction, so the rebate
+// past bookings?": Yes recomputes ALL past bookings of the film
+// from the rows now saved, with the client's rebate procedure in the same transaction, so the rebate
 // and the correction are saved together or not at all. Until that procedure is connected (Q32),
 // Yes is refused (422) and nothing is saved; it is never silently skipped.
 const { withTenant, getModels, Op, withDeadlockRetry } = require('@cbp/db');
@@ -15,6 +16,8 @@ const { overlapDetails } = require('./periods');
  */
 function createMovieRebates(movies, { procedures }) {
   const m = () => getModels();
+  /** The correction reaches bookings of every cinema of the tenant. */
+  const mayCorrect = (ctx) => ctx.cinemaIds === null;
 
   async function load(ctx, movieId) {
     const rows = await m().MovieRebate.findAll({
@@ -49,7 +52,7 @@ function createMovieRebates(movies, { procedures }) {
       const movie = await movies.findById(ctx, movieId, ['Id', 'RowVersion']);
       return {
         items: await load(ctx, movieId),
-        correctionAvailable: procedures.hasRebate,
+        correctionAvailable: procedures.hasRebate && mayCorrect(ctx),
         correctedBookings: null,
         rowVersion: Buffer.from(movie.RowVersion).toString('base64'),
       };
@@ -85,8 +88,7 @@ function createMovieRebates(movies, { procedures }) {
       movies.write(ctx, 'rebates', async () => {
         const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
         if (correctPastBookings) {
-          // The correction reaches bookings of every cinema of the tenant.
-          if (ctx.cinemaIds !== null)
+          if (!mayCorrect(ctx))
             throw new ForbiddenError('Only staff with access to every cinema can correct past bookings.');
           if (!procedures.hasRebate)
             throw new UnprocessableError(
@@ -128,7 +130,7 @@ function createMovieRebates(movies, { procedures }) {
         });
         return {
           items: after,
-          correctionAvailable: procedures.hasRebate,
+          correctionAvailable: procedures.hasRebate && mayCorrect(ctx),
           correctedBookings,
           rowVersion: newRowVersion,
         };

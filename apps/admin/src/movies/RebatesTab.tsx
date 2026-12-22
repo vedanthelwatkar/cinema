@@ -28,8 +28,8 @@ export function RebatesTab({ id, rowVersion, onSaved }: Props) {
       modal.confirm({
         title: 'Correct past bookings?',
         content: available.current
-          ? 'Yes applies these rebates to bookings already made. No applies them to new bookings only.'
-          : "Past bookings can't be corrected yet: the rebate procedure isn't connected. Choose No to save for new bookings only.",
+          ? 'Yes recalculates every past booking of this film from the rebates listed here, including ones saved earlier with No. No leaves past bookings as they are.'
+          : "Past bookings can't be corrected: the rebate procedure isn't connected, or your account doesn't cover every cinema. Choose No to save and leave past bookings as they are.",
         okText: 'Yes',
         cancelText: 'No',
         okButtonProps: { disabled: !available.current },
@@ -55,7 +55,7 @@ export function RebatesTab({ id, rowVersion, onSaved }: Props) {
       fields={REBATE_FIELDS}
       toItems={toRebateItems}
       newItem={() => ({ benefitType: 'TAX_REBATE' })}
-      max={200}
+      max={100}
       addLabel="Add rebate"
     />
   );

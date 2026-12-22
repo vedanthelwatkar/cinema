@@ -20587,7 +20587,13 @@
                           "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                           "type": "string"
                         },
-                        "rebateBp": {},
+                        "rebateBp": {
+                          "default": null,
+                          "maximum": 10000,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
                         "remarks": {
                           "default": null,
                           "maxLength": 300,
@@ -20614,7 +20620,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 200,
+                    "maxItems": 100,
                     "type": "array"
                   },
                   "rowVersion": {

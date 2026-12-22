@@ -19,12 +19,8 @@ const REBATE_SQL = 'EXEC $procedure @TenantId = $tenantId, @MovieId = $movieId, 
 /** DATETIME2 text in UTC, without the zone letter. */
 const utcText = (d) => new Date(d).toISOString().slice(0, 23);
 
-/** A whole number from a driver value (BIGINT arrives as text); anything else is refused. */
-function wholeNumber(value, what) {
-  const n = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
-  if (!Number.isSafeInteger(n)) throw new Error(`Client procedure returned a bad ${what}`);
-  return n;
-}
+/** BIGINT arrives as text: whole-number text → number, anything else as it came (then refused). */
+const toNumber = (v) => (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v);
 
 /** @param {{ TAX_PROCEDURE?: string, REBATE_PROCEDURE?: string }} env validated config */
 function createClientProcedures(env) {
@@ -38,7 +34,7 @@ function createClientProcedures(env) {
     hasTax: Boolean(env.TAX_PROCEDURE),
     hasRebate: Boolean(env.REBATE_PROCEDURE),
 
-    /** One row per part of the price: [{ code, amountPaise }]. The caller checks the total. */
+    /** One row per part of the price: [{ code, amountPaise }]. The tax provider checks every value. */
     async taxBreakup(ctx, input) {
       const rows = await call(TAX_SQL, env.TAX_PROCEDURE, {
         tenantId: ctx.tenantId,
@@ -51,11 +47,14 @@ function createClientProcedures(env) {
       });
       return rows.map((r) => ({
         code: String(r.ComponentCode ?? '').trim(),
-        amountPaise: wholeNumber(r.AmountPaise, 'AmountPaise'),
+        amountPaise: toNumber(r.AmountPaise),
       }));
     },
 
-    /** Correct past bookings of a movie from its saved MovieRebate rows; returns how many changed. */
+    /**
+     * Recompute every past booking of the movie from its current MovieRebate rows (repeat-safe by
+     * contract: a second run changes nothing). Returns how many bookings changed.
+     */
     async correctRebates(ctx, movieId) {
       const rows = await call(REBATE_SQL, env.REBATE_PROCEDURE, {
         tenantId: ctx.tenantId,
@@ -63,8 +62,9 @@ function createClientProcedures(env) {
         requestedBy: ctx.userId,
       });
       if (rows.length !== 1) throw new Error('Rebate procedure must return exactly one row');
-      const n = wholeNumber(rows[0].CorrectedBookings, 'CorrectedBookings');
-      if (n < 0) throw new Error('Client procedure returned a bad CorrectedBookings');
+      const n = toNumber(rows[0].CorrectedBookings);
+      if (!Number.isSafeInteger(n) || n < 0)
+        throw new Error('Client procedure returned a bad CorrectedBookings');
       return n;
     },
   };

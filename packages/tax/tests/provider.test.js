@@ -23,6 +23,13 @@ test('the procedure wins over the in-house engine; NET is split off', async () =
 });
 
 test.each([
+  [
+    'a missing amount',
+    [
+      { code: 'CGST', amountPaise: null },
+      { code: 'NET', amountPaise: 15000 },
+    ],
+  ],
   ['no rows', []],
   ['no NET row', [{ code: 'CGST', amountPaise: 15000 }]],
   ['one paisa short', [GOOD[0], GOOD[1], { code: 'NET', amountPaise: 12711 }]],

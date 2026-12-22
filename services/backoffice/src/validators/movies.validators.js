@@ -194,11 +194,19 @@ const rebateItem = Joi.object({
   benefitType: Joi.string()
     .valid(...Object.values(REBATE_BENEFITS))
     .required(),
-  rebateBp: Joi.when('benefitType', {
-    is: REBATE_BENEFITS.TAX_REBATE,
-    then: Joi.number().integer().min(1).max(10000).required(),
-    otherwise: Joi.valid(null).default(null),
-  }),
+  // A plain number schema refined by the benefit, so the OpenAPI field keeps its type and range.
+  rebateBp: Joi.number()
+    .integer()
+    .min(1)
+    .max(10000)
+    .allow(null)
+    .default(null)
+    .description('basis points; required for TAX_REBATE, null for TAX_FREE')
+    .when('benefitType', {
+      is: REBATE_BENEFITS.TAX_REBATE,
+      then: Joi.number().invalid(null).required(),
+      otherwise: Joi.valid(null),
+    }),
   fromDate: f.isoDate().required(),
   toDate: f.isoDate().allow(null).default(null),
   notificationRef: f.name(100).allow(null).empty('').default(null),
@@ -212,7 +220,8 @@ const rebates = {
     params,
     body: {
       rowVersion: f.rowVersion(),
-      items: list(rebateItem, 200),
+      // 100: the audit log keeps 100 rows of a list, and a rebate history must not be cut
+      items: list(rebateItem, 100),
       correctPastBookings: Joi.boolean().strict().required(),
     },
   },

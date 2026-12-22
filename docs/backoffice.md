@@ -296,10 +296,11 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 - **Certificate download**: `GET /api/admin/movies/:id/certificate/download` streams the PDF as an
   attachment (`no-store`, no `ETag`), `Movies:edit` only, like company documents (D37, Q27).
 
-- **Rebates → "Correct past bookings?"**: the admin asks on every save. `true` runs the client's
-  rebate procedure inside the save's transaction (saved and corrected together, or neither) and
+- **Rebates → "Correct past bookings?"**: the admin asks on every save. `true` recomputes
+  **all** past bookings of the film from the rebates now listed (also ones saved earlier with No): it
+  runs the client's rebate procedure inside the save's transaction (saved and corrected together, or neither) and
   returns its count in `correctedBookings`. While the procedure is not connected
-  (`correctionAvailable: false`), `true` is 422 `REBATE_NOT_CONFIGURED` and nothing is saved.
+  (`correctionAvailable: false`, also for cinema-restricted staff), `true` is 422 `REBATE_NOT_CONFIGURED` and nothing is saved.
   Cinema-restricted staff may save rebates but not correct past bookings (403): the correction
   reaches every cinema. The fields are provisional until Q32.
 - Distributor agreement PDF (`MovieDistributor.AgreementPath`) is not exposed yet (D45).

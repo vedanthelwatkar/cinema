@@ -825,7 +825,7 @@ function defineModels(sequelize) {
       TenantId: { type: INTEGER, allowNull: false },
       MovieId: { type: INTEGER, allowNull: false },
       StateId: { type: INTEGER, allowNull: false },
-      BenefitType: { type: STRING(10), allowNull: false },
+      BenefitType: { type: STRING(20), allowNull: false },
       RebateBp: { type: SMALLINT },
       FromDate: { type: DATEONLY, allowNull: false },
       ToDate: { type: DATEONLY },

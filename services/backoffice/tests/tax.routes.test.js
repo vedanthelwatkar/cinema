@@ -648,6 +648,8 @@ describe('breakup from the active provider (D86)', () => {
     const bad = await post(withProcedure(async () => rows.slice(1)));
     expect(bad.status).toBe(422);
     expect(bad.body.error.details.reason).toBe('BAD_TAX_RESULT');
+    const strange = await post(withProcedure(taxBreakup), { ...body, languageId: 999 });
+    expect(strange.body.error.details[0].path).toBe('body.languageId');
     // another tenant's cinema and an out-of-scope one never reach the procedure
     taxBreakup.mockClear();
     const on = withProcedure(taxBreakup);

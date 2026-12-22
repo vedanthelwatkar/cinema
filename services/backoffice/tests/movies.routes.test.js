@@ -1019,7 +1019,9 @@ describe('rebates (D76, D86)', () => {
     await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
       expect((await save(mv, { correctPastBookings: true }, { on })).status).toBe(403);
       expect(correctRebates).not.toHaveBeenCalled();
-      expect((await save(mv, {}, { on })).status).toBe(200);
+      const no = await save(mv, {}, { on });
+      expect(no.status).toBe(200);
+      expect(no.body.correctionAvailable).toBe(false); // so the admin disables Yes
     });
   });
 

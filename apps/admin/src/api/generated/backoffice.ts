@@ -7349,7 +7349,12 @@ export type ReplaceMovieRebatesBodyItemsItem = {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   notificationRef?: string | null;
-  rebateBp?: unknown;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     * @nullable
+     */
+  rebateBp?: number | null;
   /**
      * @maxLength 300
      * @nullable
@@ -7370,7 +7375,7 @@ export type ReplaceMovieRebatesBodyItemsItem = {
 
 export type ReplaceMovieRebatesBody = {
   correctPastBookings: boolean;
-  /** @maxItems 200 */
+  /** @maxItems 100 */
   items: ReplaceMovieRebatesBodyItemsItem[];
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;

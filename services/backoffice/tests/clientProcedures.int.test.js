@@ -5,12 +5,10 @@
 const request = require('supertest');
 const { closeDb } = require('@cbp/db');
 const { migratorSequelize } = require('../../../scripts/integration/migrator');
-const { suffix } = require('../../../scripts/integration/fixtures');
 const { setup, sql } = require('./intSetup');
 
-const id = suffix().replace(/\W/g, '');
-const TAX = `dbo.FakeTax_${id}`;
-const REBATE = `dbo.FakeRebate_${id}`;
+const TAX = 'dbo.FakeTaxForTests';
+const REBATE = 'dbo.FakeRebateForTests';
 const as = (auth, req) => req.set('Authorization', auth);
 let migrator;
 let app;
@@ -22,14 +20,14 @@ let cinemaId;
 
 beforeAll(async () => {
   migrator = migratorSequelize();
-  await migrator.query(`CREATE PROCEDURE ${TAX} @TenantId INT, @CinemaId INT, @MovieId INT, @LanguageId INT,
+  await migrator.query(`CREATE OR ALTER PROCEDURE dbo.FakeTaxForTests @TenantId INT, @CinemaId INT, @MovieId INT, @LanguageId INT,
       @SellingPricePaise BIGINT, @ShowAtUtc DATETIME2(3), @SaleAtUtc DATETIME2(3) AS
     BEGIN SET NOCOUNT ON;
       SELECT 'CGST' AS ComponentCode, CAST(@SellingPricePaise / 10 AS BIGINT) AS AmountPaise
       UNION ALL SELECT 'SHOW_HOUR', CAST(DATEPART(HOUR, @ShowAtUtc) AS BIGINT)
       UNION ALL SELECT 'NET', @SellingPricePaise - @SellingPricePaise / 10 - DATEPART(HOUR, @ShowAtUtc);
     END`);
-  await migrator.query(`CREATE PROCEDURE ${REBATE} @TenantId INT, @MovieId INT, @RequestedBy INT AS
+  await migrator.query(`CREATE OR ALTER PROCEDURE dbo.FakeRebateForTests @TenantId INT, @MovieId INT, @RequestedBy INT AS
     BEGIN SET NOCOUNT ON;
       IF EXISTS (SELECT 1 FROM dbo.MovieRebate WHERE MovieId = @MovieId AND Remarks = N'FAIL')
         THROW 50001, 'refused by the fake', 1;
@@ -64,7 +62,7 @@ beforeAll(async () => {
   cinemaId = cinema.body.id;
 });
 afterAll(async () => {
-  await migrator.query(`DROP PROCEDURE IF EXISTS ${TAX}; DROP PROCEDURE IF EXISTS ${REBATE};`);
+  await migrator.query('DROP PROCEDURE IF EXISTS dbo.FakeTaxForTests, dbo.FakeRebateForTests;');
   await migrator.close();
   await closeDb();
 });

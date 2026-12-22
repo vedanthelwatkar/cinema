@@ -10,7 +10,7 @@ const MOVIE_REBATE = `CREATE TABLE dbo.MovieRebate (
         TenantId INT NOT NULL,
         MovieId INT NOT NULL,
         StateId INT NOT NULL,
-        BenefitType VARCHAR(10) NOT NULL,
+        BenefitType VARCHAR(20) NOT NULL,
         RebateBp SMALLINT NULL,
         FromDate DATE NOT NULL,
         ToDate DATE NULL,

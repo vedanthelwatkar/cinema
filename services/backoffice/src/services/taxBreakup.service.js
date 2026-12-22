@@ -24,7 +24,7 @@ function createTaxBreakup({ env, procedures, simulate }) {
         ['movieId', 'Movie'],
       ];
       const details = [];
-      // Two fixed lookups, one after the other: a transaction runs one query at a time (A32).
+      // A few fixed lookups, one after the other: a transaction runs one query at a time (A32).
       for (const [key, model] of refs) {
         const inScope = key !== 'cinemaId' || inCinemaScope(ctx, input.cinemaId);
         const row =
@@ -32,6 +32,11 @@ function createTaxBreakup({ env, procedures, simulate }) {
           (await m[model].findOne({ where: withTenant(ctx, { Id: input[key] }), attributes: ['Id'] }));
         if (!row) details.push({ path: `body.${key}`, message: 'does not exist', type: 'ref.invalid' });
       }
+      if (
+        input.languageId &&
+        !(await m.Language.findOne({ where: { Id: input.languageId }, attributes: ['Id'] }))
+      )
+        details.push({ path: 'body.languageId', message: 'does not exist', type: 'ref.invalid' });
       if (details.length) throw invalid(details);
       try {
         return await provider.breakup(ctx, input);
