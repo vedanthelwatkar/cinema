@@ -172,7 +172,7 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   latitude/longitude, time zone (required, from the TimeZone master), currency,
   business-day start hour (0–23; omitted → the tenant's `BUSINESS_DAY_START_HOUR` setting
   on create, unchanged on update), GSTIN override, FSSAI number/expiry, phones, email,
-  website, remarks.
+  website, remarks, show broken seats to customers (`showBrokenSeatsOnline`, default off, D83).
 - Company, brand, type, tier, area, region and territory must be active rows of the same
   tenant (400 on the field); the brand must belong to the chosen company.
 - GSTIN override: valid check digit, first two digits = the cinema state's GST code, and
@@ -185,6 +185,19 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   opensAt` = closes after midnight, no times on a closed day. A day not listed has **no recorded
   hours** (it is not closed and does not restrict scheduling); `[]` clears them all (D49). Replaced in one transaction
   that compare-and-sets the cinema's RowVersion.
+- **Seat channel rules** (D83): `GET`/`PUT /cinemas/:id/seat-channel-rules` `{ rowVersion,
+  items: [{ screenId, seatCategoryId, seatLabel, blockFor ONLINE|POS, note }] }` (max 200).
+  Empty screen/category/seat = the whole cinema; a seat label needs a screen and no category.
+  The server checks that each screen belongs to this cinema, that newly used categories are
+  active, and that a seat label is a seat of that screen (in any layout version); 400 on the
+  item's field. The same scope + side twice is a 400. Replaced in one transaction with the
+  cinema's RowVersion compare-and-set; audited `SEAT_CHANNEL_RULES_REPLACED` (before/after).
+- **House-seat release rules** (D83): `GET`/`PUT /cinemas/:id/house-release-rules`
+  `{ rowVersion, items: [{ screenId, releaseMinutesBeforeShow 1–1440, daysOfWeek [1–7],
+  fromDate, toDate, note }] }` (max 50). Dates are cinema-local and inclusive (`toDate ≥
+  fromDate`); the screen must belong to the cinema. Audited `HOUSE_RELEASE_RULES_REPLACED`.
+  The release itself runs once ShowSeat exists (booking engine); several matching rules → the
+  earliest release wins.
 - Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
   no future published show exists. The show part is **not enforced yet**: it needs `Show`
   (Week 4); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in

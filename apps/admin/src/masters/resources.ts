@@ -565,6 +565,12 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         max: 23,
         help: 'Empty on a new cinema = tenant default; empty on edit keeps the current hour',
       },
+      {
+        name: 'showBrokenSeatsOnline',
+        label: 'Show broken seats to customers',
+        kind: 'switch',
+        help: 'Off: broken seats look like any unavailable seat',
+      },
       { name: 'gstinOverride', label: 'GSTIN override', kind: 'text' },
       { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },
       { name: 'fssaiExpiresOn', label: 'FSSAI expires on', kind: 'date' },

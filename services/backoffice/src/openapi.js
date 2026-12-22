@@ -14,6 +14,7 @@ const { operatingHours } = require('./validators/cinemas.validators');
 const { filmTerritoryStates, companyTabs } = require('./validators/masters.validators');
 const { usersOpenApi } = require('./routes/users.routes');
 const { screensOpenApi } = require('./routes/screens.routes');
+const { cinemasOpenApi } = require('./routes/cinemas.routes');
 const { SCREEN } = require('./masters/screenMasters');
 
 const MASTERS_BASE = '/api/admin/masters';
@@ -350,6 +351,9 @@ module.exports = function generatedOpenApi() {
   const screensSpec = screensOpenApi();
   Object.assign(paths, screensSpec.paths);
   Object.assign(schemas, screensSpec.schemas);
+  const cinemasSpec = cinemasOpenApi();
+  Object.assign(paths, cinemasSpec.paths);
+  Object.assign(schemas, cinemasSpec.schemas);
   Object.assign(
     paths,
     masterPaths({

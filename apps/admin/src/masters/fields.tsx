@@ -53,6 +53,8 @@ export interface FieldDef {
   help?: string;
   /** format check on the client (a message, or null when fine); the server still decides */
   validate?: (value: unknown) => string | null;
+  /** select only: pick several values (the value is an array) */
+  multiple?: boolean;
 }
 
 export interface FieldGroup {
@@ -284,7 +286,14 @@ function control(field: FieldDef) {
     case 'time':
       return <Input type="time" />;
     case 'select':
-      return <Select allowClear options={field.options} placeholder={field.placeholder ?? 'Select'} />;
+      return (
+        <Select
+          allowClear
+          mode={field.multiple ? 'multiple' : undefined}
+          options={field.options}
+          placeholder={field.placeholder ?? 'Select'}
+        />
+      );
     case 'ref':
       return <RefSelect field={field} />;
     case 'image':

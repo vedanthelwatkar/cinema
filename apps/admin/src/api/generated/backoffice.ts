@@ -741,6 +741,8 @@ export interface Cinema {
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
   rowVersion: string;
+  /** @nullable */
+  showBrokenSeatsOnline: boolean | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -920,6 +922,7 @@ export interface CinemaInput {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
+  showBrokenSeatsOnline?: boolean;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -1402,6 +1405,7 @@ export interface CinemaUpdate {
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
+  showBrokenSeatsOnline?: boolean;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -3200,6 +3204,24 @@ export interface GenreUpdate {
   sortOrder?: number;
 }
 
+export interface HouseReleaseRule {
+  daysOfWeek: number[];
+  /** @nullable */
+  fromDate: string | null;
+  /** @nullable */
+  note: string | null;
+  releaseMinutesBeforeShow: number;
+  /** @nullable */
+  screenId: number | null;
+  /** @nullable */
+  toDate: string | null;
+}
+
+export interface HouseReleaseRules {
+  items: HouseReleaseRule[];
+  rowVersion: string;
+}
+
 export interface Language {
   /**
      * @maxLength 10
@@ -4818,6 +4840,31 @@ export interface SeatCategoryUpdate {
   sortOrder?: number;
 }
 
+export type SeatChannelRuleBlockFor = typeof SeatChannelRuleBlockFor[keyof typeof SeatChannelRuleBlockFor];
+
+
+export const SeatChannelRuleBlockFor = {
+  ONLINE: 'ONLINE',
+  POS: 'POS',
+} as const;
+
+export interface SeatChannelRule {
+  blockFor: SeatChannelRuleBlockFor;
+  /** @nullable */
+  note: string | null;
+  /** @nullable */
+  screenId: number | null;
+  /** @nullable */
+  seatCategoryId: number | null;
+  /** @nullable */
+  seatLabel: string | null;
+}
+
+export interface SeatChannelRules {
+  items: SeatChannelRule[];
+  rowVersion: string;
+}
+
 export interface SeatStatusHistory {
   atUtc: string;
   /** @nullable */
@@ -5943,6 +5990,92 @@ export const ListCinemasSort = {
   cityId: 'cityId',
   '-cityId': '-cityId',
 } as const;
+
+export type ReplaceHouseReleaseRulesBodyItemsItem = {
+  /**
+     * @minItems 1
+     * @maxItems 7
+     * @items.minimum 1
+     * @items.maximum 7
+     */
+  daysOfWeek: number[];
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  fromDate?: string | null;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  note?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 1440
+     */
+  releaseMinutesBeforeShow: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  screenId?: number | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  toDate?: string | null;
+};
+
+export type ReplaceHouseReleaseRulesBody = {
+  /** @maxItems 50 */
+  items: ReplaceHouseReleaseRulesBodyItemsItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ReplaceSeatChannelRulesBodyItemsItemBlockFor = typeof ReplaceSeatChannelRulesBodyItemsItemBlockFor[keyof typeof ReplaceSeatChannelRulesBodyItemsItemBlockFor];
+
+
+export const ReplaceSeatChannelRulesBodyItemsItemBlockFor = {
+  ONLINE: 'ONLINE',
+  POS: 'POS',
+} as const;
+
+export type ReplaceSeatChannelRulesBodyItemsItem = {
+  blockFor: ReplaceSeatChannelRulesBodyItemsItemBlockFor;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  note?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  screenId?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  seatCategoryId?: number | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Z0-9-]{1,10}$
+     */
+  seatLabel?: string | null;
+};
+
+export type ReplaceSeatChannelRulesBody = {
+  /** @maxItems 200 */
+  items: ReplaceSeatChannelRulesBodyItemsItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
 
 export type ListBanksParams = {
   /** @minimum 1 */
@@ -10386,6 +10519,253 @@ export const useDeactivateCinema = <TError = BadRequestResponse | Unauthenticate
       return useMutation(getDeactivateCinemaMutationOptions(options), queryClient);
     }
 
+export type getHouseReleaseRulesResponse200 = {
+  data: HouseReleaseRules
+  status: 200
+}
+
+export type getHouseReleaseRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getHouseReleaseRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getHouseReleaseRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getHouseReleaseRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getHouseReleaseRulesResponseSuccess = (getHouseReleaseRulesResponse200) & {
+  headers: Headers;
+};
+export type getHouseReleaseRulesResponseError = (getHouseReleaseRulesResponse400 | getHouseReleaseRulesResponse401 | getHouseReleaseRulesResponse403 | getHouseReleaseRulesResponse404) & {
+  headers: Headers;
+};
+
+export type getHouseReleaseRulesResponse = (getHouseReleaseRulesResponseSuccess | getHouseReleaseRulesResponseError)
+
+export const getGetHouseReleaseRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cinemas/${id}/house-release-rules`
+}
+
+/**
+ * @summary House-seat release rules, with the cinema rowVersion (Cinemas:read)
+ */
+export const getHouseReleaseRules = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getHouseReleaseRulesResponse> => {
+
+  return apiFetch<getHouseReleaseRulesResponse>(getGetHouseReleaseRulesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetHouseReleaseRulesQueryKey = (id: number,) => {
+    return [
+    `/api/admin/cinemas/${id}/house-release-rules`
+    ] as const;
+    }
+
+
+export const getGetHouseReleaseRulesQueryOptions = <TData = Awaited<ReturnType<typeof getHouseReleaseRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetHouseReleaseRulesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getHouseReleaseRules>>> = ({ signal }) => getHouseReleaseRules(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetHouseReleaseRulesQueryResult = NonNullable<Awaited<ReturnType<typeof getHouseReleaseRules>>>
+export type GetHouseReleaseRulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary House-seat release rules, with the cinema rowVersion (Cinemas:read) */
+export function useGetHouseReleaseRules<TData = Awaited<ReturnType<typeof getHouseReleaseRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getHouseReleaseRules>>,
+          TError,
+          Awaited<ReturnType<typeof getHouseReleaseRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary House-seat release rules, with the cinema rowVersion (Cinemas:read) */
+export function useGetHouseReleaseRules<TData = Awaited<ReturnType<typeof getHouseReleaseRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getHouseReleaseRules>>,
+          TError,
+          Awaited<ReturnType<typeof getHouseReleaseRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary House-seat release rules, with the cinema rowVersion (Cinemas:read) */
+export function useGetHouseReleaseRules<TData = Awaited<ReturnType<typeof getHouseReleaseRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary House-seat release rules, with the cinema rowVersion (Cinemas:read) */
+export function useGetHouseReleaseRules<TData = Awaited<ReturnType<typeof getHouseReleaseRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseReleaseRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetHouseReleaseRulesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceHouseReleaseRulesResponse200 = {
+  data: HouseReleaseRules
+  status: 200
+}
+
+export type replaceHouseReleaseRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceHouseReleaseRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceHouseReleaseRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceHouseReleaseRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceHouseReleaseRulesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceHouseReleaseRulesResponseSuccess = (replaceHouseReleaseRulesResponse200) & {
+  headers: Headers;
+};
+export type replaceHouseReleaseRulesResponseError = (replaceHouseReleaseRulesResponse400 | replaceHouseReleaseRulesResponse401 | replaceHouseReleaseRulesResponse403 | replaceHouseReleaseRulesResponse404 | replaceHouseReleaseRulesResponse409) & {
+  headers: Headers;
+};
+
+export type replaceHouseReleaseRulesResponse = (replaceHouseReleaseRulesResponseSuccess | replaceHouseReleaseRulesResponseError)
+
+export const getReplaceHouseReleaseRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cinemas/${id}/house-release-rules`
+}
+
+/**
+ * @summary Replace the house-seat release rules; send the cinema rowVersion. Dates are cinema-local and inclusive (Cinemas:edit)
+ */
+export const replaceHouseReleaseRules = async (id: number,
+    replaceHouseReleaseRulesBody: ReplaceHouseReleaseRulesBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceHouseReleaseRulesResponse> => {
+
+  return apiFetch<replaceHouseReleaseRulesResponse>(getReplaceHouseReleaseRulesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceHouseReleaseRulesBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceHouseReleaseRulesMutationKey = () => ['replaceHouseReleaseRules'] as const;
+
+export const getReplaceHouseReleaseRulesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceHouseReleaseRules>>, TError,ReplaceHouseReleaseRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceHouseReleaseRules>>, TError,ReplaceHouseReleaseRulesMutationVariables, TContext> => {
+
+const mutationKey = getReplaceHouseReleaseRulesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceHouseReleaseRules>>, ReplaceHouseReleaseRulesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceHouseReleaseRules(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceHouseReleaseRulesMutationResult = NonNullable<Awaited<ReturnType<typeof replaceHouseReleaseRules>>>
+    export type ReplaceHouseReleaseRulesMutationBody = ReplaceHouseReleaseRulesBody
+    export type ReplaceHouseReleaseRulesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceHouseReleaseRulesMutationVariables = {id: number;data: ReplaceHouseReleaseRulesBody}
+
+    /** @summary Replace the house-seat release rules; send the cinema rowVersion. Dates are cinema-local and inclusive (Cinemas:edit) */
+export const useReplaceHouseReleaseRules = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceHouseReleaseRules>>, TError,ReplaceHouseReleaseRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceHouseReleaseRules>>,
+        TError,
+        ReplaceHouseReleaseRulesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceHouseReleaseRulesMutationOptions(options), queryClient);
+    }
+
 export type getCinemaOperatingHoursResponse200 = {
   data: CinemaOperatingHours
   status: 200
@@ -10631,6 +11011,253 @@ export const useReplaceCinemaOperatingHours = <TError = BadRequestResponse | Una
         TContext
       > => {
       return useMutation(getReplaceCinemaOperatingHoursMutationOptions(options), queryClient);
+    }
+
+export type getSeatChannelRulesResponse200 = {
+  data: SeatChannelRules
+  status: 200
+}
+
+export type getSeatChannelRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getSeatChannelRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getSeatChannelRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getSeatChannelRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getSeatChannelRulesResponseSuccess = (getSeatChannelRulesResponse200) & {
+  headers: Headers;
+};
+export type getSeatChannelRulesResponseError = (getSeatChannelRulesResponse400 | getSeatChannelRulesResponse401 | getSeatChannelRulesResponse403 | getSeatChannelRulesResponse404) & {
+  headers: Headers;
+};
+
+export type getSeatChannelRulesResponse = (getSeatChannelRulesResponseSuccess | getSeatChannelRulesResponseError)
+
+export const getGetSeatChannelRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cinemas/${id}/seat-channel-rules`
+}
+
+/**
+ * @summary Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read)
+ */
+export const getSeatChannelRules = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatChannelRulesResponse> => {
+
+  return apiFetch<getSeatChannelRulesResponse>(getGetSeatChannelRulesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSeatChannelRulesQueryKey = (id: number,) => {
+    return [
+    `/api/admin/cinemas/${id}/seat-channel-rules`
+    ] as const;
+    }
+
+
+export const getGetSeatChannelRulesQueryOptions = <TData = Awaited<ReturnType<typeof getSeatChannelRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSeatChannelRulesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSeatChannelRules>>> = ({ signal }) => getSeatChannelRules(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSeatChannelRulesQueryResult = NonNullable<Awaited<ReturnType<typeof getSeatChannelRules>>>
+export type GetSeatChannelRulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read) */
+export function useGetSeatChannelRules<TData = Awaited<ReturnType<typeof getSeatChannelRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSeatChannelRules>>,
+          TError,
+          Awaited<ReturnType<typeof getSeatChannelRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read) */
+export function useGetSeatChannelRules<TData = Awaited<ReturnType<typeof getSeatChannelRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSeatChannelRules>>,
+          TError,
+          Awaited<ReturnType<typeof getSeatChannelRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read) */
+export function useGetSeatChannelRules<TData = Awaited<ReturnType<typeof getSeatChannelRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read) */
+export function useGetSeatChannelRules<TData = Awaited<ReturnType<typeof getSeatChannelRules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatChannelRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSeatChannelRulesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceSeatChannelRulesResponse200 = {
+  data: SeatChannelRules
+  status: 200
+}
+
+export type replaceSeatChannelRulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceSeatChannelRulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceSeatChannelRulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceSeatChannelRulesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceSeatChannelRulesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceSeatChannelRulesResponseSuccess = (replaceSeatChannelRulesResponse200) & {
+  headers: Headers;
+};
+export type replaceSeatChannelRulesResponseError = (replaceSeatChannelRulesResponse400 | replaceSeatChannelRulesResponse401 | replaceSeatChannelRulesResponse403 | replaceSeatChannelRulesResponse404 | replaceSeatChannelRulesResponse409) & {
+  headers: Headers;
+};
+
+export type replaceSeatChannelRulesResponse = (replaceSeatChannelRulesResponseSuccess | replaceSeatChannelRulesResponseError)
+
+export const getReplaceSeatChannelRulesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cinemas/${id}/seat-channel-rules`
+}
+
+/**
+ * @summary Replace the seat channel rules; send the cinema rowVersion. Scope: cinema, screen, seat category or one seat (screen + seatLabel) (Cinemas:edit)
+ */
+export const replaceSeatChannelRules = async (id: number,
+    replaceSeatChannelRulesBody: ReplaceSeatChannelRulesBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceSeatChannelRulesResponse> => {
+
+  return apiFetch<replaceSeatChannelRulesResponse>(getReplaceSeatChannelRulesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceSeatChannelRulesBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceSeatChannelRulesMutationKey = () => ['replaceSeatChannelRules'] as const;
+
+export const getReplaceSeatChannelRulesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceSeatChannelRules>>, TError,ReplaceSeatChannelRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceSeatChannelRules>>, TError,ReplaceSeatChannelRulesMutationVariables, TContext> => {
+
+const mutationKey = getReplaceSeatChannelRulesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceSeatChannelRules>>, ReplaceSeatChannelRulesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceSeatChannelRules(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceSeatChannelRulesMutationResult = NonNullable<Awaited<ReturnType<typeof replaceSeatChannelRules>>>
+    export type ReplaceSeatChannelRulesMutationBody = ReplaceSeatChannelRulesBody
+    export type ReplaceSeatChannelRulesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceSeatChannelRulesMutationVariables = {id: number;data: ReplaceSeatChannelRulesBody}
+
+    /** @summary Replace the seat channel rules; send the cinema rowVersion. Scope: cinema, screen, seat category or one seat (screen + seatLabel) (Cinemas:edit) */
+export const useReplaceSeatChannelRules = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceSeatChannelRules>>, TError,ReplaceSeatChannelRulesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceSeatChannelRules>>,
+        TError,
+        ReplaceSeatChannelRulesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceSeatChannelRulesMutationOptions(options), queryClient);
     }
 
 export type listBanksResponse200 = {

@@ -123,6 +123,13 @@ const CINEMA = defineMaster({
     timeZoneId: ref('TimeZoneId', 'TimeZone', 'global', { required: true }),
     currencyId: ref('CurrencyId', 'Currency', 'global'),
     businessDayStartHour: { column: 'BusinessDayStartHour', schema: Joi.number().integer().min(0).max(23) },
+    // G8/D83: customers see broken seats (seat blocks with reason BROKEN) as broken, not just taken.
+    showBrokenSeatsOnline: {
+      column: 'ShowBrokenSeatsOnline',
+      schema: Joi.boolean(),
+      default: false,
+      type: 'boolean',
+    },
     gstinOverride: {
       column: 'GstinOverride',
       schema: Joi.string().trim().uppercase().pattern(india.GSTIN, 'GSTIN'),

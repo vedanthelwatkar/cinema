@@ -200,6 +200,9 @@ const SEAT_TYPES = Object.freeze({
   COUPLE: 'COUPLE',
 });
 const SEAT_BLOCK_REASONS = Object.freeze({ BROKEN: 'BROKEN', HOUSE: 'HOUSE', VIP: 'VIP' });
+// SeatChannelRule.BlockFor (D83; CHECK in migration 202612221100-seat-channel-house-rules):
+// ONLINE = not sold on the web app or partner channels, POS = not sold at the box office / POS.
+const SEAT_CHANNEL_BLOCKS = Object.freeze({ ONLINE: 'ONLINE', POS: 'POS' });
 // Seat status in SeatStatusHistory (maintenance view; ShowSeat has its own lifecycle, Week 4).
 const SEAT_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', BLOCKED: 'BLOCKED' });
 const MAX_LAYOUT_SEATS = 1000;
@@ -244,6 +247,7 @@ module.exports = {
   LAYOUT_STATUS,
   SEAT_TYPES,
   SEAT_BLOCK_REASONS,
+  SEAT_CHANNEL_BLOCKS,
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
   FILM_TYPES,
