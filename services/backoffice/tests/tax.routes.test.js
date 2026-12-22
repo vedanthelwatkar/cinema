@@ -625,3 +625,53 @@ describe('unique refusals on policy writes are told apart by constraint (A37, A4
     expect(mapped('UQ_TaxPolicyLbetRate_TenantId_TaxPolicyId_FilmType').details.field).toBe('lbet.rates');
   });
 });
+
+describe('breakup from the active provider (D86)', () => {
+  const body = { cinemaId: 100, movieId: 7, sellingPricePaise: 15000, showAtUtc: SHOW_AT };
+  const post = (on, b = body, p = ADMIN_A) => as(p, request(on).post(`${BASE}/breakup`)).send(b);
+  const rows = [
+    { code: 'CGST', amountPaise: 1000 },
+    { code: 'NET', amountPaise: 14000 },
+  ];
+  const withProcedure = (taxBreakup, env) =>
+    makeApp(env, {}, { procedures: { hasTax: true, hasRebate: false, taxBreakup } });
+
+  test('procedure connected: its parts; a bad total → 422 BAD_TAX_RESULT', async () => {
+    const taxBreakup = jest.fn(async () => rows);
+    const res = await post(withProcedure(taxBreakup));
+    expect(res.body).toEqual({
+      provider: 'PROCEDURE',
+      sellingPricePaise: 15000,
+      components: [rows[0]],
+      netTicketPaise: 14000,
+    });
+    const bad = await post(withProcedure(async () => rows.slice(1)));
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.details.reason).toBe('BAD_TAX_RESULT');
+    // another tenant's cinema and an out-of-scope one never reach the procedure
+    taxBreakup.mockClear();
+    const on = withProcedure(taxBreakup);
+    expect((await post(on, { ...body, cinemaId: 300 })).body.error.details[0].path).toBe('body.cinemaId');
+    expect((await post(on, body, ADMIN_B)).status).toBe(400);
+    await withPrincipal(ADMIN_A, { cinemaIds: [200] }, async () =>
+      expect((await post(on, body)).status).toBe(400),
+    );
+    expect(taxBreakup).not.toHaveBeenCalled();
+  });
+
+  test('not connected: the in-house engine answers outside production', async () => {
+    const res = await post(app); // no policies seeded
+    expect(res.status).toBe(422);
+    expect(res.body.error.details.reason).not.toBe('TAX_NOT_CONFIGURED');
+  });
+
+  test('not connected in production → 422 TAX_NOT_CONFIGURED', async () => {
+    const { createTaxBreakup } = require('../src/services/taxBreakup.service');
+    const simulate = jest.fn();
+    const s = createTaxBreakup({ env: { NODE_ENV: 'production' }, procedures: { hasTax: false }, simulate });
+    await expect(s.breakup({ tenantId: 10, userId: 1, cinemaIds: null }, body)).rejects.toMatchObject({
+      details: { reason: 'TAX_NOT_CONFIGURED' },
+    });
+    expect(simulate).not.toHaveBeenCalled();
+  });
+});

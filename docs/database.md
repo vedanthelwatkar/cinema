@@ -170,11 +170,12 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `MovieDistributor` (MovieId, DistributorId, FilmTerritoryId → FilmTerritory, FromDate, ToDate ≥ FromDate or NULL = open, AgreementPath); unique (movie, territory, from date); overlapping periods for one territory are refused by the service; `(TenantId, DistributorId)` and `(TenantId, FilmTerritoryId)` indexes for "in use"
 - `MovieShareTerm` (MovieDistributorId, WeekNo 0–52 where 0 = before release week 1, ShareBp 0–10000 basis points); the highest week's share applies to every later week, so a single week-0 term is a flat rate for the whole run
 - `MovieCertificate` (MovieId unique, CertificateNumber, IssuedOn DATE, FilePath (upload entity `movie-certificate`, unique per tenant), FileName; D84; migration `202612221200-movie-certificate`)
+- `MovieRebate` (MovieId, StateId → State, BenefitType TAX_FREE/TAX_REBATE, RebateBp 1–10000 (only for TAX_REBATE, CHECK), FromDate, ToDate NULL, NotificationRef, Remarks); unique (TenantId, MovieId, StateId, FromDate); D86; migration `202612221300-movie-rebate`
 - `MovieMedia` (MovieId, MediaType POSTER/BANNER/STILL, FilePath (upload entities `movie-poster` for poster and banner, `movie-still` for stills), SortOrder); filtered unique index `UQ_MovieMedia_TenantId_MovieId_MediaType`: one POSTER and one BANNER per movie
 - `MovieSalesChannel` (MovieId, SalesChannelId → SalesChannel, IsAllowed); no row = allowed; `(TenantId, SalesChannelId)` index for the FK
 - `MovieCinemaSetting` (MovieId, CinemaId → Cinema, IntervalMinutes 0–60 override of Movie.IntervalMinutes); `(TenantId, CinemaId)` index for the FK
 - Migration `202612091010-movies-tax-hardening` adds the two FK indexes, the Distributor GSTIN CHECK, the TaxPolicy CHECKs below and renames the two filtered unique indexes to the `UQ_` prefix
-- `MovieTaxExemption`: not built; see Tax below (D45h, Q7)
+- `MovieTaxExemption`: not built; tax-free films are `MovieRebate` rows of type TAX_FREE (D86)
 
 ### Scheduling & pricing
 - `PriceCard` (TenantId, Name) + `PriceCardLine` (SeatCategoryId, Format, PricePaise) — templates

@@ -26,6 +26,7 @@ const { mountUsersAndRoles } = require('./routes/users.routes');
 const { mountScreens } = require('./routes/screens.routes');
 const { mountMovies } = require('./routes/movies.routes');
 const { mountTax } = require('./routes/tax.routes');
+const { createClientProcedures } = require('@cbp/db');
 const { configureFiles } = require('./files');
 
 /**
@@ -50,6 +51,7 @@ function createApp(env, deps = {}) {
     });
   const auth = authenticate({ tokens, loadPrincipal: deps.loadPrincipal || loadStaffPrincipal });
   const ctx = tenantContext();
+  const procedures = deps.procedures || createClientProcedures(env);
   const limits = deps.limits || {};
   const limiters = {
     login: loginLimiter(limits.login),
@@ -94,8 +96,8 @@ function createApp(env, deps = {}) {
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
-      mountMovies(app, { authenticate: auth, tenantContext: ctx, uploadRoot: env.UPLOAD_ROOT });
-      mountTax(app, { authenticate: auth, tenantContext: ctx });
+      mountMovies(app, { authenticate: auth, tenantContext: ctx, uploadRoot: env.UPLOAD_ROOT, procedures });
+      mountTax(app, { authenticate: auth, tenantContext: ctx, env, procedures });
     },
   });
 }

@@ -22,6 +22,10 @@ const boundedDuration = (min, max) =>
   });
 const absolutePath = () =>
   Joi.string().custom((v, h) => (path.isAbsolute(v) ? v : h.error('any.invalid')), 'absolute path');
+const procedureName = () =>
+  Joi.string()
+    .allow('')
+    .pattern(/^dbo\.[A-Za-z_][A-Za-z0-9_]{0,127}$/, 'dbo.ProcedureName');
 const isProd = (field) => Joi.when('NODE_ENV', { is: 'production', then: field });
 // A timeout may use at most a third of the idempotency abandon threshold, so a request that is
 // merely slow is never treated as abandoned (packages/common/src/idempotency.js, F1).
@@ -160,6 +164,12 @@ const parts = {
     SMTP_USER: Joi.string().allow(''),
     SMTP_PASSWORD: Joi.string().allow(''),
     SMTP_FROM: Joi.string().allow(''),
+  },
+  // The client's stored procedures (D74, D86). Unset or empty = not connected. `dbo` only: the
+  // service logins may execute nothing in other schemas (create-logins.sql).
+  clientProcedures: {
+    TAX_PROCEDURE: procedureName(),
+    REBATE_PROCEDURE: procedureName(),
   },
   booking: {
     HOLD_TTL_SECONDS: Joi.number().integer().min(60).max(3600).default(480),

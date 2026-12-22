@@ -3725,6 +3725,38 @@ export interface MoviePage {
   total: number;
 }
 
+export type MovieRebatesItemsItemBenefitType = typeof MovieRebatesItemsItemBenefitType[keyof typeof MovieRebatesItemsItemBenefitType];
+
+
+export const MovieRebatesItemsItemBenefitType = {
+  TAX_FREE: 'TAX_FREE',
+  TAX_REBATE: 'TAX_REBATE',
+} as const;
+
+export type MovieRebatesItemsItem = {
+  benefitType: MovieRebatesItemsItemBenefitType;
+  fromDate: string;
+  /** @nullable */
+  notificationRef: string | null;
+  /** @nullable */
+  rebateBp: number | null;
+  /** @nullable */
+  remarks: string | null;
+  stateId: number;
+  /** @nullable */
+  stateName: string | null;
+  /** @nullable */
+  toDate: string | null;
+};
+
+export interface MovieRebates {
+  /** @nullable */
+  correctedBookings: number | null;
+  correctionAvailable: boolean;
+  items: MovieRebatesItemsItem[];
+  rowVersion: string;
+}
+
 export type MovieSalesChannelsItemsItem = {
   channelType: string;
   code: string;
@@ -5203,6 +5235,26 @@ export interface StateUpdate {
      * @nullable
      */
   timeZoneId?: number | null;
+}
+
+export type TaxBreakupComponentsItem = {
+  amountPaise: number;
+  code: string;
+};
+
+export type TaxBreakupProvider = typeof TaxBreakupProvider[keyof typeof TaxBreakupProvider];
+
+
+export const TaxBreakupProvider = {
+  PROCEDURE: 'PROCEDURE',
+  IN_HOUSE: 'IN_HOUSE',
+} as const;
+
+export interface TaxBreakup {
+  components: TaxBreakupComponentsItem[];
+  netTicketPaise: number;
+  provider: TaxBreakupProvider;
+  sellingPricePaise: number;
 }
 
 export type TaxPolicyDisplayStatus = typeof TaxPolicyDisplayStatus[keyof typeof TaxPolicyDisplayStatus];
@@ -7278,6 +7330,52 @@ export type ReplaceMovieMediaBody = {
   trailerUrl?: string | null;
 };
 
+export type ReplaceMovieRebatesBodyItemsItemBenefitType = typeof ReplaceMovieRebatesBodyItemsItemBenefitType[keyof typeof ReplaceMovieRebatesBodyItemsItemBenefitType];
+
+
+export const ReplaceMovieRebatesBodyItemsItemBenefitType = {
+  TAX_FREE: 'TAX_FREE',
+  TAX_REBATE: 'TAX_REBATE',
+} as const;
+
+export type ReplaceMovieRebatesBodyItemsItem = {
+  benefitType: ReplaceMovieRebatesBodyItemsItemBenefitType;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  fromDate: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  notificationRef?: string | null;
+  rebateBp?: unknown;
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  remarks?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  stateId: number;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  toDate?: string | null;
+};
+
+export type ReplaceMovieRebatesBody = {
+  correctPastBookings: boolean;
+  /** @maxItems 200 */
+  items: ReplaceMovieRebatesBodyItemsItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
 export type ReplaceMovieSalesChannelsBodyItemsItem = {
   isAllowed: boolean;
   /**
@@ -8548,6 +8646,40 @@ export type ListSeatStatusHistoryParams = {
   pageSize?: number;
   /** @maxLength 200 */
   cursor?: string;
+};
+
+export type GetTaxBreakupBody = {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  languageId?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieId: number;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  saleAtUtc?: string;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     */
+  sellingPricePaise: number;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  showAtUtc: string;
 };
 
 export type ListTaxPoliciesParams = {
@@ -29222,6 +29354,258 @@ export const useReplaceMovieMedia = <TError = BadRequestResponse | Unauthenticat
       return useMutation(getReplaceMovieMediaMutationOptions(options), queryClient);
     }
 
+export type getMovieRebatesResponse200 = {
+  data: MovieRebates
+  status: 200
+}
+
+export type getMovieRebatesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getMovieRebatesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getMovieRebatesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getMovieRebatesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getMovieRebatesResponseSuccess = (getMovieRebatesResponse200) & {
+  headers: Headers;
+};
+export type getMovieRebatesResponseError = (getMovieRebatesResponse400 | getMovieRebatesResponse401 | getMovieRebatesResponse403 | getMovieRebatesResponse404) & {
+  headers: Headers;
+};
+
+export type getMovieRebatesResponse = (getMovieRebatesResponseSuccess | getMovieRebatesResponseError)
+
+export const getGetMovieRebatesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/movies/${id}/rebates`
+}
+
+/**
+ * @summary Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read)
+ */
+export const getMovieRebates = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieRebatesResponse> => {
+
+  return apiFetch<getMovieRebatesResponse>(getGetMovieRebatesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieRebatesQueryKey = (id: number,) => {
+    return [
+    `/api/admin/movies/${id}/rebates`
+    ] as const;
+    }
+
+
+export const getGetMovieRebatesQueryOptions = <TData = Awaited<ReturnType<typeof getMovieRebates>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieRebatesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieRebates>>> = ({ signal }) => getMovieRebates(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieRebatesQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieRebates>>>
+export type GetMovieRebatesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read) */
+export function useGetMovieRebates<TData = Awaited<ReturnType<typeof getMovieRebates>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieRebates>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieRebates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read) */
+export function useGetMovieRebates<TData = Awaited<ReturnType<typeof getMovieRebates>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieRebates>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieRebates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read) */
+export function useGetMovieRebates<TData = Awaited<ReturnType<typeof getMovieRebates>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count), with the movie rowVersion (Movies:read) */
+export function useGetMovieRebates<TData = Awaited<ReturnType<typeof getMovieRebates>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieRebates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieRebatesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type replaceMovieRebatesResponse200 = {
+  data: MovieRebates
+  status: 200
+}
+
+export type replaceMovieRebatesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type replaceMovieRebatesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type replaceMovieRebatesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type replaceMovieRebatesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type replaceMovieRebatesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type replaceMovieRebatesResponse422 = {
+  data: ErrorBody
+  status: 422
+}
+
+export type replaceMovieRebatesResponseSuccess = (replaceMovieRebatesResponse200) & {
+  headers: Headers;
+};
+export type replaceMovieRebatesResponseError = (replaceMovieRebatesResponse400 | replaceMovieRebatesResponse401 | replaceMovieRebatesResponse403 | replaceMovieRebatesResponse404 | replaceMovieRebatesResponse409 | replaceMovieRebatesResponse422) & {
+  headers: Headers;
+};
+
+export type replaceMovieRebatesResponse = (replaceMovieRebatesResponseSuccess | replaceMovieRebatesResponseError)
+
+export const getReplaceMovieRebatesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/movies/${id}/rebates`
+}
+
+/**
+ * @summary Replace the movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count); send the movie rowVersion. Refs added by this save must be active (Movies:edit)
+ */
+export const replaceMovieRebates = async (id: number,
+    replaceMovieRebatesBody: ReplaceMovieRebatesBody, options?: Parameters<typeof apiFetch>[1]): Promise<replaceMovieRebatesResponse> => {
+
+  return apiFetch<replaceMovieRebatesResponse>(getReplaceMovieRebatesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(replaceMovieRebatesBody)
+  }
+);}
+
+
+
+
+
+export const getReplaceMovieRebatesMutationKey = () => ['replaceMovieRebates'] as const;
+
+export const getReplaceMovieRebatesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceMovieRebates>>, TError,ReplaceMovieRebatesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceMovieRebates>>, TError,ReplaceMovieRebatesMutationVariables, TContext> => {
+
+const mutationKey = getReplaceMovieRebatesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceMovieRebates>>, ReplaceMovieRebatesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceMovieRebates(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceMovieRebatesMutationResult = NonNullable<Awaited<ReturnType<typeof replaceMovieRebates>>>
+    export type ReplaceMovieRebatesMutationBody = ReplaceMovieRebatesBody
+    export type ReplaceMovieRebatesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ReplaceMovieRebatesMutationVariables = {id: number;data: ReplaceMovieRebatesBody}
+
+    /** @summary Replace the movie tax-free or rebate periods per state; correctPastBookings runs the client's rebate procedure with the save (correctedBookings = its count); send the movie rowVersion. Refs added by this save must be active (Movies:edit) */
+export const useReplaceMovieRebates = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceMovieRebates>>, TError,ReplaceMovieRebatesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceMovieRebates>>,
+        TError,
+        ReplaceMovieRebatesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceMovieRebatesMutationOptions(options), queryClient);
+    }
+
 export type getMovieSalesChannelsResponse200 = {
   data: MovieSalesChannels
   status: 200
@@ -43554,6 +43938,117 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
 
 
 
+
+export type getTaxBreakupResponse200 = {
+  data: TaxBreakup
+  status: 200
+}
+
+export type getTaxBreakupResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getTaxBreakupResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getTaxBreakupResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getTaxBreakupResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getTaxBreakupResponse422 = {
+  data: ErrorBody
+  status: 422
+}
+
+export type getTaxBreakupResponseSuccess = (getTaxBreakupResponse200) & {
+  headers: Headers;
+};
+export type getTaxBreakupResponseError = (getTaxBreakupResponse400 | getTaxBreakupResponse401 | getTaxBreakupResponse403 | getTaxBreakupResponse404 | getTaxBreakupResponse422) & {
+  headers: Headers;
+};
+
+export type getTaxBreakupResponse = (getTaxBreakupResponseSuccess | getTaxBreakupResponseError)
+
+export const getGetTaxBreakupUrl = () => {
+
+
+
+
+  return `/api/admin/tax/breakup`
+}
+
+/**
+ * @summary Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read)
+ */
+export const getTaxBreakup = async (getTaxBreakupBody: GetTaxBreakupBody, options?: Parameters<typeof apiFetch>[1]): Promise<getTaxBreakupResponse> => {
+
+  return apiFetch<getTaxBreakupResponse>(getGetTaxBreakupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(getTaxBreakupBody)
+  }
+);}
+
+
+
+
+
+export const getGetTaxBreakupMutationKey = () => ['getTaxBreakup'] as const;
+
+export const getGetTaxBreakupMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getTaxBreakup>>, TError,GetTaxBreakupMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getTaxBreakup>>, TError,GetTaxBreakupMutationVariables, TContext> => {
+
+const mutationKey = getGetTaxBreakupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getTaxBreakup>>, GetTaxBreakupMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  getTaxBreakup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetTaxBreakupMutationResult = NonNullable<Awaited<ReturnType<typeof getTaxBreakup>>>
+    export type GetTaxBreakupMutationBody = GetTaxBreakupBody
+    export type GetTaxBreakupMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type GetTaxBreakupMutationVariables = {data: GetTaxBreakupBody}
+
+    /** @summary Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read) */
+export const useGetTaxBreakup = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getTaxBreakup>>, TError,GetTaxBreakupMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof getTaxBreakup>>,
+        TError,
+        GetTaxBreakupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGetTaxBreakupMutationOptions(options), queryClient);
+    }
 
 export type listTaxPoliciesResponse200 = {
   data: TaxPolicyPage

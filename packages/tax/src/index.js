@@ -9,6 +9,8 @@
 // component, so the parts always add back up to the selling price exactly.
 const { ROUNDING, assertPaise, mulDiv } = require('@cbp/common/money');
 const constants = require('@cbp/common/constants');
+const { TaxError } = require('./errors');
+const { createTaxProvider, PROVIDERS } = require('./provider');
 
 const SCOPES = constants.TAX_SCOPES;
 const COMPONENT_TYPES = constants.TAX_COMPONENT_TYPES;
@@ -17,16 +19,6 @@ const { LBET_RATE_MODES } = constants;
 const { LBET_METHODS } = constants;
 const DATE_BASIS = constants.TAX_DATE_BASIS;
 const FILM_TYPES = Object.freeze(Object.values(constants.FILM_TYPES));
-
-class TaxError extends Error {
-  /** @param {string} code @param {string} message @param {object} [details] */
-  constructor(code, message, details) {
-    super(message);
-    this.name = 'TaxError';
-    this.code = code;
-    this.details = details;
-  }
-}
 
 // ---- policy data checks (also used before publish) ---------------------------------------------
 
@@ -225,6 +217,8 @@ module.exports = {
   lbetProblems,
   showTaxAmount,
   TaxError,
+  createTaxProvider,
+  PROVIDERS,
   SCOPES,
   COMPONENT_TYPES,
   AMOUNT_BASIS,

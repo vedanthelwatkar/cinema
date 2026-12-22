@@ -818,6 +818,23 @@ function defineModels(sequelize) {
     ...timestamps,
     ...audited,
   });
+  const MovieRebate = tenantTable(
+    'MovieRebate',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      MovieId: { type: INTEGER, allowNull: false },
+      StateId: { type: INTEGER, allowNull: false },
+      BenefitType: { type: STRING(10), allowNull: false },
+      RebateBp: { type: SMALLINT },
+      FromDate: { type: DATEONLY, allowNull: false },
+      ToDate: { type: DATEONLY },
+      NotificationRef: { type: STRING(100) },
+      Remarks: { type: STRING(300) },
+      ...linkOnly,
+    },
+    { updatedAt: false },
+  );
   const MovieSalesChannel = tenantTable(
     'MovieSalesChannel',
     {
@@ -978,6 +995,7 @@ function defineModels(sequelize) {
     MovieShareTerm,
     MovieMedia,
     MovieCertificate,
+    MovieRebate,
     MovieSalesChannel,
     MovieCinemaSetting,
     TaxPolicy,

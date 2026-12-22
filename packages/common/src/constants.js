@@ -212,6 +212,8 @@ const MAX_LAYOUT_SEATS = 1000;
 // FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
 // the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
 const FILM_TYPES = Object.freeze({ REGIONAL: 'REGIONAL', HOLLYWOOD: 'HOLLYWOOD', OTHERS: 'OTHERS' });
+// Film rebates (scope v2 3.5): the whole tax waived, or a rate of it given back.
+const REBATE_BENEFITS = Object.freeze({ TAX_FREE: 'TAX_FREE', TAX_REBATE: 'TAX_REBATE' });
 const CREDIT_TYPES = Object.freeze({
   ACTOR: 'ACTOR',
   DIRECTOR: 'DIRECTOR',
@@ -252,6 +254,7 @@ module.exports = {
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
   FILM_TYPES,
+  REBATE_BENEFITS,
   TAX_SCOPES,
   TAX_POLICY_STATUS,
   TAX_DISPLAY_STATUS,

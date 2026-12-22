@@ -3,7 +3,7 @@
 // movie's rowVersion. Shape rules live here; rules that need the database (refs active,
 // overlapping distributor periods, own-tenant image paths) live in movieTabs.service.js.
 const Joi = require('joi');
-const { CREDIT_TYPES, MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
+const { CREDIT_TYPES, MOVIE_MEDIA_TYPES, REBATE_BENEFITS } = require('@cbp/common/constants');
 const f = require('../masters/fields');
 
 const params = { id: f.id().required() };
@@ -187,6 +187,37 @@ const certificate = {
   download: { params },
 };
 
+// Rebates (D76, D86): one state and period per row. correctPastBookings has no default: the
+// question is asked on every save and an unanswered one is a 400.
+const rebateItem = Joi.object({
+  stateId: f.id().required(),
+  benefitType: Joi.string()
+    .valid(...Object.values(REBATE_BENEFITS))
+    .required(),
+  rebateBp: Joi.when('benefitType', {
+    is: REBATE_BENEFITS.TAX_REBATE,
+    then: Joi.number().integer().min(1).max(10000).required(),
+    otherwise: Joi.valid(null).default(null),
+  }),
+  fromDate: f.isoDate().required(),
+  toDate: f.isoDate().allow(null).default(null),
+  notificationRef: f.name(100).allow(null).empty('').default(null),
+  remarks: f.text(300).allow(null).empty('').default(null),
+})
+  .custom((v, h) => (v.toDate && v.toDate < v.fromDate ? h.error('date.order') : v), 'period order')
+  .messages({ 'date.order': '"toDate" must be on or after "fromDate"' });
+const rebates = {
+  get: { params },
+  put: {
+    params,
+    body: {
+      rowVersion: f.rowVersion(),
+      items: list(rebateItem, 200),
+      correctPastBookings: Joi.boolean().strict().required(),
+    },
+  },
+};
+
 module.exports = {
   classification,
   credits,
@@ -195,5 +226,6 @@ module.exports = {
   salesChannels,
   cinemaIntervals,
   certificate,
+  rebates,
   MAX_STILLS,
 };
