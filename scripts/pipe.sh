@@ -24,7 +24,7 @@ else
   echo "Git hooks are not enabled (run npm install: its prepare script enables them); hygiene and files checks will fail."
 fi
 
-git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }
+timeout 60 git fetch -q --no-tags origin master || { echo "Could not fetch origin/master"; exit 1; }
 BASE=origin/master
 BRANCH="$(git branch --show-current)"
 GENERATED=(openapi apps/admin/src/api/generated apps/web/src/api/generated)
