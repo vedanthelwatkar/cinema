@@ -977,7 +977,7 @@ Table dbo.MovieRebate {
   TenantId "int" [not null]
   MovieId "int" [not null]
   StateId "int" [not null]
-  BenefitType "varchar(10)" [not null]
+  BenefitType "varchar(20)" [not null]
   RebateBp "smallint" [null]
   FromDate "date" [not null]
   ToDate "date" [null]
