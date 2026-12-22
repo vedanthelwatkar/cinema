@@ -172,6 +172,69 @@ describe('POST /api/admin/auth/login', () => {
     expect((await from(PASSWORD)).status).toBe(200);
   });
 
+  test('F4: a burst of 60 parallel wrong logins from one IP does not lock the account', async () => {
+    // The account-wide counter modelled in memory, as in system.beginLoginAttempt (threshold 50).
+    let failures = 0;
+    system.findStaffForLogin.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5)); // every request is past the gate before any answers
+      return userRow();
+    });
+    system.beginLoginAttempt.mockImplementation(async () => {
+      failures += 1;
+      return failures > 50
+        ? { allowed: false, lockedNow: failures === 51, repeated: false }
+        : { allowed: true, lockedNow: false, repeated: false };
+    });
+    const burst = await Promise.all(
+      Array.from({ length: 60 }, () =>
+        request(app)
+          .post('/api/admin/auth/login')
+          .set('X-Forwarded-For', '10.0.3.1')
+          .send({ email: 'admin@a.test', password: 'not the password' }),
+      ),
+    );
+    expect(burst.every((r) => r.status === 401)).toBe(true);
+    // At most the free attempts reached the account counter (the rest were throttled or over
+    // the in-flight cap), far below the lock.
+    expect(failures).toBeLessThanOrEqual(5);
+    const real = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.3.2')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(real.status).toBe(200);
+  });
+
+  test('F4: at most 4 logins at once per account and IP; the rest look like any refusal', async () => {
+    let running = 0;
+    let peak = 0;
+    system.findStaffForLogin.mockImplementation(async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 20));
+      running -= 1;
+      return userRow();
+    });
+    const res = await Promise.all(
+      Array.from({ length: 4 + 3 }, () =>
+        request(app)
+          .post('/api/admin/auth/login')
+          .set('X-Forwarded-For', '10.0.4.1')
+          .send({ email: 'admin@a.test', password: PASSWORD }),
+      ),
+    );
+    // Those over the cap never reach the account (no DB attempt) and get the same 401.
+    expect(system.beginLoginAttempt.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(res.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
+    for (const r of res.filter((x) => x.status !== 200))
+      expect([r.status, r.body.error.code]).toEqual([401, 'UNAUTHENTICATED']);
+    // After they finish, the slots are free again: the right password logs in.
+    const again = await request(app)
+      .post('/api/admin/auth/login')
+      .set('X-Forwarded-For', '10.0.4.1')
+      .send({ email: 'admin@a.test', password: PASSWORD });
+    expect(again.status).toBe(200);
+  });
+
   test('a busy hash pool still costs the IP a throttle failure (adversarial review)', async () => {
     system.findStaffForLogin.mockResolvedValue(userRow());
     const pool = require('@cbp/common/auth/hashPool');

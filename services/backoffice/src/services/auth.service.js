@@ -69,9 +69,19 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   }
 
   async function login({ email, password }, meta) {
-    // A2.2: one IP gets a few free failures per account, then a doubling delay (in memory).
+    // A2.2 / F4: one IP gets a few free attempts per account, then a doubling delay (in memory).
+    // `begin` counts this attempt as a failure now, before the first await, so parallel attempts
+    // see each other; at most a few run at once per (account, IP). Success clears the count.
     const throttleKey = throttle.keyOf(email, meta.ip);
-    const gate = throttle.check(throttleKey);
+    const gate = throttle.begin(throttleKey);
+    try {
+      return await attemptLogin({ email, password }, meta, throttleKey, gate);
+    } finally {
+      gate.release();
+    }
+  }
+
+  async function attemptLogin({ email, password }, meta, throttleKey, gate) {
     const user = await system.findStaffForLogin(email);
     // A9: the attempt is counted before the password is checked (unknown accounts run the same
     // kind of transaction, A2.10). A throttled IP doesn't count against the account.
@@ -85,15 +95,9 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     // (refused by verifyPassword) take as long as wrong passwords.
     const usable = user && gate.allowed && attempt.allowed;
     const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
-    let verified;
-    try {
-      verified = await verifyPassword(password, hash, env.BCRYPT_COST);
-    } catch (err) {
-      // e.g. 503 SERVICE_BUSY from a full hash pool: the attempt was counted, so it costs this
-      // IP a throttle failure too (otherwise a busy pool makes counted attempts free).
-      if (gate.allowed) throttle.fail(throttleKey);
-      throw err;
-    }
+    // A 503 SERVICE_BUSY from a full hash pool still costs the attempt: `begin` counted it, so a
+    // busy pool doesn't make guesses free.
+    const verified = await verifyPassword(password, hash, env.BCRYPT_COST);
     const ok = verified && usable;
     const audit = (action, details) =>
       system.recordAuthAudit({
@@ -105,9 +109,8 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
         requestId: meta.requestId,
       });
     const refuse = async (reason) => {
-      // A retry while throttled isn't another failure: it would double the wait for everyone
-      // behind the same address (adversarial review).
-      if (reason !== 'throttled') throttle.fail(throttleKey);
+      // Already counted by `begin`; a throttled retry was not counted (it would double the wait
+      // for everyone behind the same address).
       await audit('LOGIN_FAILED', { reason });
       throw new UnauthenticatedError(INVALID_LOGIN);
     };

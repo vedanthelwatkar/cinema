@@ -1,16 +1,22 @@
 'use strict';
-// A2.2 / A9: per (account, IP) progressive delay, in memory (D8: no Redis; per process).
-// The first FREE_FAILURES failures from one IP for one account cost nothing; after that each
-// attempt must wait 1 s, 2 s, 4 s … (at most MAX_DELAY) after the previous failure. One IP can
-// therefore make only ~15 guesses per 15 minutes at an account: far below the account-wide
-// lock (LOCKOUT_THRESHOLD in @cbp/db/system), so a single attacker can't keep a real user
-// locked out, while a distributed attack still hits the account lock.
+// A2.2 / A9 / F4: per (account, IP) progressive delay, in memory (D8: no Redis; per process).
+// The first FREE_FAILURES attempts from one IP for one account cost nothing; after that each
+// attempt must wait 1 s, 2 s, 4 s … (at most MAX_DELAY) after the previous one. An attempt is
+// counted as a failure the moment it starts (`begin`, synchronously, before the login does any
+// await) and the count is cleared when it succeeds; at most MAX_IN_FLIGHT logins per (account,
+// IP) run at once. So a burst sent at the same instant gets no more through than a slow stream:
+// one IP can make ~15 counted guesses per 15 minutes at an account, far below the account-wide
+// lock (LOCKOUT_THRESHOLD in @cbp/db/system), and a single attacker can't keep a real user locked
+// out, while a distributed attack still hits the account lock. (F4: before, the failure was only
+// recorded after the password check, so 60 parallel guesses all passed the check and locked the
+// account.)
 const { createHash } = require('node:crypto');
 const { ipKeyGenerator } = require('express-rate-limit');
 
 const FREE_FAILURES = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_DELAY_MS = 15 * 60 * 1000;
+const MAX_IN_FLIGHT = 4;
 
 /**
  * @param {object} [opts]
@@ -20,6 +26,8 @@ const MAX_DELAY_MS = 15 * 60 * 1000;
 function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
   /** key → { failures, first, last } */
   const entries = new Map();
+  /** key → logins from this (account, IP) still running (bounded by MAX_IN_FLIGHT each) */
+  const inFlight = new Map();
 
   // An IPv6 client is keyed by its /56 like the rate limiters (ipKeyGenerator): rotating
   // addresses inside one allocation doesn't buy fresh free failures.
@@ -58,7 +66,43 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
     entries.delete(key);
   }
 
-  return { keyOf, check, fail, succeed, size: () => entries.size };
+  /**
+   * Start a login attempt. Synchronous on purpose: call it before the first await. When allowed,
+   * the attempt is already counted as a failure; call `succeed(key)` if it logs in, and always
+   * `release()` when it ends (finally). A refused attempt (throttled, or too many at once) counts
+   * nothing, so retrying while throttled doesn't lengthen the wait.
+   * @returns {{ allowed: boolean, retryAfterMs: number, release: () => void }}
+   */
+  function begin(key) {
+    const gate = check(key);
+    const running = inFlight.get(key) || 0;
+    if (!gate.allowed || running >= MAX_IN_FLIGHT)
+      return { allowed: false, retryAfterMs: gate.retryAfterMs || 1000, release: () => {} };
+    fail(key);
+    inFlight.set(key, running + 1);
+    let released = false;
+    return {
+      allowed: true,
+      retryAfterMs: 0,
+      release() {
+        if (released) return;
+        released = true;
+        const n = (inFlight.get(key) || 1) - 1;
+        if (n > 0) inFlight.set(key, n);
+        else inFlight.delete(key);
+      },
+    };
+  }
+
+  return {
+    keyOf,
+    begin,
+    check,
+    fail,
+    succeed,
+    size: () => entries.size,
+    inFlight: (key) => inFlight.get(key) || 0,
+  };
 }
 
-module.exports = { createLoginThrottle, FREE_FAILURES, MAX_DELAY_MS };
+module.exports = { createLoginThrottle, FREE_FAILURES, MAX_DELAY_MS, MAX_IN_FLIGHT };
