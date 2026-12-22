@@ -5,6 +5,7 @@
 // wall-clock "HH:MM"; closesAt ≤ opensAt means the cinema closes after midnight.
 const { withTenant, getModels } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 /** TIME comes back from tedious as a Date on 1970-01-01 UTC (or a string): → "HH:MM". */
 function hhmm(v) {
@@ -35,7 +36,7 @@ function createCinemaHours(master) {
       const cinema = await master.findById(ctx, cinemaId, ['Id', 'RowVersion']);
       return {
         items: await load(ctx, cinemaId),
-        rowVersion: Buffer.from(cinema.RowVersion).toString('base64'),
+        rowVersion: rowVersionB64(cinema),
       };
     });
   }

@@ -22,6 +22,22 @@ const effective = {
   effectiveTo: { column: 'EffectiveTo', schema: f.isoDate(), type: 'date' },
 };
 
+/** A city can't be added to (or moved into) a state closed to new cities (allowNewCityCreation). */
+async function cityRules(ctx, input, { op, existing }) {
+  effectiveRange(ctx, input);
+  if ((op !== 'create' && op !== 'update') || (existing && existing.StateId === input.stateId)) return;
+  // Here, not at the top: reading the master definitions must not load the database package.
+  const { getModels } = require('@cbp/db');
+  const state = await getModels().State.findOne({
+    where: { Id: input.stateId },
+    attributes: ['Id', 'AllowNewCityCreation'],
+  });
+  if (state && state.AllowNewCityCreation === false)
+    throw new ValidationError('Request validation failed.', [
+      { path: 'body.stateId', message: 'does not accept new cities', type: 'ref.closed' },
+    ]);
+}
+
 /** effectiveTo ≥ effectiveFrom (mirrors CK_<T>_EffectiveRange, but as a 400 on the field). */
 function effectiveRange(ctx, input) {
   if (input.effectiveFrom && input.effectiveTo && input.effectiveTo < input.effectiveFrom)
@@ -267,7 +283,7 @@ const GLOBAL_MASTERS = [
       ...effective,
     },
     unique: { UQ_City_StateId_Name: 'name' },
-    beforeWrite: effectiveRange,
+    beforeWrite: cityRules,
   }),
   defineMaster({
     key: 'genres',

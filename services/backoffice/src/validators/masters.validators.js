@@ -44,7 +44,7 @@ const companyTabs = {
   contacts: tab(
     {
       name: f.name(150).required(),
-      designation: f.text(100),
+      designation: f.text(100).allow(null),
       email: f.email().allow(null),
       phone: f.phone().allow(null),
       mobile: f.phone().allow(null),

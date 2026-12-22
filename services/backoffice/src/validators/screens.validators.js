@@ -65,6 +65,7 @@ const layouts = {
     },
   },
   publish: { params: screenParam, body: { rowVersion: f.rowVersion(), effectiveFrom: f.isoDate() } },
+  unschedule: { params: layoutParam, body: { rowVersion: f.rowVersion() } },
   discard: { params: screenParam, query: { rowVersion: f.rowVersion() } },
 };
 
@@ -93,6 +94,10 @@ const blocks = {
     },
   },
   release: { params: { id: f.id().required(), blockId: bigId().required() } },
+  releaseMany: {
+    params: screenParam,
+    body: { blockIds: Joi.array().items(bigId()).min(1).max(MAX_LAYOUT_SEATS).unique().required() },
+  },
   history: {
     params: { id: f.id().required(), seatId: bigId().required() },
     query: cursorQuery(), // A49: newest first, keyset (no OFFSET)

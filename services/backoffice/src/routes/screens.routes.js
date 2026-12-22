@@ -83,11 +83,24 @@ function subTable({ layouts, blocks, settings }) {
         schema: v.layouts.publish,
         operationId: 'publishScreenLayoutDraft',
         summary:
-          'Publish the draft: it becomes the current version (immutable), effective from effectiveFrom (cinema business date, default today, after the previous version’s start; the previous version ends the day before), and sets the screen capacity; send the draft rowVersion',
+          'Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion',
         response: 'ScreenLayoutDetail',
         conflict:
-          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: an active seat block is on a seat the new version drops)',
+          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: a seat block of an older version runs into the new version’s time)',
         handler: (req) => layouts.publish(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'post',
+        path: '/:id/layouts/:layoutId/unschedule',
+        perm: [S, edit],
+        schema: v.layouts.unschedule,
+        operationId: 'unscheduleScreenLayout',
+        summary:
+          'Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion',
+        response: 'ScreenLayoutDetail',
+        conflict:
+          'STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SEATS_USED: a seat of it was blocked)',
+        handler: (req) => layouts.unschedule(req.ctx, req.params.id, req.params.layoutId, req.body),
       },
       {
         method: 'delete',
@@ -119,10 +132,21 @@ function subTable({ layouts, blocks, settings }) {
         schema: v.blocks.create,
         operationId: 'createSeatBlocks',
         summary:
-          'Block seats of the current layout (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released. Writes seat status history. 409 OVERLAP lists the seats already blocked',
+          'Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked',
         response: 'SeatBlockList',
         conflict: 'CONFLICT (NO_LAYOUT or OVERLAP)',
         handler: (req) => blocks.create(req.ctx, req.params.id, req.body),
+      },
+      {
+        method: 'post',
+        path: '/:id/seat-blocks/release',
+        perm: [S, edit],
+        schema: v.blocks.releaseMany,
+        operationId: 'releaseSeatBlocks',
+        summary: 'Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history',
+        response: 'SeatBlocksReleased',
+        conflict: 'CONFLICT (RELEASED: details.blockIds were already released or have ended)',
+        handler: (req) => blocks.releaseMany(req.ctx, req.params.id, req.body),
       },
       {
         method: 'post',
@@ -193,7 +217,7 @@ const layoutProps = {
   screenId: int,
   version: int,
   status: { type: 'string', enum: ['DRAFT', 'PUBLISHED'] },
-  isCurrent: { type: 'boolean' },
+  isCurrent: { type: 'boolean', description: 'the latest published version; it may start in the future' },
   grid: obj({ rows: int, cols: int }),
   seatCount: int,
   publishedAtUtc: ndt,
@@ -243,11 +267,14 @@ const SCHEMAS = {
   SeatBlock: obj(blockProps),
   SeatBlockList: obj({ items: { type: 'array', items: { $ref: '#/components/schemas/SeatBlock' } } }),
   SeatBlockPage: pageOf('SeatBlock'),
+  SeatBlocksReleased: obj({ released: int }),
   SeatStatusHistory: obj({
     id: int,
     seatId: int,
     seatLabel: str,
     seatBlockId: nint,
+    blockFromUtc: { ...ndt, description: 'the period of that block' },
+    blockToUtc: { ...ndt, description: 'null = open-ended, or no block' },
     oldStatus: str,
     newStatus: str,
     reason: { type: 'string', nullable: true },
@@ -267,9 +294,10 @@ function mountScreens(app, { authenticate, tenantContext }) {
   const service = createMasterService(SCREEN);
   const readGuard = [authenticate, tenantContext, authorize(SCREEN.module, read)];
   const editGuard = [authenticate, tenantContext, authorize(SCREEN.module, edit)];
+  const layouts = createScreenLayouts(service);
   subTable({
-    layouts: createScreenLayouts(service),
-    blocks: createSeatBlocks(service),
+    layouts,
+    blocks: createSeatBlocks(service, layouts),
     settings: createScreenSettings(service),
   }).mount(app, { authenticate, tenantContext });
   app.use(BASE, createMasterRouter({ service, readGuard, editGuard }));

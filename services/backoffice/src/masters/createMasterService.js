@@ -30,12 +30,15 @@ const {
 } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
-const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
+const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 
 function rowVersionOf(row) {
   const r = typeof row.get === 'function' ? row.get({ plain: true }) : row;
   return r.RowVersion ? Buffer.from(r.RowVersion) : null;
 }
+
+/** The rowVersion the API returns. */
+const rowVersionB64 = (row) => rowVersionOf(row).toString('base64');
 
 /** A write refused by a foreign key the config names (547; Sequelize's mssql parser doesn't
  * recognise every variant, e.g. an UPDATE that breaks a REFERENCE constraint). */
@@ -197,6 +200,7 @@ function createMasterService(config) {
           UpdatedBy: ctx.userId,
         };
         const created = await model().create(values, { fields: Object.keys(values) });
+        await assertStillStored(newFileRefs(input, null));
         const dto = config.toDto(await findById(ctx, created.Id));
         await audit(ctx, {
           action: auditAction('CREATED'),
@@ -241,6 +245,7 @@ function createMasterService(config) {
         await checkRefs(ctx, input, existing);
         if (config.beforeWrite) await config.beforeWrite(ctx, input, { op: 'update', existing });
         await casUpdate(ctx, id, rowVersion, config.toColumns(input));
+        await assertStillStored(newFileRefs(input, existing));
         await dropReplacedFiles(ctx, input, existing);
         if (config.lockedChecks) await config.lockedChecks(ctx, input, { op: 'update', existing });
         const before = config.toDto(existingRow);
@@ -337,10 +342,10 @@ function createMasterService(config) {
       await findById(ctx, id, ['Id']);
       throw staleWrite();
     }
-    return rowVersionOf(rows[0]).toString('base64');
+    return rowVersionB64(rows[0]);
   }
 
   return { config, list, get, create, update, setActive, touch, findById, baseWhere, read, write };
 }
 
-module.exports = { createMasterService, duplicateError, foreignKeyError, rowVersionOf };
+module.exports = { createMasterService, duplicateError, foreignKeyError, rowVersionOf, rowVersionB64 };

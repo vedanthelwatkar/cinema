@@ -164,3 +164,63 @@ test('blocks write history; tenant B sees neither layouts nor blocks', async () 
   expect(p1.body.items).toHaveLength(1);
   expect(p1.body.nextCursor).toBeNull(); // one history row for this seat
 });
+
+test('D87: a scheduled version and today’s: block both, release many, take the scheduled one back', async () => {
+  const S = `/api/admin/screens/${screen.id}`;
+  const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const at = (n) => new Date(Date.now() + n * 864e5).toISOString();
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  const items = (await as(A.auth, request(app).get(`${S}/seat-blocks?active=true`))).body.items;
+  const all = await post('/seat-blocks/release', { blockIds: items.map((b) => b.id) });
+  expect(all.body).toEqual({ released: 3 });
+  const twice = await post('/seat-blocks/release', { blockIds: [items[0].id] });
+  expect(twice.body.error.details).toEqual({ reason: 'RELEASED', blockIds: [items[0].id] });
+  const hist = await as(A.auth, request(app).get(`${S}/seats/${items[0].seatId}/history`));
+  expect(hist.body.items.map((h) => h.newStatus)).toEqual(['AVAILABLE', 'BLOCKED']);
+
+  const versions = await as(A.auth, request(app).get(`${S}/layouts`));
+  const now = versions.body.items.find((l) => l.isCurrent);
+  const today = (await as(A.auth, request(app).get(`${S}/layouts/${now.id}`))).body;
+  const seatId = today.seats[0].id;
+  // ends before the new version starts: it doesn't stop the publish
+  const short = await post('/seat-blocks', {
+    seatIds: [seatId],
+    reason: 'HOUSE',
+    fromUtc: at(0),
+    toUtc: at(5),
+  });
+  expect(short.status).toBe(201);
+  const d = await draft({ rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(20) });
+  const next = await post('/layouts/draft/publish', {
+    rowVersion: d.body.rowVersion,
+    effectiveFrom: date(10),
+  });
+  expect(next.status).toBe(200);
+  const open = await post('/seat-blocks', {
+    seatIds: [today.seats[1].id],
+    reason: 'BROKEN',
+    fromUtc: at(1),
+    toUtc: null,
+  });
+  expect(open.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
+
+  const back = await post(`/layouts/${next.body.id}/unschedule`, { rowVersion: next.body.rowVersion });
+  expect(back.body).toMatchObject({ status: 'DRAFT', effectiveFrom: null });
+  expect(back.body.seats).toHaveLength(20);
+  expect((await as(A.auth, request(app).get(S))).body.capacity).toBe(40);
+
+  // Again, and now a seat of it is blocked: part of the history, so it can't be taken back.
+  const again = await post('/layouts/draft/publish', {
+    rowVersion: back.body.rowVersion,
+    effectiveFrom: date(10),
+  });
+  const used = await post('/seat-blocks', {
+    seatIds: [again.body.seats[0].id],
+    reason: 'BROKEN',
+    fromUtc: at(11),
+    toUtc: null,
+  });
+  expect(used.status).toBe(201);
+  const refused = await post(`/layouts/${again.body.id}/unschedule`, { rowVersion: again.body.rowVersion });
+  expect(refused.body.error.details).toEqual({ reason: 'SEATS_USED' });
+});

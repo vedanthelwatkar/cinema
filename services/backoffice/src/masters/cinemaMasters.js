@@ -37,6 +37,14 @@ async function cinemaRules(ctx, input, { op, existing }) {
   const models = getModels();
 
   await assertCityInState(ctx, input, 'cityId', 'stateId');
+  if (!existing || existing.CityId !== input.cityId) {
+    const city = await models.City.findOne({
+      where: { Id: input.cityId },
+      attributes: ['Id', 'AllowNewCinemaCreation'],
+    });
+    if (city && city.AllowNewCinemaCreation === false)
+      throw fieldError('body.cityId', 'does not accept new cinemas', 'ref.closed');
+  }
 
   // Brand and company are read with LOCK.HOLD even when unchanged: their locked checks (brand
   // moving company, company PAN change) run after their CAS and must see this cinema.
@@ -50,25 +58,20 @@ async function cinemaRules(ctx, input, { op, existing }) {
   }
 
   if (input.gstinOverride) {
-    if (!india.isGstin(input.gstinOverride))
-      throw fieldError('body.gstinOverride', 'check digit does not match', 'gstin.checksum');
     const state = await models.State.findOne({
       where: { Id: input.stateId },
       attributes: ['Id', 'GstStateCode'],
     });
-    if (!state || !state.GstStateCode || india.gstinStateCode(input.gstinOverride) !== state.GstStateCode)
-      throw fieldError(
-        'body.gstinOverride',
-        `must start with the cinema state's GST code (${(state && state.GstStateCode) || 'none set'})`,
-        'gstin.state',
-      );
     const company = await models.Company.findOne({
       where: withTenant(ctx, { Id: input.companyId }),
       attributes: ['Id', 'Pan'],
       ...LOCK.HOLD,
     });
-    if (!company || india.gstinPan(input.gstinOverride) !== company.Pan)
-      throw fieldError('body.gstinOverride', "must contain the operating company's PAN", 'gstin.pan');
+    const problem = india.gstinProblem(input.gstinOverride, {
+      state: state || {},
+      pan: company ? company.Pan : null,
+    });
+    if (problem) throw fieldError('body.gstinOverride', problem.message, problem.type);
   }
 
   if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)

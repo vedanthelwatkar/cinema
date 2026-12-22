@@ -25,7 +25,7 @@ jest.mock('@cbp/db', () =>
       ],
     },
     MovieShareTerm: {},
-    MovieMedia: { UQ_MovieMedia_TenantId_FilePath: ['TenantId', 'FilePath'] },
+    MovieMedia: { UQ_MovieMedia_TenantId_MovieId_FilePath: ['TenantId', 'MovieId', 'FilePath'] },
     MovieSalesChannel: {},
     MovieCinemaSetting: {},
     MovieCertificate: {
@@ -640,6 +640,34 @@ describe('movie tabs', () => {
     expect(second.status).toBe(200);
     expect(files('01').map(exists)).toEqual([false, false, false]);
     expect(files('02').map(exists)).toEqual([true, true, true]);
+  });
+
+  test('D87: a poster another film also uses stays on disk when one film drops it', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const shared = `10/movie-poster/${'d'.repeat(32)}-md.webp`;
+    plantUpload(env, shared);
+    const items = [{ mediaType: 'POSTER', filePath: shared }];
+    const a = await movie();
+    const b = await movie(ADMIN_A, { code: 'SHARED2', title: 'Second' });
+    const one = await put(ADMIN_A, a.id, 'media', { rowVersion: a.rowVersion, items });
+    const two = await put(ADMIN_A, b.id, 'media', { rowVersion: b.rowVersion, items });
+    expect([one.status, two.status]).toEqual([200, 200]);
+    const onDisk = () => fs.existsSync(path.join(env.UPLOAD_ROOT, ...shared.split('/')));
+    await put(ADMIN_A, a.id, 'media', { rowVersion: one.body.rowVersion, items: [] });
+    expect(onDisk()).toBe(true);
+    await put(ADMIN_A, b.id, 'media', { rowVersion: two.body.rowVersion, items: [] });
+    expect(onDisk()).toBe(false);
+  });
+
+  test('D87: a tab is read with the movie version first, so a save in between can only make it stale', async () => {
+    const m = await movie();
+    for (const tab of ['classification', 'credits', 'distributors', 'sales-channels', 'cinema-intervals']) {
+      db.__log.length = 0;
+      expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}/${tab}`))).status).toBe(200);
+      expect(db.__log[0]).toMatchObject({ model: 'Movie', op: 'findOne' });
+      expect(db.__log.filter((l) => l.model === 'Movie')).toHaveLength(1);
+    }
   });
 
   test('media: own-tenant images of the right entity; one poster, one banner; https trailer', async () => {

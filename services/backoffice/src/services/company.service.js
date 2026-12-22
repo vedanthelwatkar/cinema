@@ -8,14 +8,14 @@
 // through the authenticated, tenant-checked download route. Files dropped from the list are
 // deleted after the commit; a failed delete only logs (orphans: D33).
 const fs = require('fs/promises');
-const { invalid, ConflictError, NotFoundError, CODES } = require('@cbp/common/errors');
+const { invalid, NotFoundError } = require('@cbp/common/errors');
 const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
-const { dropUnreferencedAfterCommit } = require('../files');
+const { assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const india = require('@cbp/common/india');
 
-const b64 = (row) => Buffer.from(row.RowVersion).toString('base64');
+const { duplicateError, rowVersionB64 } = require('../masters/createMasterService');
 
 const TABS = {
   gst: {
@@ -106,7 +106,7 @@ function createCompanyService(master, { uploadRoot }) {
   async function get(ctx, tab, companyId) {
     return master.read(ctx, async () => {
       const company = await master.findById(ctx, companyId, ['Id', 'RowVersion']);
-      return { items: await load(ctx, tab, companyId), rowVersion: b64(company) };
+      return { items: await load(ctx, tab, companyId), rowVersion: rowVersionB64(company) };
     });
   }
 
@@ -144,24 +144,8 @@ function createCompanyService(master, { uploadRoot }) {
         });
         return;
       }
-      if (!india.isGstin(i.gstin))
-        errors.push({
-          path: `body.items.${n}.gstin`,
-          message: 'check digit does not match',
-          type: 'gstin.checksum',
-        });
-      else if (!state.GstStateCode || india.gstinStateCode(i.gstin) !== state.GstStateCode)
-        errors.push({
-          path: `body.items.${n}.gstin`,
-          message: `must start with the state's GST code (${state.GstStateCode || 'none set'})`,
-          type: 'gstin.state',
-        });
-      else if (india.gstinPan(i.gstin) !== company.Pan)
-        errors.push({
-          path: `body.items.${n}.gstin`,
-          message: "must contain the company's PAN",
-          type: 'gstin.pan',
-        });
+      const problem = india.gstinProblem(i.gstin, { state, pan: company.Pan });
+      if (problem) errors.push({ path: `body.items.${n}.gstin`, ...problem });
     });
     if (errors.length) throw invalid(errors);
     if (!items.length) return;
@@ -293,13 +277,16 @@ function createCompanyService(master, { uploadRoot }) {
             })),
           );
       } catch (err) {
-        if (err instanceof UniqueConstraintError) {
-          const text = String((err.parent && err.parent.message) || err.message || '');
-          const hit = Object.keys(t.unique).find((name) => text.includes(name));
-          const field = hit ? t.unique[hit] : 'unknown';
-          throw new ConflictError(CODES.DUPLICATE, `This ${field} is already in use.`, { field });
-        }
+        if (err instanceof UniqueConstraintError) throw duplicateError(t, err);
         throw err;
+      }
+      if (tab === 'documents') {
+        const known = new Set(before.map((d) => d.filePath));
+        await assertStillStored(
+          items
+            .map((i, n) => ({ path: `body.items.${n}.filePath`, rel: i.filePath }))
+            .filter((r) => !known.has(r.rel)),
+        );
       }
       const after = await load(ctx, tab, companyId);
       if (tab === 'documents') {

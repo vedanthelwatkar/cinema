@@ -5,6 +5,7 @@
 //   /api/admin/platform/masters/<key>  global masters, platform admins only (Bypass, audited)
 const { validate } = require('@cbp/common/validate');
 const { authorize, requirePlatformAdmin } = require('@cbp/common/auth/middleware');
+const { uploadLimiter } = require('@cbp/common/rateLimiters');
 const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { filmTerritoryStates, companyTabs, documentDownload } = require('../validators/masters.validators');
 const { createMasterService } = require('../masters/createMasterService');
@@ -45,12 +46,13 @@ function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
 }
 
 /** Mounts every tenant master router on `app` under /api/admin/masters. Returns the services. */
-function mountTenantMasters(app, { authenticate, tenantContext, env }) {
+function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {} }) {
   const services = {};
   for (const config of [...TENANT_MASTERS, COMPANY, BRAND, DISTRIBUTOR, PERSON]) {
     const service = createMasterService(config);
     services[config.key] = service;
-    const readGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.read)];
+    const readers = [config.module, ...(config.readableWith || [])];
+    const readGuard = [authenticate, tenantContext, authorize.any(readers, ACTIONS.read)];
     const editGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.edit)];
     let extend;
     if (config.key === 'film-territories') {
@@ -86,6 +88,7 @@ function mountTenantMasters(app, { authenticate, tenantContext, env }) {
         router.put(
           '/:id/icon',
           ...editGuard,
+          uploadLimiter(limits.upload),
           validate(seatCategoryIcon),
           uploadMiddleware(1),
           async (req, res) => {

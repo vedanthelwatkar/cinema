@@ -108,6 +108,27 @@ const content = (body) => {
   return rest;
 };
 
+test('D87: staff limited to some cinemas read tax policies but change none (they apply to every cinema)', async () => {
+  const made = await as(ADMIN_A, request(app).post(`${BASE}/policies`)).send(india());
+  expect(made.status).toBe(201);
+  const { id, rowVersion } = made.body;
+  const editable = content(india());
+  await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+    expect((await as(ADMIN_A, request(app).get(`${BASE}/policies/${id}`))).status).toBe(200);
+    const tries = [
+      request(app).post(`${BASE}/policies`).send(india()),
+      request(app)
+        .put(`${BASE}/policies/${id}`)
+        .send({ ...editable, rowVersion }),
+      request(app).post(`${BASE}/policies/${id}/copy`).send({}),
+      request(app).post(`${BASE}/policies/${id}/publish`).send({ rowVersion }),
+      request(app).delete(`${BASE}/policies/${id}`).query({ rowVersion }),
+    ];
+    for (const t of tries) expect((await as(ADMIN_A, t)).status).toBe(403);
+  });
+  expect(M.TaxPolicy.rows).toHaveLength(1);
+});
+
 describe('tax policies', () => {
   test('the spec GST table (₹105.01–₹117.99 undecided) is a valid draft but cannot be published (Q3)', async () => {
     const d = await create(ADMIN_A, india());

@@ -9,6 +9,8 @@ const { withTenant, getModels, Op, withDeadlockRetry } = require('@cbp/db');
 const { invalid, ForbiddenError, UnprocessableError, CODES } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { overlapDetails } = require('./periods');
+const { addedInactive } = require('./addedRefs');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 /**
  * @param {ReturnType<import('../masters/createMasterService').createMasterService>} movies
@@ -54,33 +56,21 @@ function createMovieRebates(movies, { procedures }) {
         items: await load(ctx, movieId),
         correctionAvailable: procedures.hasRebate && mayCorrect(ctx),
         correctedBookings: null,
-        rowVersion: Buffer.from(movie.RowVersion).toString('base64'),
+        rowVersion: rowVersionB64(movie),
       };
     });
   }
 
   /** States added by this save must be active; ones already on the movie may stay (as other tabs). */
-  async function stateDetails(items, before) {
-    const had = new Set(before.map((r) => r.stateId));
-    const added = [...new Set(items.map((i) => i.stateId).filter((id) => !had.has(id)))];
-    if (!added.length) return [];
-    const rows = await m().State.findAll({
-      where: { Id: { [Op.in]: added }, IsActive: true },
-      attributes: ['Id'],
-    });
-    const ok = new Set([...had, ...rows.map((r) => r.Id)]);
-    return items.flatMap((it, i) =>
-      ok.has(it.stateId)
-        ? []
-        : [
-            {
-              path: `body.items.${i}.stateId`,
-              message: 'does not exist or is inactive',
-              type: 'ref.invalid',
-            },
-          ],
+  const stateDetails = (ctx, items, before) =>
+    addedInactive(
+      ctx,
+      'State',
+      items,
+      'stateId',
+      before.map((r) => r.stateId),
+      (i) => `body.items.${i}.stateId`,
     );
-  }
 
   // A deadlock victim (the procedure may touch many bookings) is rolled back whole and retried.
   function replaceRebates(ctx, movieId, { rowVersion, items, correctPastBookings }) {
@@ -100,7 +90,7 @@ function createMovieRebates(movies, { procedures }) {
         const before = await load(ctx, movieId);
         const details = [
           ...overlapDetails(items, 'stateId', 'state'),
-          ...(await stateDetails(items, before)),
+          ...(await stateDetails(ctx, items, before)),
         ];
         if (details.length) throw invalid(details);
         await m().MovieRebate.destroy({ where: withTenant(ctx, { MovieId: movieId }) });

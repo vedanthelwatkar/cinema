@@ -8,14 +8,15 @@
 // check refs with one batched query per ref type, then replace the rows. Refs added by this save
 // must be active; tenant refs are read WITH HOLDLOCK so they can't be deactivated under us
 // (D40); refs already on the movie stay even if since deactivated (like screen formats).
-const { withTenant, getModels, Op, LOCK, inCinemaScope, cinemaScope } = require('@cbp/db');
+const { withTenant, getModels, Op, inCinemaScope, cinemaScope } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
-const { assertFilesExist, dropUnreferencedAfterCommit } = require('../files');
+const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const { overlapDetails } = require('./periods');
-const { rowVersionOf } = require('../masters/createMasterService');
+const { addedInactive } = require('./addedRefs');
+const { rowVersionB64 } = require('../masters/createMasterService');
 const { MAX_STILLS } = require('../validators/movies.validators');
 
 const detail = (path, message, type = 'ref.invalid') => ({ path, message, type });
@@ -23,31 +24,16 @@ const detail = (path, message, type = 'ref.invalid') => ({ path, message, type }
 /** @param {ReturnType<import('../masters/createMasterService').createMasterService>} movies */
 function createMovieTabs(movies) {
   const m = () => getModels();
-  const rvOf = (row) => rowVersionOf(row).toString('base64');
-  const movieRv = async (ctx, id) => rvOf(await movies.findById(ctx, id, ['Id', 'RowVersion']));
-
-  /** Ids (of `wanted`) that exist and are active: one query. Tenant models are read with HOLDLOCK. */
-  async function activeIds(ctx, modelName, wanted, { tenant }) {
-    if (!wanted.length) return new Set();
-    const where = { Id: { [Op.in]: wanted }, IsActive: true };
-    const rows = await m()[modelName].findAll({
-      where: tenant ? withTenant(ctx, where) : where,
-      attributes: ['Id'],
-      ...(tenant ? LOCK.HOLD : {}),
+  /**
+   * A tab's content with the movie's rowVersion, read version FIRST: each statement sees its own
+   * snapshot, so a save between the two must leave old version + new rows (a harmless 409), never
+   * new version + old rows (which would let the next save overwrite it unnoticed).
+   */
+  const withVersion = (ctx, movieId, load) =>
+    movies.read(ctx, async () => {
+      const rowVersion = rowVersionB64(await movies.findById(ctx, movieId, ['Id', 'RowVersion']));
+      return { ...(await load()), rowVersion };
     });
-    return new Set(rows.map((r) => r.Id));
-  }
-
-  /** 400 details for items whose `key` was added by this save but isn't an active ref. */
-  async function assertAddedActive(ctx, modelName, items, key, before, pathOf, { tenant }) {
-    const had = new Set(before);
-    const added = [...new Set(items.map((i) => i[key]).filter((id) => !had.has(id)))];
-    const ok = await activeIds(ctx, modelName, added, { tenant });
-    return items
-      .map((it, i) => [it, i])
-      .filter(([it]) => !had.has(it[key]) && !ok.has(it[key]))
-      .map(([, i]) => detail(pathOf(i), 'does not exist or is inactive'));
-  }
 
   async function replaceRows(ctx, modelName, movieWhere, rows) {
     await m()[modelName].destroy({ where: withTenant(ctx, movieWhere) });
@@ -83,10 +69,7 @@ function createMovieTabs(movies) {
   }
 
   function getClassification(ctx, movieId) {
-    return movies.read(ctx, async () => ({
-      ...(await loadClassification(ctx, movieId)),
-      rowVersion: await movieRv(ctx, movieId),
-    }));
+    return withVersion(ctx, movieId, () => loadClassification(ctx, movieId));
   }
 
   function replaceClassification(ctx, movieId, body) {
@@ -97,9 +80,7 @@ function createMovieTabs(movies) {
       for (const l of LINKS) {
         const items = body[l.key].map((id) => ({ id }));
         details.push(
-          ...(await assertAddedActive(ctx, l.ref, items, 'id', before[l.key], (i) => `body.${l.key}.${i}`, {
-            tenant: false,
-          })),
+          ...(await addedInactive(ctx, l.ref, items, 'id', before[l.key], (i) => `body.${l.key}.${i}`)),
         );
       }
       if (details.length) throw invalid(details);
@@ -152,17 +133,14 @@ function createMovieTabs(movies) {
   }
 
   function getCredits(ctx, movieId) {
-    return movies.read(ctx, async () => ({
-      items: await loadCredits(ctx, movieId),
-      rowVersion: await movieRv(ctx, movieId),
-    }));
+    return withVersion(ctx, movieId, async () => ({ items: await loadCredits(ctx, movieId) }));
   }
 
   function replaceCredits(ctx, movieId, { rowVersion: rv, items }) {
     return movies.write(ctx, 'credits', async () => {
       const rowVersion = await movies.touch(ctx, movieId, rv);
       const before = await loadCredits(ctx, movieId);
-      const details = await assertAddedActive(
+      const details = await addedInactive(
         ctx,
         'Person',
         items,
@@ -242,10 +220,7 @@ function createMovieTabs(movies) {
   }
 
   function getDistributors(ctx, movieId) {
-    return movies.read(ctx, async () => ({
-      items: await loadDistributors(ctx, movieId),
-      rowVersion: await movieRv(ctx, movieId),
-    }));
+    return withVersion(ctx, movieId, async () => ({ items: await loadDistributors(ctx, movieId) }));
   }
 
   function replaceDistributors(ctx, movieId, { rowVersion: rv, items }) {
@@ -254,7 +229,7 @@ function createMovieTabs(movies) {
       const before = await loadDistributors(ctx, movieId);
       const details = [
         ...overlapDetails(items, 'filmTerritoryId', 'film territory'),
-        ...(await assertAddedActive(
+        ...(await addedInactive(
           ctx,
           'Distributor',
           items,
@@ -263,7 +238,7 @@ function createMovieTabs(movies) {
           (i) => `body.items.${i}.distributorId`,
           { tenant: true },
         )),
-        ...(await assertAddedActive(
+        ...(await addedInactive(
           ctx,
           'FilmTerritory',
           items,
@@ -354,7 +329,7 @@ function createMovieTabs(movies) {
       return {
         trailerUrl: movie.TrailerUrl ?? null,
         items: await loadMedia(ctx, movieId),
-        rowVersion: rvOf(movie),
+        rowVersion: rowVersionB64(movie),
       };
     });
   }
@@ -379,16 +354,14 @@ function createMovieTabs(movies) {
     if (details.length) throw invalid(details);
     // new images must be uploaded md files; checked before the transaction (A3.6)
     const current = new Set((await movies.read(ctx, () => loadMedia(ctx, movieId))).map((x) => x.filePath));
-    await assertFilesExist(
-      ctx,
-      items
-        .map((it, i) => ({
-          path: `body.items.${i}.filePath`,
-          rel: it.filePath,
-          entity: ENTITY_OF[it.mediaType],
-        }))
-        .filter((r) => !current.has(r.rel)),
-    );
+    const added = items
+      .map((it, i) => ({
+        path: `body.items.${i}.filePath`,
+        rel: it.filePath,
+        entity: ENTITY_OF[it.mediaType],
+      }))
+      .filter((r) => !current.has(r.rel));
+    await assertFilesExist(ctx, added);
     return movies.write(ctx, 'media', async () => {
       const movie = await movies.findById(ctx, movieId, ['Id', 'TrailerUrl']);
       const before = { trailerUrl: movie.TrailerUrl ?? null, items: await loadMedia(ctx, movieId) };
@@ -404,6 +377,7 @@ function createMovieTabs(movies) {
           SortOrder: it.sortOrder,
         })),
       );
+      await assertStillStored(added);
       // A57: the media as written, in loadMedia()'s order (type, sort order, then insertion
       // order, which the stable sort keeps): no re-read of the rows just inserted.
       const written = items
@@ -449,10 +423,7 @@ function createMovieTabs(movies) {
   }
 
   function getSalesChannels(ctx, movieId) {
-    return movies.read(ctx, async () => ({
-      items: await loadSalesChannels(ctx, movieId),
-      rowVersion: await movieRv(ctx, movieId),
-    }));
+    return withVersion(ctx, movieId, async () => ({ items: await loadSalesChannels(ctx, movieId) }));
   }
 
   function replaceSalesChannels(ctx, movieId, { rowVersion: rv, items }) {
@@ -462,7 +433,7 @@ function createMovieTabs(movies) {
         where: withTenant(ctx, { MovieId: movieId }),
         attributes: ['SalesChannelId', 'IsAllowed'],
       });
-      const details = await assertAddedActive(
+      const details = await addedInactive(
         ctx,
         'SalesChannel',
         items,
@@ -513,10 +484,7 @@ function createMovieTabs(movies) {
   }
 
   function getCinemaIntervals(ctx, movieId) {
-    return movies.read(ctx, async () => ({
-      items: await loadIntervals(ctx, movieId),
-      rowVersion: await movieRv(ctx, movieId),
-    }));
+    return withVersion(ctx, movieId, async () => ({ items: await loadIntervals(ctx, movieId) }));
   }
 
   function replaceCinemaIntervals(ctx, movieId, { rowVersion: rv, items }) {
@@ -529,7 +497,7 @@ function createMovieTabs(movies) {
         .map(([, i]) => detail(`body.items.${i}.cinemaId`, 'does not exist or is inactive'));
       const details = outOfScope.length
         ? outOfScope
-        : await assertAddedActive(
+        : await addedInactive(
             ctx,
             'Cinema',
             items,
@@ -582,7 +550,6 @@ function createMovieTabs(movies) {
     replaceSalesChannels,
     getCinemaIntervals,
     replaceCinemaIntervals,
-    _test: { overlapDetails, mediaDetails },
   };
 }
 

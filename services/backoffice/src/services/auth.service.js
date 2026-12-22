@@ -28,6 +28,25 @@ const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/con
 const INVALID_LOGIN = 'Invalid email or password.';
 const MAX_PENDING_RESETS = 100;
 
+/** The attempt that locks an account is logged (as an error when it repeats) and audited (A2.2). */
+async function reportLock({ repeated }, { userId, tenantId, ip, requestId }) {
+  // An account lock is either a real user forgetting or an attack from many addresses.
+  const log = repeated ? logger.error : logger.warn;
+  log.call(logger, repeated ? 'account locked again within 24 h' : 'account locked', {
+    userId,
+    tenantId,
+    requestId,
+  });
+  await system.recordAuthAudit({
+    tenantId,
+    userId,
+    action: 'ACCOUNT_LOCKED',
+    details: { repeated },
+    ip,
+    requestId,
+  });
+}
+
 /**
  * @param {object} deps
  * @param {{ signAccess: Function }} deps.tokens
@@ -38,6 +57,7 @@ const MAX_PENDING_RESETS = 100;
 function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
   const familyMaxAge = env.REFRESH_FAMILY_MAX_AGE_SECONDS;
+  const reuseGrace = env.REFRESH_REUSE_GRACE_SECONDS || 0;
 
   function issueAccess(user, tokenVersion) {
     return tokens.signAccess({
@@ -95,16 +115,13 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       throw new UnauthenticatedError(INVALID_LOGIN);
     };
 
-    if (attempt.lockedNow) {
-      // An account lock is either a real user forgetting or an attack from many addresses.
-      const log = attempt.repeated ? logger.error : logger.warn;
-      log.call(logger, attempt.repeated ? 'account locked again within 24 h' : 'account locked', {
+    if (attempt.lockedNow)
+      await reportLock(attempt, {
         userId: user.Id,
         tenantId: user.TenantId,
+        ip: meta.ip,
         requestId: meta.requestId,
       });
-      await audit('ACCOUNT_LOCKED', { repeated: attempt.repeated });
-    }
     if (!gate.allowed) await refuse('throttled');
     if (!user) await refuse('unknown_account');
     if (!attempt.allowed) await refuse('locked');
@@ -161,10 +178,10 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
 
   async function refresh(rawToken, meta) {
     if (!rawToken || !/^[0-9a-f]{64}$/.test(rawToken)) throw new UnauthenticatedError();
-    const row = await system.findRefreshToken(sha256(rawToken));
+    const row = await system.findRefreshToken(sha256(rawToken), reuseGrace);
     if (!row) throw new UnauthenticatedError();
-    if (row.IsRevoked) {
-      // An already-rotated token came back: assume theft, kill the whole family.
+    if (row.IsRevoked && !row.IsJustRotated) {
+      // An already-rotated token came back later: assume theft, kill the whole family.
       if (row.RevokedReason === 'ROTATED') await revokeForReuse(row, meta);
       throw new UnauthenticatedError();
     }
@@ -191,6 +208,7 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       newTokenHash: next.hash,
       ttlSeconds: refreshTtl,
       familyMaxAgeSeconds: familyMaxAge,
+      reuseGraceSeconds: reuseGrace,
     });
     // A15: deactivated meanwhile is not theft; neither is a logout or reset that got there
     // first. Only a token that was already rotated (used twice) revokes the family.
@@ -322,4 +340,4 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   };
 }
 
-module.exports = { createAuthService, RESET_TTL_MINUTES, MAX_PENDING_RESETS };
+module.exports = { createAuthService, reportLock, RESET_TTL_MINUTES, MAX_PENDING_RESETS };

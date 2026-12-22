@@ -20,6 +20,8 @@ function loadConfig(source) {
       parts.clientProcedures,
     ],
     source || process.env,
+    // D87: a whole office shares one address, and one screen of the admin app makes ~13 requests.
+    { defaults: { RATE_LIMIT_PER_IP_PER_MIN: 3000 } },
   );
 }
 

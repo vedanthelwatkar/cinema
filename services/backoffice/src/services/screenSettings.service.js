@@ -5,13 +5,13 @@
 const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
+const { addedInactive } = require('./addedRefs');
 const { CHANNEL_TYPES } = require('@cbp/common/constants');
-const { rowVersionOf } = require('../masters/createMasterService');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 /** @param {ReturnType<import('../masters/createMasterService').createMasterService>} screens */
 function createScreenSettings(screens) {
   const m = () => getModels();
-  const rvOf = (row) => rowVersionOf(row).toString('base64');
 
   // ---- formats ----------------------------------------------------------------------------------
 
@@ -27,7 +27,7 @@ function createScreenSettings(screens) {
   function getFormats(ctx, screenId) {
     return screens.read(ctx, async () => {
       const screen = await screens.findById(ctx, screenId, ['Id', 'RowVersion']);
-      return { movieFormatIds: await loadFormats(ctx, screenId), rowVersion: rvOf(screen) };
+      return { movieFormatIds: await loadFormats(ctx, screenId), rowVersion: rowVersionB64(screen) };
     });
   }
 
@@ -37,23 +37,15 @@ function createScreenSettings(screens) {
       const newRowVersion = await screens.touch(ctx, screenId, rowVersion);
       const before = await loadFormats(ctx, screenId);
       // Global master: only active formats can be added; ones already on the screen stay.
-      const added = movieFormatIds.filter((id) => !before.includes(id));
-      if (added.length) {
-        const ok = await m().MovieFormat.findAll({
-          where: { Id: { [Op.in]: added }, IsActive: true },
-          attributes: ['Id'],
-        });
-        const found = new Set(ok.map((r) => r.Id));
-        const details = movieFormatIds
-          .map((id, i) => [id, i])
-          .filter(([id]) => added.includes(id) && !found.has(id))
-          .map(([, i]) => ({
-            path: `body.movieFormatIds.${i}`,
-            message: 'does not exist or is inactive',
-            type: 'ref.invalid',
-          }));
-        if (details.length) throw invalid(details);
-      }
+      const details = await addedInactive(
+        ctx,
+        'MovieFormat',
+        movieFormatIds.map((id) => ({ id })),
+        'id',
+        before,
+        (i) => `body.movieFormatIds.${i}`,
+      );
+      if (details.length) throw invalid(details);
       await m().ScreenFormat.destroy({ where: withTenant(ctx, { ScreenId: screenId }) });
       if (movieFormatIds.length)
         await m().ScreenFormat.bulkCreate(
@@ -98,7 +90,7 @@ function createScreenSettings(screens) {
   function getRules(ctx, screenId) {
     return screens.read(ctx, async () => {
       const screen = await screens.findById(ctx, screenId, ['Id', 'RowVersion']);
-      return { items: await loadRules(ctx, screenId), rowVersion: rvOf(screen) };
+      return { items: await loadRules(ctx, screenId), rowVersion: rowVersionB64(screen) };
     });
   }
 

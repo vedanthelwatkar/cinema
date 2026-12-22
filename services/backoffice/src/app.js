@@ -13,7 +13,7 @@ const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
 const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
-const { loginLimiter } = require('@cbp/common/rateLimiters');
+const { authLimiter, loginLimiter } = require('@cbp/common/rateLimiters');
 const { sameOriginOnly } = require('@cbp/common/http/sameOrigin');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthController } = require('./controllers/auth.controller');
@@ -54,13 +54,13 @@ function createApp(env, deps = {}) {
   const procedures = deps.procedures || createClientProcedures(env);
   const limits = deps.limits || {};
   const limiters = {
-    login: loginLimiter(limits.login),
-    refresh: loginLimiter({ limit: 120, ...limits.refresh }),
-    logout: loginLimiter({ limit: 120, ...limits.logout }),
+    login: loginLimiter({ limit: env.LOGIN_FAILURES_PER_IP_PER_15MIN, ...limits.login }),
+    refresh: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.refresh }),
+    logout: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.logout }),
     // Separate buckets (A16): a flood of forgot-password requests from one office must not
     // block the people in it from using the links they already have.
-    forgot: loginLimiter({ limit: 10, ...limits.forgot }),
-    reset: loginLimiter(limits.reset),
+    forgot: authLimiter({ limit: 10, ...limits.forgot }),
+    reset: authLimiter(limits.reset),
   };
 
   return buildApp({
@@ -91,7 +91,7 @@ function createApp(env, deps = {}) {
         '/api/admin/uploads',
         createUploadRouter({ env, authenticate: auth, tenantContext: ctx, limits }),
       );
-      mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env });
+      mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });

@@ -2,7 +2,7 @@
 // Simple tenant masters on the generic pattern (docs/backoffice.md → Masters). Code and Name
 // are unique per tenant (D34). Mockup field lists, our naming (docs/reference/mockups).
 const Joi = require('joi');
-const { CHANNEL_TYPES, SYSTEM_SALES_CHANNELS } = require('@cbp/common/constants');
+const { CHANNEL_TYPES, MODULES, SYSTEM_SALES_CHANNELS } = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
@@ -137,6 +137,8 @@ const TENANT_MASTERS = [
     key: 'seat-categories',
     model: 'SeatCategory',
     plural: 'SeatCategories',
+    // Seat maps are drawn in the category colours: staff who see screens need them.
+    readableWith: [MODULES.Screens],
     name: nameField(50),
     defaultSort: 'sortOrder',
     fields: {

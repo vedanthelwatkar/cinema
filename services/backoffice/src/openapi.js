@@ -166,7 +166,7 @@ function companyTabPaths() {
       tags: ['Masters'],
       operationId: 'getSeatCategoryIcon',
       summary:
-        'The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read; no icon or another tenant → 404.',
+        'The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.',
       parameters: [id, { in: 'header', name: 'If-None-Match', schema: { type: 'string' } }],
       responses: {
         200: {
@@ -281,7 +281,7 @@ module.exports = function generatedOpenApi() {
         config,
         basePath: `${MASTERS_BASE}/${config.key}`,
         tag: config.module === 'Movies' ? 'Movies' : 'Masters',
-        readNote: `${config.module}:read`,
+        readNote: [config.module, ...(config.readableWith || [])].map((m) => `${m}:read`).join(' or '),
         editNote: `${config.module}:edit`,
       }),
     );

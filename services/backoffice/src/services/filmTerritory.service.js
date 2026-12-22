@@ -4,6 +4,7 @@
 const { withTenant, getModels, Op } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { ValidationError } = require('@cbp/common/errors');
+const { rowVersionB64 } = require('../masters/createMasterService');
 
 function createFilmTerritoryStates(master) {
   async function load(ctx, id) {
@@ -19,7 +20,7 @@ function createFilmTerritoryStates(master) {
   async function get(ctx, id) {
     return master.read(ctx, async () => {
       const parent = await master.findById(ctx, id, ['Id', 'RowVersion']);
-      return { stateIds: await load(ctx, id), rowVersion: Buffer.from(parent.RowVersion).toString('base64') };
+      return { stateIds: await load(ctx, id), rowVersion: rowVersionB64(parent) };
     });
   }
 

@@ -77,12 +77,14 @@ const SCREEN = defineMaster({
 
 /**
  * Seat category deactivation (lockedChecks: after the CAS, locking reads, D40): refused while the
- * current or draft layout of any screen uses it. Draft saves read categories with LOCK.HOLD.
+ * layout of any screen in use, scheduled or in draft uses it (a version ends on a cinema-local
+ * date; one day of slack covers every time zone and business-day start). Draft saves read categories with LOCK.HOLD.
  */
 const CATEGORY_IN_USE_SQL = `SELECT TOP 1 l.Id AS layoutId
   FROM dbo.Seat s WITH (READCOMMITTEDLOCK)
   JOIN dbo.ScreenLayout l WITH (READCOMMITTEDLOCK) ON l.TenantId = s.TenantId AND l.Id = s.ScreenLayoutId
- WHERE s.TenantId = :tenantId AND s.SeatCategoryId = :categoryId AND (l.IsCurrent = 1 OR l.Status = 'DRAFT')`;
+ WHERE s.TenantId = :tenantId AND s.SeatCategoryId = :categoryId AND (l.IsCurrent = 1 OR l.Status = 'DRAFT'
+        OR l.EffectiveToDate >= CAST(DATEADD(DAY, -1, SYSUTCDATETIME()) AS DATE))`;
 
 /** An online seat rule of any screen uses this category / channel (locking read, D40). */
 async function usedByOnlineRule(ctx, where) {

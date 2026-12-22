@@ -1,5 +1,7 @@
 'use strict';
 // Thin: map req → service → response. The refresh token travels only in an httpOnly cookie.
+const { UnauthenticatedError, ForbiddenError } = require('@cbp/common/errors');
+
 const REFRESH_COOKIE = 'cbp_rt';
 const COOKIE_PATH = '/api/admin/auth';
 
@@ -31,7 +33,8 @@ function createAuthController(service, env) {
         setRefresh(res, out.refreshToken);
         res.status(200).json(out.body);
       } catch (err) {
-        clearRefresh(res);
+        // Only when the session is refused: after a 5xx the same cookie still works on a retry.
+        if (err instanceof UnauthenticatedError || err instanceof ForbiddenError) clearRefresh(res);
         throw err;
       }
     },

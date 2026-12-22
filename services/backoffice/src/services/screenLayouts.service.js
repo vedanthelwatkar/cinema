@@ -3,9 +3,11 @@
 //   PUT    /screens/:id/layouts/draft            create (rowVersion null) or replace the draft
 //   POST   /screens/:id/layouts/draft/publish    draft → published + current (compare-and-set)
 //   DELETE /screens/:id/layouts/draft            discard the draft
+//   POST   /screens/:id/layouts/:layoutId/unschedule  not yet effective → back to draft (D87)
 //   GET    /screens/:id/layouts[/:layoutId]      versions; one version with its seat map
 // Published versions are immutable (only the draft's seats are ever deleted or inserted). The
-// draft's seats go in with ONE INSERT … SELECT FROM OPENJSON(:seats): a single parameter, so
+// draft's seats go in with ONE INSERT … SELECT FROM OPENJSON($seats): a single bound parameter
+// (`replacements` would write the whole list into the SQL text: a new plan for every save), so
 // 1,000 seats stay far below SQL Server's 2,100-parameter cap, and the query count doesn't grow
 // with the seat count. The seat map is read with ONE query that also applies the cinema scope.
 const {
@@ -16,15 +18,16 @@ const {
   QueryTypes,
   Op,
   LOCK,
+  literal,
   UniqueConstraintError,
 } = require('@cbp/db');
 const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { isoOrNull, businessDate } = require('@cbp/common/time');
+const { isoOrNull, isoDay, businessDate } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { LAYOUT_SORT } = require('../validators/screens.validators');
 const { LAYOUT_STATUS } = require('@cbp/common/constants');
-const { rowVersionOf } = require('../masters/createMasterService');
+const { rowVersionOf, rowVersionB64 } = require('../masters/createMasterService');
 const { layoutProblems } = require('./layoutRules');
 
 const LAYOUT_ATTRS = [
@@ -46,8 +49,8 @@ const LAYOUT_ATTRS = [
 
 const INSERT_SEATS_SQL = `INSERT INTO dbo.Seat
   (TenantId, ScreenId, ScreenLayoutId, RowLabel, SeatNumber, Label, GridX, GridY, SeatCategoryId, SeatType, CoupleGroup)
-SELECT :tenantId, :screenId, :layoutId, j.RowLabel, j.SeatNumber, j.Label, j.GridX, j.GridY, j.SeatCategoryId, j.SeatType, j.CoupleGroup
-  FROM OPENJSON(:seats) WITH (
+SELECT $tenantId, $screenId, $layoutId, j.RowLabel, j.SeatNumber, j.Label, j.GridX, j.GridY, j.SeatCategoryId, j.SeatType, j.CoupleGroup
+  FROM OPENJSON($seats) WITH (
     RowLabel VARCHAR(3) '$.row',
     SeatNumber SMALLINT '$.number',
     Label VARCHAR(10) '$.label',
@@ -70,8 +73,6 @@ const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent,
    AND (:wide = 1 OR sc.CinemaId IN (:cinemaIds))
  ORDER BY s.GridY, s.GridX;`;
 
-/** DATE column → 'YYYY-MM-DD' (the driver may hand back a string or a Date). */
-const isoDate = (d) => (d ? (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10)) : null);
 /** 'YYYY-MM-DD' ± days, in calendar arithmetic (no time zone involved). */
 const addDays = (iso, days) => {
   const [y, mo, d] = iso.split('-').map(Number);
@@ -79,6 +80,8 @@ const addDays = (iso, days) => {
 };
 // Furthest a version may be scheduled ahead, as for tax versions (D48).
 const MAX_AHEAD_DAYS = 730;
+// A53: enough to name the seats in a 409; the number of blocks doesn't change the answer.
+const MAX_NAMED_SEATS = 100;
 
 // The screen's cinema-local business date today (cinema time zone and day start, D5/D32).
 const TODAY_SQL = `SELECT tz.IanaName, c.BusinessDayStartHour
@@ -86,6 +89,12 @@ const TODAY_SQL = `SELECT tz.IanaName, c.BusinessDayStartHour
   JOIN dbo.Cinema c ON c.TenantId = sc.TenantId AND c.Id = sc.CinemaId
   JOIN dbo.TimeZone tz ON tz.Id = c.TimeZoneId
  WHERE sc.TenantId = :tenantId AND sc.Id = :screenId;`;
+
+// Any block ever made on a seat of this version (released ones too: history points at the seats).
+const LAYOUT_BLOCKED_SQL = `SELECT TOP 1 b.Id
+  FROM dbo.SeatBlock b WITH (READCOMMITTEDLOCK)
+  JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
+ WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId;`;
 
 function layoutDto(r, seats) {
   return {
@@ -97,9 +106,9 @@ function layoutDto(r, seats) {
     grid: { rows: r.GridRows, cols: r.GridCols },
     seatCount: r.SeatCount,
     publishedAtUtc: isoOrNull(r.PublishedAtUtc),
-    effectiveFrom: isoDate(r.EffectiveFromDate),
-    effectiveTo: isoDate(r.EffectiveToDate),
-    rowVersion: rowVersionOf(r).toString('base64'),
+    effectiveFrom: isoDay(r.EffectiveFromDate),
+    effectiveTo: isoDay(r.EffectiveToDate),
+    rowVersion: rowVersionB64(r),
     createdAtUtc: isoOrNull(r.CreatedAtUtc),
     updatedAtUtc: isoOrNull(r.UpdatedAtUtc),
     ...(seats ? { seats } : {}),
@@ -235,7 +244,7 @@ function createScreenLayouts(screens) {
           action = 'LAYOUT_DRAFT_SAVED';
         }
         await getSequelize().query(INSERT_SEATS_SQL, {
-          replacements: {
+          bind: {
             tenantId: ctx.tenantId,
             screenId,
             layoutId,
@@ -259,14 +268,14 @@ function createScreenLayouts(screens) {
     }
   }
 
-  /** Today's business date at the screen's cinema. */
-  async function cinemaToday(ctx, screenId) {
+  /** UTC instant → business date at the screen's cinema (one query). */
+  async function businessDates(ctx, screenId) {
     const [row] = await getSequelize().query(TODAY_SQL, {
       replacements: { tenantId: ctx.tenantId, screenId },
       type: QueryTypes.SELECT,
     });
     if (!row) throw new NotFoundError();
-    return businessDate(new Date(), row.IanaName, row.BusinessDayStartHour);
+    return (utc) => businessDate(utc, row.IanaName, row.BusinessDayStartHour);
   }
 
   /**
@@ -282,10 +291,40 @@ function createScreenLayouts(screens) {
     if (from < today)
       return at(`must be on or after the cinema's business date today (${today})`, 'date.min');
     if (from > addDays(today, MAX_AHEAD_DAYS)) return at('must be at most two years ahead', 'date.max');
-    const latestFrom = latest && isoDate(latest.EffectiveFromDate);
+    const latestFrom = latest && isoDay(latest.EffectiveFromDate);
     if (latestFrom && from < latestFrom)
       return at(`must be on or after the current version's start (${latestFrom})`, 'date.min');
     return null;
+  }
+
+  /** Unreleased blocks that haven't ended, with a locking read. At most a full hall's worth matters. */
+  const activeBlocks = (ctx, where) =>
+    m().SeatBlock.findAll({
+      where: withTenant(ctx, {
+        ...where,
+        ReleasedAtUtc: null,
+        [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: new Date() } }],
+      }),
+      attributes: ['SeatId', 'ToUtc'],
+      // The longest-running first (an open-ended block has no end), so the cap can't hide one
+      // that reaches the new layout behind many that don't.
+      order: [
+        [literal('CASE WHEN ToUtc IS NULL THEN 0 ELSE 1 END'), 'ASC'],
+        ['ToUtc', 'DESC'],
+      ],
+      limit: MAX_NAMED_SEATS,
+      ...LOCK.COMMITTED,
+    });
+
+  async function activeBlocksError(ctx, blocks, message) {
+    const seats = await m().Seat.findAll({
+      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(blocks.map((b) => b.SeatId))] } }),
+      attributes: ['Label'],
+    });
+    return new ConflictError(CODES.CONFLICT, message, {
+      reason: 'ACTIVE_BLOCKS',
+      seats: seats.map((x) => x.Label).sort(),
+    });
   }
 
   async function publish(ctx, screenId, { rowVersion, effectiveFrom }) {
@@ -294,7 +333,8 @@ function createScreenLayouts(screens) {
       const draft = await draftOf(ctx, screenId);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
-      const today = await cinemaToday(ctx, screenId);
+      const dateOf = await businessDates(ctx, screenId);
+      const today = dateOf(new Date());
       const from = effectiveFrom || today;
       // Update lock: a concurrent publish waits here and then sees this one's version.
       const latest = await m().ScreenLayout.findOne({
@@ -302,7 +342,7 @@ function createScreenLayouts(screens) {
         attributes: ['Id', 'EffectiveFromDate'],
         ...LOCK.UPDATE,
       });
-      const latestFrom = latest && isoDate(latest.EffectiveFromDate);
+      const latestFrom = latest && isoDay(latest.EffectiveFromDate);
       const problem = effectiveProblem(from, today, latest);
       if (problem) throw problem;
       // Old current off first (filtered unique index), then the draft on, compare-and-set; a
@@ -345,34 +385,20 @@ function createScreenLayouts(screens) {
         },
       );
       if (n !== 1) throw staleWrite();
-      // Seat blocks point at the old layout's seats: refuse while any is active (release, publish,
-      // block again). The old current row is X-locked above, and seat-block create reads it
-      // with HOLDLOCK, so a block can't slip in against the old layout meanwhile; a locking read
-      // here also sees blocks committed just before.
-      const now = new Date();
-      const active = await m().SeatBlock.findAll({
-        where: withTenant(ctx, {
-          ScreenId: screenId,
-          ReleasedAtUtc: null,
-          [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: now } }],
-        }),
-        attributes: ['SeatId'],
-        // A53: enough to name the seats in the 409; the count of blocks doesn't change the answer.
-        limit: 100,
-        ...LOCK.COMMITTED,
-      });
-      if (active.length) {
-        const seats = await m().Seat.findAll({
-          where: withTenant(ctx, { Id: { [Op.in]: [...new Set(active.map((b) => b.SeatId))] } }),
-          attributes: ['Label'],
-        });
-        throw new ConflictError(
-          CODES.CONFLICT,
-          'Release the active seat blocks of this screen before publishing a new layout.',
-          { reason: 'ACTIVE_BLOCKS', seats: seats.map((x) => x.Label).sort() },
+      // Seat blocks point at the older versions' seats: refuse while one reaches into the new
+      // version's time (it would silently stop blocking anything there). Blocks that end before
+      // the new start stay (D87). The old current row is X-locked above, and seat-block create
+      // reads it with HOLDLOCK, so a block can't slip in meanwhile; a locking read here also sees
+      // blocks committed just before.
+      const active = await activeBlocks(ctx, { ScreenId: screenId });
+      const reaching = active.filter((b) => !b.ToUtc || dateOf(new Date(b.ToUtc.getTime() - 1)) >= from);
+      if (reaching.length)
+        throw await activeBlocksError(
+          ctx,
+          reaching,
+          `Some seat blocks run into the new layout's time (from ${from}). Release them, or end them before it, then block the seats again on the new layout.`,
         );
-      }
-      // Capacity follows the current layout (read-only on the screen).
+      // Capacity follows the latest published version (read-only on the screen).
       await m().Screen.update(
         { Capacity: draft.SeatCount, UpdatedBy: ctx.userId },
         { where: withTenant(ctx, { Id: screenId }), fields: ['Capacity', 'UpdatedBy', 'UpdatedAtUtc'] },
@@ -386,6 +412,103 @@ function createScreenLayouts(screens) {
       // TODO(show creation; roadmap + test.todo in screens.routes.test.js): a show uses the version
       // whose [effectiveFrom, effectiveTo] holds its business date (booking-engine.md).
       return seatMap(ctx, screenId, draft.Id);
+    });
+  }
+
+  /**
+   * D87: take back a published version that hasn't started yet: it becomes the draft again (to
+   * correct and publish, or to discard) and the version before it runs on without an end date.
+   * Only the latest version can be taken back. Once a seat of it was ever blocked, its seats are
+   * part of the history and can't be edited: publish a corrected version from the same date.
+   */
+  async function unschedule(ctx, screenId, layoutId, { rowVersion }) {
+    return withTransaction(ctx, async () => {
+      await screens.findById(ctx, screenId, ['Id']);
+      const dateOf = await businessDates(ctx, screenId);
+      // The same row and lock order as publish and seat-block create.
+      const current = await m().ScreenLayout.findOne({
+        where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
+        attributes: LAYOUT_ATTRS,
+        ...LOCK.UPDATE,
+      });
+      if (!current || current.Id !== layoutId) {
+        const other = await m().ScreenLayout.findOne({
+          where: withTenant(ctx, { Id: layoutId, ScreenId: screenId }),
+          attributes: ['Id'],
+        });
+        if (!other) throw new NotFoundError();
+        throw new ConflictError(CODES.CONFLICT, 'Only the latest published version can be taken back.', {
+          reason: 'NOT_LATEST',
+        });
+      }
+      if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(current)))) throw staleWrite();
+      const from = isoDay(current.EffectiveFromDate);
+      if (from <= dateOf(new Date()))
+        throw new ConflictError(CODES.CONFLICT, 'This version is already in use.', { reason: 'IN_EFFECT' });
+      if (await draftOf(ctx, screenId, LOCK.UPDATE))
+        throw new ConflictError(CODES.CONFLICT, 'Publish or discard the current draft first.', {
+          reason: 'DRAFT_EXISTS',
+        });
+      const [used] = await getSequelize().query(LAYOUT_BLOCKED_SQL, {
+        replacements: { tenantId: ctx.tenantId, screenId, layoutId },
+        type: QueryTypes.SELECT,
+      });
+      if (used)
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Seats of this version were blocked. Publish a corrected version from the same date instead.',
+          { reason: 'SEATS_USED' },
+        );
+      // TODO(Week 4, Show/ShowSeat): refuse while a show uses this version.
+      await m().ScreenLayout.update(
+        {
+          Status: LAYOUT_STATUS.DRAFT,
+          IsCurrent: false,
+          PublishedAtUtc: null,
+          PublishedBy: null,
+          EffectiveFromDate: null,
+          EffectiveToDate: null,
+          UpdatedBy: ctx.userId,
+        },
+        {
+          where: withTenant(ctx, { Id: layoutId }),
+          fields: [
+            'Status',
+            'IsCurrent',
+            'PublishedAtUtc',
+            'PublishedBy',
+            'EffectiveFromDate',
+            'EffectiveToDate',
+            'UpdatedBy',
+            'UpdatedAtUtc',
+          ],
+        },
+      );
+      const previous = await m().ScreenLayout.findOne({
+        where: withTenant(ctx, { ScreenId: screenId, Status: LAYOUT_STATUS.PUBLISHED }),
+        attributes: ['Id', 'SeatCount'],
+        order: [['Version', 'DESC']],
+      });
+      if (previous)
+        await m().ScreenLayout.update(
+          { IsCurrent: true, EffectiveToDate: null, UpdatedBy: ctx.userId },
+          {
+            where: withTenant(ctx, { Id: previous.Id }),
+            fields: ['IsCurrent', 'EffectiveToDate', 'UpdatedBy', 'UpdatedAtUtc'],
+          },
+        );
+      await m().Screen.update(
+        { Capacity: previous ? previous.SeatCount : 0, UpdatedBy: ctx.userId },
+        { where: withTenant(ctx, { Id: screenId }), fields: ['Capacity', 'UpdatedBy', 'UpdatedAtUtc'] },
+      );
+      await audit(ctx, {
+        action: 'LAYOUT_UNSCHEDULED',
+        entity: 'ScreenLayout',
+        entityId: layoutId,
+        before: { screenId, version: current.Version, effectiveFrom: from },
+        after: { status: LAYOUT_STATUS.DRAFT },
+      });
+      return seatMap(ctx, screenId, layoutId);
     });
   }
 
@@ -418,11 +541,12 @@ function createScreenLayouts(screens) {
     });
   }
 
-  return { list, get, saveDraft, publish, discard, seatMap };
+  return { list, get, saveDraft, publish, unschedule, discard, seatMap, businessDates };
 }
 
 module.exports = {
   TODAY_SQL,
+  LAYOUT_BLOCKED_SQL,
   createScreenLayouts,
   INSERT_SEATS_SQL,
   SEAT_MAP_SQL,

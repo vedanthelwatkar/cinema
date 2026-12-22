@@ -54,6 +54,7 @@ beforeEach(() => {
   db.__models.State.rows.push(
     row({ Id: 1, CountryId: 1, Name: 'Maharashtra', Code: 'MH', GstStateCode: '27' }),
     row({ Id: 2, CountryId: 1, Name: 'Kerala', Code: 'KL', GstStateCode: '32' }),
+    row({ Id: 3, CountryId: 1, Name: 'Closed', Code: 'CL', AllowNewCityCreation: false }),
   );
   db.__models.City.rows.push(
     row({ Id: 1, StateId: 1, Name: 'Mumbai', Code: 'MUM' }),
@@ -159,6 +160,22 @@ describe('platform edits (/api/admin/platform/masters)', () => {
       effectiveFrom: '2026-02-30',
     });
     expect(date.body.error.details[0].path).toBe('body.effectiveFrom');
+  });
+
+  test('D87: a state closed to new cities takes none, but a city already in it can be edited', async () => {
+    const post = (stateId) =>
+      as(PLATFORM, request(app).post(`${P}/cities`)).send({ stateId, name: `City ${stateId}` });
+    const closed = await post(3);
+    expect(closed.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.stateId', type: 'ref.closed' }),
+    ]);
+    const city = (await post(2)).body;
+    db.__models.State.rows.find((s) => s.Id === 2).AllowNewCityCreation = false;
+    const put = (stateId, rowVersion) =>
+      as(PLATFORM, request(app).put(`${P}/cities/${city.id}`)).send({ stateId, name: 'Renamed', rowVersion });
+    const kept = await put(2, city.rowVersion);
+    expect(kept.status).toBe(200);
+    expect((await put(3, kept.body.rowVersion)).body.error.details[0].type).toBe('ref.closed');
   });
 
   test('a time zone’s IANA name never changes; stale rowVersion → 409', async () => {

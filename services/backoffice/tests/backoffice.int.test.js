@@ -304,28 +304,61 @@ describe('staff auth', () => {
     expect(successor.RevokedReason).toBe('LOGOUT');
   });
 
-  test('refresh rotates; reusing the old token revokes the family (the new one dies too)', async () => {
-    const first = await login(email, password);
-    const c1 = cookieOf(first);
-    const r2 = await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c1);
+  const refresh = (cookie) =>
+    request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', cookie);
+  const me = async (token) =>
+    (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${token}`)).status;
+  /** Every rotation so far happened a minute ago, i.e. before the grace period. */
+  const ageRotations = () =>
+    withSystemContext('test:age-rotations', () =>
+      getSequelize().query(
+        `UPDATE r SET RevokedAtUtc = DATEADD(MINUTE, -1, r.RevokedAtUtc)
+           FROM dbo.RefreshToken r JOIN dbo.[User] u ON u.Id = r.UserId
+          WHERE u.Email = :email AND r.RevokedReason = 'ROTATED'`,
+        { replacements: { email } },
+      ),
+    );
+
+  test('refresh rotates; reusing the old token later revokes the family (the new one dies too)', async () => {
+    const c1 = cookieOf(await login(email, password));
+    const r2 = await refresh(c1);
     expect(r2.status).toBe(200);
-    expect(
-      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${r2.body.accessToken}`))
-        .status,
-    ).toBe(200);
+    expect(await me(r2.body.accessToken)).toBe(200);
     const c2 = cookieOf(r2);
     expect(c2).not.toBe(c1);
-    expect(
-      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c1)).status,
-    ).toBe(401);
-    expect(
-      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', c2)).status,
-    ).toBe(401);
+    await ageRotations();
+    expect((await refresh(c1)).status).toBe(401);
+    expect((await refresh(c2)).status).toBe(401);
     // A6: the access token the thief (or the owner) got from the family dies with it.
-    expect(
-      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${r2.body.accessToken}`))
-        .status,
-    ).toBe(401);
+    expect(await me(r2.body.accessToken)).toBe(401);
+    // D87: replaying it again must not sign the owner's next session out.
+    const next = await login(email, password);
+    expect((await refresh(c1)).status).toBe(401);
+    expect(await me(next.body.accessToken)).toBe(200);
+  });
+
+  test('D87: two tabs refreshing with one token, or a lost answer, stay signed in with one live token', async () => {
+    const c1 = cookieOf(await login(email, password));
+    const both = await Promise.all([refresh(c1), refresh(c1)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const again = await refresh(c1); // the answer got lost: the same token once more
+    expect(again.status).toBe(200);
+    expect(await me(again.body.accessToken)).toBe(200);
+    const live = await withSystemContext('test:live-tokens', () =>
+      sql(
+        `SELECT r.Id FROM dbo.RefreshToken r
+          WHERE r.RevokedAtUtc IS NULL
+            AND r.FamilyId = (SELECT TOP 1 x.FamilyId FROM dbo.RefreshToken x JOIN dbo.[User] u ON u.Id = x.UserId
+                               WHERE u.Email = :email ORDER BY x.Id DESC)`,
+        { email },
+      ),
+    );
+    expect(live).toHaveLength(1);
+    expect((await refresh(cookieOf(again))).status).toBe(200);
+    // Signed out: the grace period does not bring the session back.
+    const last = cookieOf(await refresh(c1));
+    await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN).set('Cookie', last);
+    expect((await refresh(c1)).status).toBe(401);
   });
 
   test('logout revokes the refresh token and the access tokens already issued, audited (A6, A35)', async () => {

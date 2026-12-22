@@ -211,7 +211,7 @@ async function draftRowVersion() {
 async function bodyFor(method, specPath, url) {
   const p = specPath.replace(API, '');
   const parent = url.replace(
-    /\/(activate|deactivate|publish|copy|reset-password|release|draft.*|roles|cinemas|seat-blocks.*)$/,
+    /\/(activate|deactivate|publish|copy|reset-password|release|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
@@ -241,6 +241,7 @@ async function bodyFor(method, specPath, url) {
       fromUtc: new Date(Date.now() + 5 * 864e5).toISOString(),
       toUtc: null,
     };
+  if (p.endsWith('/seat-blocks/release')) return { blockIds: [ids.blockId] };
   if (p.endsWith('/release') || p.endsWith('/reset-password')) return {};
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
@@ -395,7 +396,7 @@ describe('G11: every write is audited', () => {
     const block = '/screens/{id}/seat-blocks';
     const made = await write('post', block, await bodyFor('post', block, urlFor(block)));
     // a layout is only published once no block is active
-    await post(`${screen}/seat-blocks/${made.items[0].id}/release`, {});
+    await write('post', '/screens/{id}/seat-blocks/release', { blockIds: [made.items[0].id] });
 
     const draft = async (rowVersion) => ({
       rowVersion,
@@ -409,6 +410,17 @@ describe('G11: every write is audited', () => {
     await write('delete', '/screens/{id}/layouts/draft', undefined, {
       customise: (req) => req.query({ rowVersion }),
     });
+
+    // a version that starts later can be taken back
+    await as(A.auth, request(app).put(`${API}${screen}/layouts/draft`)).send(await draft(null));
+    const later = await post(`${screen}/layouts/draft/publish`, {
+      rowVersion: await draftRowVersion(),
+      effectiveFrom: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10),
+    });
+    const inUse = ids.layoutId;
+    ids.layoutId = later.id;
+    await write('post', '/screens/{id}/layouts/{layoutId}/unschedule', { rowVersion: later.rowVersion });
+    ids.layoutId = inUse;
 
     const icon = '/masters/seat-categories/{id}/icon';
     ids['masters/seat-categories'] = (

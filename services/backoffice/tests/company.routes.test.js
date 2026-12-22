@@ -380,9 +380,10 @@ describe('company documents tab and download', () => {
         items: [doc(rel(10, 'e'))],
       });
       expect(put.status).toBe(200);
-      expect(seen).toHaveLength(1);
-      // The company's write transaction opened after the disk check, not around it.
-      expect(db.__txns.length).toBeGreaterThan(seen[0]);
+      // The company's write transaction opened after the first disk check, not around it; new files
+      // are looked at once more inside it (the clean-up job may have run in between).
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).toBeGreaterThan(seen[0]);
     } finally {
       access.mockRestore();
     }
