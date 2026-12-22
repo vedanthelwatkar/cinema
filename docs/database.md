@@ -298,7 +298,7 @@ files with it. CI fails if they drift from the migrations.
   origin/master (static test, A4.2). CI (docs job) and `make pipe` (docs gate) fail when a
   migration on master is changed, renamed or deleted (`.github/scripts/migrations-check.sh`, F12).
 - **Collation:** every database is created `COLLATE Latin1_General_100_CI_AS` (CI, scratch-db.js)
-  and the services refuse another at boot (`assertCollation`).
+  and a production boot refuses a `SQL_*` collation (`assertCollation`; elsewhere a warning).
 - **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from
   the migrator sees no tenant rows. Replacing a constraint drops and re-adds it in one
   transaction, so a failure leaves the old one in place (A4.4).
