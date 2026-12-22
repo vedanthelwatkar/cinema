@@ -196,6 +196,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --no-audit --no-fund
+      - name: Master's migration list (the static migration tests compare with it)
+        run: git fetch --no-tags --depth=1 origin +refs/heads/master:refs/remotes/origin/master
       - name: Backend unit tests with coverage thresholds
         run: node .github/scripts/coverage.js
       - name: Customer app unit tests (apps/admin runs above, with coverage; apps/web has none until Week 5)
@@ -291,6 +293,7 @@ jobs:
         run: npm run db:migrate
       - name: Migrate again (must be a no-op)
         run: |
+          set -o pipefail
           npm run db:migrate | tee /tmp/migrate2.log
           if grep -q ': migrating' /tmp/migrate2.log; then echo "::error::Second migration run was not a no-op"; exit 1; fi
       - name: Seed platform master data, twice (must be re-runnable)
@@ -304,6 +307,9 @@ jobs:
             echo "::error::db/ is out of date with the migrations. Run 'npm run db:migrate && npm run db:export' and commit."
             exit 1
           fi
+      - name: The schema backup restores into an empty database
+        env: { DB_ADMIN_USER: sa, DB_ADMIN_PASSWORD: Ci_Sa_Passw0rd! }
+        run: node scripts/db/scratch-db.js check-restore cbp_restore_scratch
       - name: Integration tests
         run: npm run test:integration
 

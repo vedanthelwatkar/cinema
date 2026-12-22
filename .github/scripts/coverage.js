@@ -18,8 +18,24 @@ const thresholds = JSON.parse(
   ),
 );
 const keys = ['lines', 'statements', 'functions', 'branches'];
+// Tested by its own CI step until it has a source to measure (Week 5).
+const UNLISTED = new Set(['apps/web']);
 const rows = [];
 let failed = false;
+
+// A workspace nobody listed would never be tested here: fail instead of skipping it silently.
+const listed = new Set(Object.keys(thresholds));
+for (const group of JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).workspaces || []) {
+  const parent = group.replace(/\/\*$/, '');
+  if (!fs.existsSync(path.join(root, parent))) continue;
+  for (const dir of fs.readdirSync(path.join(root, parent))) {
+    const ws = `${parent}/${dir}`;
+    if (!fs.existsSync(path.join(root, ws, 'package.json')) || listed.has(ws) || UNLISTED.has(ws)) continue;
+    failed = true;
+    console.log(`::error::${ws} is not in the coverage thresholds file`);
+    rows.push([ws, 'not in the thresholds file', '', '', '']);
+  }
+}
 
 for (const [ws, min] of Object.entries(thresholds)) {
   if (ws.startsWith('_')) continue;
