@@ -53,7 +53,7 @@ module.exports = {
       table: 'dbo.SeatCategory',
       name: 'CK_SeatCategory_Icon',
       badWhere:
-        '(IconImage IS NULL AND IconSha256 IS NOT NULL) OR (IconImage IS NOT NULL AND (IconSha256 IS NULL OR DATALENGTH(IconImage) > 65536))',
+        "(IconImage IS NULL AND IconSha256 IS NOT NULL) OR (IconImage IS NOT NULL AND (IconSha256 IS NULL OR DATALENGTH(IconImage) NOT BETWEEN 1 AND 65536 OR IconSha256 NOT LIKE REPLICATE('[0-9a-f]', 64) COLLATE Latin1_General_BIN2))",
       sql: "ALTER TABLE dbo.SeatCategory ADD CONSTRAINT CK_SeatCategory_Icon CHECK ((IconImage IS NULL AND IconSha256 IS NULL) OR (IconImage IS NOT NULL AND DATALENGTH(IconImage) BETWEEN 1 AND 65536 AND IconSha256 LIKE REPLICATE('[0-9a-f]', 64) COLLATE Latin1_General_BIN2));",
     });
 
@@ -70,7 +70,9 @@ module.exports = {
         "(Status = 'DRAFT' AND (EffectiveFromDate IS NOT NULL OR EffectiveToDate IS NOT NULL)) OR (Status = 'PUBLISHED' AND EffectiveFromDate IS NULL) OR EffectiveToDate < EffectiveFromDate",
       sql: "ALTER TABLE dbo.ScreenLayout ADD CONSTRAINT CK_ScreenLayout_Effective CHECK ((Status = 'DRAFT' AND EffectiveFromDate IS NULL AND EffectiveToDate IS NULL) OR (Status = 'PUBLISHED' AND EffectiveFromDate IS NOT NULL AND (EffectiveToDate IS NULL OR EffectiveToDate >= EffectiveFromDate)));",
     });
-    // Show creation picks the version whose range holds the show's business date.
+    // Show creation picks the highest version whose range holds the show's business date (ranges
+    // overlap only when a version was republished on its own start date, D81). The query must
+    // write Status = 'PUBLISHED' as a literal for this filtered index to apply.
     await createIndex(
       qi,
       'dbo.ScreenLayout',

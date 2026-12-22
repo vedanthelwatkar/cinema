@@ -41,7 +41,9 @@ function createSeatCategoryIcon(master) {
       throw new ValidationError('Request validation failed.', [
         { path: 'body.file', message: 'is required', type: 'any.required' },
       ]);
-    // Decode and re-encode before the transaction: no locks are held while sharp works.
+    // Another tenant's or a missing category is a 404 before any image work (no CPU spent on it).
+    await master.read(ctx, () => master.findById(ctx, id, ['Id']));
+    // Decode and re-encode outside the write transaction: no locks are held while sharp works.
     const icon = await encodeIcon(file);
     return master.write(ctx, 'icon', async () => {
       const rowVersion = await master.touch(ctx, id, rv, { IconImage: icon.buffer, IconSha256: icon.sha256 });
