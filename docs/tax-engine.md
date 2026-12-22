@@ -1,5 +1,10 @@
 # Tax engine
 
+> **Scope v2 (D75):** tax now comes from the client's tax stored procedure through a `TaxProvider`
+> seam. The in-house engine described below is **frozen**: no new work; it stays only as the dev/test
+> provider until the procedure contract (Q31) arrives, and its screens are hidden once the procedure is
+> live. Show-tax charging (ShowTaxCharge, `closeShows`) is parked with the rest of the post-Phase-1 work.
+
 Source spec: `docs/reference/specs/Taxation.txt` (+ the four tax mockups). This
 doc turns it into a buildable design. **The pure calculator lives in
 `packages/tax` with no DB access**; services load the applicable policy

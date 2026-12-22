@@ -55,7 +55,7 @@ not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confi
 To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
 `services/booking` and `services/partner`. Keep HTTP concerns out of it. Today the package is an
-empty placeholder (no `src`, marked `empty` in the coverage thresholds); its code lands in Week 4.
+empty placeholder (no `src`, marked `empty` in the coverage thresholds); its code lands with the booking engine (after Q31/Q33, roadmap).
 
 ## Packages
 
@@ -63,7 +63,7 @@ empty placeholder (no `src`, marked `empty` in the coverage thresholds); its cod
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
-| `@cbp/booking-core` | **Week 4, not built yet:** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
+| `@cbp/booking-core` | **Not built yet (booking engine, roadmap):** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup. Unit-tested heavily |
 
 ## Background jobs
