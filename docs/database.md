@@ -26,6 +26,13 @@ need this, because the guard skips the ALTER once RCSI is on. `ALLOW_SNAPSHOT_IS
 transactions (idle sessions don't block it) and is bounded the same way. Covered by
 `packages/db/tests/migrations.int.test.js`.
 
+**Trace flag 11042 (server setting, D87).** Row-Level Security reads `SESSION_CONTEXT`, which Microsoft
+documents as able to return wrong results, or fail the query, inside a parallel plan on several SQL
+Server versions. Set `-T11042` as a startup parameter of the instance: it keeps such queries serial.
+Every service logs a warning at boot while the flag is off. Queries also filter by `TenantId`
+themselves (`withTenant`), so isolation doesn't rest on this alone. Check the client's exact build
+against Microsoft's list at deploy (Q18).
+
 Service logins (`packages/db/scripts/create-logins.sql`; the user names are fixed, the RLS
 predicate checks them):
 - `cbp_app` — used by booking, backoffice, inventory, partner. `db_datareader` +
@@ -300,6 +307,9 @@ files with it. CI fails if they drift from the migrations.
   (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
 
+CI and `make pipe` also restore `db/backup/schema.sql` into an empty scratch database
+(`scripts/db/scratch-db.js check-restore <name>`), so the backup is known to run (D87).
+
 ### Audit migrations that need a maintenance window
 
 - `202612091210-rls-bypass-users` drops and re-creates the security policy in one transaction
@@ -323,6 +333,10 @@ files with it. CI fails if they drift from the migrations.
 4. `sequelize.query(sql, { replacements, type: QueryTypes.SELECT })` only. No
    template strings with variables in SQL. ESLint rule bans it
    (`no-restricted-syntax` on TaggedTemplate/TemplateLiteral passed to `.query`).
+   `replacements` are written into the SQL text, so every value is a new plan. Statements that run on
+   every request or carry a large JSON list use `bind` instead: real parameters, one plan. One
+   statement can't mix the two, and `bind` sends strings as `NVARCHAR`, so use it for ids, hashes and
+   JSON, not to search `VARCHAR` columns (D87).
 5. Dynamic `order`/`where` from requests is mapped through an allow-list
    (`{ name: ['Name', 'ASC'], newest: ['CreatedAtUtc', 'DESC'] }`); unknown → 400.
 6. Never pass a request object directly as a `where` (operator injection via

@@ -15,7 +15,8 @@ queue with a daily review (D78); the sections below are in build order.
 - **Next:** scope v2 alignment, then show creation & schedule (needs the go-ahead), then the booking engine
   once the pricing approach (Q33) and the tax procedure contract (Q31) are agreed.
 - **Waiting on the client:** Q30 database ownership, Q31 tax procedure, Q32 rebate, Q33 pricing approach,
-  Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q37 cinema rating, Q38 show states, Q2
+  Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q37 cinema rating, Q38 show states,
+  Q39 audit log retention, Q2
   payment gateway sandbox, Q10 partner docs.
 
 ## Built — foundation
@@ -53,6 +54,7 @@ queue with a daily review (D78); the sections below are in build order.
 - [x] Film: censor certificate upload (private document, D84)
 - [x] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
 - [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
+- [x] Review fixes (D87): session grace and per-IP limits, layout take-back, block and seat rules, bulk release, admin app edit safety, restore check of the schema backup
 - [x] API docs published as a URL per service, with request/response examples and a draft partner guide (D85)
 
 ## Show creation & schedule (needs the go-ahead)

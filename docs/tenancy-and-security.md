@@ -164,14 +164,20 @@ WITH (STATE = ON);
   logout, reuse and reset write their audit row in the same transaction as the change (A35).
 - `authenticate` reloads the user/customer each request (status, roles, cinemas)
   so deactivation and permission changes are immediate.
-- Login throttling (A2.2, A9): per IP (flood guard, 30 / 15 min); per (account, IP) in
+- **Refresh grace (D87):** a token presented again within `REFRESH_REUSE_GRACE_SECONDS` (default 30,
+  0 = off) of its own rotation is a lost response or a second tab: the session goes on. Later than
+  that, or after a logout or reset, it is reuse and the family is revoked. The trade-off: a stolen
+  token used within those seconds of the real rotation is not caught by that reuse.
+- Login throttling (A2.2, A9): per IP (flood guard on refused logins only, so a shift signing in
+  from one office address is never locked out; D87); per (account, IP) in
   memory (5 free failures, then each attempt waits 1 s, 2 s, 4 s … up to 15 min after the
   previous failure, so one address can't lock a real user out); per account in the DB (more
   than 50 attempts in 15 min → locked 15 min). The DB counts each attempt *before* the password
   is checked, in one UPDATE, so a concurrent burst can't overshoot the lock; a successful login
   resets it. The attempt that locks an account is audited (`ACCOUNT_LOCKED`) and logged as a
   warning, or as an error when the account was already locked in the last 24 hours (alert on
-  it). Unknown account and wrong password return the same 401 and
+  it). The current password asked for when you change your own email is counted, locked and audited
+  the same way: it is a password guess too (D87). Unknown account and wrong password return the same 401 and
   take the same time (dummy bcrypt compare). No user enumeration on
   forgot-password either.
 - Password reset: single-use token, hashed in DB, 30 min expiry, all sessions
@@ -198,7 +204,7 @@ never in a body. `refresh` and `logout` act on the cookie alone, so they also re
 still sends the cookie from a sibling subdomain, and an HTML form can post without a CORS
 preflight but can't send a JSON content type. Every response is `Cache-Control: no-store` (A12).
 Rotation is a compare-and-set on the old row; losing that race is
-treated as reuse. A refresh or reset token is honoured only when its `TenantId` equals its
+treated as reuse, outside the refresh grace. A refresh or reset token is honoured only when its `TenantId` equals its
 user's (both NULL for platform admins): the composite FK can't check a NULL tenant. Reset links use `ADMIN_APP_URL`; the email goes through
 `EmailOutbox` (template key `PASSWORD_RESET`, see D28).
 
@@ -226,7 +232,9 @@ Race rules (D30):
   Tax, Vouchers, Bookings, Refunds, Customers, Inventory, Purchasing, Reports,
   Partners, Settings`.
 - `authorize(module, action)` validates names at **mount time** (typo = boot
-  failure).
+  failure). `authorize.any([modules], action)` accepts any one of several modules, for reference data
+  another module needs: seat categories are readable with `Masters:read` or `Screens:read` (a master's
+  `readableWith`), so box office staff see seat maps in colour without reading company records (D87).
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can
   create custom roles. Nobody can grant a permission they don't hold, or change
@@ -303,8 +311,10 @@ row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
 
 | Scope | Limit (default, configurable) |
 | --- | --- |
-| Global per IP | `RATE_LIMIT_PER_IP_PER_MIN`: 300 / min (booking 1200, partner 6000: POS terminals and channel partners sit behind a few NAT addresses) |
-| Login per IP | 30 / 15 min |
+| Global per IP | `RATE_LIMIT_PER_IP_PER_MIN`: 300 / min (backoffice 3000, booking 1200, partner 6000: an office, POS terminals and channel partners each sit behind a few NAT addresses; one admin screen makes about 13 requests) |
+| In flight per IP | `MAX_IN_FLIGHT_PER_IP`: half of `MAX_IN_FLIGHT_REQUESTS`; more get 503 `SERVICE_BUSY` (D87) |
+| Refused logins per IP | `LOGIN_FAILURES_PER_IP_PER_15MIN`: 100 / 15 min; successful logins and 5xx don't count |
+| Refresh, logout per IP | `SESSION_REQUESTS_PER_IP_PER_15MIN`: 3000 / 15 min |
 | Forgot-password per IP | 10 / 15 min (its own bucket, so it can't block reset-password, A16) |
 | Reset-password per IP | 30 / 15 min |
 | Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting doesn't count (D58) |
