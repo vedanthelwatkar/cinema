@@ -516,6 +516,7 @@ function defineModels(sequelize) {
     TimeZoneId: { type: INTEGER, allowNull: false },
     CurrencyId: { type: INTEGER },
     BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
+    ShowBrokenSeatsOnline: { type: BOOLEAN, allowNull: false, defaultValue: false },
     GstinOverride: { type: STRING(15) },
     FssaiNumber: { type: STRING(14) },
     FssaiExpiresOn: { type: DATEONLY },
@@ -659,6 +660,33 @@ function defineModels(sequelize) {
     SalesChannelId: { type: INTEGER, allowNull: false },
     ReleaseMinutesBeforeShow: { type: SMALLINT },
     MaxOnlinePercent: { type: TINYINT },
+    ...timestamps,
+    ...audited,
+  });
+
+  // ---- cinema seat rules (migration 202612221100-seat-channel-house-rules, D83) --------------
+  const SeatChannelRule = tenantTable('SeatChannelRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER },
+    SeatCategoryId: { type: INTEGER },
+    SeatLabel: { type: STRING(10) },
+    BlockFor: { type: STRING(20), allowNull: false },
+    Note: { type: STRING(300) },
+    ...timestamps,
+    ...audited,
+  });
+  const HouseSeatReleaseRule = tenantTable('HouseSeatReleaseRule', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER },
+    ReleaseMinutesBeforeShow: { type: SMALLINT, allowNull: false },
+    DaysOfWeek: { type: TINYINT, allowNull: false },
+    FromDate: { type: DATEONLY },
+    ToDate: { type: DATEONLY },
+    Note: { type: STRING(300) },
     ...timestamps,
     ...audited,
   });
@@ -925,6 +953,8 @@ function defineModels(sequelize) {
     SeatBlock,
     SeatStatusHistory,
     OnlineSeatRule,
+    SeatChannelRule,
+    HouseSeatReleaseRule,
     Distributor,
     Person,
     Movie,

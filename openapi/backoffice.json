@@ -1085,6 +1085,10 @@
             "description": "send back unchanged on update (optimistic concurrency)",
             "type": "string"
           },
+          "showBrokenSeatsOnline": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "stateId": {
             "maximum": 2147483647,
             "minimum": 1,
@@ -1137,6 +1141,7 @@
           "timeZoneId",
           "currencyId",
           "businessDayStartHour",
+          "showBrokenSeatsOnline",
           "gstinOverride",
           "fssaiNumber",
           "fssaiExpiresOn",
@@ -1330,6 +1335,10 @@
             "nullable": true,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
             "type": "string"
+          },
+          "showBrokenSeatsOnline": {
+            "default": false,
+            "type": "boolean"
           },
           "stateId": {
             "maximum": 2147483647,
@@ -2090,6 +2099,10 @@
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
             "type": "string"
+          },
+          "showBrokenSeatsOnline": {
+            "default": false,
+            "type": "boolean"
           },
           "stateId": {
             "maximum": 2147483647,
@@ -4731,6 +4744,64 @@
         },
         "required": [
           "name",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "HouseReleaseRule": {
+        "properties": {
+          "daysOfWeek": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "fromDate": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "releaseMinutesBeforeShow": {
+            "type": "integer"
+          },
+          "screenId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "toDate": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "screenId",
+          "releaseMinutesBeforeShow",
+          "daysOfWeek",
+          "fromDate",
+          "toDate",
+          "note"
+        ],
+        "type": "object"
+      },
+      "HouseReleaseRules": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HouseReleaseRule"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
           "rowVersion"
         ],
         "type": "object"
@@ -7681,6 +7752,59 @@
         ],
         "type": "object"
       },
+      "SeatChannelRule": {
+        "properties": {
+          "blockFor": {
+            "enum": [
+              "ONLINE",
+              "POS"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "screenId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "seatCategoryId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "seatLabel": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "screenId",
+          "seatCategoryId",
+          "seatLabel",
+          "blockFor",
+          "note"
+        ],
+        "type": "object"
+      },
+      "SeatChannelRules": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeatChannelRule"
+            },
+            "type": "array"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "SeatStatusHistory": {
         "properties": {
           "atUtc": {
@@ -10402,6 +10526,180 @@
         ]
       }
     },
+    "/api/admin/cinemas/{id}/house-release-rules": {
+      "get": {
+        "operationId": "getHouseReleaseRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseReleaseRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "House-seat release rules, with the cinema rowVersion (Cinemas:read)",
+        "tags": [
+          "Cinemas"
+        ]
+      },
+      "put": {
+        "operationId": "replaceHouseReleaseRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "daysOfWeek": {
+                          "items": {
+                            "maximum": 7,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "maxItems": 7,
+                          "minItems": 1,
+                          "type": "array",
+                          "uniqueItems": true
+                        },
+                        "fromDate": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "note": {
+                          "default": null,
+                          "maxLength": 300,
+                          "nullable": true,
+                          "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+                          "type": "string"
+                        },
+                        "releaseMinutesBeforeShow": {
+                          "maximum": 1440,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "screenId": {
+                          "default": null,
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "toDate": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "releaseMinutesBeforeShow",
+                        "daysOfWeek"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseReleaseRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the house-seat release rules; send the cinema rowVersion. Dates are cinema-local and inclusive (Cinemas:edit)",
+        "tags": [
+          "Cinemas"
+        ]
+      }
+    },
     "/api/admin/cinemas/{id}/operating-hours": {
       "get": {
         "operationId": "getCinemaOperatingHours",
@@ -10505,6 +10803,171 @@
           }
         },
         "summary": "Replace the week in one transaction; send the cinema rowVersion. closesAt <= opensAt means after midnight (Cinemas:edit).",
+        "tags": [
+          "Cinemas"
+        ]
+      }
+    },
+    "/api/admin/cinemas/{id}/seat-channel-rules": {
+      "get": {
+        "operationId": "getSeatChannelRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatChannelRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Seat channel rules (block a scope ONLINE or at the POS), with the cinema rowVersion (Cinemas:read)",
+        "tags": [
+          "Cinemas"
+        ]
+      },
+      "put": {
+        "operationId": "replaceSeatChannelRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "items": {
+                    "items": {
+                      "properties": {
+                        "blockFor": {
+                          "enum": [
+                            "ONLINE",
+                            "POS"
+                          ],
+                          "type": "string"
+                        },
+                        "note": {
+                          "default": null,
+                          "maxLength": 300,
+                          "nullable": true,
+                          "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+                          "type": "string"
+                        },
+                        "screenId": {
+                          "default": null,
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "seatCategoryId": {
+                          "default": null,
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "seatLabel": {
+                          "default": null,
+                          "nullable": true,
+                          "pattern": "^[A-Z0-9-]{1,10}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "blockFor"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "items"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatChannelRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Replace the seat channel rules; send the cinema rowVersion. Scope: cinema, screen, seat category or one seat (screen + seatLabel) (Cinemas:edit)",
         "tags": [
           "Cinemas"
         ]

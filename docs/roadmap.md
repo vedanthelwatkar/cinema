@@ -44,12 +44,12 @@ queue with a daily review (D78); the sections below are in build order.
 - [x] `packages/tax` calculator + unit tests; tax policy CRUD/versioning/publish; simulator; show tax rules; admin tax screens (D46). Golden tests wait for Q4 (`test.todo`); publishing the India policy waits for Q3. **Week 4/close-show follow-up:** ShowTaxCharge at show closure; per-ticket breakup snapshot on BookingSeat
 
 ## Scope v2 alignment (before show creation)
-- [ ] Docs: scope, roadmap and decisions on v2 (D73–D80, Q30–Q38); v2 PDF under `docs/reference/scope/`
-- [ ] Masters: payment gateway, bank, cinema rating (seed A+, B+, C+, C), projection type (DCI / non-DCI), film industry; Cinema.CinemaRatingId, Screen.ProjectionTypeId, Movie.FilmIndustryId; seed cinema tiers Tier 1–4 for new tenants
+- [x] Docs: scope, roadmap and decisions on v2 (D73–D80, Q30–Q38); v2 PDF under `docs/reference/scope/`
+- [x] Masters: payment gateway, bank, cinema rating (seed A+, B+, C+, C), projection type (DCI / non-DCI), film industry; Cinema.CinemaRatingId, Screen.ProjectionTypeId, Movie.FilmIndustryId; seed cinema tiers Tier 1–4 for new tenants
 - [x] Screen categories: seat icon image stored in the DB with ETag (D80), show-online flag
 - [x] Layout versions with effective start and end dates (D81) (no overlap per screen; past ranges locked; a show picks its version by date); revisit Q23
 - [x] Wheelchair and companion on any category: already met by `SeatType`, which is independent of the category (D82)
-- [ ] Seat rules: block online only / block POS only per cinema, screen, category or seat; house-seat release rules by minutes, day of week and date range; broken-seat type + cinema setting to show broken seats to customers; history for every change
+- [x] Seat rules (D83): block online only / block POS only per cinema, screen, category or seat; house-seat release rules by minutes, day of week and date range; cinema setting to show broken seats to customers (broken seats are seat blocks with reason BROKEN and from/to dates); every change audited. Applying them to ShowSeat comes with show save
 - [ ] Film: censor certificate upload (private document); rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
 - [ ] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
 - [ ] API docs published as a URL per service, with request/response examples and a partner guide

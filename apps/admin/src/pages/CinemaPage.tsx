@@ -1,5 +1,5 @@
 // Cinema record (mockups Cinema-Opening-Masters / V1_CinemaOpeningMaster): details, then the
-// weekly operating hours saved as one PUT with the cinema's rowVersion. A cinema outside the
+// weekly operating hours and the seat rules (D83), each saved as one PUT with the cinema's rowVersion. A cinema outside the
 // user's assigned cinemas is a 404 from the server, shown as "not found".
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -15,6 +15,7 @@ import type { TabData } from '../masters/TabListEditor';
 import { useRecord } from '../masters/useRecord';
 import { RecordShell } from './RecordShell';
 import { CinemaScreensTab } from '../screens/CinemaScreensTab';
+import { HouseReleaseRulesTab, SeatChannelRulesTab } from './CinemaSeatRulesTabs';
 
 type Hours = CinemaOperatingHoursInputItemsItem;
 
@@ -105,6 +106,21 @@ export function CinemaPage() {
     });
   if (id !== null && row)
     tabs.push({ key: 'screens', label: 'Screens', children: <CinemaScreensTab cinemaId={id} /> });
+  if (id !== null && row) {
+    const rv = row.rowVersion ?? '';
+    tabs.push(
+      {
+        key: 'channel-rules',
+        label: 'Seat channel rules',
+        children: <SeatChannelRulesTab cinemaId={id} rowVersion={rv} onSaved={rec.bumpRowVersion} />,
+      },
+      {
+        key: 'house-release',
+        label: 'House seat release',
+        children: <HouseReleaseRulesTab cinemaId={id} rowVersion={rv} onSaved={rec.bumpRowVersion} />,
+      },
+    );
+  }
 
   return (
     <RecordShell

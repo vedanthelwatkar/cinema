@@ -24,6 +24,10 @@ jest.mock('@cbp/db', () =>
     Currency: {},
     TenantSetting: {},
     Screen: {},
+    SeatCategory: {},
+    Seat: {},
+    SeatChannelRule: {},
+    HouseSeatReleaseRule: {},
   }),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
@@ -327,5 +331,188 @@ describe('review fixes', () => {
       (await as(ADMIN_B, request(app).post(`${BASE}/${c.id}/activate`)).send({ rowVersion: c.rowVersion }))
         .status,
     ).toBe(404);
+  });
+});
+
+describe('seat rules (D83)', () => {
+  function seedScreens(cinemaId) {
+    const M = db.__models;
+    M.Screen.rows.push(
+      seed({ Id: 51, TenantId: 10, CinemaId: cinemaId, Code: 'S1', Name: 'Audi 1' }),
+      seed({ Id: 52, TenantId: 10, CinemaId: 999, Code: 'S2', Name: 'Elsewhere' }),
+      seed({ Id: 53, TenantId: 10, CinemaId: cinemaId, Code: 'S3', Name: 'Closed', IsActive: false }),
+    );
+    M.SeatCategory.rows.push(
+      seed({ Id: 61, TenantId: 10, Code: 'GOLD', Name: 'Gold' }),
+      seed({ Id: 62, TenantId: 10, Code: 'OLD', Name: 'Old', IsActive: false }),
+    );
+    M.Seat.rows.push({ Id: 71, TenantId: 10, ScreenId: 51, ScreenLayoutId: 1, Label: 'A1' });
+  }
+
+  test('channel rules: saved whole, sorted, labels upper-cased; GET round-trips; stale → 409; B → 404', async () => {
+    const c = await create();
+    seedScreens(c.id);
+    const url = `${BASE}/${c.id}/seat-channel-rules`;
+    const empty = await as(ADMIN_A, request(app).get(url));
+    expect(empty.body).toEqual({ items: [], rowVersion: c.rowVersion });
+    const res = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: c.rowVersion,
+      items: [
+        { screenId: 51, seatLabel: 'a1', blockFor: 'ONLINE' },
+        { screenId: 51, seatCategoryId: 61, blockFor: 'POS', note: 'Gold at the counter only online' },
+        { blockFor: 'POS' },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([
+      { screenId: null, seatCategoryId: null, seatLabel: null, blockFor: 'POS', note: null },
+      { screenId: 51, seatCategoryId: null, seatLabel: 'A1', blockFor: 'ONLINE', note: null },
+      {
+        screenId: 51,
+        seatCategoryId: 61,
+        seatLabel: null,
+        blockFor: 'POS',
+        note: 'Gold at the counter only online',
+      },
+    ]);
+    const got = await as(ADMIN_A, request(app).get(url));
+    expect(got.body).toEqual(res.body);
+    const back = await as(ADMIN_A, request(app).put(url)).send(got.body);
+    expect(back.status).toBe(200);
+    const stale = await as(ADMIN_A, request(app).put(url)).send({ rowVersion: c.rowVersion, items: [] });
+    expect(stale.body.error.code).toBe('STALE_WRITE');
+    expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
+    expect((await as(MGR_A, request(app).get(url))).status).toBe(404);
+  });
+
+  test.each([
+    ['screen of another cinema', [{ screenId: 52, blockFor: 'ONLINE' }], 'body.items.0.screenId'],
+    ['inactive category', [{ seatCategoryId: 62, blockFor: 'ONLINE' }], 'body.items.0.seatCategoryId'],
+    ['unknown seat', [{ screenId: 51, seatLabel: 'Z9', blockFor: 'ONLINE' }], 'body.items.0.seatLabel'],
+    ['seat without screen', [{ seatLabel: 'A1', blockFor: 'ONLINE' }], 'body.items.0.seatLabel'],
+    [
+      'seat and category',
+      [{ screenId: 51, seatLabel: 'A1', seatCategoryId: 61, blockFor: 'ONLINE' }],
+      'body.items.0.seatLabel',
+    ],
+    ['bad side', [{ blockFor: 'KIOSK' }], 'body.items.0.blockFor'],
+    ['inactive screen not on the list yet', [{ screenId: 53, blockFor: 'ONLINE' }], 'body.items.0.screenId'],
+    [
+      'seat on a screen of another cinema: only the screen error',
+      [{ screenId: 52, seatLabel: 'Z9', blockFor: 'ONLINE' }],
+      'body.items.0.screenId',
+    ],
+    ['same scope twice', [{ blockFor: 'POS' }, { blockFor: 'POS' }], 'body.items.1'],
+  ])('channel rules: %s → 400', async (_, items, path) => {
+    const c = await create();
+    seedScreens(c.id);
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/seat-channel-rules`)).send({
+      rowVersion: c.rowVersion,
+      items,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path)).toContain(path);
+  });
+
+  test('release rules: weekdays stored as a mask and read back as ISO days; dates and screen checked', async () => {
+    const c = await create();
+    seedScreens(c.id);
+    const url = `${BASE}/${c.id}/house-release-rules`;
+    const res = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: c.rowVersion,
+      items: [
+        {
+          screenId: 51,
+          releaseMinutesBeforeShow: 30,
+          daysOfWeek: [5, 1],
+          fromDate: '2027-01-01',
+          toDate: '2027-01-31',
+        },
+        { releaseMinutesBeforeShow: 90, daysOfWeek: [7, 6] },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([
+      {
+        screenId: null,
+        releaseMinutesBeforeShow: 90,
+        daysOfWeek: [6, 7],
+        fromDate: null,
+        toDate: null,
+        note: null,
+      },
+      {
+        screenId: 51,
+        releaseMinutesBeforeShow: 30,
+        daysOfWeek: [1, 5],
+        fromDate: '2027-01-01',
+        toDate: '2027-01-31',
+        note: null,
+      },
+    ]);
+    expect(db.__models.HouseSeatReleaseRule.rows.map((r) => r.DaysOfWeek).sort()).toEqual([17, 96]);
+    expect((await as(ADMIN_A, request(app).get(url))).body).toEqual(res.body);
+    const bad = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: res.body.rowVersion,
+      items: [
+        { releaseMinutesBeforeShow: 30, daysOfWeek: [1], fromDate: '2027-02-01', toDate: '2027-01-01' },
+        { screenId: 52, releaseMinutesBeforeShow: 30, daysOfWeek: [1] },
+      ],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details.map((d) => d.path)).toEqual([
+      'body.items.0.toDate',
+      'body.items.1.screenId',
+    ]);
+    const twice = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: res.body.rowVersion,
+      items: [
+        { releaseMinutesBeforeShow: 30, daysOfWeek: [1, 2], note: '' },
+        { releaseMinutesBeforeShow: 30, daysOfWeek: [2, 1] },
+      ],
+    });
+    expect(twice.body.error.details.map((d) => d.path)).toEqual(['body.items.1']);
+    const none = await as(ADMIN_A, request(app).put(url)).send({
+      rowVersion: res.body.rowVersion,
+      items: [{ releaseMinutesBeforeShow: 30, daysOfWeek: [] }],
+    });
+    expect(none.status).toBe(400);
+    expect(
+      (await as(ADMIN_B, request(app).put(url)).send({ rowVersion: res.body.rowVersion, items: [] })).status,
+    ).toBe(404);
+  });
+
+  test('a manager of another cinema gets 404 on every seat-rule route (A61)', async () => {
+    const c = await create();
+    const restore = overridePrincipal(MGR_A, { cinemaIds: [c.id + 1] });
+    try {
+      for (const tab of ['seat-channel-rules', 'house-release-rules']) {
+        expect((await as(MGR_A, request(app).get(`${BASE}/${c.id}/${tab}`))).status).toBe(404);
+        const put = await as(MGR_A, request(app).put(`${BASE}/${c.id}/${tab}`)).send({
+          rowVersion: c.rowVersion,
+          items: [],
+        });
+        expect(put.status).toBe(404);
+      }
+    } finally {
+      restore();
+    }
+  });
+
+  test('a seat label on a rejected screen is not looked up', async () => {
+    const c = await create();
+    seedScreens(c.id);
+    const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}/seat-channel-rules`)).send({
+      rowVersion: c.rowVersion,
+      items: [{ screenId: 52, seatLabel: 'Z9', blockFor: 'ONLINE' }],
+    });
+    expect(res.body.error.details.map((d) => d.path)).toEqual(['body.items.0.screenId']);
+  });
+
+  test('broken-seat setting defaults off and saves on the cinema', async () => {
+    const c = await create();
+    expect(c.showBrokenSeatsOnline).toBe(false);
+    const on = await create({ code: 'MUM02', name: 'Second', showBrokenSeatsOnline: true });
+    expect(on.showBrokenSeatsOnline).toBe(true);
   });
 });
