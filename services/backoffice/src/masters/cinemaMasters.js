@@ -5,6 +5,7 @@
 // can't create new ones (D38). Operating hours are a sub-resource (services/cinemaHours.service.js).
 const Joi = require('joi');
 const { fieldError, ForbiddenError } = require('@cbp/common/errors');
+const { isTenantWide, assertTenantWide } = require('../services/tenantWide');
 const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
 const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
 const india = require('@cbp/common/india');
@@ -32,9 +33,33 @@ async function tenantBusinessDayStart(ctx) {
     : Number(TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
 }
 
+// F10 (D89): these reach beyond the cinema itself: tax (company, GSTIN, state) and the business
+// day and local times of every show and booking (time zone, day start). Staff limited to some
+// cinemas may edit the rest of their cinema, not these.
+const TENANT_WIDE_FIELDS = [
+  ['companyId', 'CompanyId'],
+  ['gstinOverride', 'GstinOverride'],
+  ['stateId', 'StateId'],
+  ['timeZoneId', 'TimeZoneId'],
+  ['businessDayStartHour', 'BusinessDayStartHour'],
+];
+
+function assertTenantWideFields(ctx, input, existing) {
+  if (isTenantWide(ctx)) return;
+  const changed = TENANT_WIDE_FIELDS.filter(
+    ([field, column]) => input[field] !== undefined && (input[field] ?? null) !== (existing[column] ?? null),
+  ).map(([field]) => field);
+  if (changed.length)
+    assertTenantWide(ctx, `A cinema's ${changed.join(', ')} affect tax and the business day`);
+}
+
 async function cinemaRules(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
   const models = getModels();
+  if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
+    input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
+  // After the day-start default (null keeps the current hour), before any lookup.
+  if (op === 'update') assertTenantWideFields(ctx, input, existing);
 
   await assertCityInState(ctx, input, 'cityId', 'stateId');
   if (!existing || existing.CityId !== input.cityId) {
@@ -73,9 +98,6 @@ async function cinemaRules(ctx, input, { op, existing }) {
     });
     if (problem) throw fieldError('body.gstinOverride', problem.message, problem.type);
   }
-
-  if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
-    input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
 
   if ((input.latitude === null) !== (input.longitude === null))
     throw fieldError(
@@ -165,4 +187,4 @@ const CINEMA = defineMaster({
   // tests/cinema.routes.test.js tracks it.
 });
 
-module.exports = { CINEMA, cinemaRules, tenantBusinessDayStart };
+module.exports = { CINEMA, cinemaRules, tenantBusinessDayStart, TENANT_WIDE_FIELDS };

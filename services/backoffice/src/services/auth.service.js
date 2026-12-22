@@ -1,4 +1,5 @@
 'use strict';
+const { isTenantWide } = require('./tenantWide');
 // Staff authentication (docs/tenancy-and-security.md → Authentication). Pre-tenant lookups go
 // through @cbp/db/system (D13); nothing here takes a tenant id from the request.
 const { randomUUID } = require('node:crypto');
@@ -325,6 +326,8 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       isPlatformAdmin: ctx.isPlatformAdmin,
       roles: ctx.roles,
       permissions: ctx.permissions,
+      // F10: false for staff limited to some cinemas; the admin shows tenant-wide fields read-only.
+      tenantWide: isTenantWide(ctx),
     };
   }
 

@@ -1,4 +1,5 @@
 'use strict';
+const { isTenantWide, assertTenantWide } = require('./tenantWide');
 // Film rebates (scope v2 3.5, D76, D86): per state and period, a tax-free flag or a rebate rate,
 // saved whole with the movie's RowVersion like the other movie tabs. Every save answers "correct
 // past bookings?": Yes recomputes ALL past bookings of the film
@@ -6,7 +7,7 @@
 // and the correction are saved together or not at all. Until that procedure is connected (Q32),
 // Yes is refused (422) and nothing is saved; it is never silently skipped.
 const { withTenant, getModels, Op, withDeadlockRetry } = require('@cbp/db');
-const { invalid, ForbiddenError, UnprocessableError, CODES } = require('@cbp/common/errors');
+const { invalid, UnprocessableError, CODES } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { overlapDetails } = require('./periods');
 const { addedInactive } = require('./addedRefs');
@@ -19,7 +20,7 @@ const { rowVersionB64 } = require('../masters/createMasterService');
 function createMovieRebates(movies, { procedures }) {
   const m = () => getModels();
   /** The correction reaches bookings of every cinema of the tenant. */
-  const mayCorrect = (ctx) => ctx.cinemaIds === null;
+  const mayCorrect = isTenantWide;
 
   async function load(ctx, movieId) {
     const rows = await m().MovieRebate.findAll({
@@ -77,9 +78,11 @@ function createMovieRebates(movies, { procedures }) {
     return withDeadlockRetry(() =>
       movies.write(ctx, 'rebates', async () => {
         const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
+        // F10: rebates apply to every cinema of a state, like a tax policy (D87). After the
+        // movie lookup, so another tenant's movie is still 404; the transaction rolls back.
+        // This also covers correcting past bookings.
+        assertTenantWide(ctx, 'Film rebates apply to every cinema of the state');
         if (correctPastBookings) {
-          if (!mayCorrect(ctx))
-            throw new ForbiddenError('Only staff with access to every cinema can correct past bookings.');
           if (!procedures.hasRebate)
             throw new UnprocessableError(
               CODES.UNPROCESSABLE,

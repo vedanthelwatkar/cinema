@@ -179,7 +179,13 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   the PAN part = the operating company's PAN.
 - Cinema scope (D38): list/get/update/activate/deactivate and operating hours apply
   `cinemaScope(ctx)`; a cinema outside the user's scope is 404. Only tenant-wide users
-  create cinemas (403 otherwise).
+  create cinemas (403 otherwise). F10 (D89): only tenant-wide users change a cinema's
+  **company, GSTIN override, state, time zone and business-day start** (403 naming the fields;
+  resending the same values is fine, and a `null` day start keeps the current hour). They decide
+  tax and the business day of every show and booking there. The admin shows them read-only to
+  cinema-restricted staff (`GET /auth/me` → `tenantWide: false`). Once shows exist, time zone and
+  day start are also locked while the cinema has future shows (Week 4, roadmap "Show-dependent
+  rules").
 - `GET`/`PUT /cinemas/:id/operating-hours` `{ rowVersion, items: [{ dayOfWeek 1–7,
   isClosed, opensAt, closesAt }] }`: one row per day, `HH:MM` cinema-local, `closesAt ≤
   opensAt` = closes after midnight, no times on a closed day. A day not listed has **no recorded
@@ -314,8 +320,10 @@ already on the movie stay even if since deactivated. 400 details point at `body.
   runs the client's rebate procedure inside the save's transaction (saved and corrected together, or neither) and
   returns its count in `correctedBookings`. While the procedure is not connected
   (`correctionAvailable: false`, also for cinema-restricted staff), `true` is 422 `REBATE_NOT_CONFIGURED` and nothing is saved.
-  Cinema-restricted staff may save rebates but not correct past bookings (403): the correction
-  reaches every cinema. The fields are provisional until Q32.
+  Only tenant-wide staff save rebates (F10, D89; 403 for cinema-restricted staff, the same rule
+  and error as tax policies, D87): a rebate applies to every cinema of the state, and so does
+  the correction. Restricted staff see the tab read-only. Another tenant's film stays 404.
+  The fields are provisional until Q32.
 - Distributor agreement PDF (`MovieDistributor.AgreementPath`) is not exposed yet (D45).
 
 ## Scheduling

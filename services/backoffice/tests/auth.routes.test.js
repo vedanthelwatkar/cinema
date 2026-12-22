@@ -4,7 +4,16 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
 const { open } = require('@cbp/common/secretBox');
-const { makeApp, makeEnv, bearer, ADMIN_A, PLATFORM, tokens, SAME_ORIGIN } = require('./helpers');
+const {
+  makeApp,
+  makeEnv,
+  bearer,
+  ADMIN_A,
+  PLATFORM,
+  tokens,
+  SAME_ORIGIN,
+  withPrincipal,
+} = require('./helpers');
 
 const PASSWORD = 'correct horse battery';
 const hash = bcrypt.hashSync(PASSWORD, 4);
@@ -649,6 +658,14 @@ describe('GET /api/admin/auth/me', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: 1, tenantId: 10, isPlatformAdmin: false, roles: ['tenant_admin'] });
     expect(res.body.permissions.Settings).toEqual(['delete', 'edit', 'read']);
+    expect(res.body.tenantWide).toBe(true);
+  });
+
+  test('F10: staff limited to some cinemas are not tenant-wide', async () => {
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+      const res = await request(app).get('/api/admin/auth/me').set('Authorization', bearer(ADMIN_A));
+      expect(res.body.tenantWide).toBe(false);
+    });
   });
 
   test('platform admin: tenantId null, no tenant permissions', async () => {

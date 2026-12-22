@@ -53,6 +53,9 @@ Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketi
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
 Menu items hidden by permission (cosmetic — server enforces). Inside a screen, `useCan(module, action)`
 hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
+Staff limited to some cinemas (`GET /auth/me` → `tenantWide: false`, F10/D89) see fields marked
+`tenantWideOnly` read-only with the reason (a cinema's company, GSTIN override, state, time zone,
+business-day start) and the film rebates tab read-only; the server refuses those changes anyway.
 Each screen is its own download, loaded when first opened (`App.tsx`, `React.lazy`).
 
 **Unsaved edits (D87).** Forms mark themselves unsaved (`GuardedForm`, `lib/unsaved.ts`); leaving the
