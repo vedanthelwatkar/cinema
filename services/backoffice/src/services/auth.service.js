@@ -10,7 +10,6 @@ const {
   verifyPassword,
   dummyHash,
   hashCost,
-  MAX_BYTES,
 } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
 const { buildResetLink, RESET_TTL_MINUTES } = require('./resetLinks');
@@ -82,11 +81,9 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
           tenantId: user ? user.TenantId : null,
         })
       : { allowed: false, lockedNow: false, repeated: false };
-    // bcrypt ignores bytes past 72: such a password can never be the stored one, so refuse it
-    // instead of letting "<real 72 bytes>+anything" in. Always do the bcrypt work, so unknown,
-    // locked and throttled accounts and over-long passwords take as long as wrong passwords.
-    const tooLong = Buffer.byteLength(password, 'utf8') > MAX_BYTES;
-    const usable = user && !tooLong && gate.allowed && attempt.allowed;
+    // Always do the bcrypt work, so unknown, locked and throttled accounts and over-long passwords
+    // (refused by verifyPassword) take as long as wrong passwords.
+    const usable = user && gate.allowed && attempt.allowed;
     const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
     let verified;
     try {

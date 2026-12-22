@@ -150,6 +150,11 @@ describe('SeatBlocksTab', () => {
     const past = version({ id: 9, effectiveTo: '2020-12-31' });
     const draft = version({ id: 8, status: 'DRAFT', effectiveFrom: null, effectiveTo: null });
     expect(blockableVersions([scheduled, draft, past, inUse], '2026-12-22').map((v) => v.id)).toEqual([1, 2]);
+    // replaced from its own first day: no show will use it
+    const from = scheduled.effectiveFrom;
+    const v2 = { ...scheduled, effectiveTo: from };
+    const v3 = version({ id: 3, version: 3, effectiveFrom: from, effectiveTo: null });
+    expect(blockableVersions([v2, v3, inUse], '2026-12-22').map((v) => v.id)).toEqual([1, 3]);
   });
 
   test("opens on the version in use, names its last day, and can switch to the scheduled one's seats", async () => {

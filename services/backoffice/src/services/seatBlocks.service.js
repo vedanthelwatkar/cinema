@@ -37,12 +37,16 @@ const BLOCK_ATTRS = [
 // A53: up to 1000 seat ids go in as ONE JSON parameter (OPENJSON), not an IN list of up to 1000
 // parameters: one cached plan whatever the count, and far from the 2100-parameter limit.
 // Seats of any published version still in use or scheduled (D87: the latest published version may
-// start in the future, while today's shows use the one before it), with that version's last date.
+// start in the future, while today's shows use the one before it), with that version's first and
+// last date. Not a scheduled version replaced from its own start date: no show will ever use it.
 // UPDLOCK on the seats serialises blocks of the same seats.
-const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label, l.EffectiveToDate FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
+const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label, l.EffectiveFromDate, l.EffectiveToDate FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
 JOIN dbo.ScreenLayout l ON l.TenantId = s.TenantId AND l.Id = s.ScreenLayoutId
 WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId
   AND l.Status = 'PUBLISHED' AND (l.EffectiveToDate IS NULL OR l.EffectiveToDate >= :today)
+  AND NOT (l.EffectiveFromDate > :today AND EXISTS (
+    SELECT 1 FROM dbo.ScreenLayout n WHERE n.TenantId = l.TenantId AND n.ScreenId = l.ScreenId
+      AND n.Status = 'PUBLISHED' AND n.Version > l.Version AND n.EffectiveFromDate = l.EffectiveFromDate))
   AND s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds));`;
 
 // Overlap with an unreleased block: existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
@@ -193,6 +197,20 @@ function createSeatBlocks(screens, { businessDates }) {
             path: 'body.toUtc',
             message: `must end with this layout, whose last day is ${lastDate}; block the seats of the next layout separately`,
             type: 'date.max',
+          },
+        ]);
+      // Nor end before it starts: it would block nothing, yet stop the version from being taken back.
+      const firstDate = seats
+        .map((s) => isoDay(s.EffectiveFromDate))
+        .filter(Boolean)
+        .sort()
+        .at(-1);
+      if (firstDate && toUtc && dateOf(new Date(toUtc.getTime() - 1)) < firstDate)
+        throw new ValidationError('Request validation failed.', [
+          {
+            path: 'body.toUtc',
+            message: `must reach this layout's first day, ${firstDate}; block the seats of the layout in use before it separately`,
+            type: 'date.min',
           },
         ]);
 

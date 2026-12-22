@@ -330,7 +330,7 @@ function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', aud
         WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       { familyId, tenantId: t, reason },
     );
-    if (!n && reason === 'REUSE') return 0;
+    if (!n) return 0;
     await bumpTokenVersion({ userId, tenantId: t });
     if (audit) await insertAudit({ ...audit, tenantId: t, userId });
     return n;

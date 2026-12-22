@@ -34,6 +34,11 @@ describe('password policy', () => {
     const h = await hashPassword('correct horse battery', 4);
     expect(await verifyPassword('correct horse battery', h)).toBe(true);
     expect(await verifyPassword('wrong horse battery', h)).toBe(false);
+    // bcrypt ignores bytes past 72: the real password plus anything must not match
+    const full = 'k'.repeat(72);
+    const long = await hashPassword(full, 4);
+    expect(await verifyPassword(full, long)).toBe(true);
+    expect(await verifyPassword(`${full}x`, long, 4)).toBe(false);
     expect(await verifyPassword('correct horse battery', await dummyHash(4))).toBe(false);
   });
 

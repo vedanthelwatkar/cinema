@@ -384,6 +384,15 @@ describe('staff auth', () => {
           .set('Authorization', `Bearer ${signedIn.body.accessToken}`)
       ).status,
     ).toBe(401);
+    // D87: the dead cookie again signs nobody out and leaves no second audit row
+    const next = await login(email, password);
+    expect((await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN).set('Cookie', c)).status).toBe(
+      204,
+    );
+    expect(
+      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${next.body.accessToken}`))
+        .status,
+    ).toBe(200);
     const [{ n }] = await withSystemContext('test:read-audit', () =>
       sql(
         `SELECT COUNT(*) AS n FROM dbo.AuditLog a JOIN dbo.[User] u ON u.Id = a.UserId

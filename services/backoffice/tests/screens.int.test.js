@@ -7,6 +7,7 @@ const request = require('supertest');
 const { closeDb, getSequelize, withSystemContext } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql } = require('./intSetup');
+const { BLOCK_SEATS_SQL } = require('../src/services/seatBlocks.service');
 
 let app;
 let A;
@@ -223,4 +224,48 @@ test('D87: a scheduled version and today’s: block both, release many, take the
   expect(used.status).toBe(201);
   const refused = await post(`/layouts/${again.body.id}/unschedule`, { rowVersion: again.body.rowVersion });
   expect(refused.body.error.details).toEqual({ reason: 'SEATS_USED' });
+});
+
+test('D87: taking a version back waits for a block being created on it, and then refuses', async () => {
+  const S = `/api/admin/screens/${screen.id}`;
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const d = await draft({ rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(5) });
+  const v = (await post('/layouts/draft/publish', { rowVersion: d.body.rowVersion, effectiveFrom: date(20) }))
+    .body;
+
+  // Pause the block after it checked its seats, before it writes.
+  const db = getSequelize();
+  const query = db.query.bind(db);
+  let reached;
+  let open;
+  const paused = new Promise((r) => (reached = r));
+  const gate = new Promise((r) => (open = r));
+  const spy = jest.spyOn(db, 'query').mockImplementation(async (text, opts) => {
+    const out = await query(text, opts);
+    if (text === BLOCK_SEATS_SQL) {
+      reached();
+      await gate;
+    }
+    return out;
+  });
+  try {
+    const blocking = post('/seat-blocks', {
+      seatIds: [v.seats[0].id],
+      reason: 'BROKEN',
+      fromUtc: new Date(Date.now() + 21 * 864e5).toISOString(),
+      toUtc: null,
+    }).then((r) => r);
+    await paused;
+    const back = post(`/layouts/${v.id}/unschedule`, { rowVersion: v.rowVersion }).then((r) => r);
+    await new Promise((r) => setTimeout(r, 500)); // let it get as far as it can
+    open();
+    expect((await blocking).status).toBe(201);
+    expect((await back).body.error.details).toEqual({ reason: 'SEATS_USED' });
+  } finally {
+    open();
+    spy.mockRestore();
+  }
+  const after = await as(A.auth, request(app).get(`${S}/layouts/${v.id}`));
+  expect(after.body).toMatchObject({ status: 'PUBLISHED', isCurrent: true, effectiveFrom: date(20) });
 });

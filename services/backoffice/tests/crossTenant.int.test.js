@@ -289,11 +289,20 @@ test.each(MATRIX)("%s %s: tenant B → 404 and tenant A's row is unchanged", asy
   if (readable) expect((await get(readable)).body).toEqual(before);
 });
 
-test('A61: a manager restricted to another cinema gets 404 for the layout and the block release', async () => {
+test('A61: a manager restricted to another cinema gets 404 for the layout, taking it back and the block releases', async () => {
   const S = `${API}/screens/${ids.screens}`;
   expect((await as(A.manager, request(app).get(`${S}/layouts/${ids.layoutId}`))).status).toBe(404);
   const release = await as(A.manager, request(app).post(`${S}/seat-blocks/${ids.blockId}/release`)).send({});
   expect(release.status).toBe(404);
+  const many = await as(A.manager, request(app).post(`${S}/seat-blocks/release`)).send({
+    blockIds: [ids.blockId],
+  });
+  expect(many.status).toBe(404);
+  const { rowVersion } = (await get(`/screens/${ids.screens}/layouts/${ids.layoutId}`)).body;
+  const back = await as(A.manager, request(app).post(`${S}/layouts/${ids.layoutId}/unschedule`)).send({
+    rowVersion,
+  });
+  expect(back.status).toBe(404);
   // The tenant admin still sees both: the 404 is the cinema scope, not a missing row.
   expect((await get(`/screens/${ids.screens}/layouts/${ids.layoutId}`)).status).toBe(200);
   const blocks = await get(`/screens/${ids.screens}/seat-blocks?active=true`);

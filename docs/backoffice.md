@@ -248,7 +248,8 @@ out of scope = 404), D42.
 - **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
   toUtc|null, note }` blocks 1–1,000 seats of any published layout version in use or scheduled
   (each version has its own seats; 409 `NO_LAYOUT` without one). A block may not run past the last day
-  of its version: block the next version's seats separately (D87);
+  of its version, nor end before its first day, and a scheduled version replaced from its own first
+  day can't be blocked: such a block would never apply (D87). Block each version's seats separately;
   an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
   `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
   `ENDED` once its range is over); `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,

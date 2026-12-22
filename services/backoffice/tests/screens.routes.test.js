@@ -106,6 +106,18 @@ function sqlHandler(sql, { replacements, bind }, models) {
       models.ScreenLayout.rows
         .filter((l) => l.TenantId === p.tenantId && l.Status === 'PUBLISHED')
         .filter((l) => !l.EffectiveToDate || l.EffectiveToDate >= p.today)
+        .filter(
+          (l) =>
+            l.EffectiveFromDate <= p.today ||
+            !models.ScreenLayout.rows.some(
+              (n) =>
+                n.TenantId === l.TenantId &&
+                n.ScreenId === l.ScreenId &&
+                n.Status === 'PUBLISHED' &&
+                n.Version > l.Version &&
+                n.EffectiveFromDate === l.EffectiveFromDate,
+            ),
+        )
         .map((l) => [l.Id, l]),
     );
     return models.Seat.rows
@@ -119,6 +131,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
       .map((s) => ({
         Id: s.Id,
         Label: s.Label,
+        EffectiveFromDate: live.get(s.ScreenLayoutId).EffectiveFromDate,
         EffectiveToDate: live.get(s.ScreenLayoutId).EffectiveToDate || null,
       }));
   }
@@ -552,6 +565,20 @@ describe('seat layouts', () => {
       expect(b.status).toBe(201);
       await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${b.body.items[0].id}/release`));
       expect((await takeBack(s.id, again.body)).body.error.details).toEqual({ reason: 'SEATS_USED' });
+    });
+
+    test('a block that could never apply is refused: over before its version starts, or on a replaced version', async () => {
+      const s = await screen();
+      await publishFrom(s.id, today);
+      const v2 = (await publishFrom(s.id, day(10))).body;
+      const seatIds = [v2.seats[0].id];
+      const early = await block(s.id, { seatIds, fromUtc: startOf(1), toUtc: startOf(10) });
+      expect(early.status).toBe(400);
+      expect(early.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.min' });
+      await publishFrom(s.id, day(10)); // v3 replaces v2 from its own first day
+      const dead = await block(s.id, { seatIds, fromUtc: startOf(10), toUtc: startOf(11) });
+      expect(dead.body.error.details[0]).toMatchObject({ path: 'body.seatIds.0', type: 'ref.invalid' });
+      expect(M.SeatBlock.rows).toHaveLength(0);
     });
 
     test('with a scheduled version, seats of today’s version can still be blocked, up to its last day', async () => {

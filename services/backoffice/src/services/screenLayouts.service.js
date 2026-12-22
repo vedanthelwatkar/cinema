@@ -425,7 +425,7 @@ function createScreenLayouts(screens) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       const dateOf = await businessDates(ctx, screenId);
-      // The same row and lock order as publish and seat-block create.
+      // The same row first as publish and seat-block create.
       const current = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
         attributes: LAYOUT_ATTRS,
@@ -449,17 +449,9 @@ function createScreenLayouts(screens) {
         throw new ConflictError(CODES.CONFLICT, 'Publish or discard the current draft first.', {
           reason: 'DRAFT_EXISTS',
         });
-      const [used] = await getSequelize().query(LAYOUT_BLOCKED_SQL, {
-        replacements: { tenantId: ctx.tenantId, screenId, layoutId },
-        type: QueryTypes.SELECT,
-      });
-      if (used)
-        throw new ConflictError(
-          CODES.CONFLICT,
-          'Seats of this version were blocked. Publish a corrected version from the same date instead.',
-          { reason: 'SEATS_USED' },
-        );
       // TODO(Week 4, Show/ShowSeat): refuse while a show uses this version.
+      // Update first, then look for blocks (locks.js): the update waits for a block being created on
+      // this version, whose shared lock an update lock alone doesn't wait for. A hit rolls it back.
       await m().ScreenLayout.update(
         {
           Status: LAYOUT_STATUS.DRAFT,
@@ -484,6 +476,16 @@ function createScreenLayouts(screens) {
           ],
         },
       );
+      const [used] = await getSequelize().query(LAYOUT_BLOCKED_SQL, {
+        replacements: { tenantId: ctx.tenantId, screenId, layoutId },
+        type: QueryTypes.SELECT,
+      });
+      if (used)
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Seats of this version were blocked. Publish a corrected version from the same date instead.',
+          { reason: 'SEATS_USED' },
+        );
       const previous = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, Status: LAYOUT_STATUS.PUBLISHED }),
         attributes: ['Id', 'SeatCount'],

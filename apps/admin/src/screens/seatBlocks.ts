@@ -29,11 +29,16 @@ export function dayAllowed(day: string, timeZone: string, nowMs: number): boolea
 }
 
 /**
- * Layout versions whose seats can be blocked (in use on `today` or scheduled), oldest first. UX
+ * Layout versions whose seats can be blocked (in use on `today` or scheduled), oldest first; not
+ * a scheduled one that a later version replaces from its own first day (no show will use it). UX
  * only, by calendar day: the server goes by the cinema's business day.
  */
 export function blockableVersions(versions: ScreenLayout[], today: string): ScreenLayout[] {
-  return versions
-    .filter((v) => v.status === 'PUBLISHED' && (v.effectiveTo === null || v.effectiveTo >= today))
+  const published = versions.filter((v) => v.status === 'PUBLISHED');
+  const replaced = (v: ScreenLayout) =>
+    (v.effectiveFrom ?? '') > today &&
+    published.some((n) => n.version > v.version && n.effectiveFrom === v.effectiveFrom);
+  return published
+    .filter((v) => (v.effectiveTo === null || v.effectiveTo >= today) && !replaced(v))
     .sort((a, b) => (a.effectiveFrom ?? '').localeCompare(b.effectiveFrom ?? ''));
 }
