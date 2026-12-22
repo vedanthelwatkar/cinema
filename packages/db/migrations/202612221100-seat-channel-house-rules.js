@@ -20,8 +20,8 @@ const SEAT_CHANNEL_RULE = `CREATE TABLE dbo.SeatChannelRule (
         CinemaId INT NOT NULL,
         ScreenId INT NULL,
         SeatCategoryId INT NULL,
-        SeatLabel NVARCHAR(10) NULL,
-        BlockFor VARCHAR(10) NOT NULL,
+        SeatLabel VARCHAR(10) NULL,
+        BlockFor VARCHAR(20) NOT NULL,
         Note NVARCHAR(300) NULL,
         CreatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_SeatChannelRule_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
         CreatedBy INT NULL,
@@ -30,11 +30,13 @@ const SEAT_CHANNEL_RULE = `CREATE TABLE dbo.SeatChannelRule (
         CONSTRAINT PK_SeatChannelRule PRIMARY KEY (Id),
         CONSTRAINT UQ_SeatChannelRule_TenantId_CinemaId_Scope UNIQUE (TenantId, CinemaId, ScreenId, SeatCategoryId, SeatLabel, BlockFor),
         CONSTRAINT FK_SeatChannelRule_Cinema FOREIGN KEY (TenantId, CinemaId) REFERENCES dbo.Cinema (TenantId, Id),
-        CONSTRAINT FK_SeatChannelRule_Screen FOREIGN KEY (TenantId, ScreenId) REFERENCES dbo.Screen (TenantId, Id),
+        CONSTRAINT FK_SeatChannelRule_Screen FOREIGN KEY (TenantId, CinemaId, ScreenId) REFERENCES dbo.Screen (TenantId, CinemaId, Id),
         CONSTRAINT FK_SeatChannelRule_SeatCategory FOREIGN KEY (TenantId, SeatCategoryId) REFERENCES dbo.SeatCategory (TenantId, Id),
         CONSTRAINT CK_SeatChannelRule_BlockFor CHECK (BlockFor IN ('ONLINE', 'POS')),
         CONSTRAINT CK_SeatChannelRule_SeatLabel CHECK (
-          SeatLabel IS NULL OR (ScreenId IS NOT NULL AND SeatCategoryId IS NULL AND LEN(SeatLabel) >= 1)
+          SeatLabel IS NULL
+          OR (ScreenId IS NOT NULL AND SeatCategoryId IS NULL AND LEN(SeatLabel) >= 1
+              AND SeatLabel NOT LIKE '%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2)
         )
       );`;
 
@@ -54,7 +56,7 @@ const HOUSE_SEAT_RELEASE_RULE = `CREATE TABLE dbo.HouseSeatReleaseRule (
         UpdatedBy INT NULL,
         CONSTRAINT PK_HouseSeatReleaseRule PRIMARY KEY (Id),
         CONSTRAINT FK_HouseSeatReleaseRule_Cinema FOREIGN KEY (TenantId, CinemaId) REFERENCES dbo.Cinema (TenantId, Id),
-        CONSTRAINT FK_HouseSeatReleaseRule_Screen FOREIGN KEY (TenantId, ScreenId) REFERENCES dbo.Screen (TenantId, Id),
+        CONSTRAINT FK_HouseSeatReleaseRule_Screen FOREIGN KEY (TenantId, CinemaId, ScreenId) REFERENCES dbo.Screen (TenantId, CinemaId, Id),
         CONSTRAINT CK_HouseSeatReleaseRule_Minutes CHECK (ReleaseMinutesBeforeShow BETWEEN 1 AND 1440),
         CONSTRAINT CK_HouseSeatReleaseRule_DaysOfWeek CHECK (DaysOfWeek BETWEEN 1 AND 127),
         CONSTRAINT CK_HouseSeatReleaseRule_Dates CHECK (FromDate IS NULL OR ToDate IS NULL OR ToDate >= FromDate)
@@ -68,6 +70,14 @@ module.exports = {
         qi,
         'ALTER TABLE dbo.Cinema ADD ShowBrokenSeatsOnline BIT NOT NULL CONSTRAINT DF_Cinema_ShowBrokenSeatsOnline DEFAULT 0;',
       );
+
+    // A rule's screen must be a screen of the rule's cinema, checked by the database: both
+    // tables reference Screen on (TenantId, CinemaId, Id) like Seat → ScreenLayout.
+    await addConstraint(
+      qi,
+      'UQ_Screen_TenantId_CinemaId_Id',
+      'ALTER TABLE dbo.Screen ADD CONSTRAINT UQ_Screen_TenantId_CinemaId_Id UNIQUE (TenantId, CinemaId, Id);',
+    );
 
     await createTenantTable(qi, 'dbo.SeatChannelRule', SEAT_CHANNEL_RULE);
     // FK lookups (screen / category in use) start with TenantId; the unique key serves by-cinema reads.
@@ -101,7 +111,7 @@ module.exports = {
 
   async down() {
     throw new Error(
-      '202612221100-seat-channel-house-rules: down() refuses to drop SeatChannelRule, HouseSeatReleaseRule and Cinema.ShowBrokenSeatsOnline (staff-entered rules)',
+      '202612221100-seat-channel-house-rules: down() refuses to drop SeatChannelRule, HouseSeatReleaseRule (staff-entered rules, any row count), Cinema.ShowBrokenSeatsOnline and UQ_Screen_TenantId_CinemaId_Id',
     );
   },
 };

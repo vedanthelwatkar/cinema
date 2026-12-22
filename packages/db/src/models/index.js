@@ -672,7 +672,7 @@ function defineModels(sequelize) {
     ScreenId: { type: INTEGER },
     SeatCategoryId: { type: INTEGER },
     SeatLabel: { type: STRING(10) },
-    BlockFor: { type: STRING(10), allowNull: false },
+    BlockFor: { type: STRING(20), allowNull: false },
     Note: { type: STRING(300) },
     ...timestamps,
     ...audited,
