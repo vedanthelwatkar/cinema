@@ -339,6 +339,56 @@ describe('LayoutDesigner', () => {
     ).toEqual(['A5 → A2']);
   });
 
+  test('F2: a typed seat number counts once, when the field is left; a refused one changes nothing', async () => {
+    const seats = [
+      { ...draft.seats[0], number: 17, label: 'A17' },
+      { ...draft.seats[1], number: 15, label: 'A15' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.startsWith('/api/admin/screens/3/layouts?')
+          ? json(200, { items: [{ ...draft, seats: undefined }], page: 1, pageSize: 100, total: 1 })
+          : json(200, { ...draft, seats }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AntApp>
+          <MemoryRouter>
+            <LayoutDesigner
+              screenId={3}
+              categories={cats}
+              timeZone="Asia/Kolkata"
+              canEdit
+              onScreenChanged={() => false}
+            />
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Editing draft v2')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Seat number'));
+    screen.getByRole('application', { name: /^Seat layout/ }).focus();
+    await userEvent.keyboard('{Enter}'); // the first cell: A17
+    const field = screen.getByRole('spinbutton', { name: 'Seat number' });
+
+    // "15" is taken; on the way there "1" is free and must not stick.
+    await userEvent.clear(field);
+    await userEvent.type(field, '15');
+    expect(screen.getByText('Seat A17')).toBeInTheDocument();
+    await userEvent.tab();
+    expect(await screen.findByText('A15 already has number 15 in this row.')).toBeInTheDocument();
+    expect(screen.getByText('Seat A17')).toBeInTheDocument();
+    expect(field).toHaveValue('17');
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeDisabled();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, '18{Enter}');
+    expect(await screen.findByText('Seat A18')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save draft/ })).toBeEnabled();
+  });
+
   test('loads the draft, saves with its rowVersion, and shows 400 details on the seats', async () => {
     const calls: { url: string; method: string; body?: string }[] = [];
     vi.stubGlobal(

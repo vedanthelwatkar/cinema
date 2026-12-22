@@ -113,3 +113,43 @@ test('labelChanges lists seats whose label differs at the same position; added a
   expect(labelChanges(before, after)).toEqual([{ x: 1, y: 0, from: 'A2', to: 'A3' }]);
   expect(labelChanges(before, before)).toEqual([]);
 });
+
+describe('labelChanges follows the chair, not the grid cell', () => {
+  const hall = [1, 2, 3].flatMap((_, y) => row('ABC'[y]!, y, [1, 2, 3, 4, 5, 6, 7, 8]));
+  const base = fromSeats(grid, hall);
+  const changes = (l: Layout) =>
+    labelChanges(hall, toRequest(l).seats as unknown as Seat[]).map((c) => [c.from, c.to]);
+
+  test('an inserted aisle and gap row change nothing', () => {
+    expect(changes(insertRow(insertColumn(base, 4), 1))).toEqual([]);
+    expect(changes(insertColumn(insertColumn(base, 2), 6))).toEqual([]);
+  });
+
+  test('a rename is still found next to an inserted aisle', () => {
+    const l = insertColumn(ok(setSeatNumber(base, key(7, 1), 20)), 4);
+    expect(changes(l)).toEqual([['B8', 'B20']]);
+  });
+
+  test('erase the first seat and Renumber: every seat of that row is listed', () => {
+    const l = renumber(applyTool(base, 'erase', [key(0, 0)], null));
+    expect(changes(l)).toEqual([2, 3, 4, 5, 6, 7, 8].map((n) => [`A${n}`, `A${n - 1}`]));
+  });
+
+  test('erase the whole first column and Renumber: listed, not taken for an inserted column', () => {
+    const l = renumber(applyTool(base, 'erase', [key(0, 0), key(0, 1), key(0, 2)], null));
+    expect(changes(l)).toHaveLength(21);
+  });
+
+  test('a new chair that takes a removed chair’s label is listed', () => {
+    let l = applyTool(base, 'erase', [key(0, 0)], null);
+    l = applyTool(l, 'seat', [key(9, 0)], 1);
+    expect(changes(ok(setSeatNumber(l, key(9, 0), 1)))).toEqual([[null, 'A1']]);
+  });
+});
+
+test('an automatic seat can be pinned to the number it shows', () => {
+  const l = applyTool(fromSeats(grid, []), 'seat', [key(0, 0), key(1, 0), key(2, 0)], 1);
+  const pinned = ok(setSeatNumber(l, key(1, 0), 2));
+  expect(pinned.cells.get(key(1, 0))!.number).toBe(2);
+  expect(labels(pinned)).toEqual(['A1', 'A2', 'A3']);
+});

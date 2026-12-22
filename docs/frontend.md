@@ -129,8 +129,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     included. Only new seats and rows are labelled automatically: the next free number in the
     row (left→right or right→left), the next free letter. The "Seat number" tool sets one seat's
     number (1–999, unique in the row; empty = automatic); **Renumber** labels everything
-    again, after a confirmation. The Publish confirmation lists the seats whose label
-    changes at the same grid position compared with the current version.
+    again, after a confirmation. The Publish confirmation lists the labels that
+    now name another chair than in the current version; inserted aisles and gap rows are lined up
+    first, so they alone list nothing. A typed number counts when the field is left (or Enter).
     Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
     frame and only when something it draws changed (hover moving inside one cell does

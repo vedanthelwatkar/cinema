@@ -199,7 +199,9 @@ export function setSeatNumber(l: Layout, k: string, n: number | null): Layout | 
   if (!cur) return l;
   if (n !== null && (!Number.isInteger(n) || n < 1 || n > MAX_NUMBER))
     return { error: `Use a whole number from 1 to ${MAX_NUMBER}.` };
-  if (n !== null) {
+  // The number it already shows can always be kept (an automatic seat pinned as it is).
+  const { seats, order } = toRequest(l);
+  if (n !== null && seats[order.indexOf(k)]?.number !== n) {
     const [, y] = parseKey(k);
     const clash = toRequest({ ...l, cells: new Map([...l.cells].filter(([ok]) => ok !== k)) }).seats.find(
       (s) => s.y === y && s.number === n,
@@ -215,19 +217,76 @@ export function setSeatNumber(l: Layout, k: string, n: number | null): Layout | 
 export interface LabelChange {
   x: number;
   y: number;
-  from: string;
+  /** the label this chair had; null = a new chair took a label another chair had */
+  from: string | null;
   to: string;
 }
 
-/** Seats at the same grid position whose label differs between two versions (before publishing). */
-export function labelChanges(
-  before: Pick<Seat, 'x' | 'y' | 'label'>[],
-  after: Pick<Seat, 'x' | 'y' | 'label'>[],
-): LabelChange[] {
-  const was = new Map(before.map((s) => [key(s.x, s.y), s.label]));
+/**
+ * Lines up two lists of n and m grid lines (rows or columns) in order, so the pairs share the most
+ * seats: `same(i, j)` = seats in both. Among equal answers the one that moves lines least wins.
+ * Returns old line → new line.
+ */
+function alignLines(n: number, m: number, same: (i: number, j: number) => number): Map<number, number> {
+  const SHARED = 100_000; // one shared seat outweighs every possible shift (100 lines × 100)
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const paired = (i: number, j: number) => {
+    const shared = same(i, j);
+    return shared ? best[i + 1]![j + 1]! + shared * SHARED - Math.abs(i - j) : -1;
+  };
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, paired(i, j));
+  const out = new Map<number, number>();
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (best[i]![j] === paired(i, j)) out.set(i++, j++);
+    else if (best[i]![j] === best[i + 1]![j]) i++;
+    else j++;
+  }
+  return out;
+}
+
+type Placed = Pick<Seat, 'x' | 'y' | 'label'>;
+
+/**
+ * Labels that name another chair than before (shown before publishing). A chair is followed by its
+ * place in the hall: aisles and gap rows inserted between the versions are lined up first, by where
+ * the seats are and never by label, so an inserted aisle alone changes nothing. When the grids can
+ * be lined up two ways, the one with less movement counts: that may list too much, not too little.
+ */
+export function labelChanges(before: Placed[], after: Placed[]): LabelChange[] {
+  const lines = (seats: Placed[], line: 'x' | 'y', across: (s: Placed) => number | undefined) => {
+    const out: Set<number>[] = [];
+    for (const s of seats) {
+      const at = across(s);
+      while (out.length <= s[line]) out.push(new Set());
+      if (at !== undefined) out[s[line]]!.add(at);
+    }
+    return out;
+  };
+  const align = (a: Set<number>[], b: Set<number>[]) =>
+    alignLines(a.length, b.length, (i, j) => {
+      let n = 0;
+      for (const v of a[i]!) if (b[j]!.has(v)) n++;
+      return n;
+    });
+  const rowOf = align(
+    lines(before, 'y', (s) => s.x),
+    lines(after, 'y', (s) => s.x),
+  );
+  const colOf = align(
+    lines(before, 'x', (s) => rowOf.get(s.y)),
+    lines(after, 'x', (s) => s.y),
+  );
+  const was = new Map<string, string>();
+  for (const s of before) {
+    const x = colOf.get(s.x);
+    const y = rowOf.get(s.y);
+    if (x !== undefined && y !== undefined) was.set(key(x, y), s.label);
+  }
+  const taken = new Set(before.map((s) => s.label));
   return after
-    .filter((s) => was.has(key(s.x, s.y)) && was.get(key(s.x, s.y)) !== s.label)
-    .map((s) => ({ x: s.x, y: s.y, from: was.get(key(s.x, s.y))!, to: s.label }))
+    .map((s) => ({ x: s.x, y: s.y, from: was.get(key(s.x, s.y)) ?? null, to: s.label }))
+    .filter((c) => (c.from === null ? taken.has(c.to) : c.from !== c.to))
     .sort((a, b) => a.y - b.y || a.x - b.x);
 }
 

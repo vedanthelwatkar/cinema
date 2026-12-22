@@ -83,20 +83,31 @@ const emptyCell = (k: string) => {
 const SCREEN_CHANGED =
   'The layout change also updated this screen. Save nothing else here before reloading; the reload drops unsaved edits.';
 
-/** A grid dimension: taken when the field is left (or Enter), not at every digit typed. */
-function GridSize(p: { label: string; value: number; onCommit: (v: number) => boolean }) {
+/**
+ * A number taken when the field is left (or Enter), not at every digit typed: "15" is never "1"
+ * first. `onCommit` returns false to refuse; the field then shows the old value again.
+ */
+function CommitNumber(p: {
+  label: string;
+  value: number | null;
+  max: number;
+  placeholder?: string;
+  disabled?: boolean;
+  onCommit: (v: number | null) => boolean;
+}) {
   const [text, setText] = useState<number | null>(p.value);
   useEffect(() => setText(p.value), [p.value]);
   const commit = () => {
-    if (text === p.value) return;
-    if (!text || !p.onCommit(text)) setText(p.value);
+    if (text !== p.value && !p.onCommit(text)) setText(p.value);
   };
   return (
     <InputNumber
       aria-label={p.label}
       size="small"
       min={1}
-      max={MAX_GRID}
+      max={p.max}
+      placeholder={p.placeholder}
+      {...(p.disabled === undefined ? {} : { disabled: p.disabled })}
       value={text}
       onChange={setText}
       onBlur={commit}
@@ -325,11 +336,15 @@ export function LayoutDesigner({
   const errorCells = useMemo(() => new Set(errors.keys()), [errors]);
   const changed = useMemo(() => (draft ? labelChanges(inUse, draft.seats) : []), [inUse, draft]);
   const setNumber = (n: number | null) => {
-    if (!selected) return;
+    if (!selected) return false;
     const next = setSeatNumber(layout, selected, n);
-    if ('error' in next) return setNumberError(next.error);
+    if ('error' in next) {
+      setNumberError(next.error);
+      return false;
+    }
     setNumberError(null);
     change(next);
+    return true;
   };
   const selectedSeat = selected ? req.seats[req.order.indexOf(selected)] : undefined;
   const lostOnResize = (rows: number, cols: number) =>
@@ -407,12 +422,14 @@ export function LayoutDesigner({
                   {changed.length > 0 && (
                     <div role="alert" aria-label="Seat labels that change">
                       <Typography.Text type="warning">
-                        {changed.length} seat label(s) change at the same position (plates, tickets and seat
-                        rules follow the label):
+                        {changed.length} seat label(s) now name another chair (plates, tickets and seat rules
+                        follow the label):
                       </Typography.Text>
                       <ul style={{ margin: '4px 0', paddingLeft: 16, maxHeight: 160, overflow: 'auto' }}>
                         {changed.slice(0, LISTED_CHANGES).map((c) => (
-                          <li key={`${c.x},${c.y}`}>{`${c.from} → ${c.to}`}</li>
+                          <li key={`${c.x},${c.y}`}>
+                            {c.from ? `${c.from} → ${c.to}` : `${c.to} is a different chair`}
+                          </li>
                         ))}
                         {changed.length > LISTED_CHANGES && (
                           <li>{`and ${changed.length - LISTED_CHANGES} more`}</li>
@@ -513,9 +530,19 @@ export function LayoutDesigner({
             </Popconfirm>
             <Space size={4}>
               Rows
-              <GridSize label="Grid rows" value={layout.rows} onCommit={(v) => resizeTo(v, layout.cols)} />
+              <CommitNumber
+                label="Grid rows"
+                value={layout.rows}
+                max={MAX_GRID}
+                onCommit={(v) => v !== null && resizeTo(v, layout.cols)}
+              />
               Cols
-              <GridSize label="Grid columns" value={layout.cols} onCommit={(v) => resizeTo(layout.rows, v)} />
+              <CommitNumber
+                label="Grid columns"
+                value={layout.cols}
+                max={MAX_GRID}
+                onCommit={(v) => v !== null && resizeTo(layout.rows, v)}
+              />
             </Space>
           </Space>
         </ConfigProvider>
@@ -569,15 +596,14 @@ export function LayoutDesigner({
                 {selectedSeat ? (
                   <Space orientation="vertical" size={4} style={{ marginBottom: 12 }}>
                     <Typography.Text>{`Seat ${selectedSeat.label}`}</Typography.Text>
-                    <InputNumber
-                      size="small"
-                      aria-label="Seat number"
-                      min={1}
+                    <CommitNumber
+                      key={selected}
+                      label="Seat number"
                       max={MAX_NUMBER}
                       disabled={locked}
                       placeholder="automatic"
                       value={layout.cells.get(selected!)?.number ?? null}
-                      onChange={(v) => setNumber(typeof v === 'number' ? v : null)}
+                      onCommit={setNumber}
                     />
                     {numberError && (
                       <Typography.Text type="danger" role="alert">
