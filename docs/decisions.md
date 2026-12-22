@@ -87,6 +87,8 @@ Keep entries short: date, decision, why.
 | D78 | 2026-12-22 | Work runs as a topic queue with a daily review (topic shared → built next day → reviewed that evening). The roadmap keeps its checklists but is ordered by topic, not by week | v2 section 2 |
 | D79 | 2026-12-22 | Vouchers, booking/cancellation emails and tenant branding are not in v2. They are parked under "Planned after Phase 1" until Q35 is answered. Transactional email for staff (invites, password reset) stays | v2 is silent on them |
 | D80 | 2026-12-22 | Seat-category icons are stored in the database (`VARBINARY`, small size cap, checked by the upload pipeline) with a content hash for ETag caching, so POS, website and partners show the same icon | v2 3.2; size/format pending Q34 |
+| D81 | 2026-12-22 | Layout versions carry `EffectiveFromDate`/`EffectiveToDate` (cinema business dates), set when published: default today, never in the past, at most two years ahead, never before the latest version's start. The previous version ends the day before, or the same day when a version is republished on its own start date; where ranges overlap the higher version wins. `IsCurrent` now means "latest published" (it may start in future); show creation picks the version by the show's business date | v2 3.2: a layout can change in future without affecting past shows; same-day fixes must stay possible |
+| D82 | 2026-12-22 | Wheelchair and companion seats stay a `SeatType` value next to the seat's category (any category can hold them); no separate flags | already meets v2 3.3 ("extra markings on any category"); only a couple seat can't also be a wheelchair seat |
 
 ## Open questions for the client
 
