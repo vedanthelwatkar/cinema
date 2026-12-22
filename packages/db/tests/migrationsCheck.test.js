@@ -68,3 +68,9 @@ test('a migration added on the branch may still be edited before it merges', () 
 test('an unknown base fails', () => {
   expect(spawnSync('bash', [SCRIPT, 'nope', 'HEAD'], { cwd: dir }).status).toBe(1);
 });
+
+test('histories with no common base fail; they are never reported as clean', () => {
+  git('checkout', '-q', '--orphan', 'unrelated');
+  git('commit', '-q', '-m', 'no shared history');
+  expect(check().status).toBe(1);
+});

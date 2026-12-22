@@ -30,14 +30,16 @@ function datesToUtcText(values) {
 /** Make `sequelize.query` convert Dates in `replacements` and `bind` before Sequelize sees them. */
 function installUtcQuery(sequelize) {
   const query = sequelize.query.bind(sequelize);
-  sequelize.query = (sql, options) => {
-    if (options && (options.replacements || options.bind)) {
-      options = { ...options };
-      if (options.replacements) options.replacements = datesToUtcText(options.replacements);
-      if (options.bind) options.bind = datesToUtcText(options.bind);
-    }
-    return query(sql, options);
+  const convertIn = (o, keys) => {
+    if (!o || typeof o !== 'object' || !keys.some((k) => o[k])) return o;
+    const copy = { ...o };
+    for (const k of keys) if (copy[k]) copy[k] = datesToUtcText(copy[k]);
+    return copy;
   };
+  // async: an invalid Date rejects like any other query error. `sql` may also be an object that
+  // carries its own values ({ query, values } or { query, bind }).
+  sequelize.query = async (sql, options) =>
+    query(convertIn(sql, ['values', 'bind']), convertIn(options, ['replacements', 'bind']));
   return sequelize;
 }
 

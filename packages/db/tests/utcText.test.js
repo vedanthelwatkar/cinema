@@ -54,6 +54,22 @@ test('installUtcQuery: query() sees UTC text in replacements and bind, the calle
   expect(replacements.at).toBe(AT);
 });
 
+test('installUtcQuery: the { query, values } / { query, bind } form too; an invalid Date rejects', async () => {
+  const fake = { query: jest.fn(async () => []) };
+  installUtcQuery(fake);
+  const { query } = fake;
+  const calls = [];
+  const inner = { query: async (sql) => calls.push(sql) };
+  installUtcQuery(inner);
+  await inner.query({ query: 'SELECT ?', values: [AT] });
+  await inner.query({ query: 'SELECT $1', bind: [AT] });
+  expect(calls).toEqual([
+    { query: 'SELECT ?', values: ['2026-12-25T10:00:00.000'] },
+    { query: 'SELECT $1', bind: ['2026-12-25T10:00:00.000'] },
+  ]);
+  await expect(query('SELECT :at', { replacements: { at: new Date('nope') } })).rejects.toThrow(TypeError);
+});
+
 test('every instance createSequelize makes (app and system pools) converts', async () => {
   const spy = jest.spyOn(Sequelize.prototype, 'query').mockResolvedValue([]);
   try {
