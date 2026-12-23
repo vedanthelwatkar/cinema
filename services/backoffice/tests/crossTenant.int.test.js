@@ -242,7 +242,9 @@ async function bodyFor(method, specPath, url) {
       toUtc: null,
     };
   if (p.endsWith('/seat-blocks/release')) return { blockIds: [ids.blockId] };
-  if (p.endsWith('/release') || p.endsWith('/reset-password')) return {};
+  if (p.endsWith('/release')) return {};
+  if (p.endsWith('/reset-password'))
+    return { rowVersion: await rowVersion(parent), newPassword: 'a passphrase for the matrix' };
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
     return { rowVersion: await rowVersion(parent), roleIds: [] };
@@ -318,8 +320,7 @@ describe('G11: every write is audited', () => {
     'POST /auth/login': 'security events, written by auth.service (backoffice.int.test.js)',
     'POST /auth/refresh': 'security events, written by auth.service (backoffice.int.test.js)',
     'POST /auth/logout': 'security events, written by auth.service (backoffice.int.test.js)',
-    'POST /auth/forgot-password': 'security events, written by auth.service (backoffice.int.test.js)',
-    'POST /auth/reset-password': 'security events, written by auth.service (backoffice.int.test.js)',
+    'POST /auth/change-password': 'security events, written by auth.service (backoffice.int.test.js)',
   };
   const ALL = Object.entries(spec.paths).flatMap(([p, ops]) =>
     WRITES.filter((m) => ops[m]).map((m) => `${m.toUpperCase()} ${p.replace(API, '')}`),
@@ -377,7 +378,11 @@ describe('G11: every write is audited', () => {
       name: `audit_${suffix().replace(/-/g, '_')}`,
       permissions: { Masters: ['read'] },
     });
-    await create('/users', { email: `audit-${suffix()}@example.test`, name: 'Audit user' });
+    await create('/users', {
+      email: `audit-${suffix()}@example.test`,
+      name: 'Audit user',
+      password: 'an audit passphrase',
+    });
     await create('/tax/show-tax-rules', {
       cinemaId: cinema.id,
       amountPaise: 1000,
@@ -462,7 +467,10 @@ describe('G11: every write is audited', () => {
   });
 
   test('every other tenant edit, then deactivate (children first) and activate', async () => {
-    await write('post', '/users/{id}/reset-password', {});
+    await write('post', '/users/{id}/reset-password', {
+      rowVersion: await rv(`/users/${ids.users}`),
+      newPassword: 'a passphrase an admin set',
+    });
     // a real change: saving the same list again writes nothing, so it has nothing to audit
     await write('put', '/users/{id}/cinemas', {
       rowVersion: await rv(`/users/${ids.users}`),
@@ -489,14 +497,21 @@ describe('G11: every write is audited', () => {
       .replace(/[^a-z0-9]/gi, '')
       .slice(-8)
       .toUpperCase();
-    await create(
+    const adminEmail = `aud-${tag.toLowerCase()}@example.test`;
+    const tenant = await create(
       '/platform/tenants',
       {
         code: `aud-${tag.toLowerCase()}`,
         name: 'Audit tenant',
-        admin: { email: `aud-${tag.toLowerCase()}@example.test`, name: 'Admin' },
+        admin: { email: adminEmail, name: 'Admin', password: 'a first admin passphrase' },
       },
       platform,
+    );
+    await write(
+      'post',
+      '/platform/tenants/{id}/admin-password',
+      { email: adminEmail, newPassword: 'a second admin passphrase' },
+      { auth: platform, url: `/platform/tenants/${tenant.id}/admin-password` },
     );
     // Values no existing row uses, so the test can be repeated on the same database.
     const taken = async (path, field) => {

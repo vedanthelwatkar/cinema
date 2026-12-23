@@ -35,12 +35,6 @@ function hashCost(hash) {
   return m ? Number(m[1]) : null;
 }
 
-/**
- * Stored instead of a hash for an invited user who hasn't set a password yet (A42): nobody knows
- * a password for it, and it costs nothing to create. verifyPassword never accepts it.
- */
-const INVITED_SENTINEL = '!INVITED';
-
 // A real hash of a random value at the configured cost, made once per cost on the pool, so an
 // unknown account costs the same bcrypt work as a wrong password (no timing difference → no
 // user enumeration).
@@ -55,9 +49,10 @@ function dummyHash(cost) {
 }
 
 /**
- * Compare a password with a stored hash. A value that isn't a bcrypt hash (the invite sentinel)
- * is never a match, and neither is a password over MAX_BYTES (bcrypt would ignore the rest and let
- * "<real 72 bytes>+anything" in); both still cost the same work as a real compare.
+ * Compare a password with a stored hash. A value that isn't a bcrypt hash (null, or the '!INVITED'
+ * that rows from before D95 hold until an admin sets a password) is never a match, and neither is a
+ * password over MAX_BYTES (bcrypt would ignore the rest and let "<real 72 bytes>+anything" in);
+ * both still cost the same work as a real compare.
  * @param {string} password
  * @param {string} hash
  * @param {number} [cost] the configured cost, for the stand-in compare
@@ -76,7 +71,6 @@ module.exports = {
   verifyPassword,
   dummyHash,
   hashCost,
-  INVITED_SENTINEL,
   MIN_LENGTH,
   MAX_BYTES,
 };

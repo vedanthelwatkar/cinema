@@ -6,6 +6,10 @@ function createPlatformController(env) {
     async create(req, res) {
       res.status(201).json(await service.createTenant(req.ctx, req.body, { env }));
     },
+    async setAdminPassword(req, res) {
+      await service.setTenantAdminPassword(req.ctx, req.params.id, req.body, { env });
+      res.status(204).end();
+    },
     async list(req, res) {
       res.status(200).json(await service.listTenants(req.ctx, req.query));
     },

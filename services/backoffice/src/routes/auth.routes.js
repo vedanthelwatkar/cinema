@@ -1,6 +1,6 @@
 'use strict';
 // /api/admin/auth — pre-login routes validate input and are rate-limited per IP;
-// /me runs the full authenticate → tenantContext → authorize → validate chain.
+// /me and /change-password run the full authenticate → tenantContext → authorize → validate chain.
 const { createRouter } = require('@cbp/common/http/createRouter');
 const { validate } = require('@cbp/common/validate');
 const { authorize } = require('@cbp/common/auth/middleware');
@@ -38,22 +38,17 @@ const schemas = require('../validators/auth.validators');
  *                 name: { type: string }
  *                 tenantId: { type: integer, nullable: true }
  *                 isPlatformAdmin: { type: boolean }
- *     MessageResponse:
+ *     NewPassword:
+ *       type: string
+ *       minLength: 1
+ *       maxLength: 200
+ *       description: 'policy: at least 10 characters, at most 72 bytes, not a common password, not the email'
+ *     ChangePasswordRequest:
  *       type: object
- *       required: [message]
+ *       required: [currentPassword, newPassword]
  *       properties:
- *         message: { type: string }
- *     ForgotPasswordRequest:
- *       type: object
- *       required: [email]
- *       properties:
- *         email: { type: string, format: email, maxLength: 254 }
- *     ResetPasswordRequest:
- *       type: object
- *       required: [token, newPassword]
- *       properties:
- *         token: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
- *         newPassword: { type: string, minLength: 1, maxLength: 200, description: 'policy: ≥ 10 chars, ≤ 72 bytes, not a common password' }
+ *         currentPassword: { type: string, minLength: 1, maxLength: 200 }
+ *         newPassword: { $ref: '#/components/schemas/NewPassword' }
  *     Me:
  *       type: object
  *       required: [id, email, name, tenantId, isPlatformAdmin, roles, permissions, tenantWide]
@@ -130,42 +125,30 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters, s
 
   /**
    * @openapi
-   * /api/admin/auth/forgot-password:
+   * /api/admin/auth/change-password:
    *   post:
    *     tags: [Auth]
-   *     summary: Queue a reset email. Same response whether or not the account exists.
-   *     security: []
+   *     operationId: changePassword
+   *     summary: Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
    *     requestBody:
    *       required: true
-   *       content: { application/json: { schema: { $ref: '#/components/schemas/ForgotPasswordRequest' } } }
+   *       content: { application/json: { schema: { $ref: '#/components/schemas/ChangePasswordRequest' } } }
    *     responses:
-   *       202: { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/MessageResponse' } } } }
+   *       200: { description: Password changed, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
    *       400: { $ref: '#/components/responses/BadRequest' }
+   *       401: { $ref: '#/components/responses/Unauthenticated' }
+   *       403: { $ref: '#/components/responses/Forbidden' }
    *       429: { $ref: '#/components/responses/TooManyRequests' }
    */
   router.post(
-    '/forgot-password',
-    limiters.forgot,
-    validate(schemas.forgotPassword),
-    controller.forgotPassword,
+    '/change-password',
+    authenticate,
+    tenantContext,
+    authorize.self(),
+    limiters.changePassword,
+    validate(schemas.changePassword),
+    controller.changePassword,
   );
-
-  /**
-   * @openapi
-   * /api/admin/auth/reset-password:
-   *   post:
-   *     tags: [Auth]
-   *     summary: Set a new password with a single-use token (30 min). Revokes every session.
-   *     security: []
-   *     requestBody:
-   *       required: true
-   *       content: { application/json: { schema: { $ref: '#/components/schemas/ResetPasswordRequest' } } }
-   *     responses:
-   *       200: { description: Password changed, content: { application/json: { schema: { $ref: '#/components/schemas/MessageResponse' } } } }
-   *       400: { $ref: '#/components/responses/BadRequest' }
-   *       429: { $ref: '#/components/responses/TooManyRequests' }
-   */
-  router.post('/reset-password', limiters.reset, validate(schemas.resetPassword), controller.resetPassword);
 
   /**
    * @openapi

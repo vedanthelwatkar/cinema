@@ -36,6 +36,8 @@ import { SearchBox } from '../masters/SearchBox';
 import { validated } from '../lib/forms';
 import { formatDateTime, STAFF_TZ } from '../lib/time';
 import { RefMultiSelect } from '../masters/fields';
+import { PASSWORD_HINT } from '../lib/password';
+import { SetPassword } from './SetPassword';
 
 /** URL → list params (known keys only). */
 export function userListParams(sp: URLSearchParams): api.ListUsersParams {
@@ -162,13 +164,21 @@ function UserDrawer({
   };
 
   const saveDetails = async () => {
-    const v = await validated<{ name: string; email: string; mobile?: string; currentPassword?: string }>(
-      form,
-    );
+    const v = await validated<{
+      name: string;
+      email: string;
+      mobile?: string;
+      password?: string;
+      currentPassword?: string;
+    }>(form);
     if (!v) return;
     const body = { name: v.name, email: v.email, mobile: v.mobile || null };
     if (id === 'new') {
-      const ok = await run('Invitation sent', () => api.createUser({ ...body, roleIds, cinemaIds }), null);
+      const ok = await run(
+        'User created',
+        () => api.createUser({ ...body, password: v.password ?? '', roleIds, cinemaIds }),
+        null,
+      );
       if (ok) onClose();
     } else if (user)
       // user is null until loaded; the form is disabled meanwhile (A86)
@@ -220,6 +230,14 @@ function UserDrawer({
       )}
       {id === 'new' && (
         <>
+          <Form.Item
+            name="password"
+            label="Password"
+            extra={PASSWORD_HINT}
+            rules={[{ required: true, message: 'Password is required' }]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
           <Form.Item label="Roles">
             <RoleChecks value={roleIds} onChange={pickRoles} held={[]} />
           </Form.Item>
@@ -238,7 +256,7 @@ function UserDrawer({
       )}
       {canEdit && (
         <Button type="primary" loading={busy} onClick={() => void saveDetails()}>
-          {id === 'new' ? 'Create and send invitation' : 'Save'}
+          {id === 'new' ? 'Create user' : 'Save'}
         </Button>
       )}
     </GuardedForm>
@@ -314,7 +332,7 @@ function UserDrawer({
     <Drawer
       open
       size="large"
-      title={id === 'new' ? 'Invite user' : (user?.name ?? 'User')}
+      title={id === 'new' ? 'New user' : (user?.name ?? 'User')}
       onClose={() => mayDiscard() && onClose()}
       destroyOnHidden
       extra={
@@ -337,13 +355,17 @@ function UserDrawer({
                 {active ? 'Deactivate' : 'Activate'}
               </Button>
             </Popconfirm>
-            <Popconfirm
-              title="Email this user a password reset link?"
-              onConfirm={() => void run('Password reset email queued', () => api.resetUserPassword(id), null)}
-              disabled={!active}
-            >
-              <Button disabled={!active || busy}>Send password reset</Button>
-            </Popconfirm>
+            {!self && (
+              <SetPassword
+                user={user}
+                disabled={busy}
+                onSaved={(u) => {
+                  show(u, []);
+                  onChanged();
+                }}
+                onStale={() => setStale(true)}
+              />
+            )}
           </Space>
         )
       }
@@ -406,7 +428,7 @@ export function UsersPage() {
         </Typography.Title>
         {canEdit && (
           <Button type="primary" onClick={() => setOpen('new')}>
-            Invite user
+            New user
           </Button>
         )}
       </Space>

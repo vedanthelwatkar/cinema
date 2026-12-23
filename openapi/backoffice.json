@@ -914,6 +914,23 @@
         ],
         "type": "object"
       },
+      "ChangePasswordRequest": {
+        "properties": {
+          "currentPassword": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "newPassword": {
+            "$ref": "#/components/schemas/NewPassword"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object"
+      },
       "Cinema": {
         "properties": {
           "addressLine1": {
@@ -3772,8 +3789,7 @@
       "CreateTenantRequest": {
         "properties": {
           "admin": {
-            "additionalProperties": false,
-            "description": "the first tenant_admin; they get an invite email and set their own password (A2.13)",
+            "description": "the first tenant_admin; they sign in with this password",
             "properties": {
               "email": {
                 "format": "email",
@@ -3784,11 +3800,15 @@
                 "maxLength": 150,
                 "minLength": 2,
                 "type": "string"
+              },
+              "password": {
+                "$ref": "#/components/schemas/NewPassword"
               }
             },
             "required": [
               "email",
-              "name"
+              "name",
+              "password"
             ],
             "type": "object"
           },
@@ -4281,7 +4301,6 @@
                   "SHOW_NOT_OPEN",
                   "CANCELLATION_WINDOW_CLOSED",
                   "VOUCHER_INVALID",
-                  "INVALID_RESET_TOKEN",
                   "PAYLOAD_TOO_LARGE",
                   "UNSUPPORTED_MEDIA_TYPE",
                   "RATE_LIMITED",
@@ -4619,19 +4638,6 @@
           "name",
           "code",
           "rowVersion"
-        ],
-        "type": "object"
-      },
-      "ForgotPasswordRequest": {
-        "properties": {
-          "email": {
-            "format": "email",
-            "maxLength": 254,
-            "type": "string"
-          }
-        },
-        "required": [
-          "email"
         ],
         "type": "object"
       },
@@ -5058,17 +5064,6 @@
           "roles",
           "permissions",
           "tenantWide"
-        ],
-        "type": "object"
-      },
-      "MessageResponse": {
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
         ],
         "type": "object"
       },
@@ -5962,6 +5957,12 @@
         ],
         "type": "object"
       },
+      "NewPassword": {
+        "description": "policy: at least 10 characters, at most 72 bytes, not a common password, not the email",
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
       "OnlineSeatRule": {
         "properties": {
           "maxOnlinePercent": {
@@ -6728,25 +6729,6 @@
           "name",
           "code",
           "rowVersion"
-        ],
-        "type": "object"
-      },
-      "ResetPasswordRequest": {
-        "properties": {
-          "newPassword": {
-            "description": "policy: ≥ 10 chars, ≤ 72 bytes, not a common password",
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "token": {
-            "pattern": "^[0-9a-fA-F]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "newPassword"
         ],
         "type": "object"
       },
@@ -8026,6 +8008,24 @@
         ],
         "type": "object"
       },
+      "SetTenantAdminPasswordRequest": {
+        "properties": {
+          "email": {
+            "description": "a tenant_admin of this tenant; anyone else → 404",
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "newPassword": {
+            "$ref": "#/components/schemas/NewPassword"
+          }
+        },
+        "required": [
+          "email",
+          "newPassword"
+        ],
+        "type": "object"
+      },
       "ShowTaxRule": {
         "properties": {
           "amountPaise": {
@@ -9282,10 +9282,6 @@
                   "id": {
                     "type": "integer"
                   },
-                  "invited": {
-                    "description": "always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13)",
-                    "type": "boolean"
-                  },
                   "name": {
                     "type": "string"
                   }
@@ -9293,8 +9289,7 @@
                 "required": [
                   "id",
                   "email",
-                  "name",
-                  "invited"
+                  "name"
                 ],
                 "type": "object"
               }
@@ -10080,38 +10075,44 @@
   },
   "openapi": "3.0.3",
   "paths": {
-    "/api/admin/auth/forgot-password": {
+    "/api/admin/auth/change-password": {
       "post": {
+        "operationId": "changePassword",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ForgotPasswordRequest"
+                "$ref": "#/components/schemas/ChangePasswordRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "202": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
+                  "$ref": "#/components/schemas/TokenResponse"
                 }
               }
             },
-            "description": "Accepted"
+            "description": "Password changed"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "security": [],
-        "summary": "Queue a reset email. Same response whether or not the account exists.",
+        "summary": "Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.",
         "tags": [
           "Auth"
         ]
@@ -10228,43 +10229,6 @@
         },
         "security": [],
         "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.",
-        "tags": [
-          "Auth"
-        ]
-      }
-    },
-    "/api/admin/auth/reset-password": {
-      "post": {
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
-                }
-              }
-            },
-            "description": "Password changed"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "security": [],
-        "summary": "Set a new password with a single-use token (30 min). Revokes every session.",
         "tags": [
           "Auth"
         ]
@@ -26597,7 +26561,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).",
+        "summary": "Create a tenant with domains, system roles, default settings and its first tenant_admin with a password (platform admin only).",
         "tags": [
           "Platform"
         ]
@@ -26642,6 +26606,54 @@
           }
         },
         "summary": "Get one tenant with domains and settings (platform admin only).",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/admin/platform/tenants/{id}/admin-password": {
+      "post": {
+        "operationId": "setTenantAdminPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTenantAdminPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password set"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Set a new password for one of the tenant's admins, found by email, and end their sessions (platform admin only).",
         "tags": [
           "Platform"
         ]
@@ -30610,6 +30622,11 @@
                     "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
                     "type": "string"
                   },
+                  "password": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "roleIds": {
                     "default": [],
                     "items": {
@@ -30624,7 +30641,8 @@
                 },
                 "required": [
                   "email",
-                  "name"
+                  "name",
+                  "password"
                 ],
                 "type": "object"
               }
@@ -30669,7 +30687,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit)",
+        "summary": "Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit)",
         "tags": [
           "Users"
         ]
@@ -31102,12 +31120,37 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "newPassword": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "newPassword"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "202": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
+                  "$ref": "#/components/schemas/UserDetail"
                 }
               }
             },
@@ -31133,10 +31176,13 @@
                 }
               }
             },
-            "description": "CONFLICT (INACTIVE or COOLDOWN)"
+            "description": "STALE_WRITE"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit)",
+        "summary": "Set a new password for a user and end their sessions; not your own, not a tenant admin’s. Refused unless the caller holds every permission the user holds (Users:edit)",
         "tags": [
           "Users"
         ]

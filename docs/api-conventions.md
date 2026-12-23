@@ -49,7 +49,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 
 | HTTP | When | Codes |
 | --- | --- | --- |
-| 400 | validation; bad reset link | `VALIDATION_ERROR` (details = field errors), `INVALID_RESET_TOKEN` |
+| 400 | validation | `VALIDATION_ERROR` (details = field errors) |
 | 401 | no/invalid credentials | `UNAUTHENTICATED` |
 | 403 | authenticated but not permitted (same tenant) | `FORBIDDEN`, `ACCOUNT_INACTIVE` |
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
@@ -71,8 +71,6 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |
-| `INACTIVE` | sending a password reset to a user who is not active |
-| `COOLDOWN` | a reset email for that user was queued less than a minute ago |
 | `NO_LAYOUT` | blocking seats on a screen with no published layout |
 | `OVERLAP` | a seat block overlaps an active one; a tax version or show-tax rule starts on or before the current one |
 | `ACTIVE_BLOCKS` | publishing a layout while an active seat block runs into the new layout's time (`details.seats`) |

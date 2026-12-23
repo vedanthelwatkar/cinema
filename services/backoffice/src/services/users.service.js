@@ -2,8 +2,8 @@
 // Staff users of a tenant (docs/backoffice.md → Tenant & users; tenancy-and-security.md →
 // Authorization). Module Users. Every read and write runs in withTransaction(ctx) (RLS), every
 // write is audited in the same transaction. Rules (D41):
-//   - an admin never sets a password: create queues an invite, reset queues a reset email,
-//     both through the existing PasswordResetToken + EmailOutbox flow;
+//   - an admin sets the password on create and can set a new one later (D95): never their own
+//     here (auth.service changePassword), never a tenant admin's (platform.service);
 //   - nobody changes their own roles, cinemas or status;
 //   - nobody grants or removes a role holding a permission they don't hold;
 //   - a cinema-restricted caller (ctx.cinemaIds) sees users sharing one of their cinemas, can
@@ -34,15 +34,11 @@ const {
 } = require('@cbp/common/errors');
 const { isoOrNull } = require('@cbp/common/time');
 const { escapeLike } = require('@cbp/common/pagination');
-const system = require('@cbp/db/system');
 const { audit } = require('@cbp/common/audit');
-const { INVITED_SENTINEL, verifyPassword } = require('@cbp/common/auth/passwords');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, USER_STATUS } = require('@cbp/common/constants');
-const { reportLock } = require('./auth.service');
+const { hashNewPassword, newPasswordValues, assertCurrentPassword } = require('./passwords');
 const { beyondCaller, permsFromRows } = require('./roles.service');
-// Admin-triggered reset: same life as a self-service reset (tenancy-and-security.md).
-const { buildResetLink, INVITE_TTL_MINUTES } = require('./resetLinks');
 
 // A53: the assignment list loads at most this many roles (and their permissions).
 const MAX_ASSIGNABLE_ROLES = 200;
@@ -102,7 +98,7 @@ const restricted = (ctx) => ctx.cinemaIds !== null;
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
- * @param {{ env: { BCRYPT_COST: number, ADMIN_APP_URL: string, CREDENTIALS_ENCRYPTION_KEY?: string } }} deps
+ * @param {{ env: { BCRYPT_COST: number } }} deps
  */
 function createUsersService({ env }) {
   const m = () => getModels();
@@ -229,8 +225,8 @@ function createUsersService({ env }) {
   /**
    * The target user, visible and, for a restricted caller, entirely inside their scope: every
    * cinema of the user is one of the caller's, and the user holds no tenant-wide role. Any
-   * caller must also hold every permission the target holds: otherwise changing the target's
-   * email and sending a reset (or deactivating them) would reach rights the caller lacks.
+   * caller must also hold every permission the target holds: otherwise setting the target's
+   * password or email (or deactivating them) would reach rights the caller lacks.
    */
   async function writableTarget(ctx, id) {
     const row = await findVisible(ctx, id);
@@ -385,28 +381,28 @@ function createUsersService({ env }) {
   const duplicateEmail = () =>
     new ConflictError(CODES.DUPLICATE, 'This email is already in use.', { field: 'email' });
 
-  async function queueReset(ctx, user, templateKey) {
-    const link = buildResetLink(env, { name: user.Name, templateKey });
-    return system.createPasswordReset({
-      userId: user.Id,
-      tenantId: ctx.tenantId,
-      tokenHash: link.tokenHash,
-      ttlMinutes: link.ttlMinutes,
-      to: user.Email,
-      templateKey,
-      payloadJson: link.payloadJson, // A10: sealed; the link is a password until it expires
-      dailyCap: null, // an admin's link is never blocked by links strangers requested (cooldown still applies)
-    });
-  }
+  /** Every session of the user ends; the caller's CAS bumps TokenVersion for the access tokens. */
+  const revokeSessions = (ctx, id) =>
+    m().RefreshToken.update(
+      { RevokedAtUtc: new Date(), RevokedReason: 'ADMIN' },
+      {
+        where: withTenant(ctx, { UserId: id, RevokedAtUtc: null }),
+        fields: ['RevokedAtUtc', 'RevokedReason'],
+      },
+    );
+
+  const isTenantAdmin = (roles) => roles.some((r) => r.isSystem && r.name === TENANT_ADMIN);
 
   // ---- writes --------------------------------------------------------------------------------
 
   async function create(ctx, input) {
     if (restricted(ctx) && !input.cinemaIds.length)
       throw fieldError('body.cinemaIds', 'assign at least one of your cinemas', 'any.required');
-    // Not a hash at all (A42): no password matches it, and it costs no bcrypt work. The user
-    // sets their own through the invite link.
-    const placeholder = INVITED_SENTINEL;
+    const passwordHash = await hashNewPassword(input.password, {
+      email: input.email,
+      path: 'body.password',
+      cost: env.BCRYPT_COST,
+    });
     try {
       return await withTransaction(ctx, async () => {
         const roles = await loadRoles(ctx, input.roleIds);
@@ -417,7 +413,7 @@ function createUsersService({ env }) {
           Email: input.email,
           Name: input.name,
           Mobile: input.mobile,
-          PasswordHash: placeholder,
+          PasswordHash: passwordHash,
           Status: USER_STATUS.ACTIVE,
           IsPlatformAdmin: false,
           FailedLoginCount: 0,
@@ -444,7 +440,6 @@ function createUsersService({ env }) {
               CreatedBy: ctx.userId,
             })),
           );
-        await queueReset(ctx, { Id: user.Id, Email: input.email, Name: input.name }, 'USER_INVITE');
         const dto = await detail(ctx, user.Id);
         await audit(ctx, { action: 'USER_CREATED', entity: 'User', entityId: user.Id, after: dto });
         return dto;
@@ -455,43 +450,21 @@ function createUsersService({ env }) {
     }
   }
 
-  /**
-   * A2.1: changing your own email needs your current password. Checked before (and outside) the
-   * update's transaction, so a wrong guess stays counted (system.beginLoginAttempt: the same
-   * counter and lock as the login) even though the update is refused.
-   */
-  async function assertCurrentPassword(ctx, id, input) {
+  /** A2.1: changing your own email needs your current password; other edits don't. */
+  async function assertOwnEmailChange(ctx, id, input) {
     if (id !== ctx.userId) return;
     const me = await withTransaction(ctx, () => findVisible(ctx, id, ['Id', 'Email', 'PasswordHash']));
     if (input.email.toLowerCase() === String(me.Email).toLowerCase()) return;
-    const refuse = (message) =>
-      new ValidationError('Request validation failed.', [
-        { path: 'body.currentPassword', message, type: 'password.current' },
-      ]);
-    if (!input.currentPassword) throw refuse('is required to change your own email');
-    const attempt = await system.beginLoginAttempt({ userId: id, tenantId: ctx.tenantId });
-    const ok = await verifyPassword(
-      input.currentPassword,
-      attempt.allowed ? me.PasswordHash : INVITED_SENTINEL,
-      env.BCRYPT_COST,
-    );
-    if (!ok || !attempt.allowed) {
-      // Same trail as a refused login: this is a password guess too.
-      const who = { userId: id, tenantId: ctx.tenantId, ip: ctx.ip, requestId: ctx.requestId };
-      if (attempt.lockedNow) await reportLock(attempt, who);
-      await system.recordAuthAudit({
-        ...who,
-        action: 'LOGIN_FAILED',
-        details: { reason: attempt.allowed ? 'bad_current_password' : 'locked' },
-      });
-      throw refuse('is not your current password');
-    }
-    // Right password: end the failure window, as a login would (the check counted an attempt).
-    await system.clearLoginFailures({ userId: id, tenantId: ctx.tenantId });
+    await assertCurrentPassword(ctx, {
+      password: input.currentPassword,
+      passwordHash: me.PasswordHash,
+      cost: env.BCRYPT_COST,
+      what: 'email',
+    });
   }
 
   async function update(ctx, id, input) {
-    await assertCurrentPassword(ctx, id, input);
+    await assertOwnEmailChange(ctx, id, input);
     try {
       return await withTransaction(ctx, async () => {
         const target =
@@ -503,9 +476,8 @@ function createUsersService({ env }) {
         const cinemaIds = id === ctx.userId ? await cinemasOf(ctx, id) : target.cinemaIds;
         const before = dtoOf(ctx, row, roles, cinemaIds);
         const emailChanged = input.email.toLowerCase() !== String(row.Email).toLowerCase();
-        // A2.1: a tenant admin's address is theirs to change: a peer re-emailing it and then
-        // sending a reset would take the account over.
-        if (emailChanged && target.roles.some((r) => r.isSystem && r.name === 'tenant_admin'))
+        // A2.1: a tenant admin's address is theirs to change: it is how they sign in.
+        if (emailChanged && isTenantAdmin(target.roles))
           throw new ForbiddenError('Only a tenant admin changes their own email.');
         const out = await casUser(ctx, id, input.rowVersion, {
           Email: input.email,
@@ -514,33 +486,7 @@ function createUsersService({ env }) {
           // A6: access tokens issued to the old address stop working at once.
           ...(emailChanged ? { TokenVersion: literal('TokenVersion + 1') } : {}),
         });
-        if (emailChanged) {
-          // A2.1: the old address hears about it (if this wasn't them, they can act).
-          const notice = {
-            TenantId: ctx.tenantId,
-            To: row.Email,
-            TemplateKey: 'EMAIL_CHANGED',
-            PayloadJson: JSON.stringify({
-              name: input.name,
-              changedBy: ctx.userId === id ? 'self' : 'admin',
-            }),
-          };
-          await m().EmailOutbox.create(notice, { fields: Object.keys(notice) });
-          // Links and sessions issued for the old address die with it (a mistyped invite must
-          // not set the password of the corrected account). Send a new reset if needed.
-          const now = new Date();
-          await m().PasswordResetToken.update(
-            { UsedAtUtc: now },
-            { where: withTenant(ctx, { UserId: id, UsedAtUtc: null }), fields: ['UsedAtUtc'] },
-          );
-          await m().RefreshToken.update(
-            { RevokedAtUtc: now, RevokedReason: 'ADMIN' },
-            {
-              where: withTenant(ctx, { UserId: id, RevokedAtUtc: null }),
-              fields: ['RevokedAtUtc', 'RevokedReason'],
-            },
-          );
-        }
+        if (emailChanged) await revokeSessions(ctx, id);
         const changed = { Email: input.email, Name: input.name, Mobile: input.mobile };
         const after = dtoOf(ctx, afterCas(row, changed, out), roles, cinemaIds);
         await audit(ctx, { action: 'USER_UPDATED', entity: 'User', entityId: id, before, after });
@@ -565,20 +511,8 @@ function createUsersService({ env }) {
         ...(active ? {} : { TokenVersion: literal('TokenVersion + 1') }),
       });
       if (!active) {
-        // Open reset and invite links die with the account (R10); the reset itself also
-        // refuses an inactive user, so a later reactivation needs a fresh link.
-        await m().PasswordResetToken.update(
-          { UsedAtUtc: new Date() },
-          { where: withTenant(ctx, { UserId: id, UsedAtUtc: null }), fields: ['UsedAtUtc'] },
-        );
         // Every session dies with the account (the principal is also reloaded per request).
-        await m().RefreshToken.update(
-          { RevokedAtUtc: new Date(), RevokedReason: 'ADMIN' },
-          {
-            where: withTenant(ctx, { UserId: id, RevokedAtUtc: null }),
-            fields: ['RevokedAtUtc', 'RevokedReason'],
-          },
-        );
+        await revokeSessions(ctx, id);
         if (adminRoleId) await assertAdminRemains(ctx, adminRoleId);
       }
       await audit(ctx, {
@@ -592,21 +526,35 @@ function createUsersService({ env }) {
     });
   }
 
-  async function resetPassword(ctx, id) {
+  /**
+   * An admin sets a user's password (D95); they can sign in with it at once, and every session
+   * they had ends. Checked twice: first so a refused caller costs no bcrypt work and the policy
+   * sees the user's email, then again in the transaction that writes, whose compare-and-set on
+   * rowVersion also proves the email didn't change in between.
+   */
+  async function setPassword(ctx, id, { rowVersion, newPassword }) {
+    if (id === ctx.userId)
+      throw new ForbiddenError('Change your own password with your current one (Change password).');
+    const target = async () => {
+      const found = await writableTarget(ctx, id);
+      // A2.1: a peer who could set a tenant admin's password could take the account over.
+      if (isTenantAdmin(found.roles))
+        throw new ForbiddenError("Only a platform administrator can set a tenant admin's password.");
+      assertRowVersion(found.row, rowVersion);
+      return found;
+    };
+    const { existing } = await withTransaction(ctx, target);
+    const hash = await hashNewPassword(newPassword, {
+      email: existing.Email,
+      path: 'body.newPassword',
+      cost: env.BCRYPT_COST,
+    });
     return withTransaction(ctx, async () => {
-      const { existing } =
-        id === ctx.userId
-          ? { existing: (await findVisible(ctx, id)).get({ plain: true }) }
-          : await writableTarget(ctx, id);
-      if (existing.Status !== USER_STATUS.ACTIVE)
-        throw new ConflictError(CODES.CONFLICT, 'Activate the user first.', { reason: 'INACTIVE' });
-      const queued = await queueReset(ctx, existing, 'PASSWORD_RESET');
-      if (!queued)
-        throw new ConflictError(CODES.CONFLICT, 'A reset email was sent less than a minute ago.', {
-          reason: 'COOLDOWN',
-        });
-      await audit(ctx, { action: 'USER_PASSWORD_RESET_SENT', entity: 'User', entityId: id });
-      return { message: 'A password reset email has been queued.' };
+      const { row, roles, cinemaIds } = await target();
+      const out = await casUser(ctx, id, rowVersion, newPasswordValues(hash));
+      await revokeSessions(ctx, id);
+      await audit(ctx, { action: 'USER_PASSWORD_SET', entity: 'User', entityId: id });
+      return dtoOf(ctx, afterCas(row, { LockedUntilUtc: null }, out), roles, cinemaIds);
     });
   }
 
@@ -720,11 +668,11 @@ function createUsersService({ env }) {
     create,
     update,
     setStatus,
-    resetPassword,
+    setPassword,
     replaceRoles,
     replaceCinemas,
     assignableRoles,
   };
 }
 
-module.exports = { createUsersService, TENANT_ADMIN, INVITE_TTL_MINUTES, ADMIN_REMAINS_SQL };
+module.exports = { createUsersService, TENANT_ADMIN, ADMIN_REMAINS_SQL };

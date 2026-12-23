@@ -104,24 +104,6 @@ describe('env', () => {
     expect(() => loadEnv([parts.base], { PORT: '4002' })).toThrow(/NODE_ENV/);
   });
 
-  test('A11/A2.7: production requires an https ADMIN_APP_URL', () => {
-    const prod = {
-      ...base,
-      NODE_ENV: 'production',
-      CORS_ALLOWED_ORIGINS: 'https://admin.example.test',
-    };
-    expect(() => loadEnv([parts.base, parts.sessions], prod)).toThrow(/ADMIN_APP_URL/);
-    expect(() =>
-      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'http://admin.example.test' }),
-    ).toThrow(/ADMIN_APP_URL/);
-    expect(
-      loadEnv([parts.base, parts.sessions], { ...prod, ADMIN_APP_URL: 'https://admin.example.test' })
-        .ADMIN_APP_URL,
-    ).toBe('https://admin.example.test');
-    const dev = loadEnv([parts.base, parts.sessions], { ...base });
-    expect(dev.ADMIN_APP_URL).toBe('http://localhost:5174');
-  });
-
   test('A2.8: token lifetimes are bounded; a refresh family has an absolute lifetime', () => {
     const sign = { ...base, JWT_STAFF_PUBLIC_KEY_PATH: '/p' };
     const load = (extra) => loadEnv([parts.base, parts.jwtVerify, parts.sessions], { ...sign, ...extra });

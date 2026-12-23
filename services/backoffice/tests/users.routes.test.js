@@ -1,6 +1,6 @@
 'use strict';
 // Users and roles (S1/S2) through the real app over the fake DB: grant rules, self-protection,
-// cinema scope, last tenant admin, invite/reset through the outbox, tenant B → 404, query counts.
+// cinema scope, last tenant admin, passwords set by an admin, tenant B → 404, query counts.
 // The race on "last active admin" against SQL Server is in users.int.test.js.
 jest.mock('@cbp/db', () =>
   require('./fakeDb').createFakeDb(
@@ -12,14 +12,11 @@ jest.mock('@cbp/db', () =>
       UserCinema: { UQ_UserCinema_TenantId_UserId_CinemaId: ['TenantId', 'UserId', 'CinemaId'] },
       Cinema: {},
       RefreshToken: {},
-      PasswordResetToken: {},
-      EmailOutbox: {},
     },
     { assoc: { User: { userRoles: ['UserRole', 'UserId'], userCinemas: ['UserCinema', 'UserId'] } } },
   ),
 );
 jest.mock('@cbp/db/system', () => ({
-  createPasswordReset: jest.fn(async () => true),
   beginLoginAttempt: jest.fn(async () => ({ allowed: true, lockedNow: false, repeated: false })),
   clearLoginFailures: jest.fn(async () => 1),
   recordAuthAudit: jest.fn(async () => {}),
@@ -106,8 +103,7 @@ beforeEach(() => {
     );
     return hit ? [{ Id: hit.UserId }] : [];
   });
-  system.createPasswordReset.mockClear();
-  system.createPasswordReset.mockResolvedValue(true);
+  system.recordAuthAudit.mockClear();
   system.beginLoginAttempt.mockClear();
   system.clearLoginFailures.mockClear();
   system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
@@ -193,31 +189,37 @@ describe('users: create', () => {
     name: 'New User',
     roleIds: [4],
     cinemaIds: [100],
+    password: 'new user passphrase',
     ...extra,
   });
 
-  test('201 with roles and cinemas; invite queued through the reset flow; audited', async () => {
+  test('201 with roles and cinemas; the password is stored hashed and never shown; audited', async () => {
     const res = await as(ADMIN_A, request(app).post(U)).send(body());
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ email: 'new.user@a.test', cinemaIds: [100], status: 'ACTIVE' });
     expect(res.body.roles.map((r) => r.name)).toEqual(['box_office']);
-    expect(system.createPasswordReset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 10,
-        templateKey: 'USER_INVITE',
-        ttlMinutes: 1440,
-        to: 'new.user@a.test',
-      }),
-    );
-    expect(JSON.parse(system.createPasswordReset.mock.calls[0][0].payloadJson).resetUrl).toMatch(
-      /\/set-password\?token=[0-9a-f]{64}$/,
-    );
     const stored = M.User.rows.find((u) => u.Id === res.body.id);
-    expect(stored.PasswordHash).toBe('!INVITED'); // A42: no bcrypt work, no usable password
+    expect(await bcrypt.compare('new user passphrase', stored.PasswordHash)).toBe(true);
+    expect(JSON.stringify([res.body, audit.mock.calls.map((c) => c[1])])).not.toMatch(
+      /passphrase|\$2[aby]\$/,
+    );
     expect(audit).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ action: 'USER_CREATED' }),
     );
+  });
+
+  test('400: no password, or one that breaks the policy (the email included); no user is made', async () => {
+    const n = M.User.rows.length;
+    const none = await as(ADMIN_A, request(app).post(U)).send(body({ password: undefined }));
+    expect(none.body.error.details[0].path).toBe('body.password');
+    for (const password of ['short', 'password123', 'NEW.USER@a.test', 'x'.repeat(73)]) {
+      const res = await as(ADMIN_A, request(app).post(U)).send(body({ password }));
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.password', type: 'password.policy' });
+      expect(JSON.stringify(res.body)).not.toContain(password);
+    }
+    expect(M.User.rows).toHaveLength(n);
   });
 
   test('email unique platform-wide: another tenant’s email → 409 DUPLICATE with no tenant hint', async () => {
@@ -285,21 +287,27 @@ describe('users: update, status, reset', () => {
     expect(takeover.status).toBe(403);
     expect(takeover.body.error.message).toMatch('Cinemas:edit');
     expect(M.User.rows.find((r) => r.Id === 12).Email).toBe('mgr@a.test');
-    expect((await as(SITE_A, request(app).post(`${U}/12/reset-password`))).status).toBe(403);
+    expect(
+      (
+        await as(SITE_A, request(app).post(`${U}/12/reset-password`)).send({
+          rowVersion: mgr.rowVersion,
+          newPassword: 'attacker passphrase',
+        })
+      ).status,
+    ).toBe(403);
     expect(
       (await as(SITE_A, request(app).post(`${U}/12/deactivate`)).send({ rowVersion: mgr.rowVersion })).status,
     ).toBe(403);
     expect((await put(SITE_A, 12, 'cinemas', { rowVersion: mgr.rowVersion, cinemaIds: [] })).status).toBe(
       403,
     );
-    expect(system.createPasswordReset).not.toHaveBeenCalled();
+    expect(M.User.rows.find((r) => r.Id === 12).PasswordHash).toBeUndefined();
     // A tenant-wide caller is held to the same rule; the tenant admin holds everything.
     expect((await as(HR_A, request(app).put(`${U}/12`)).send(body)).status).toBe(403);
     expect((await as(ADMIN_A, request(app).put(`${U}/12`)).send(body)).status).toBe(200);
   });
 
-  test('changing the email voids open invite/reset links and sessions; same email keeps them', async () => {
-    M.PasswordResetToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, UsedAtUtc: null });
+  test('changing the email ends the user’s sessions; same email keeps them', async () => {
     M.RefreshToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, RevokedAtUtc: null, RevokedReason: null });
     const u = (await get(ADMIN_A, 7)).body;
     const same = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
@@ -309,7 +317,7 @@ describe('users: update, status, reset', () => {
       rowVersion: u.rowVersion,
     });
     expect(same.status).toBe(200);
-    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeNull();
+    expect(M.RefreshToken.rows[0].RevokedAtUtc).toBeNull();
     const version = () => M.User.rows.find((r) => r.Id === 7).TokenVersion || 0;
     const sameVersion = version();
     const moved = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
@@ -319,7 +327,6 @@ describe('users: update, status, reset', () => {
       rowVersion: same.body.rowVersion,
     });
     expect(moved.status).toBe(200);
-    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date);
     expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
     expect(version()).toBe(sameVersion + 1); // A6: issued access tokens die too
   });
@@ -354,10 +361,6 @@ describe('users: update, status, reset', () => {
     });
     expect(ok.status).toBe(200);
     expect(system.clearLoginFailures).toHaveBeenCalledWith({ userId: 1, tenantId: 10 }); // right password
-    expect(M.EmailOutbox.rows).toEqual([
-      expect.objectContaining({ TenantId: 10, To: 'admin@a.test', TemplateKey: 'EMAIL_CHANGED' }),
-    ]);
-    expect(JSON.parse(M.EmailOutbox.rows[0].PayloadJson)).toMatchObject({ changedBy: 'self' });
     // Same address (name change only) needs no password.
     const rename = await as(ADMIN_A, request(app).put(`${U}/1`)).send({
       ...body,
@@ -380,7 +383,7 @@ describe('users: update, status, reset', () => {
     expect(stale.body.error.code).toBe('STALE_WRITE');
   });
 
-  test('a peer can’t re-email a tenant admin; an admin re-emailing staff notifies the old address (A2.1)', async () => {
+  test('a peer can’t re-email a tenant admin (A2.1)', async () => {
     const peer = (await get(ADMIN_A, 9)).body;
     const res = await as(ADMIN_A, request(app).put(`${U}/9`)).send({
       email: 'mine-now@evil.test',
@@ -390,19 +393,6 @@ describe('users: update, status, reset', () => {
     });
     expect(res.status).toBe(403);
     expect(M.User.rows.find((r) => r.Id === 9).Email).toBe('second-admin@a.test');
-    expect(M.EmailOutbox.rows).toEqual([]);
-    const ravi = (await get(ADMIN_A, 7)).body;
-    const moved = await as(ADMIN_A, request(app).put(`${U}/7`)).send({
-      email: 'ravi.k@a.test',
-      name: 'Ravi',
-      mobile: null,
-      rowVersion: ravi.rowVersion,
-    });
-    expect(moved.status).toBe(200);
-    expect(M.EmailOutbox.rows).toEqual([
-      expect.objectContaining({ To: 'ravi@a.test', TemplateKey: 'EMAIL_CHANGED' }),
-    ]);
-    expect(JSON.parse(M.EmailOutbox.rows[0].PayloadJson)).toMatchObject({ changedBy: 'admin' });
   });
 
   test('a target’s roles are held (HOLDLOCK) before the permission check (A31)', async () => {
@@ -437,21 +427,26 @@ describe('users: update, status, reset', () => {
     const rv = { rowVersion: u.rowVersion };
     expect((await as(ADMIN_B, request(app).post(`${U}/7/deactivate`)).send(rv)).status).toBe(404);
     expect((await as(ADMIN_B, request(app).post(`${U}/7/activate`)).send(rv)).status).toBe(404);
-    expect((await as(ADMIN_B, request(app).post(`${U}/7/reset-password`))).status).toBe(404);
+    expect(
+      (
+        await as(ADMIN_B, request(app).post(`${U}/7/reset-password`)).send({
+          ...rv,
+          newPassword: 'other tenant pass',
+        })
+      ).status,
+    ).toBe(404);
     expect((await put(ADMIN_B, 7, 'roles', { ...rv, roleIds: [] })).status).toBe(404);
     expect((await put(ADMIN_B, 7, 'cinemas', { ...rv, cinemaIds: [] })).status).toBe(404);
   });
 
-  test('deactivate revokes every refresh token and open reset/invite link in the same transaction; activate restores', async () => {
+  test('deactivate revokes every refresh token in the same transaction; activate restores', async () => {
     M.RefreshToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, RevokedAtUtc: null, RevokedReason: null });
-    M.PasswordResetToken.rows.push({ Id: 1, TenantId: 10, UserId: 7, UsedAtUtc: null });
     const u = (await get(ADMIN_A, 7)).body;
     const off = await as(ADMIN_A, request(app).post(`${U}/7/deactivate`)).send({ rowVersion: u.rowVersion });
     expect(off.status).toBe(200);
     expect(off.body.status).toBe('INACTIVE');
     expect(M.RefreshToken.rows[0]).toMatchObject({ RevokedReason: 'ADMIN' });
     expect(M.User.rows.find((r) => r.Id === 7).TokenVersion).toBe(1); // A6
-    expect(M.PasswordResetToken.rows[0].UsedAtUtc).toBeInstanceOf(Date); // R10
     const on = await as(ADMIN_A, request(app).post(`${U}/7/activate`)).send({
       rowVersion: off.body.rowVersion,
     });
@@ -481,25 +476,126 @@ describe('users: update, status, reset', () => {
     expect(ADMIN_REMAINS_SQL).toMatch(/^SELECT TOP 1 /);
   });
 
-  test('reset-password queues a reset email (202); inactive → 409; cooldown → 409; no Users:edit → 403', async () => {
-    const res = await as(ADMIN_A, request(app).post(`${U}/7/reset-password`));
-    expect(res.status).toBe(202);
-    expect(system.createPasswordReset).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 7,
-        templateKey: 'PASSWORD_RESET',
-        to: 'ravi@a.test',
-        dailyCap: null,
-      }),
-    );
-    system.createPasswordReset.mockResolvedValueOnce(false);
-    const cool = await as(ADMIN_A, request(app).post(`${U}/7/reset-password`));
-    expect(cool.body.error.details).toEqual({ reason: 'COOLDOWN' });
-    M.User.rows.find((r) => r.Id === 7).Status = 'INACTIVE';
-    const inactive = await as(ADMIN_A, request(app).post(`${U}/7/reset-password`));
-    expect(inactive.body.error.details).toEqual({ reason: 'INACTIVE' });
-    expect((await as(MGR_A, request(app).post(`${U}/7/reset-password`))).status).toBe(403);
-    expect((await as(ADMIN_B, request(app).post(`${U}/7/reset-password`))).status).toBe(404);
+  describe('set password (D95)', () => {
+    const set = (p, id, body, on = app) =>
+      as(p, request(on).post(`${U}/${id}/reset-password`)).send({
+        newPassword: 'a fresh passphrase',
+        ...body,
+      });
+    const row = (id) => M.User.rows.find((r) => r.Id === id);
+    const version = async (id) => (await get(ADMIN_A, id)).body.rowVersion;
+
+    test('200: new hash, sessions ended, lock cleared, audited; the password is nowhere', async () => {
+      Object.assign(row(7), {
+        PasswordHash: '!INVITED',
+        TokenVersion: 3,
+        FailedLoginCount: 51,
+        FailedWindowStartUtc: new Date(),
+        LockedUntilUtc: new Date(Date.now() + 6e5),
+      });
+      M.RefreshToken.rows.push(
+        { Id: 1, TenantId: 10, UserId: 7, RevokedAtUtc: null, RevokedReason: null },
+        { Id: 2, TenantId: 10, UserId: 8, RevokedAtUtc: null, RevokedReason: null },
+      );
+      const rowVersion = await version(7);
+      const res = await set(ADMIN_A, 7, { rowVersion });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 7, lockedUntilUtc: null, cinemaIds: [100] });
+      expect(res.body.rowVersion).not.toBe(rowVersion);
+      expect(await bcrypt.compare('a fresh passphrase', row(7).PasswordHash)).toBe(true);
+      expect(row(7)).toMatchObject({
+        TokenVersion: 4,
+        FailedLoginCount: 0,
+        FailedWindowStartUtc: null,
+        LockedUntilUtc: null,
+      });
+      expect(M.RefreshToken.rows.map((r) => r.RevokedReason)).toEqual(['ADMIN', null]);
+      const entries = audit.mock.calls.map((c) => c[1]);
+      expect(entries).toEqual([{ action: 'USER_PASSWORD_SET', entity: 'User', entityId: 7 }]);
+      expect(JSON.stringify(res.body)).not.toMatch(/passphrase|\$2[aby]\$/);
+      // the version it returned is good for the next edit; the old one is stale
+      expect(refused(await set(ADMIN_A, 7, { rowVersion }), 409).code).toBe('STALE_WRITE');
+      expect((await set(ADMIN_A, 7, { rowVersion: res.body.rowVersion })).status).toBe(200);
+    });
+
+    test('never your own, never a tenant admin’s, never outside your cinemas or permissions', async () => {
+      const before = M.User.rows.map((r) => r.PasswordHash);
+      expect((await set(ADMIN_A, 1, { rowVersion: await version(1) })).status).toBe(403);
+      const peer = await set(ADMIN_A, 9, { rowVersion: await version(9) });
+      expect(peer.status).toBe(403);
+      expect(peer.body.error.message).toMatch('platform administrator');
+      expect((await set(SITE_A, 8, { rowVersion: await version(8) })).status).toBe(404);
+      M.UserCinema.rows.push({ Id: 99, TenantId: 10, UserId: 7, CinemaId: 200 });
+      expect((await set(SITE_A, 7, { rowVersion: await version(7) })).status).toBe(403); // also works elsewhere
+      expect((await set(MGR_A, 7, { rowVersion: await version(7) })).status).toBe(403); // no Users:edit
+      expect((await set(ADMIN_B, 7, { rowVersion: await version(7) })).status).toBe(404);
+      expect(M.User.rows.map((r) => r.PasswordHash)).toEqual(before);
+      expect(audit).not.toHaveBeenCalled();
+    });
+
+    test('a cinema-limited admin sets it for staff of their own cinema', async () => {
+      expect((await set(SITE_A, 7, { rowVersion: await version(7) })).status).toBe(200);
+    });
+
+    test('400 policy, against the user’s own email too; 400 without rowVersion', async () => {
+      const rowVersion = await version(7);
+      for (const newPassword of ['short', 'password123', 'Ravi@A.test']) {
+        const res = await set(ADMIN_A, 7, { rowVersion, newPassword });
+        expect(res.status).toBe(400);
+        expect(res.body.error.details[0]).toMatchObject({
+          path: 'body.newPassword',
+          type: 'password.policy',
+        });
+        expect(JSON.stringify(res.body)).not.toContain(newPassword);
+      }
+      expect((await set(ADMIN_A, 7, {})).status).toBe(400);
+      expect(row(7).PasswordHash).toBeUndefined();
+    });
+
+    test('a full hash pool is a 503 and changes nothing, on create too', async () => {
+      const pool = require('@cbp/common/auth/hashPool');
+      const { AppError } = require('@cbp/common/errors');
+      const rowVersion = await version(7);
+      const users = M.User.rows.length;
+      const busy = jest
+        .spyOn(pool, 'hashOnPool')
+        .mockRejectedValue(new AppError(503, 'SERVICE_BUSY', 'busy'));
+      try {
+        expect((await set(ADMIN_A, 7, { rowVersion })).status).toBe(503);
+        const made = await as(ADMIN_A, request(app).post(U)).send({
+          email: 'busy@a.test',
+          name: 'Busy',
+          password: 'a fresh passphrase',
+        });
+        expect(made.status).toBe(503);
+      } finally {
+        busy.mockRestore();
+      }
+      expect(M.User.rows).toHaveLength(users);
+      expect(await version(7)).toBe(rowVersion);
+      expect(audit).not.toHaveBeenCalled();
+    });
+
+    test('changes made while hashing are seen: promoted to tenant admin meanwhile → 403', async () => {
+      const pool = require('@cbp/common/auth/hashPool');
+      const rowVersion = await version(7);
+      const slow = jest.spyOn(pool, 'hashOnPool').mockImplementation(async () => {
+        M.UserRole.rows.push({ Id: 900, TenantId: 10, UserId: 7, RoleId: 1 });
+        return '$2b$04$hash';
+      });
+      try {
+        expect((await set(ADMIN_A, 7, { rowVersion })).status).toBe(403);
+      } finally {
+        slow.mockRestore();
+      }
+      expect(row(7).PasswordHash).toBeUndefined();
+    });
+
+    test('rate limited with the other user writes', async () => {
+      const limited = makeApp(makeEnv(), { userWrites: { limit: 1 } });
+      await set(ADMIN_A, 7, { rowVersion: await version(7) }, limited);
+      expect((await set(ADMIN_A, 7, { rowVersion: await version(7) }, limited)).status).toBe(429);
+    });
   });
 });
 

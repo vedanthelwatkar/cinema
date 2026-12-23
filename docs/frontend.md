@@ -155,7 +155,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   use `TabListEditor`; the channel list offers ONLINE channels only (server enforces).
 - Users (`/users`): list with search / status / role filters in the URL; drawer with
   Details, Roles (assignable roles; held roles the caller can't change shown locked) and
-  Cinemas tabs, activate/deactivate and password reset. Each part saves on its own and
+  Cinemas tabs, activate/deactivate and a "Set password" dialog (not on your own record). New user
+  asks for a password. "Change password" for your own is in the header of every page (D95). Each part saves on its own and
   the answer resets only that part. Your own record is locked in the UI (the server refuses self changes). Roles (`/roles`): permission grid
   (module × read/edit/delete); system roles read-only; cells the caller lacks are greyed.
   The module list is type-checked against the generated request type.

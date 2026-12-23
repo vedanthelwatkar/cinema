@@ -39,6 +39,7 @@ const users = {
   create: {
     body: {
       ...userFields,
+      password: f.newPassword(),
       roleIds: ids(MAX_ROLES),
       cinemaIds: ids(MAX_CINEMAS),
     },
@@ -53,7 +54,7 @@ const users = {
     },
   },
   toggle: { params: idParam, body: { rowVersion: f.rowVersion() } },
-  reset: { params: idParam },
+  setPassword: { params: idParam, body: { rowVersion: f.rowVersion(), newPassword: f.newPassword() } },
   roles: { params: idParam, body: { rowVersion: f.rowVersion(), roleIds: ids(MAX_ROLES).required() } },
   cinemas: { params: idParam, body: { rowVersion: f.rowVersion(), cinemaIds: ids(MAX_CINEMAS).required() } },
 };

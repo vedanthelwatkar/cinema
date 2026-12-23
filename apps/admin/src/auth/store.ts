@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Me } from '../api/generated/backoffice';
 import {
+  changePassword,
   getApiAdminAuthMe,
   postApiAdminAuthLogin,
   postApiAdminAuthLogout,
@@ -33,6 +34,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   retryLogout: () => Promise<boolean>;
+  /** The answer carries this session's new access token; its cookie replaces the refresh token. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   sessionEnded: () => void;
   clearEnded: () => void;
 }
@@ -125,6 +128,12 @@ export const useAuth = create<AuthState>((set, get) => {
       const ok = await serverLogout();
       set({ logoutPending: !ok });
       return ok;
+    },
+    async changePassword(currentPassword, newPassword) {
+      const before = get().me;
+      const res = await changePassword({ currentPassword, newPassword });
+      // Signed out (or someone else signed in) while waiting: that session's token isn't ours.
+      if (res.status === 200 && get().me === before) tokenStore.set(res.data.accessToken);
     },
     sessionEnded() {
       endLocally(true);

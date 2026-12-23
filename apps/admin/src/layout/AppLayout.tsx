@@ -2,6 +2,7 @@ import { Suspense, useMemo } from 'react';
 import { Button, Layout, Menu, Spin, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router';
+import { ChangePassword } from '../auth/ChangePassword';
 import { useAuth } from '../auth/store';
 import { visibleNav } from '../nav';
 
@@ -48,6 +49,7 @@ export function AppLayout() {
           }}
         >
           <Typography.Text>{me?.name}</Typography.Text>
+          <ChangePassword />
           <Button onClick={() => void logout()}>Sign out</Button>
         </Layout.Header>
         <Layout.Content style={{ padding: 24 }}>

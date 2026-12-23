@@ -7,7 +7,6 @@ const {
   verifyPassword,
   dummyHash,
   hashCost,
-  INVITED_SENTINEL,
   MAX_BYTES,
 } = require('../src/auth/passwords');
 const { configureHashPool, poolStats } = require('../src/auth/hashPool');
@@ -67,10 +66,11 @@ describe('password policy', () => {
     }
   });
 
-  test('A42: the invite sentinel never verifies; A2.10: a stored hash reports its cost', async () => {
-    expect(await verifyPassword('anything at all here', INVITED_SENTINEL, 4)).toBe(false);
+  test('A42, D95: the marker old invited users hold never verifies, nor does null; A2.10: a stored hash reports its cost', async () => {
+    expect(await verifyPassword('!INVITED', '!INVITED', 4)).toBe(false);
+    expect(await verifyPassword('anything at all here', null, 4)).toBe(false);
     expect(hashCost(await hashPassword('correct horse battery', 5))).toBe(5);
-    expect(hashCost(INVITED_SENTINEL)).toBeNull();
+    expect(hashCost('!INVITED')).toBeNull();
   });
 });
 

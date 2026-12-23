@@ -581,6 +581,22 @@ export interface CensorRatingUpdate {
   sortOrder?: number;
 }
 
+/**
+ * policy: at least 10 characters, at most 72 bytes, not a common password, not the email
+ * @minLength 1
+ * @maxLength 200
+ */
+export type NewPassword = string;
+
+export interface ChangePasswordRequest {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  currentPassword: string;
+  newPassword: NewPassword;
+}
+
 export interface Cinema {
   /**
      * @minLength 1
@@ -2622,7 +2638,7 @@ export interface CountryUpdate {
 }
 
 /**
- * the first tenant_admin; they get an invite email and set their own password (A2.13)
+ * the first tenant_admin; they sign in with this password
  */
 export type CreateTenantRequestAdmin = {
   /** @maxLength 254 */
@@ -2632,10 +2648,11 @@ export type CreateTenantRequestAdmin = {
      * @maxLength 150
      */
   name: string;
+  password: NewPassword;
 };
 
 export interface CreateTenantRequest {
-  /** the first tenant_admin; they get an invite email and set their own password (A2.13) */
+  /** the first tenant_admin; they sign in with this password */
   admin: CreateTenantRequestAdmin;
   /** @pattern ^[a-z0-9][a-z0-9-]{1,29}$ */
   code: string;
@@ -2959,7 +2976,6 @@ export const ErrorBodyErrorCode = {
   SHOW_NOT_OPEN: 'SHOW_NOT_OPEN',
   CANCELLATION_WINDOW_CLOSED: 'CANCELLATION_WINDOW_CLOSED',
   VOUCHER_INVALID: 'VOUCHER_INVALID',
-  INVALID_RESET_TOKEN: 'INVALID_RESET_TOKEN',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
@@ -3141,11 +3157,6 @@ export interface FilmTerritoryUpdate {
   name: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
-}
-
-export interface ForgotPasswordRequest {
-  /** @maxLength 254 */
-  email: string;
 }
 
 export interface Genre {
@@ -3362,10 +3373,6 @@ export interface Me {
   tenantId: number | null;
   /** false for staff limited to some cinemas; they cannot change tax policies, roles, film rebates or a cinema's company, GSTIN override, state, time zone and business-day start */
   tenantWide: boolean;
-}
-
-export interface MessageResponse {
-  message: string;
 }
 
 export type MovieFilmType = typeof MovieFilmType[keyof typeof MovieFilmType];
@@ -4284,17 +4291,6 @@ export interface RegionUpdate {
   rowVersion: string;
 }
 
-export interface ResetPasswordRequest {
-  /**
-     * policy: ≥ 10 chars, ≤ 72 bytes, not a common password
-     * @minLength 1
-     * @maxLength 200
-     */
-  newPassword: string;
-  /** @pattern ^[0-9a-fA-F]{64}$ */
-  token: string;
-}
-
 export type RolePermissionsItem = typeof RolePermissionsItem[keyof typeof RolePermissionsItem];
 
 
@@ -4958,6 +4954,15 @@ export interface SeatStatusHistoryPage {
   pageSize: number;
 }
 
+export interface SetTenantAdminPasswordRequest {
+  /**
+     * a tenant_admin of this tenant; anyone else → 404
+     * @maxLength 254
+     */
+  email: string;
+  newPassword: NewPassword;
+}
+
 export interface ShowTaxRule {
   amountPaise: number;
   cinemaId: number;
@@ -5595,8 +5600,6 @@ export interface Tenant {
 export type TenantCreatedAdmin = {
   email: string;
   id: number;
-  /** always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13) */
-  invited: boolean;
   name: string;
 };
 
@@ -9301,6 +9304,11 @@ export type CreateUserBody = {
      */
   name: string;
   /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  password: string;
+  /**
      * @maxItems 20
      * @items.minimum 1
      * @items.maximum 2147483647
@@ -9346,6 +9354,16 @@ export type ReplaceUserCinemasBody = {
 };
 
 export type DeactivateUserBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ResetUserPasswordBody = {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  newPassword: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
 };
@@ -9411,49 +9429,59 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type postApiAdminAuthForgotPasswordResponse202 = {
-  data: MessageResponse
-  status: 202
+export type changePasswordResponse200 = {
+  data: TokenResponse
+  status: 200
 }
 
-export type postApiAdminAuthForgotPasswordResponse400 = {
+export type changePasswordResponse400 = {
   data: BadRequestResponse
   status: 400
 }
 
-export type postApiAdminAuthForgotPasswordResponse429 = {
+export type changePasswordResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type changePasswordResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type changePasswordResponse429 = {
   data: TooManyRequestsResponse
   status: 429
 }
 
-export type postApiAdminAuthForgotPasswordResponseSuccess = (postApiAdminAuthForgotPasswordResponse202) & {
+export type changePasswordResponseSuccess = (changePasswordResponse200) & {
   headers: Headers;
 };
-export type postApiAdminAuthForgotPasswordResponseError = (postApiAdminAuthForgotPasswordResponse400 | postApiAdminAuthForgotPasswordResponse429) & {
+export type changePasswordResponseError = (changePasswordResponse400 | changePasswordResponse401 | changePasswordResponse403 | changePasswordResponse429) & {
   headers: Headers;
 };
 
-export type postApiAdminAuthForgotPasswordResponse = (postApiAdminAuthForgotPasswordResponseSuccess | postApiAdminAuthForgotPasswordResponseError)
+export type changePasswordResponse = (changePasswordResponseSuccess | changePasswordResponseError)
 
-export const getPostApiAdminAuthForgotPasswordUrl = () => {
-
-
+export const getChangePasswordUrl = () => {
 
 
-  return `/api/admin/auth/forgot-password`
+
+
+  return `/api/admin/auth/change-password`
 }
 
 /**
- * @summary Queue a reset email. Same response whether or not the account exists.
+ * @summary Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
  */
-export const postApiAdminAuthForgotPassword = async (forgotPasswordRequest: ForgotPasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthForgotPasswordResponse> => {
+export const changePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<changePasswordResponse> => {
 
-  return apiFetch<postApiAdminAuthForgotPasswordResponse>(getPostApiAdminAuthForgotPasswordUrl(),
+  return apiFetch<changePasswordResponse>(getChangePasswordUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(forgotPasswordRequest)
+    body: JSON.stringify(changePasswordRequest)
   }
 );}
 
@@ -9461,13 +9489,13 @@ export const postApiAdminAuthForgotPassword = async (forgotPasswordRequest: Forg
 
 
 
-export const getPostApiAdminAuthForgotPasswordMutationKey = () => ['postApiAdminAuthForgotPassword'] as const;
+export const getChangePasswordMutationKey = () => ['changePassword'] as const;
 
-export const getPostApiAdminAuthForgotPasswordMutationOptions = <TError = BadRequestResponse | TooManyRequestsResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>, TError,PostApiAdminAuthForgotPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>, TError,PostApiAdminAuthForgotPasswordMutationVariables, TContext> => {
+export const getChangePasswordMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext> => {
 
-const mutationKey = getPostApiAdminAuthForgotPasswordMutationKey();
+const mutationKey = getChangePasswordMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -9477,10 +9505,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>, PostApiAdminAuthForgotPasswordMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changePassword>>, ChangePasswordMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  postApiAdminAuthForgotPassword(data,requestOptions)
+          return  changePassword(data,requestOptions)
         }
 
 
@@ -9490,21 +9518,21 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type PostApiAdminAuthForgotPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>>
-    export type PostApiAdminAuthForgotPasswordMutationBody = ForgotPasswordRequest
-    export type PostApiAdminAuthForgotPasswordMutationError = BadRequestResponse | TooManyRequestsResponse
-    export type PostApiAdminAuthForgotPasswordMutationVariables = {data: ForgotPasswordRequest}
+    export type ChangePasswordMutationResult = NonNullable<Awaited<ReturnType<typeof changePassword>>>
+    export type ChangePasswordMutationBody = ChangePasswordRequest
+    export type ChangePasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse
+    export type ChangePasswordMutationVariables = {data: ChangePasswordRequest}
 
-    /** @summary Queue a reset email. Same response whether or not the account exists. */
-export const usePostApiAdminAuthForgotPassword = <TError = BadRequestResponse | TooManyRequestsResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>, TError,PostApiAdminAuthForgotPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    /** @summary Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer. */
+export const useChangePassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postApiAdminAuthForgotPassword>>,
+        Awaited<ReturnType<typeof changePassword>>,
         TError,
-        PostApiAdminAuthForgotPasswordMutationVariables,
+        ChangePasswordMutationVariables,
         TContext
       > => {
-      return useMutation(getPostApiAdminAuthForgotPasswordMutationOptions(options), queryClient);
+      return useMutation(getChangePasswordMutationOptions(options), queryClient);
     }
 
 export type postApiAdminAuthLoginResponse200 = {
@@ -9928,102 +9956,6 @@ export const usePostApiAdminAuthRefresh = <TError = UnauthenticatedResponse | Fo
         TContext
       > => {
       return useMutation(getPostApiAdminAuthRefreshMutationOptions(options), queryClient);
-    }
-
-export type postApiAdminAuthResetPasswordResponse200 = {
-  data: MessageResponse
-  status: 200
-}
-
-export type postApiAdminAuthResetPasswordResponse400 = {
-  data: BadRequestResponse
-  status: 400
-}
-
-export type postApiAdminAuthResetPasswordResponse429 = {
-  data: TooManyRequestsResponse
-  status: 429
-}
-
-export type postApiAdminAuthResetPasswordResponseSuccess = (postApiAdminAuthResetPasswordResponse200) & {
-  headers: Headers;
-};
-export type postApiAdminAuthResetPasswordResponseError = (postApiAdminAuthResetPasswordResponse400 | postApiAdminAuthResetPasswordResponse429) & {
-  headers: Headers;
-};
-
-export type postApiAdminAuthResetPasswordResponse = (postApiAdminAuthResetPasswordResponseSuccess | postApiAdminAuthResetPasswordResponseError)
-
-export const getPostApiAdminAuthResetPasswordUrl = () => {
-
-
-
-
-  return `/api/admin/auth/reset-password`
-}
-
-/**
- * @summary Set a new password with a single-use token (30 min). Revokes every session.
- */
-export const postApiAdminAuthResetPassword = async (resetPasswordRequest: ResetPasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminAuthResetPasswordResponse> => {
-
-  return apiFetch<postApiAdminAuthResetPasswordResponse>(getPostApiAdminAuthResetPasswordUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(resetPasswordRequest)
-  }
-);}
-
-
-
-
-
-export const getPostApiAdminAuthResetPasswordMutationKey = () => ['postApiAdminAuthResetPassword'] as const;
-
-export const getPostApiAdminAuthResetPasswordMutationOptions = <TError = BadRequestResponse | TooManyRequestsResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>, TError,PostApiAdminAuthResetPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>, TError,PostApiAdminAuthResetPasswordMutationVariables, TContext> => {
-
-const mutationKey = getPostApiAdminAuthResetPasswordMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>, PostApiAdminAuthResetPasswordMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  postApiAdminAuthResetPassword(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PostApiAdminAuthResetPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>>
-    export type PostApiAdminAuthResetPasswordMutationBody = ResetPasswordRequest
-    export type PostApiAdminAuthResetPasswordMutationError = BadRequestResponse | TooManyRequestsResponse
-    export type PostApiAdminAuthResetPasswordMutationVariables = {data: ResetPasswordRequest}
-
-    /** @summary Set a new password with a single-use token (30 min). Revokes every session. */
-export const usePostApiAdminAuthResetPassword = <TError = BadRequestResponse | TooManyRequestsResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>, TError,PostApiAdminAuthResetPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postApiAdminAuthResetPassword>>,
-        TError,
-        PostApiAdminAuthResetPasswordMutationVariables,
-        TContext
-      > => {
-      return useMutation(getPostApiAdminAuthResetPasswordMutationOptions(options), queryClient);
     }
 
 export type listCinemasResponse200 = {
@@ -40783,7 +40715,7 @@ export const getPostApiAdminPlatformTenantsUrl = () => {
 }
 
 /**
- * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).
+ * @summary Create a tenant with domains, system roles, default settings and its first tenant_admin with a password (platform admin only).
  */
 export const postApiAdminPlatformTenants = async (createTenantRequest: CreateTenantRequest, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminPlatformTenantsResponse> => {
 
@@ -40834,7 +40766,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminPlatformTenantsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse
     export type PostApiAdminPlatformTenantsMutationVariables = {data: CreateTenantRequest}
 
-    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only). */
+    /** @summary Create a tenant with domains, system roles, default settings and its first tenant_admin with a password (platform admin only). */
 export const usePostApiAdminPlatformTenants = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ConflictResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminPlatformTenants>>, TError,PostApiAdminPlatformTenantsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -40980,6 +40912,113 @@ export function useGetApiAdminPlatformTenantsId<TData = Awaited<ReturnType<typeo
 
 
 
+
+export type setTenantAdminPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type setTenantAdminPasswordResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type setTenantAdminPasswordResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type setTenantAdminPasswordResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type setTenantAdminPasswordResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setTenantAdminPasswordResponseSuccess = (setTenantAdminPasswordResponse204) & {
+  headers: Headers;
+};
+export type setTenantAdminPasswordResponseError = (setTenantAdminPasswordResponse400 | setTenantAdminPasswordResponse401 | setTenantAdminPasswordResponse403 | setTenantAdminPasswordResponse404) & {
+  headers: Headers;
+};
+
+export type setTenantAdminPasswordResponse = (setTenantAdminPasswordResponseSuccess | setTenantAdminPasswordResponseError)
+
+export const getSetTenantAdminPasswordUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/tenants/${id}/admin-password`
+}
+
+/**
+ * @summary Set a new password for one of the tenant's admins, found by email, and end their sessions (platform admin only).
+ */
+export const setTenantAdminPassword = async (id: number,
+    setTenantAdminPasswordRequest: SetTenantAdminPasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<setTenantAdminPasswordResponse> => {
+
+  return apiFetch<setTenantAdminPasswordResponse>(getSetTenantAdminPasswordUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setTenantAdminPasswordRequest)
+  }
+);}
+
+
+
+
+
+export const getSetTenantAdminPasswordMutationKey = () => ['setTenantAdminPassword'] as const;
+
+export const getSetTenantAdminPasswordMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTenantAdminPassword>>, TError,SetTenantAdminPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setTenantAdminPassword>>, TError,SetTenantAdminPasswordMutationVariables, TContext> => {
+
+const mutationKey = getSetTenantAdminPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setTenantAdminPassword>>, SetTenantAdminPasswordMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setTenantAdminPassword(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetTenantAdminPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof setTenantAdminPassword>>>
+    export type SetTenantAdminPasswordMutationBody = SetTenantAdminPasswordRequest
+    export type SetTenantAdminPasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type SetTenantAdminPasswordMutationVariables = {id: number;data: SetTenantAdminPasswordRequest}
+
+    /** @summary Set a new password for one of the tenant's admins, found by email, and end their sessions (platform admin only). */
+export const useSetTenantAdminPassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTenantAdminPassword>>, TError,SetTenantAdminPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setTenantAdminPassword>>,
+        TError,
+        SetTenantAdminPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetTenantAdminPasswordMutationOptions(options), queryClient);
+    }
 
 export type listRolesResponse200 = {
   data: RolePage
@@ -45838,7 +45877,7 @@ export const getCreateUserUrl = () => {
 }
 
 /**
- * @summary Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit)
+ * @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit)
  */
 export const createUser = async (createUserBody: CreateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<createUserResponse> => {
 
@@ -45889,7 +45928,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse
     export type CreateUserMutationVariables = {data: CreateUserBody}
 
-    /** @summary Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide (Users:edit) */
+    /** @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit) */
 export const useCreateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -46624,9 +46663,9 @@ export const useDeactivateUser = <TError = BadRequestResponse | UnauthenticatedR
       return useMutation(getDeactivateUserMutationOptions(options), queryClient);
     }
 
-export type resetUserPasswordResponse202 = {
-  data: MessageResponse
-  status: 202
+export type resetUserPasswordResponse200 = {
+  data: UserDetail
+  status: 200
 }
 
 export type resetUserPasswordResponse400 = {
@@ -46654,10 +46693,15 @@ export type resetUserPasswordResponse409 = {
   status: 409
 }
 
-export type resetUserPasswordResponseSuccess = (resetUserPasswordResponse202) & {
+export type resetUserPasswordResponse429 = {
+  data: TooManyRequestsResponse
+  status: 429
+}
+
+export type resetUserPasswordResponseSuccess = (resetUserPasswordResponse200) & {
   headers: Headers;
 };
-export type resetUserPasswordResponseError = (resetUserPasswordResponse400 | resetUserPasswordResponse401 | resetUserPasswordResponse403 | resetUserPasswordResponse404 | resetUserPasswordResponse409) & {
+export type resetUserPasswordResponseError = (resetUserPasswordResponse400 | resetUserPasswordResponse401 | resetUserPasswordResponse403 | resetUserPasswordResponse404 | resetUserPasswordResponse409 | resetUserPasswordResponse429) & {
   headers: Headers;
 };
 
@@ -46672,16 +46716,17 @@ export const getResetUserPasswordUrl = (id: number,) => {
 }
 
 /**
- * @summary Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit)
+ * @summary Set a new password for a user and end their sessions; not your own, not a tenant admin’s. Refused unless the caller holds every permission the user holds (Users:edit)
  */
-export const resetUserPassword = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<resetUserPasswordResponse> => {
+export const resetUserPassword = async (id: number,
+    resetUserPasswordBody: ResetUserPasswordBody, options?: Parameters<typeof apiFetch>[1]): Promise<resetUserPasswordResponse> => {
 
   return apiFetch<resetUserPasswordResponse>(getResetUserPasswordUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(resetUserPasswordBody)
   }
 );}
 
@@ -46691,7 +46736,7 @@ export const resetUserPassword = async (id: number, options?: Parameters<typeof 
 
 export const getResetUserPasswordMutationKey = () => ['resetUserPassword'] as const;
 
-export const getResetUserPasswordMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+export const getResetUserPasswordMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext> => {
 
@@ -46706,9 +46751,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetUserPassword>>, ResetUserPasswordMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  resetUserPassword(id,requestOptions)
+          return  resetUserPassword(id,data,requestOptions)
         }
 
 
@@ -46719,12 +46764,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ResetUserPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof resetUserPassword>>>
+    export type ResetUserPasswordMutationBody = ResetUserPasswordBody
+    export type ResetUserPasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse
+    export type ResetUserPasswordMutationVariables = {id: number;data: ResetUserPasswordBody}
 
-    export type ResetUserPasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
-    export type ResetUserPasswordMutationVariables = {id: number}
-
-    /** @summary Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds (Users:edit) */
-export const useResetUserPassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    /** @summary Set a new password for a user and end their sessions; not your own, not a tenant admin’s. Refused unless the caller holds every permission the user holds (Users:edit) */
+export const useResetUserPassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetUserPassword>>, TError,ResetUserPasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof resetUserPassword>>,

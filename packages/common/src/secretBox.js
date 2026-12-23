@@ -1,6 +1,6 @@
 'use strict';
 // AES-256-GCM sealing for secrets stored in the database (CREDENTIALS_ENCRYPTION_KEY, 32 bytes
-// hex): reset and invite links in EmailOutbox.PayloadJson today (A10), gateway credentials
+// hex): email links in EmailOutbox.PayloadJson (A10; none today, D95), gateway credentials
 // later. Sealed text is `gcm1:` + base64(iv 12 | tag 16 | ciphertext); anything without the
 // prefix is plain (development without a key, rows from before sealing).
 const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
