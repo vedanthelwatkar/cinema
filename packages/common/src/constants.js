@@ -31,6 +31,16 @@ const TENANT_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED' }
 const USER_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', INACTIVE: 'INACTIVE' });
 const IDEMPOTENCY_STATUS = Object.freeze({ IN_PROGRESS: 'IN_PROGRESS', DONE: 'DONE' });
 const EMAIL_OUTBOX_STATUS = Object.freeze({ PENDING: 'PENDING', SENT: 'SENT', FAILED: 'FAILED' });
+/** Master.State.StateType: the client's list. */
+const STATE_TYPES = Object.freeze({
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
+});
 const TIME_FORMATS = Object.freeze({ H12: '12H', H24: '24H' });
 const UOM_DIMENSIONS = Object.freeze({ COUNT: 'COUNT', MASS: 'MASS', VOLUME: 'VOLUME' });
 const REFRESH_REVOKED_REASONS = Object.freeze({
@@ -274,6 +284,7 @@ module.exports = {
   IDEMPOTENCY_STATUS,
   EMAIL_OUTBOX_STATUS,
   UOM_DIMENSIONS,
+  STATE_TYPES,
   TIME_FORMATS,
   REFRESH_REVOKED_REASONS,
   CHANNEL_TYPES,

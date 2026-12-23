@@ -64,6 +64,8 @@ GO
 
 -- RLS schema owned by dbo (created here so cbp_migrator needs no IMPERSONATE on dbo).
 IF SCHEMA_ID(N'sec') IS NULL EXEC(N'CREATE SCHEMA sec AUTHORIZATION dbo');
+-- The client's table groups (D100), owned by dbo for the same reason.
+IF SCHEMA_ID(N'Master') IS NULL EXEC(N'CREATE SCHEMA Master AUTHORIZATION dbo');
 GO
 
 -- Migration login: DDL (tables, indexes, schemas, functions), the RLS security policy and the

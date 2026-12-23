@@ -67,7 +67,7 @@ const schemas = require('../validators/auth.validators');
  *           description: module → granted actions
  *           additionalProperties:
  *             type: array
- *             items: { type: string, enum: [read, edit, delete] }
+ *             items: { type: string, enum: [read, create, edit, delete] }
  */
 /**
  * @param {object} deps

@@ -44,14 +44,24 @@ beforeAll(async () => {
     tenants: [A],
   } = await setup(1));
   const [geo] = await sql(
-    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId
-       FROM dbo.City c WHERE c.IsActive = 1 ORDER BY c.Id`,
+    `SELECT TOP 1 c.CityId, c.StateId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId
+       FROM Master.City c WHERE c.IsActive = 1 ORDER BY c.CityId`,
   );
-  // The seed has one country and one currency: add a test one of each (shared by every run on
-  // this database, so an existing row is fine).
+  // A test currency and country (shared by every run on this database, so an existing row is fine).
+  const [inr] = await sql("SELECT CurrencyId AS Id FROM Master.Currency WHERE CurrencyCode = 'INR'");
   for (const [path, body] of [
     ['/platform/masters/currencies', { code: 'XTS', name: 'Testing currency', symbol: 'T' }],
-    ['/platform/masters/countries', { name: 'Testland', iso2: 'ZZ', iso3: 'ZZZ', phoneCode: '+999' }],
+    [
+      '/platform/masters/countries',
+      {
+        name: 'Testland',
+        iso2: 'ZZ',
+        iso3: 'ZZZ',
+        phoneCode: '+999',
+        currencyId: inr.Id,
+        timeZoneId: geo.TimeZoneId,
+      },
+    ],
   ]) {
     const res = await as(platform, request(app).post(`${API}${path}`)).send(body);
     expect([201, 409]).toContain(res.status);

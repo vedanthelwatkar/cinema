@@ -2164,10 +2164,16 @@
             "nullable": true,
             "type": "boolean"
           },
-          "code": {
-            "maxLength": 10,
+          "census2011Code": {
+            "maxLength": 20,
             "nullable": true,
-            "pattern": "^[A-Z0-9]{1,10}$",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 20,
+            "nullable": true,
+            "pattern": "^[A-Z0-9]{1,20}$",
             "type": "string"
           },
           "createdAtUtc": {
@@ -2194,8 +2200,20 @@
             "nullable": true,
             "type": "boolean"
           },
+          "lgdLocalBodyCode": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdLocalBodyTypeCode": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "name": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -2236,6 +2254,9 @@
           "stateId",
           "name",
           "code",
+          "lgdLocalBodyCode",
+          "lgdLocalBodyTypeCode",
+          "census2011Code",
           "pincode",
           "timeZoneId",
           "isMajorCity",
@@ -2256,11 +2277,18 @@
             "default": true,
             "type": "boolean"
           },
+          "census2011Code": {
+            "default": null,
+            "maxLength": 20,
+            "nullable": true,
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
           "code": {
             "default": null,
-            "maxLength": 10,
+            "maxLength": 20,
             "nullable": true,
-            "pattern": "^[A-Z0-9]{1,10}$",
+            "pattern": "^[A-Z0-9]{1,20}$",
             "type": "string"
           },
           "effectiveFrom": {
@@ -2279,8 +2307,22 @@
             "default": false,
             "type": "boolean"
           },
+          "lgdLocalBodyCode": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdLocalBodyTypeCode": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "name": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -2349,11 +2391,18 @@
             "default": true,
             "type": "boolean"
           },
+          "census2011Code": {
+            "default": null,
+            "maxLength": 20,
+            "nullable": true,
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
           "code": {
             "default": null,
-            "maxLength": 10,
+            "maxLength": 20,
             "nullable": true,
-            "pattern": "^[A-Z0-9]{1,10}$",
+            "pattern": "^[A-Z0-9]{1,20}$",
             "type": "string"
           },
           "effectiveFrom": {
@@ -2372,8 +2421,22 @@
             "default": false,
             "type": "boolean"
           },
+          "lgdLocalBodyCode": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdLocalBodyTypeCode": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "name": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -3452,7 +3515,6 @@
           "currencyId": {
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           },
           "dateFormat": {
@@ -3509,8 +3571,8 @@
             "type": "string"
           },
           "phoneCode": {
-            "maxLength": 6,
-            "pattern": "^\\+[1-9][0-9]{0,3}$",
+            "maxLength": 10,
+            "pattern": "^\\+[1-9][0-9]{0,2}$",
             "type": "string"
           },
           "remarks": {
@@ -3534,7 +3596,6 @@
           "timeZoneId": {
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           },
           "updatedAtUtc": {
@@ -3567,10 +3628,8 @@
       "CountryInput": {
         "properties": {
           "currencyId": {
-            "default": null,
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           },
           "dateFormat": {
@@ -3625,8 +3684,8 @@
             "type": "string"
           },
           "phoneCode": {
-            "maxLength": 6,
-            "pattern": "^\\+[1-9][0-9]{0,3}$",
+            "maxLength": 10,
+            "pattern": "^\\+[1-9][0-9]{0,2}$",
             "type": "string"
           },
           "remarks": {
@@ -3645,10 +3704,8 @@
             "type": "string"
           },
           "timeZoneId": {
-            "default": null,
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           }
         },
@@ -3656,7 +3713,9 @@
           "name",
           "iso2",
           "iso3",
-          "phoneCode"
+          "phoneCode",
+          "currencyId",
+          "timeZoneId"
         ],
         "type": "object"
       },
@@ -3689,10 +3748,8 @@
       "CountryUpdate": {
         "properties": {
           "currencyId": {
-            "default": null,
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           },
           "dateFormat": {
@@ -3747,8 +3804,8 @@
             "type": "string"
           },
           "phoneCode": {
-            "maxLength": 6,
-            "pattern": "^\\+[1-9][0-9]{0,3}$",
+            "maxLength": 10,
+            "pattern": "^\\+[1-9][0-9]{0,2}$",
             "type": "string"
           },
           "remarks": {
@@ -3771,10 +3828,8 @@
             "type": "string"
           },
           "timeZoneId": {
-            "default": null,
             "maximum": 2147483647,
             "minimum": 1,
-            "nullable": true,
             "type": "integer"
           }
         },
@@ -3783,6 +3838,8 @@
           "iso2",
           "iso3",
           "phoneCode",
+          "currencyId",
+          "timeZoneId",
           "rowVersion"
         ],
         "type": "object"
@@ -3884,7 +3941,7 @@
             "type": "integer"
           },
           "name": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -3894,8 +3951,9 @@
             "type": "string"
           },
           "symbol": {
-            "maxLength": 5,
+            "maxLength": 10,
             "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "updatedAtUtc": {
@@ -3930,14 +3988,15 @@
             "type": "integer"
           },
           "name": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           },
           "symbol": {
-            "maxLength": 5,
+            "maxLength": 10,
             "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -3988,7 +4047,7 @@
             "type": "integer"
           },
           "name": {
-            "maxLength": 60,
+            "maxLength": 100,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -3998,8 +4057,9 @@
             "type": "string"
           },
           "symbol": {
-            "maxLength": 5,
+            "maxLength": 10,
             "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
           }
         },
@@ -5031,6 +5091,7 @@
               "items": {
                 "enum": [
                   "read",
+                  "create",
                   "edit",
                   "delete"
                 ],
@@ -8280,7 +8341,7 @@
           "gstStateCode": {
             "maxLength": 2,
             "nullable": true,
-            "pattern": "^[0-9]{2}$",
+            "pattern": "^(0[1-9]|[12][0-9]|3[0-8]|9[79])$",
             "type": "string"
           },
           "id": {
@@ -8289,11 +8350,13 @@
           "isActive": {
             "type": "boolean"
           },
-          "isUnionTerritory": {
-            "nullable": true,
-            "type": "boolean"
-          },
           "languageId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdStateCode": {
             "maximum": 2147483647,
             "minimum": 1,
             "nullable": true,
@@ -8315,6 +8378,19 @@
             "description": "send back unchanged on update (optimistic concurrency)",
             "type": "string"
           },
+          "stateType": {
+            "enum": [
+              "STATE",
+              "UNION TERRITORY",
+              "PROVINCE",
+              "REGION",
+              "EMIRATE",
+              "TERRITORY",
+              "OTHER"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "timeZoneId": {
             "maximum": 2147483647,
             "minimum": 1,
@@ -8332,7 +8408,8 @@
           "name",
           "code",
           "gstStateCode",
-          "isUnionTerritory",
+          "lgdStateCode",
+          "stateType",
           "timeZoneId",
           "currencyId",
           "languageId",
@@ -8391,14 +8468,17 @@
             "default": null,
             "maxLength": 2,
             "nullable": true,
-            "pattern": "^[0-9]{2}$",
+            "pattern": "^(0[1-9]|[12][0-9]|3[0-8]|9[79])$",
             "type": "string"
           },
-          "isUnionTerritory": {
-            "default": false,
-            "type": "boolean"
-          },
           "languageId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdStateCode": {
             "default": null,
             "maximum": 2147483647,
             "minimum": 1,
@@ -8416,6 +8496,19 @@
             "maxLength": 500,
             "nullable": true,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+            "type": "string"
+          },
+          "stateType": {
+            "default": "STATE",
+            "enum": [
+              "STATE",
+              "UNION TERRITORY",
+              "PROVINCE",
+              "REGION",
+              "EMIRATE",
+              "TERRITORY",
+              "OTHER"
+            ],
             "type": "string"
           },
           "timeZoneId": {
@@ -8502,14 +8595,17 @@
             "default": null,
             "maxLength": 2,
             "nullable": true,
-            "pattern": "^[0-9]{2}$",
+            "pattern": "^(0[1-9]|[12][0-9]|3[0-8]|9[79])$",
             "type": "string"
           },
-          "isUnionTerritory": {
-            "default": false,
-            "type": "boolean"
-          },
           "languageId": {
+            "default": null,
+            "maximum": 2147483647,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lgdStateCode": {
             "default": null,
             "maximum": 2147483647,
             "minimum": 1,
@@ -8531,6 +8627,19 @@
           },
           "rowVersion": {
             "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "type": "string"
+          },
+          "stateType": {
+            "default": "STATE",
+            "enum": [
+              "STATE",
+              "UNION TERRITORY",
+              "PROVINCE",
+              "REGION",
+              "EMIRATE",
+              "TERRITORY",
+              "OTHER"
+            ],
             "type": "string"
           },
           "timeZoneId": {
@@ -9528,12 +9637,18 @@
       },
       "TimeZone": {
         "properties": {
+          "abbreviation": {
+            "maxLength": 10,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+:-]+$",
+            "type": "string"
+          },
           "createdAtUtc": {
             "format": "date-time",
             "type": "string"
           },
           "displayName": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -9559,14 +9674,22 @@
           },
           "utcOffsetMinutes": {
             "maximum": 840,
-            "minimum": -840,
+            "minimum": -720,
             "type": "integer"
+          },
+          "windowsZoneId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "ianaName",
           "displayName",
+          "abbreviation",
+          "windowsZoneId",
           "utcOffsetMinutes",
           "isActive",
           "rowVersion",
@@ -9577,8 +9700,14 @@
       },
       "TimeZoneInput": {
         "properties": {
+          "abbreviation": {
+            "maxLength": 10,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+:-]+$",
+            "type": "string"
+          },
           "displayName": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -9590,13 +9719,21 @@
           },
           "utcOffsetMinutes": {
             "maximum": 840,
-            "minimum": -840,
+            "minimum": -720,
             "type": "integer"
+          },
+          "windowsZoneId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
           }
         },
         "required": [
           "ianaName",
           "displayName",
+          "abbreviation",
+          "windowsZoneId",
           "utcOffsetMinutes"
         ],
         "type": "object"
@@ -9629,8 +9766,14 @@
       },
       "TimeZoneUpdate": {
         "properties": {
+          "abbreviation": {
+            "maxLength": 10,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+:-]+$",
+            "type": "string"
+          },
           "displayName": {
-            "maxLength": 100,
+            "maxLength": 150,
             "minLength": 1,
             "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
             "type": "string"
@@ -9646,13 +9789,21 @@
           },
           "utcOffsetMinutes": {
             "maximum": 840,
-            "minimum": -840,
+            "minimum": -720,
             "type": "integer"
+          },
+          "windowsZoneId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+            "type": "string"
           }
         },
         "required": [
           "ianaName",
           "displayName",
+          "abbreviation",
+          "windowsZoneId",
           "utcOffsetMinutes",
           "rowVersion"
         ],
@@ -12778,7 +12929,23 @@
             "name": "gstStateCode",
             "schema": {
               "maxLength": 2,
-              "pattern": "^[0-9]{2}$",
+              "pattern": "^(0[1-9]|[12][0-9]|3[0-8]|9[79])$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stateType",
+            "schema": {
+              "enum": [
+                "STATE",
+                "UNION TERRITORY",
+                "PROVINCE",
+                "REGION",
+                "EMIRATE",
+                "TERRITORY",
+                "OTHER"
+              ],
               "type": "string"
             }
           }
@@ -25372,7 +25539,23 @@
             "name": "gstStateCode",
             "schema": {
               "maxLength": 2,
-              "pattern": "^[0-9]{2}$",
+              "pattern": "^(0[1-9]|[12][0-9]|3[0-8]|9[79])$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stateType",
+            "schema": {
+              "enum": [
+                "STATE",
+                "UNION TERRITORY",
+                "PROVINCE",
+                "REGION",
+                "EMIRATE",
+                "TERRITORY",
+                "OTHER"
+              ],
               "type": "string"
             }
           }

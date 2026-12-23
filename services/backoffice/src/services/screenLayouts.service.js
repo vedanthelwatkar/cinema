@@ -84,10 +84,10 @@ const MAX_AHEAD_DAYS = 730;
 const MAX_NAMED_SEATS = 100;
 
 // The screen's cinema-local business date today (cinema time zone and day start, D5/D32).
-const TODAY_SQL = `SELECT tz.IanaName, c.BusinessDayStartHour
+const TODAY_SQL = `SELECT tz.TimeZoneCode AS IanaName, c.BusinessDayStartHour
   FROM dbo.Screen sc
   JOIN dbo.Cinema c ON c.TenantId = sc.TenantId AND c.Id = sc.CinemaId
-  JOIN dbo.TimeZone tz ON tz.Id = c.TimeZoneId
+  JOIN Master.TimeZone tz ON tz.TimeZoneId = c.TimeZoneId
  WHERE sc.TenantId = :tenantId AND sc.Id = :screenId;`;
 
 // Any block ever made on a seat of this version (released ones too: history points at the seats).

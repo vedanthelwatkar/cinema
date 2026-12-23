@@ -123,7 +123,7 @@ WITH (STATE = ON);
   tenant A's context and asserts only A's rows come back, and with no context, zero rows from
   every policy table. Test 3b refuses a NULL-tenant row under a tenant context, and
   `migrations.int.test.js` checks every TenantId table has 1 filter + 2 block predicates.
-  `tenantTables.int.test.js` (F6) closes the other side: every `dbo` table is either on its
+  `tenantTables.int.test.js` (F6) closes the other side: every table, in any schema, is either on its
   explicit global list (platform masters) or has `TenantId NOT NULL` with the three predicates
   on that column; `Tenant` (on `Id`) and the D15 nullable identity tables are listed by name.
   A new table without `TenantId` fails it until someone lists it as global on purpose.

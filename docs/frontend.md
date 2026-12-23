@@ -199,7 +199,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Partners: partners, keys (secret shown once), request logs
 - Settings: tenant branding, domains, payment gateway (write-only secrets),
   email templates, cancellation policy
-- Platform (platform_admin only): tenants list, create tenant, global masters
+- Platform (platform_admin only): tenants list, create tenant, shared lists
+  (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and
+  time zones so far, D100; same list page as Masters)
 
 Forms: Ant Design Form with rules mirroring the API's Joi schema (for UX only);
 server 400 `details` mapped back onto fields. Optimistic concurrency: send

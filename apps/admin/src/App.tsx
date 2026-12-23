@@ -13,6 +13,7 @@ import { CINEMAS, DISTRIBUTORS, MOVIES, PEOPLE, SCREENS } from './masters/resour
 const screen = <P,>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
 
 const MastersPage = screen(async () => (await import('./pages/MastersPage')).MastersPage);
+const SharedListsPage = screen(async () => (await import('./pages/MastersPage')).SharedListsPage);
 const CompanyPage = screen(async () => (await import('./pages/CompanyPage')).CompanyPage);
 const CinemaPage = screen(async () => (await import('./pages/CinemaPage')).CinemaPage);
 const MasterListPage = screen(async () => (await import('./masters/MasterListPage')).MasterListPage);
@@ -38,6 +39,7 @@ const BUILT = new Set([
   '/tax',
   '/tax/show-tax',
   '/tax/simulator',
+  '/platform/masters',
 ]);
 
 export function App() {
@@ -62,6 +64,8 @@ export function App() {
         <Route path="/masters" element={<MastersPage />} />
         <Route path="/masters/companies/:id" element={<CompanyPage />} />
         <Route path="/masters/:key" element={<MastersPage />} />
+        <Route path="/platform/masters" element={<SharedListsPage />} />
+        <Route path="/platform/masters/:key" element={<SharedListsPage />} />
         <Route path="/cinemas" element={<MasterListPage resource={CINEMAS} />} />
         <Route path="/cinemas/:id" element={<CinemaPage />} />
         <Route path="/screens" element={<MasterListPage resource={SCREENS} />} />

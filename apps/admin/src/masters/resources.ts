@@ -100,6 +100,8 @@ export interface MasterResource {
   tenantWideOnly?: boolean;
   /** the same for creating only: staff limited to some cinemas may edit theirs, not add one (D38) */
   tenantWideCreate?: boolean;
+  /** a shared list: platform admins write it, whatever permissions a company role holds (cosmetic) */
+  platformOnly?: boolean;
   /** open a full page instead of the drawer (tabbed records) */
   detailPath?: (id: number | 'new') => string;
   /** rows that the server treats as read-only system rows */

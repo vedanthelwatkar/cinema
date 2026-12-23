@@ -151,11 +151,11 @@ describe('platform tenants', () => {
   test('R29: default time zone comes from the TimeZone table: a zone added there is accepted, an inactive or unknown one is 400', async () => {
     await withSystemContext('test:zones', () =>
       getSequelize().query(
-        `IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Asia/Kathmandu')
-           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes) VALUES ('Asia/Kathmandu', N'Nepal', 345);
-         IF NOT EXISTS (SELECT 1 FROM dbo.TimeZone WHERE IanaName = 'Pacific/Fiji')
-           INSERT INTO dbo.TimeZone (IanaName, DisplayName, UtcOffsetMinutes, IsActive) VALUES ('Pacific/Fiji', N'Fiji', 720, 0);
-         UPDATE dbo.TimeZone SET IsActive = 0 WHERE IanaName = 'Pacific/Fiji';`,
+        `IF NOT EXISTS (SELECT 1 FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kathmandu')
+           INSERT INTO Master.TimeZone (TimeZoneCode, TimeZoneName, TimeZoneAbbreviation, UTCOffsetMinutes, WindowsTimeZoneId) VALUES ('Asia/Kathmandu', N'Nepal', 'NPT', 345, N'Nepal Standard Time');
+         IF NOT EXISTS (SELECT 1 FROM Master.TimeZone WHERE TimeZoneCode = 'Pacific/Fiji')
+           INSERT INTO Master.TimeZone (TimeZoneCode, TimeZoneName, TimeZoneAbbreviation, UTCOffsetMinutes, WindowsTimeZoneId, IsActive) VALUES ('Pacific/Fiji', N'Fiji', 'FJT', 720, N'Fiji Standard Time', 0);
+         UPDATE Master.TimeZone SET IsActive = 0 WHERE TimeZoneCode = 'Pacific/Fiji';`,
       ),
     );
     const create = (defaultTimeZone) =>

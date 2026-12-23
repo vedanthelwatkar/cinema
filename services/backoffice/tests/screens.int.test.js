@@ -39,8 +39,8 @@ beforeAll(async () => {
     tenants: [A, B],
   } = await setup(2));
   [geo] = await sql(
-    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId
-       FROM dbo.City c WHERE c.IsActive = 1 ORDER BY c.Id`,
+    `SELECT TOP 1 c.CityId, c.StateId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId
+       FROM Master.City c WHERE c.IsActive = 1 ORDER BY c.CityId`,
   );
   const co = await as(A.auth, request(app).post('/api/admin/masters/companies')).send({
     name: 'Screen Co',

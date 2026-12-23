@@ -5,14 +5,19 @@ jest.mock('@cbp/db', () => {
   const { GLOBAL_MASTERS } = require('../src/masters/globalMasters');
   const uniqueCols = {
     UQ_Currency_Code: ['Code'],
+    UQ_Currency_Name: ['Name'],
     UQ_TimeZone_IanaName: ['IanaName'],
+    UQ_TimeZone_Name: ['DisplayName'],
     UQ_Language_Code: ['Code'],
     UQ_Country_Iso2: ['Iso2'],
     UQ_Country_Iso3: ['Iso3'],
     UQ_Country_Name: ['Name'],
     UQ_State_CountryId_Code: ['CountryId', 'Code'],
     UQ_State_CountryId_Name: ['CountryId', 'Name'],
-    UQ_City_StateId_Name: ['StateId', 'Name'],
+    UQ_State_CountryId_GSTStateCode: ['CountryId', 'GstStateCode'],
+    UQ_State_CountryId_LGDStateCode: ['CountryId', 'LgdStateCode'],
+    UQ_City_StateId_CityCode: ['StateId', 'Code'],
+    UQ_City_LGDLocalBodyCode: ['LgdLocalBodyCode'],
     UQ_Genre_Name: ['Name'],
     UQ_CensorRating_CountryId_Code: ['CountryId', 'Code'],
     UQ_MovieFormat_Code: ['Code'],
@@ -124,6 +129,7 @@ describe('platform edits (/api/admin/platform/masters)', () => {
       iso3: 'npl',
       phoneCode: '+977',
       currencyId: 1,
+      timeZoneId: 1,
     });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ iso2: 'NP', iso3: 'NPL', dateFormat: 'DD-MM-YYYY', timeFormat: '24H' });
@@ -136,8 +142,80 @@ describe('platform edits (/api/admin/platform/masters)', () => {
       iso2: 'NP',
       iso3: 'NPX',
       phoneCode: '+977',
+      currencyId: 1,
+      timeZoneId: 1,
     });
     expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'iso2' } });
+  });
+
+  test('D100: a country needs a currency and a time zone, and a phone code the client accepts', async () => {
+    const res = await as(PLATFORM, request(app).post(`${P}/countries`)).send({
+      name: 'Nepal',
+      iso2: 'NP',
+      iso3: 'NPL',
+      phoneCode: '+9771',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.map((d) => d.path).sort()).toEqual([
+      'body.currencyId',
+      'body.phoneCode',
+      'body.timeZoneId',
+    ]);
+  });
+
+  test('D100: the same city twice in a state → 409; a repeated name already there can be edited', async () => {
+    const dup = await as(PLATFORM, request(app).post(`${P}/cities`)).send({ stateId: 1, name: 'Pune' });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'name' } });
+    // As in the client's list: two local bodies with one name.
+    db.__models.City.rows.push(row({ Id: 4, StateId: 1, Name: 'Pune' }));
+    const city = (await as(PLATFORM, request(app).get(`${P}/cities/4`))).body;
+    const put = await as(PLATFORM, request(app).put(`${P}/cities/4`)).send({
+      stateId: 1,
+      name: 'Pune',
+      pincode: '411001',
+      rowVersion: city.rowVersion,
+    });
+    expect(put.status).toBe(200);
+  });
+
+  test('D100: a repeated name can have its capitals corrected; an inactive twin says so', async () => {
+    db.__models.City.rows.push(
+      row({ Id: 6, StateId: 2, Name: 'KOLLAM' }),
+      row({ Id: 7, StateId: 2, Name: 'KOLLAM' }),
+      row({ Id: 8, StateId: 2, Name: 'Alappuzha', IsActive: false }),
+    );
+    const city = (await as(PLATFORM, request(app).get(`${P}/cities/7`))).body;
+    const put = await as(PLATFORM, request(app).put(`${P}/cities/7`)).send({
+      stateId: 2,
+      name: 'Kollam',
+      rowVersion: city.rowVersion,
+    });
+    expect(put.status).toBe(200);
+    const twin = await as(PLATFORM, request(app).post(`${P}/cities`)).send({ stateId: 2, name: 'Alappuzha' });
+    expect(twin.body.error).toMatchObject({ code: 'DUPLICATE', message: expect.stringMatching(/inactive/) });
+  });
+
+  test('D100: invisible currency symbols and GST codes no GSTIN can have are refused', async () => {
+    const symbol = await as(PLATFORM, request(app).post(`${P}/currencies`)).send({
+      code: 'XYZ',
+      name: 'Test',
+      symbol: '\u200B',
+    });
+    expect(symbol.body.error.details[0].path).toBe('body.symbol');
+    const gst = await as(PLATFORM, request(app).post(`${P}/states`)).send({
+      countryId: 1,
+      name: 'Nowhere',
+      code: 'NW',
+      gstStateCode: '45',
+    });
+    expect(gst.body.error.details[0].path).toBe('body.gstStateCode');
+  });
+
+  test('D100: a row nobody has changed yet answers its creation time as updatedAtUtc', async () => {
+    db.__models.City.rows.push(row({ Id: 5, StateId: 2, Name: 'Fresh', UpdatedAtUtc: null }));
+    const { body } = await as(PLATFORM, request(app).get(`${P}/cities/5`));
+    expect(body.updatedAtUtc).toBe(body.createdAtUtc);
   });
 
   test('refs must exist and be active; effectiveTo before effectiveFrom → 400', async () => {
@@ -183,6 +261,8 @@ describe('platform edits (/api/admin/platform/masters)', () => {
     const rename = await as(PLATFORM, request(app).put(`${P}/time-zones/1`)).send({
       ianaName: 'Asia/Calcutta',
       displayName: 'IST',
+      abbreviation: 'IST',
+      windowsZoneId: 'India Standard Time',
       utcOffsetMinutes: 330,
       rowVersion: tz.rowVersion,
     });
@@ -190,6 +270,8 @@ describe('platform edits (/api/admin/platform/masters)', () => {
     const ok = await as(PLATFORM, request(app).put(`${P}/time-zones/1`)).send({
       ianaName: 'Asia/Kolkata',
       displayName: 'IST',
+      abbreviation: 'IST',
+      windowsZoneId: 'India Standard Time',
       utcOffsetMinutes: 330,
       rowVersion: tz.rowVersion,
     });
@@ -205,6 +287,8 @@ test('a time zone the runtime does not know is refused (typos cannot be fixed la
   const res = await as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
     ianaName: 'Asia/Kolkatta',
     displayName: 'IST',
+    abbreviation: 'IST',
+    windowsZoneId: 'India Standard Time',
     utcOffsetMinutes: 330,
   });
   expect(res.body.error.details[0].path).toBe('body.ianaName');
@@ -215,6 +299,8 @@ test('aliases are refused with the canonical name; renamed current names are acc
     as(PLATFORM, request(app).post('/api/admin/platform/masters/time-zones')).send({
       ianaName,
       displayName: ianaName,
+      abbreviation: 'TST',
+      windowsZoneId: ianaName,
       utcOffsetMinutes: 0,
     });
   const calcutta = await post('Asia/Calcutta');

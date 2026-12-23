@@ -93,7 +93,10 @@ export const NAV: NavGroup[] = [
   {
     key: 'platform',
     label: 'Platform',
-    items: [{ key: 'tenants', label: 'Tenants', path: '/platform/tenants', platformOnly: true }],
+    items: [
+      { key: 'tenants', label: 'Tenants', path: '/platform/tenants', platformOnly: true },
+      { key: 'shared-lists', label: 'Shared lists', path: '/platform/masters', platformOnly: true },
+    ],
   },
 ];
 

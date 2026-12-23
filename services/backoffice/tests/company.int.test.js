@@ -13,6 +13,8 @@ let env;
 let A;
 let B;
 let mh;
+let D; // its own tenant: the PAN and GSTIN below are taken in A
+let platform;
 const C = '/api/admin/masters/companies';
 const as = (t, req) => req.set('Authorization', t.auth);
 
@@ -20,9 +22,10 @@ beforeAll(async () => {
   ({
     app,
     env,
-    tenants: [A, B],
-  } = await setup(2));
-  [mh] = await sql("SELECT TOP 1 Id FROM dbo.State WHERE GstStateCode = '27'");
+    platform,
+    tenants: [A, B, D],
+  } = await setup(3));
+  [mh] = await sql("SELECT TOP 1 StateId AS Id FROM Master.State WHERE GSTStateCode = '27'");
 });
 afterAll(() => closeDb());
 
@@ -87,4 +90,48 @@ test('brand refs a same-tenant company only', async () => {
     code: 'X',
   });
   expect(res.status).toBe(400);
+});
+
+test('D100: a shared city or GST code that companies use cannot change under them', async () => {
+  const P = '/api/admin/platform/masters';
+  const asPlatform = (req) => req.set('Authorization', platform);
+  const add = async (path, body) => {
+    const res = await asPlatform(request(app).post(`${P}/${path}`)).send(body);
+    expect(res.status).toBe(201);
+    return res.body;
+  };
+  const save = (path, row, change) =>
+    asPlatform(request(app).put(`${P}/${path}/${row.id}`)).send(
+      Object.fromEntries(
+        Object.entries({ ...row, ...change }).filter(
+          ([k]) => !['id', 'isActive', 'createdAtUtc', 'updatedAtUtc'].includes(k),
+        ),
+      ),
+    );
+  const other = (
+    await sql('SELECT TOP 1 StateId AS Id FROM Master.State WHERE StateId <> :id', { id: mh.Id })
+  )[0];
+  const city = await add('cities', { stateId: mh.Id, name: `In use ${D.code}` });
+  const c = await company(D, { name: `Moves ${D.code}`, regStateId: mh.Id, regCityId: city.id });
+  const moved = await save('cities', city, { stateId: other.Id });
+  expect(moved.status).toBe(400);
+  expect(moved.body.error.details[0]).toMatchObject({ path: 'body.stateId', type: 'any.locked' });
+
+  const gst = await as(D, request(app).put(`${C}/${c.id}/gst`)).send({
+    rowVersion: c.rowVersion,
+    items: [{ stateId: mh.Id, gstin: '27AAPFU0939F1ZV', registrationType: 'REGULAR' }],
+  });
+  expect(gst.status).toBe(200);
+  const state = (await asPlatform(request(app).get(`${P}/states/${mh.Id}`))).body;
+  const cleared = await save('states', state, { gstStateCode: null });
+  expect(cleared.status).toBe(400);
+  expect(cleared.body.error.details[0]).toMatchObject({ path: 'body.gstStateCode', type: 'any.locked' });
+  expect((await save('states', state, {})).status).toBe(200); // nothing changed: still saveable
+
+  // Two saves of one new city at the same moment: one wins.
+  const name = `Twice ${D.code}`;
+  const both = await Promise.all(
+    [1, 2].map(() => asPlatform(request(app).post(`${P}/cities`)).send({ stateId: mh.Id, name })),
+  );
+  expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
 });
