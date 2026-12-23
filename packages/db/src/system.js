@@ -101,6 +101,31 @@ function beginLoginAttempt({ userId, tenantId }) {
   });
 }
 
+/** The first refresh token of a new family, inside the transaction that starts the session. */
+async function insertRefreshFamily({
+  userId,
+  tenantId,
+  tokenHash,
+  familyId,
+  ttlSeconds,
+  familyMaxAgeSeconds,
+}) {
+  await select(
+    `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
+     OUTPUT INSERTED.Id AS id
+     VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()),
+             DATEADD(SECOND, :familyMaxAge, SYSUTCDATETIME()))`,
+    {
+      tenantId,
+      userId,
+      tokenHash,
+      familyId,
+      ttl: Math.min(ttlSeconds, familyMaxAgeSeconds),
+      familyMaxAge: familyMaxAgeSeconds,
+    },
+  );
+}
+
 /**
  * Finish a successful password check in ONE transaction:
  *   1. compare-and-set the User row: still the password hash we verified, still active, its
@@ -110,7 +135,7 @@ function beginLoginAttempt({ userId, tenantId }) {
  *   2. only then insert the refresh token, which starts a family that ends familyMaxAgeSeconds
  *      from now however often it rotates (A2.8);
  *   3. and the LOGIN_SUCCEEDED audit row (A35): no session without its audit, or the reverse.
- * A password reset that committed first changes the hash → 0 rows → login refused. A reset that
+ * A new password that committed first changes the hash → 0 rows → login refused. One that
  * comes second waits on the row lock, and its revoke then sees this token.
  * Returns { tokenVersion } for the access token, or null.
  */
@@ -137,20 +162,14 @@ function completeLogin({
       { userId, tenantId: tenantIdOf(tenantId), passwordHashRead, newHash: newPasswordHash },
     );
     if (!user) return null;
-    await select(
-      `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
-       OUTPUT INSERTED.Id AS id
-       VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()),
-               DATEADD(SECOND, :familyMaxAge, SYSUTCDATETIME()))`,
-      {
-        tenantId: tenantIdOf(tenantId),
-        userId,
-        tokenHash,
-        familyId,
-        ttl: Math.min(ttlSeconds, familyMaxAgeSeconds),
-        familyMaxAge: familyMaxAgeSeconds,
-      },
-    );
+    await insertRefreshFamily({
+      userId,
+      tenantId: tenantIdOf(tenantId),
+      tokenHash,
+      familyId,
+      ttlSeconds,
+      familyMaxAgeSeconds,
+    });
     await insertAudit({ ...audit, tenantId: tenantIdOf(tenantId), userId, action: 'LOGIN_SUCCEEDED' });
     return { tokenVersion: user.tokenVersion };
   });
@@ -194,7 +213,7 @@ class RotationAbort extends Error {
 /**
  * Rotate in one transaction:
  *   1. UPDLOCK the User row, and require it ACTIVE with an ACTIVE tenant (A15/A1.1), so rotation
- *      and password reset or deactivation (which update that row) serialise: a reset's revoke
+ *      and a new password or deactivation (which update that row) serialise: their revoke
  *      can never miss the successor, and a deactivated user gets no new token.
  *   2. compare-and-set the old token to ROTATED (a concurrent use of the same token blocks here
  *      and then finds 0 rows).
@@ -205,7 +224,7 @@ class RotationAbort extends Error {
  *      recorded end familyMaxAgeSeconds after the presented token was created), and link it.
  * Returns { id, tokenVersion }, or { failed: 'INACTIVE' } (user or tenant not active),
  * { failed: 'REUSE' } (the old token was already rotated: someone else used it) or
- * { failed: 'GONE' } (revoked by logout/reset, or expired, meanwhile: not theft).
+ * { failed: 'GONE' } (revoked by logout or a new password, or expired, meanwhile: not theft).
  */
 async function rotateRefreshToken({
   oldId,
@@ -293,7 +312,7 @@ async function rotateRefreshToken({
 }
 
 /**
- * A correct password outside login (the current-password check on an email change) ends the
+ * A correct password outside login (the current-password check on an email or password change) ends the
  * failure window like a successful login does; it leaves an active lock alone.
  */
 function clearLoginFailures({ userId, tenantId }) {
@@ -371,156 +390,67 @@ function bumpTokenVersion({ userId, tenantId }) {
   );
 }
 
-// A reset or invite link works only for an ACTIVE user of an ACTIVE tenant (platform admins
-// have no tenant), checked again when it is consumed (R10).
-// The token's user must be active and, for tenant staff, so must the tenant (R10). Written out in
-// both queries below because SQL is never assembled from fragments.
+// ---- changing your own password -------------------------------------------------------------
 
 /**
- * Reset token → its user's email (for the "not equal to email" policy) and the token's tenant
- * (for the consuming transaction), if still usable.
+ * The signed-in user's email (for the policy), stored hash (for the current-password check) and
+ * TokenVersion (changeOwnPassword compares both, to see what happened since).
  */
-function findPasswordResetUser(tokenHash) {
-  return withSystemContext('auth:reset-lookup', async () => {
+function findOwnPassword({ userId, tenantId }) {
+  return writeFor(tenantId, 'auth:own-password-lookup', async () => {
     const [row] = await select(
-      `SELECT u.Email, p.TenantId FROM dbo.PasswordResetToken p JOIN dbo.[User] u ON u.Id = p.UserId
-          AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
-        WHERE p.TokenHash = CAST(:tokenHash AS CHAR(64)) AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME()
-          AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
-            OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,
-      { tokenHash },
-    );
-    return row ? { email: row.Email, tenantId: row.TenantId } : null;
-  });
-}
-
-// ---- password reset --------------------------------------------------------------------------
-
-/** User for forgot-password, by email. null if unknown. */
-function findUserForPasswordReset(email) {
-  return withSystemContext('auth:reset-lookup', async () => {
-    const [row] = await select(
-      `SELECT u.Id, u.TenantId, u.Email, u.Name, u.Status, t.Status AS TenantStatus
-         FROM dbo.[User] u LEFT JOIN dbo.Tenant t ON t.Id = u.TenantId
-        WHERE u.Email = :email`,
-      { email },
+      `SELECT Email AS email, PasswordHash AS passwordHash, TokenVersion AS tokenVersion FROM dbo.[User]
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND Status = 'ACTIVE'`,
+      { userId, tenantId: tenantIdOf(tenantId) },
     );
     return row || null;
   });
 }
 
-const RESET_TEMPLATES = Object.freeze(['PASSWORD_RESET', 'USER_INVITE']);
-
-const RESET_DAILY_CAP = 10;
-
 /**
- * Store a hashed single-use reset token and queue the email (D18) in one transaction.
- * templateKey: PASSWORD_RESET (forgot / admin-triggered) or USER_INVITE (new staff user sets
- * their first password through the same token flow). `payloadJson` arrives sealed by the caller
- * (AES-256-GCM, A10): the link is a password for the next 30 minutes (24 h for invites).
- *
- * The insert happens only while, under an update lock on the User row (A30):
- *   - the user is ACTIVE, of an ACTIVE tenant, and still has the address the link goes to, so an
- *     email correction or deactivation that commits first wins, and one that comes second waits
- *     and then voids this link;
- *   - no unused link is newer than the cooldown (no inbox flooding);
- *   - fewer than RESET_DAILY_CAP links were made in the last 24 hours (A2.14). `dailyCap: null`
- *     (an admin sending the link) skips the cap: a stranger who used up a user's self-service
- *     links must not also block the admin's way to let them back in (adversarial review).
- * Returns true when a link was queued.
+ * Store a new password for its owner, in ONE transaction:
+ *   1. compare-and-set the User row: still the hash the current password was checked against (an
+ *      admin's new password that commits first wins), still active, and TokenVersion as it was, so
+ *      a sign-out while the hashes were being made is not followed by a new session. TokenVersion + 1 ends every
+ *      access token, EditVersion + 1 refuses an email change checked with the old password.
+ *   2. revoke every refresh token, then start one new family for this session;
+ *   3. audit (A35).
+ * Returns { tokenVersion } for the new access token, or null when nothing was changed.
  */
-function createPasswordReset({
+function changeOwnPassword({
   userId,
   tenantId,
+  passwordHashRead,
+  tokenVersionRead,
+  newPasswordHash,
   tokenHash,
-  ttlMinutes,
-  to,
-  payloadJson,
-  cooldownSeconds = 60,
-  dailyCap = RESET_DAILY_CAP,
-  templateKey = 'PASSWORD_RESET',
+  familyId,
+  ttlSeconds,
+  familyMaxAgeSeconds,
+  audit,
 }) {
-  if (!RESET_TEMPLATES.includes(templateKey)) throw new Error(`unknown reset template ${templateKey}`);
-  if (typeof payloadJson !== 'string') throw new Error('createPasswordReset needs the sealed payloadJson');
-  return writeFor(tenantId, 'auth:reset-create', async () => {
-    const [created] = await select(
-      `INSERT INTO dbo.PasswordResetToken (TenantId, UserId, TokenHash, ExpiresAtUtc)
-       OUTPUT INSERTED.Id AS id
-       SELECT :tenantId, :userId, :tokenHash, DATEADD(MINUTE, :ttl, SYSUTCDATETIME())
-         FROM dbo.[User] u WITH (UPDLOCK, ROWLOCK)
-        WHERE u.Id = :userId AND (u.TenantId = :tenantId OR (u.TenantId IS NULL AND :tenantId IS NULL))
-          AND u.Status = 'ACTIVE' AND u.Email = :to
-          AND (u.TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))
-          AND NOT EXISTS (
-            SELECT 1 FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
-             WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL
-               AND CreatedAtUtc > DATEADD(SECOND, 0 - :cooldown, SYSUTCDATETIME()))
-          AND (:dailyCap IS NULL OR (SELECT COUNT(*) FROM dbo.PasswordResetToken WITH (UPDLOCK, HOLDLOCK)
-                WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
-                  AND CreatedAtUtc > DATEADD(HOUR, -24, SYSUTCDATETIME())) < :dailyCap)`,
-      {
-        tenantId: tenantIdOf(tenantId),
-        userId,
-        tokenHash,
-        ttl: ttlMinutes,
-        cooldown: cooldownSeconds,
-        dailyCap,
-        to,
-      },
-    );
-    if (!created) return false;
-    await select(
-      `INSERT INTO dbo.EmailOutbox (TenantId, [To], TemplateKey, PayloadJson)
-       OUTPUT INSERTED.Id AS id
-       VALUES (:tenantId, :to, :templateKey, :payload)`,
-      { tenantId: tenantIdOf(tenantId), to, templateKey, payload: payloadJson },
-    );
-    return true;
-  });
-}
-
-/**
- * Consume a reset token (compare-and-set: unused + unexpired), set the new password hash,
- * clear lockout, revoke every refresh token and access token (TokenVersion) of the user, and
- * write the audit row (A35) — one transaction.
- * Returns { userId, tenantId } or null when the token is invalid/used/expired.
- */
-function consumePasswordReset({ tokenHash, tenantId, newPasswordHash, audit = null }) {
   const t = tenantIdOf(tenantId);
-  return writeFor(t, 'auth:reset-consume', async () => {
-    const [tok] = await select(
-      `UPDATE p SET UsedAtUtc = SYSUTCDATETIME()
-       OUTPUT INSERTED.UserId AS userId, INSERTED.TenantId AS tenantId
-         FROM dbo.PasswordResetToken p JOIN dbo.[User] u WITH (UPDLOCK) ON u.Id = p.UserId
-          AND (u.TenantId = p.TenantId OR (u.TenantId IS NULL AND p.TenantId IS NULL))
-        WHERE p.TokenHash = CAST(:tokenHash AS CHAR(64)) AND (p.TenantId = :tenantId OR (p.TenantId IS NULL AND :tenantId IS NULL))
-          AND p.UsedAtUtc IS NULL AND p.ExpiresAtUtc > SYSUTCDATETIME() AND u.Status = 'ACTIVE' AND (u.TenantId IS NULL
-            OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = u.TenantId AND t.Status = 'ACTIVE'))`,
-      { tokenHash, tenantId: t },
-    );
-    if (!tok) return null;
-    const scoped = { userId: tok.userId, tenantId: t };
-    await update(
+  return writeFor(t, 'auth:own-password-change', async () => {
+    const [user] = await select(
       `UPDATE dbo.[User]
-          SET PasswordHash = :hash, PasswordChangedAtUtc = SYSUTCDATETIME(), FailedLoginCount = 0,
-              TokenVersion = TokenVersion + 1,
-              FailedWindowStartUtc = NULL, LockedUntilUtc = NULL, UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
-      { ...scoped, hash: newPasswordHash },
+          SET PasswordHash = :newHash, PasswordChangedAtUtc = SYSUTCDATETIME(),
+              TokenVersion = TokenVersion + 1, EditVersion = EditVersion + 1,
+              FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
+              UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
+       OUTPUT INSERTED.TokenVersion AS tokenVersion
+        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
+          AND PasswordHash = :passwordHashRead AND TokenVersion = :tokenVersionRead AND Status = 'ACTIVE'`,
+      { userId, tenantId: t, passwordHashRead, tokenVersionRead, newHash: newPasswordHash },
     );
+    if (!user) return null;
     await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'PASSWORD_RESET'
         WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
-      scoped,
+      { userId, tenantId: t },
     );
-    // Other outstanding reset links for this user become useless too.
-    await update(
-      `UPDATE dbo.PasswordResetToken SET UsedAtUtc = SYSUTCDATETIME()
-        WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND UsedAtUtc IS NULL`,
-      scoped,
-    );
-    if (audit) await insertAudit({ ...audit, tenantId: t, userId: tok.userId, action: 'PASSWORD_RESET' });
-    return { userId: tok.userId, tenantId: tok.tenantId };
+    await insertRefreshFamily({ userId, tenantId: t, tokenHash, familyId, ttlSeconds, familyMaxAgeSeconds });
+    await insertAudit({ ...audit, tenantId: t, userId, action: 'PASSWORD_CHANGED' });
+    return { tokenVersion: user.tokenVersion };
   });
 }
 
@@ -627,7 +557,6 @@ function recordAuthAudit(entry) {
 }
 
 module.exports = {
-  RESET_DAILY_CAP,
   LOCKOUT_THRESHOLD,
   LOCKOUT_WINDOW_MINUTES,
   LOCKOUT_MINUTES,
@@ -639,10 +568,8 @@ module.exports = {
   rotateRefreshToken,
   revokeRefreshFamily,
   revokeRefreshToken,
-  findUserForPasswordReset,
-  createPasswordReset,
-  findPasswordResetUser,
-  consumePasswordReset,
+  findOwnPassword,
+  changeOwnPassword,
   loadPlatformAdmin,
   resolveTenantByHost,
   clearHostCache,

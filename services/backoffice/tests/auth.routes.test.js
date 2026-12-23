@@ -3,7 +3,7 @@ jest.mock('@cbp/db/system');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
-const { open } = require('@cbp/common/secretBox');
+const { logger } = require('@cbp/common/logger');
 const {
   makeApp,
   makeEnv,
@@ -38,7 +38,8 @@ beforeEach(() => {
   system.recordAuthAudit.mockResolvedValue();
   system.completeLogin.mockResolvedValue({ tokenVersion: 3 });
   system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
-  system.findPasswordResetUser.mockResolvedValue({ email: 'admin@a.test', tenantId: 10 });
+  system.findOwnPassword.mockResolvedValue({ email: 'admin@a.test', passwordHash: hash, tokenVersion: 3 });
+  system.changeOwnPassword.mockResolvedValue({ tokenVersion: 4 });
 });
 
 describe('POST /api/admin/auth/login', () => {
@@ -544,112 +545,150 @@ describe('POST /api/admin/auth/logout without a cookie (A71)', () => {
   });
 });
 
-describe('forgot / reset password', () => {
-  test('202 with the same body whether or not the account exists; only a real account queues an email', async () => {
-    system.findUserForPasswordReset.mockResolvedValueOnce(null);
-    const unknown = await request(app)
-      .post('/api/admin/auth/forgot-password')
-      .send({ email: 'nobody@a.test' });
-    system.findUserForPasswordReset.mockResolvedValueOnce({
-      Id: 1,
-      TenantId: 10,
-      Email: 'admin@a.test',
-      Name: 'A',
-      Status: 'ACTIVE',
-      TenantStatus: 'ACTIVE',
+describe('POST /api/admin/auth/change-password (D95)', () => {
+  const NEXT = 'a much longer passphrase';
+  const change = (p, body, on = app) =>
+    request(on).post('/api/admin/auth/change-password').set('Authorization', bearer(p)).send(body);
+
+  test.each([
+    ['tenant staff', ADMIN_A, 10],
+    ['a platform admin', PLATFORM, null],
+  ])('%s: 200, a new hash, and this session continues on new tokens', async (_n, p, tenantId) => {
+    const res = await change(p, { currentPassword: PASSWORD, newPassword: NEXT });
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(['accessToken', 'expiresIn', 'tokenType']);
+    expect(tokens.verifyAccess(res.body.accessToken, 'staff')).toMatchObject({
+      userId: p.userId,
+      tenantId,
+      tokenVersion: 4,
     });
-    system.createPasswordReset.mockResolvedValue(true);
-    const known = await request(app).post('/api/admin/auth/forgot-password').send({ email: 'admin@a.test' });
-    await new Promise((r) => setImmediate(r)); // account work runs after the response
-    expect(unknown.status).toBe(202);
-    expect(known.status).toBe(202);
-    expect(unknown.body).toEqual(known.body);
-    expect(system.createPasswordReset).toHaveBeenCalledTimes(1);
-    const arg = system.createPasswordReset.mock.calls[0][0];
-    expect(arg).toMatchObject({ userId: 1, tenantId: 10, ttlMinutes: 30, to: 'admin@a.test' });
-    const payload = JSON.parse(arg.payloadJson); // no key in this env: plain
-    expect(payload.resetUrl).toMatch(/\/reset-password\?token=[0-9a-f]{64}$/);
-    expect(payload.resetUrl).not.toContain(arg.tokenHash); // only the hash is stored
+    const raw = /^cbp_rt=([0-9a-f]{64});/.exec(cookieOf(res))[1];
+    const arg = system.changeOwnPassword.mock.calls[0][0];
+    expect(arg).toMatchObject({
+      userId: p.userId,
+      tenantId,
+      passwordHashRead: hash,
+      tokenVersionRead: 3,
+    });
+    expect(await bcrypt.compare(NEXT, arg.newPasswordHash)).toBe(true);
+    expect(arg.tokenHash).not.toBe(raw); // stored hashed
+    expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: p.userId, tenantId });
+    expect(system.clearLoginFailures).toHaveBeenCalledWith({ userId: p.userId, tenantId });
   });
 
-  test('A10: with an encryption key the queued link is sealed (AES-256-GCM)', async () => {
-    const KEY = 'ef'.repeat(32);
-    const sealedApp = makeApp(makeEnv({ CREDENTIALS_ENCRYPTION_KEY: KEY }));
-    system.findUserForPasswordReset.mockResolvedValue({
-      Id: 1,
-      TenantId: 10,
-      Email: 'admin@a.test',
-      Name: 'A',
-      Status: 'ACTIVE',
-      TenantStatus: 'ACTIVE',
-    });
-    system.createPasswordReset.mockResolvedValue(true);
-    await request(sealedApp).post('/api/admin/auth/forgot-password').send({ email: 'admin@a.test' });
-    await new Promise((r) => setImmediate(r));
-    const { payloadJson } = system.createPasswordReset.mock.calls[0][0];
-    expect(payloadJson).toMatch(/^gcm1:/);
-    expect(payloadJson).not.toMatch(/token|reset-password/);
-    expect(JSON.parse(open(payloadJson, KEY)).resetUrl).toMatch(/token=[0-9a-f]{64}$/);
-  });
-
-  test('forgot-password answers before the account lookup finishes (no timing oracle)', async () => {
-    let release;
-    system.findUserForPasswordReset.mockReturnValueOnce(new Promise((r) => (release = r)));
-    const res = await request(app).post('/api/admin/auth/forgot-password').send({ email: 'admin@a.test' });
-    expect(res.status).toBe(202);
-    expect(system.createPasswordReset).not.toHaveBeenCalled();
-    release(null);
+  test('a wrong current password is counted, locked and audited like a login', async () => {
+    const wrong = await change(ADMIN_A, { currentPassword: 'not this one', newPassword: NEXT });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.currentPassword', type: 'password.current' }),
+    ]);
+    system.beginLoginAttempt.mockResolvedValueOnce({ allowed: false, lockedNow: true, repeated: false });
+    const locked = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
+    expect(locked.body.error.details).toEqual(wrong.body.error.details); // no hint that it was right
+    expect(system.recordAuthAudit.mock.calls.map(([a]) => [a.action, a.details.reason])).toEqual([
+      ['LOGIN_FAILED', 'bad_current_password'],
+      ['ACCOUNT_LOCKED', undefined],
+      ['LOGIN_FAILED', 'locked'],
+    ]);
+    expect(system.clearLoginFailures).not.toHaveBeenCalled();
+    expect(system.changeOwnPassword).not.toHaveBeenCalled();
   });
 
   test.each([
-    ['common', 'password123', 'x@a.test'],
-    ['blank-looking', ' '.repeat(12), 'x@a.test'],
-    ['control characters', 'abc\u0000defghijkl', 'x@a.test'],
-    ['equal to the account email', 'Admin@Acme-long.test', 'admin@acme-long.test'],
-  ])('reset: 400 policy (%s); token not consumed', async (_n, newPassword, email) => {
-    system.findPasswordResetUser.mockResolvedValue({ email });
-    const res = await request(app).post('/api/admin/auth/reset-password').send({ token: RT, newPassword });
-    expect(res.status).toBe(400);
-    expect(res.body.error.details[0].type).toBe('password.policy');
-    expect(system.consumePasswordReset).not.toHaveBeenCalled();
+    ['common', 'password123'],
+    ['short', 'short'],
+    ['blank-looking', ' '.repeat(12)],
+    ['control characters', 'abc\u0000defghijkl'],
+    ['over 72 bytes', 'x'.repeat(73)],
+    ['your own email', 'Admin@Acme-long.test'],
+  ])(
+    '400 policy (%s): no guess counted, nothing changed, the password not echoed',
+    async (_n, newPassword) => {
+      system.findOwnPassword.mockResolvedValue({ email: 'admin@acme-long.test', passwordHash: hash });
+      const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0]).toMatchObject({ path: 'body.newPassword', type: 'password.policy' });
+      expect(JSON.stringify(res.body)).not.toContain(newPassword);
+      expect(system.beginLoginAttempt).not.toHaveBeenCalled();
+      expect(system.changeOwnPassword).not.toHaveBeenCalled();
+    },
+  );
+
+  test('signed out, or given another password by an admin, meanwhile: 401, no cookie', async () => {
+    system.changeOwnPassword.mockResolvedValue(null);
+    const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
+    expect(res.status).toBe(401);
+    expect(cookieOf(res)).toBe('');
   });
 
-  test('reset: 400 INVALID_RESET_TOKEN for a used/expired token (lookup or consume)', async () => {
-    system.findPasswordResetUser.mockResolvedValueOnce(null);
-    const early = await request(app)
-      .post('/api/admin/auth/reset-password')
-      .send({ token: RT, newPassword: 'a much longer passphrase' });
-    expect(early.body.error.code).toBe('INVALID_RESET_TOKEN');
-    system.consumePasswordReset.mockResolvedValue(null);
-    const res = await request(app)
-      .post('/api/admin/auth/reset-password')
-      .send({ token: RT, newPassword: 'a much longer passphrase' });
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('INVALID_RESET_TOKEN');
+  test('a full hash pool is a 503 and changes nothing', async () => {
+    const pool = require('@cbp/common/auth/hashPool');
+    const { AppError } = require('@cbp/common/errors');
+    const busy = jest.spyOn(pool, 'hashOnPool').mockRejectedValue(new AppError(503, 'SERVICE_BUSY', 'busy'));
+    try {
+      const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
+      expect(res.status).toBe(503);
+      expect(system.changeOwnPassword).not.toHaveBeenCalled();
+      expect(cookieOf(res)).toBe('');
+    } finally {
+      busy.mockRestore();
+    }
   });
 
-  test('reset: 200, stores a bcrypt hash and audits', async () => {
-    system.consumePasswordReset.mockResolvedValue({ userId: 1, tenantId: 10 });
-    const res = await request(app)
-      .post('/api/admin/auth/reset-password')
-      .send({ token: RT, newPassword: 'a much longer passphrase' });
-    expect(res.status).toBe(200);
-    const { newPasswordHash, tokenHash, tenantId } = system.consumePasswordReset.mock.calls[0][0];
-    expect(tenantId).toBe(10); // consumed in the token's tenant transaction (D13)
-    expect(newPasswordHash).toMatch(/^\$2[aby]\$/);
-    expect(tokenHash).not.toBe(RT);
-    // A35: audited inside the consuming transaction.
-    expect(system.consumePasswordReset.mock.calls[0][0].audit).toEqual(
-      expect.objectContaining({ requestId: expect.any(String) }),
+  test('401 without a token; 400 without a current password; 429 after the per-person limit', async () => {
+    expect(
+      (
+        await request(app)
+          .post('/api/admin/auth/change-password')
+          .send({ currentPassword: PASSWORD, newPassword: NEXT })
+      ).status,
+    ).toBe(401);
+    expect((await change(ADMIN_A, { newPassword: NEXT })).body.error.details[0].path).toBe(
+      'body.currentPassword',
+    );
+    const limited = makeApp(makeEnv(), { userWrites: { limit: 1 } });
+    await change(ADMIN_A, { currentPassword: 'x', newPassword: NEXT }, limited);
+    expect((await change(ADMIN_A, { currentPassword: 'x', newPassword: NEXT }, limited)).status).toBe(429);
+    expect((await change(PLATFORM, { currentPassword: PASSWORD, newPassword: NEXT }, limited)).status).toBe(
+      200,
     );
   });
 
-  test('reset: 400 for a malformed token', async () => {
-    const res = await request(app)
-      .post('/api/admin/auth/reset-password')
-      .send({ token: '../../x', newPassword: 'a much longer passphrase' });
-    expect(res.status).toBe(400);
+  test('neither password reaches the log or the auth audit', async () => {
+    const lines = [];
+    const spies = ['debug', 'info', 'warn', 'error'].map((l) =>
+      jest.spyOn(logger, l).mockImplementation((...a) => lines.push(a)),
+    );
+    try {
+      await change(ADMIN_A, { currentPassword: 'wrong-secret-one', newPassword: NEXT });
+      await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
+      const seen = JSON.stringify([
+        lines,
+        system.recordAuthAudit.mock.calls,
+        system.changeOwnPassword.mock.calls[0][0].audit,
+      ]);
+      for (const secret of ['wrong-secret-one', PASSWORD, NEXT]) expect(seen).not.toContain(secret);
+    } finally {
+      spies.forEach((x) => x.mockRestore());
+    }
   });
+
+  test('the emailed-link endpoints are gone', async () => {
+    for (const [route, body] of [
+      ['forgot-password', { email: 'admin@a.test' }],
+      ['reset-password', { token: RT, newPassword: NEXT }],
+    ])
+      expect((await request(app).post(`/api/admin/auth/${route}`).send(body)).status).toBe(404);
+  });
+});
+
+test('D95: a user still holding the old invite marker is refused at sign-in like a wrong password', async () => {
+  system.findStaffForLogin.mockResolvedValue(userRow({ PasswordHash: '!INVITED' }));
+  for (const password of ['!INVITED', PASSWORD]) {
+    const res = await request(app).post('/api/admin/auth/login').send({ email: 'admin@a.test', password });
+    expect(res.status).toBe(401);
+  }
+  expect(system.completeLogin).not.toHaveBeenCalled();
 });
 
 describe('GET /api/admin/auth/me', () => {

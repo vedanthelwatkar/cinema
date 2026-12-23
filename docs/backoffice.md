@@ -12,10 +12,11 @@ and drop anything the scope excludes.
   primary/secondary colours, up to 10 customer-app hosts) + first `tenant_admin` + seed system
   roles and default settings (email templates are **not** seeded yet: Week 5, D28). Platform
   admin only. Audited. `GET /platform/tenants` lists them and `GET /platform/tenants/:id` reads
-  one with its domains and settings. The first admin
-  is invited (A2.13, D57): the request carries their email and name only (`admin.password` →
-  400), a `USER_INVITE` link (24 h) is queued in the same transaction, and they set their own
-  password; the platform admin never knows it.
+  one with its domains and settings. The first admin's
+  email, name and password are in the request, and they can sign in at once (D95).
+- `POST /platform/tenants/:id/admin-password` — `{ email, newPassword }`, 204: a new password for a
+  `tenant_admin` of that tenant who forgot theirs (their peers can't set it). Anyone else, or
+  another tenant's admin → 404. Ends their sessions. Audited. API only: there is no screen for it.
 - **Not built yet** (A6.7; roadmap Week 5):
   - `TenantDomain` management after creation (add/remove hosts); today the hosts are set
     only in `POST /platform/tenants`.
@@ -26,26 +27,26 @@ and drop anything the scope excludes.
     at tenant creation and read by the services; nothing edits them yet.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /
-  deactivate, admin-triggered password reset, `PUT /:id/roles`, `PUT /:id/cinemas`,
+  deactivate, set password, `PUT /:id/roles`, `PUT /:id/cinemas`,
   `GET /assignable-roles`. Every write is audited.
-  - An admin never sets a password: create queues a `USER_INVITE` email and reset a
-    `PASSWORD_RESET` email through the PasswordResetToken + EmailOutbox flow (invite valid
-    24 h, reset 30 min; same 60 s cooldown as forgot-password, 409 `COOLDOWN`).
-  - Changing another user at all (details, email, status, reset, roles, cinemas) needs
-    every permission that user holds (403), so a weaker admin can't redirect a stronger
-    user's email and reset their password. An email change voids open invite/reset links
-    and revokes the user's sessions, and queues an `EMAIL_CHANGED` notice to the old address
-    (A2.1). The roles of the user being changed are read with `LOCK.HOLD`, so a concurrent edit
+  - Create takes `password` (D95): policy errors are 400 on `body.password`; the user can sign in
+    at once. `POST /:id/reset-password` takes `{ newPassword, rowVersion }`, answers the user and
+    ends their sessions; it also clears the login lock. Never your own (403: change it with your
+    current one) and never a `tenant_admin`'s (403: a platform admin does it).
+  - Changing another user at all (details, email, status, password, roles, cinemas) needs
+    every permission that user holds (403), so a weaker admin can't set a stronger user's
+    password or email. An email change ends the user's sessions (A2.1). The roles of the user being changed are read with `LOCK.HOLD`, so a concurrent edit
     that strengthens one of them waits or is seen (A31).
   - Changing your own email needs `currentPassword` (400 on `body.currentPassword` when
     missing or wrong). It is checked like a login: counted against the account lock (D54)
     before the password is compared. Nobody changes another `tenant_admin`'s email (403):
-    a tenant admin changes their own (D55).
+    a tenant admin changes their own (D55). Changing your own password
+    (`POST /auth/change-password`) uses the same check.
   - Cinema-restricted callers see only the cinemas they share with a user in its `cinemaIds`
     (A4).
-  - Create and update are limited to 30 per hour per staff member (429, A2).
-  - Deactivation revokes every refresh token and voids every open reset/invite link in the same
-    transaction (`RevokedReason ADMIN`).
+  - Create, update and set password are limited together to 30 per hour per staff member (429, A2).
+  - Deactivation revokes every refresh token in the same transaction
+    (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).
   - Nobody grants **or removes** a role holding a permission they don't hold (403).
   - Cinema-restricted callers see users that share one of their cinemas, manage only users
@@ -449,7 +450,7 @@ show) for every category in that layout, else 422 listing the ones missing; crea
   templates use a tiny `{{var}}` replacer, not a full template engine).
 - Sent via `EmailOutbox` + worker (booking service), never inline in a request.
 - Templates: booking confirmed (with QR image + details), booking cancelled,
-  refund processed, voucher issued, staff password reset, customer password reset.
+  refund processed, voucher issued, customer password reset. Staff get no emails (D95).
 
 ## Uploads
 See tenancy-and-security.md → Uploads.

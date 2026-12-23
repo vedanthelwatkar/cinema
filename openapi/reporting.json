@@ -90,7 +90,6 @@
                   "SHOW_NOT_OPEN",
                   "CANCELLATION_WINDOW_CLOSED",
                   "VOUCHER_INVALID",
-                  "INVALID_RESET_TOKEN",
                   "PAYLOAD_TOO_LARGE",
                   "UNSUPPORTED_MEDIA_TYPE",
                   "RATE_LIMITED",

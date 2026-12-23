@@ -43,11 +43,10 @@ function createAuthController(service, env) {
       clearRefresh(res);
       res.status(204).end();
     },
-    async forgotPassword(req, res) {
-      res.status(202).json(await service.forgotPassword(req.body, meta(req)));
-    },
-    async resetPassword(req, res) {
-      res.status(200).json(await service.resetPassword(req.body, meta(req)));
+    async changePassword(req, res) {
+      const out = await service.changePassword(req.ctx, req.body);
+      setRefresh(res, out.refreshToken);
+      res.status(200).json(out.body);
     },
     async me(req, res) {
       res.status(200).json(service.me(req.ctx, req.principal));

@@ -13,7 +13,7 @@ const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
 const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
-const { authLimiter, loginLimiter } = require('@cbp/common/rateLimiters');
+const { authLimiter, loginLimiter, userWriteLimiter } = require('@cbp/common/rateLimiters');
 const { sameOriginOnly } = require('@cbp/common/http/sameOrigin');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthController } = require('./controllers/auth.controller');
@@ -57,10 +57,7 @@ function createApp(env, deps = {}) {
     login: loginLimiter({ limit: env.LOGIN_FAILURES_PER_IP_PER_15MIN, ...limits.login }),
     refresh: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.refresh }),
     logout: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.logout }),
-    // Separate buckets (A16): a flood of forgot-password requests from one office must not
-    // block the people in it from using the links they already have.
-    forgot: authLimiter({ limit: 10, ...limits.forgot }),
-    reset: authLimiter(limits.reset),
+    changePassword: userWriteLimiter(limits.userWrites),
   };
 
   return buildApp({
@@ -71,8 +68,6 @@ function createApp(env, deps = {}) {
     jsonLimits: { '/api/admin/screens/:id/layouts/draft': '300kb' },
     mount(app) {
       const authService = createAuthService({ tokens, env });
-      // A55: server.js waits for these before closing the pool.
-      app.locals.drain = () => authService.drain();
       app.use(
         '/api/admin/auth',
         createAuthRouter({

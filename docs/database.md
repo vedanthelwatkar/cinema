@@ -141,7 +141,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
 - `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17); composite FKs to `User` and `Cinema`, RLS; see D38
 - `RefreshToken` (TenantId NULL for platform admins (D15), UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
-- `PasswordResetToken` (TenantId NULL for platform admins, UserId, TokenHash, ExpiresAtUtc, UsedAtUtc) — single use, 30 min
+- `PasswordResetToken` (TenantId NULL for platform admins, UserId, TokenHash, ExpiresAtUtc, UsedAtUtc) — not written since staff links stopped (D95); kept for customer password resets
 - `AuditLog` BIGINT (TenantId, UserId, Action, Entity, EntityId, BeforeJson, AfterJson, Ip, RequestId, AtUtc)
 
 ### Location & organisation masters (tenant)

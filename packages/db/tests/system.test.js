@@ -55,20 +55,20 @@ const tenantWrites = [
       }),
   ],
   ['revokeRefreshFamily', () => system.revokeRefreshFamily({ familyId: 'f', tenantId: 10 })],
+  ['findOwnPassword', () => system.findOwnPassword({ userId: 1, tenantId: 10 })],
   [
-    'consumePasswordReset',
-    () => system.consumePasswordReset({ tokenHash: 't', tenantId: 10, newPasswordHash: 'h' }),
-  ],
-  [
-    'createPasswordReset',
+    'changeOwnPassword',
     () =>
-      system.createPasswordReset({
+      system.changeOwnPassword({
         userId: 1,
         tenantId: 10,
+        passwordHashRead: 'h',
+        tokenVersionRead: 3,
+        newPasswordHash: 'n',
         tokenHash: 't',
-        ttlMinutes: 30,
-        to: 'a@b.c',
-        payloadJson: '{}',
+        familyId: 'f',
+        ttlSeconds: 60,
+        familyMaxAgeSeconds: 600,
       }),
   ],
   ['recordAuthAudit', () => system.recordAuthAudit({ tenantId: 10, userId: 1, action: 'X' })],

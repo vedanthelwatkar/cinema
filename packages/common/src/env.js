@@ -132,7 +132,7 @@ const parts = {
     JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
     JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
   },
-  // Services that log people in: refresh sessions, password hashing, emailed links.
+  // Services that log people in: refresh sessions, password hashing.
   sessions: {
     REFRESH_TOKEN_TTL: boundedDuration(3600, 90 * 86400).default('30d'),
     // A refresh family (one login) ends this long after the login, however often it rotates.
@@ -153,16 +153,6 @@ const parts = {
     // D87: a refresh token presented again this soon after its rotation is a lost response or a
     // second tab, not theft. 0 turns it off.
     REFRESH_REUSE_GRACE_SECONDS: Joi.number().integer().min(0).max(60).default(30),
-    // Reset and invite links point here (A11): https and explicit in production.
-    ADMIN_APP_URL: Joi.when('NODE_ENV', {
-      is: 'production',
-      then: Joi.string()
-        .uri({ scheme: ['https'] })
-        .required(),
-      otherwise: Joi.string()
-        .uri({ scheme: ['http', 'https'] })
-        .default('http://localhost:5174'),
-    }),
   },
   upload: {
     UPLOAD_ROOT: absolutePath().required(),

@@ -52,6 +52,8 @@ const phone = () =>
     .max(20)
     .pattern(/^\+?[0-9][0-9 -]{5,18}$/, 'phone number');
 const email = () => Joi.string().trim().lowercase().email({ tlds: false, allowUnicode: false }).max(254);
+// Only the size here; the policy (auth/passwords.js) needs the user's email. Never trimmed.
+const newPassword = () => Joi.string().min(1).max(200).required();
 const url = () =>
   Joi.string()
     .trim()
@@ -201,6 +203,7 @@ function toOpenApi(schema) {
 }
 
 module.exports = {
+  newPassword,
   MAX_INT,
   id,
   name,

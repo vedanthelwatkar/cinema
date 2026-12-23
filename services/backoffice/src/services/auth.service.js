@@ -4,55 +4,22 @@ const { isTenantWide } = require('./tenantWide');
 // through @cbp/db/system (D13); nothing here takes a tenant id from the request.
 const { randomUUID } = require('node:crypto');
 const system = require('@cbp/db/system');
-const { withoutRequestSignal } = require('@cbp/db');
-const {
-  passwordProblems,
-  hashPassword,
-  verifyPassword,
-  dummyHash,
-  hashCost,
-} = require('@cbp/common/auth/passwords');
+const { hashPassword, verifyPassword, dummyHash, hashCost } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
-const { buildResetLink, RESET_TTL_MINUTES } = require('./resetLinks');
+const { reportLock } = require('./accountLock');
+const { assertPasswordPolicy, hashNewPassword, assertCurrentPassword } = require('./passwords');
 const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
-const {
-  UnauthenticatedError,
-  ForbiddenError,
-  ValidationError,
-  AppError,
-  CODES,
-} = require('@cbp/common/errors');
-const { logger } = require('@cbp/common/logger');
+const { UnauthenticatedError, ForbiddenError, CODES } = require('@cbp/common/errors');
 const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/constants');
 
 const INVALID_LOGIN = 'Invalid email or password.';
-const MAX_PENDING_RESETS = 100;
-
-/** The attempt that locks an account is logged (as an error when it repeats) and audited (A2.2). */
-async function reportLock({ repeated }, { userId, tenantId, ip, requestId }) {
-  // An account lock is either a real user forgetting or an attack from many addresses.
-  const log = repeated ? logger.error : logger.warn;
-  log.call(logger, repeated ? 'account locked again within 24 h' : 'account locked', {
-    userId,
-    tenantId,
-    requestId,
-  });
-  await system.recordAuthAudit({
-    tenantId,
-    userId,
-    action: 'ACCOUNT_LOCKED',
-    details: { repeated },
-    ip,
-    requestId,
-  });
-}
 
 /**
  * @param {object} deps
  * @param {{ signAccess: Function }} deps.tokens
  * @param {object} [deps.throttle] per (account, IP) login delay (A2.2); tests pass their own
  * @param {object} deps.env validated env (BCRYPT_COST, REFRESH_TOKEN_TTL_SECONDS,
- *   REFRESH_FAMILY_MAX_AGE_SECONDS, ADMIN_APP_URL, NODE_ENV)
+ *   REFRESH_FAMILY_MAX_AGE_SECONDS)
  */
 function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
   const refreshTtl = env.REFRESH_TOKEN_TTL_SECONDS;
@@ -154,7 +121,7 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     });
     if (!completed) {
       // Between our read and now: locked by concurrent failures, deactivated (user or tenant),
-      // or the password was reset. No session is created.
+      // or the password was changed. No session is created.
       await audit('LOGIN_FAILED', { reason: 'changed_concurrently' });
       throw new UnauthenticatedError(INVALID_LOGIN);
     }
@@ -211,7 +178,7 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       familyMaxAgeSeconds: familyMaxAge,
       reuseGraceSeconds: reuseGrace,
     });
-    // A15: deactivated meanwhile is not theft; neither is a logout or reset that got there
+    // A15: deactivated meanwhile is not theft; neither is a logout or password change that got there
     // first. Only a token that was already rotated (used twice) revokes the family.
     if (rotated.failed === 'INACTIVE')
       throw new ForbiddenError('Account is inactive.', CODES.ACCOUNT_INACTIVE);
@@ -244,76 +211,43 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       });
   }
 
-  async function issueReset(email, meta) {
-    const user = await system.findUserForPasswordReset(email);
-    if (
-      !user ||
-      user.Status !== USER_STATUS.ACTIVE ||
-      (user.TenantId !== null && user.TenantStatus !== TENANT_STATUS.ACTIVE)
-    )
-      return;
-    const link = buildResetLink(env, { name: user.Name, templateKey: 'PASSWORD_RESET' });
-    const queued = await system.createPasswordReset({
-      userId: user.Id,
-      tenantId: user.TenantId,
-      tokenHash: link.tokenHash,
-      ttlMinutes: link.ttlMinutes,
-      to: user.Email,
-      payloadJson: link.payloadJson,
-    });
-    if (queued && env.NODE_ENV === 'development') {
-      // D18: no email worker until Week 5. Development only.
-      logger.debug('password reset link (development only)', { link: link.url, requestId: meta.requestId });
-    }
-  }
-
   /**
-   * Always the same answer, returned before any account-dependent work runs, so neither the
-   * body nor the response time tells whether the account exists. Errors are logged only.
+   * Change your own password (tenant staff and platform admins). Every session ends, access
+   * tokens included; this one continues on the new tokens in the answer.
    */
-  // A55: the work after the 202 is tracked: at most MAX_PENDING_RESETS at once (more are dropped
-  // with a warning; the answer is the same either way), and shutdown waits for them (drain).
-  // It runs without the request's signal (A5.2): the client has its answer and may be gone.
-  const pending = new Set();
-  async function forgotPassword({ email }, meta) {
-    if (pending.size >= MAX_PENDING_RESETS) {
-      logger.warn('forgot-password dropped: too many pending', { requestId: meta.requestId });
-    } else {
-      const job = withoutRequestSignal(() => issueReset(email, meta))
-        .catch((err) => logger.error('forgot-password processing failed', { err, requestId: meta.requestId }))
-        .finally(() => pending.delete(job));
-      pending.add(job);
-    }
-    return { message: 'If the account exists, a reset link has been sent.' };
-  }
-
-  /** Wait for queued forgot-password work (graceful shutdown, before the pool closes). */
-  async function drain() {
-    await Promise.allSettled([...pending]);
-  }
-
-  async function resetPassword({ token, newPassword }, meta) {
-    const tokenHash = sha256(token);
-    const holder = await system.findPasswordResetUser(tokenHash);
-    if (!holder)
-      throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
-    const problems = passwordProblems(newPassword, { email: holder.email });
-    if (problems.length) {
-      throw new ValidationError(
-        'Password does not meet the policy.',
-        problems.map((message) => ({ path: 'body.newPassword', message, type: 'password.policy' })),
-      );
-    }
-    const hash = await hashPassword(newPassword, env.BCRYPT_COST);
-    const result = await system.consumePasswordReset({
-      tokenHash,
-      tenantId: holder.tenantId,
-      newPasswordHash: hash,
-      audit: { ip: meta.ip, requestId: meta.requestId },
+  async function changePassword(ctx, { currentPassword, newPassword }) {
+    const who = { userId: ctx.userId, tenantId: ctx.tenantId };
+    const own = await system.findOwnPassword(who);
+    if (!own) throw new UnauthenticatedError();
+    const policy = { email: own.email, path: 'body.newPassword' };
+    // Before the guess is counted: a weak new password says nothing about the current one.
+    assertPasswordPolicy(newPassword, policy);
+    await assertCurrentPassword(ctx, {
+      password: currentPassword,
+      passwordHash: own.passwordHash,
+      cost: env.BCRYPT_COST,
+      what: 'password',
     });
-    if (!result)
-      throw new AppError(400, CODES.INVALID_RESET_TOKEN, 'This reset link is invalid or has expired.');
-    return { message: 'Password updated. Sign in again on every device.' };
+    const newPasswordHash = await hashNewPassword(newPassword, { ...policy, cost: env.BCRYPT_COST });
+    const next = newOpaqueToken();
+    const changed = await system.changeOwnPassword({
+      ...who,
+      passwordHashRead: own.passwordHash,
+      tokenVersionRead: own.tokenVersion,
+      newPasswordHash,
+      tokenHash: next.hash,
+      familyId: randomUUID(),
+      ttlSeconds: refreshTtl,
+      familyMaxAgeSeconds: familyMaxAge,
+      audit: { ip: ctx.ip, requestId: ctx.requestId },
+    });
+    // Signed out, deactivated or given another password since we read the row: this session is over.
+    if (!changed) throw new UnauthenticatedError();
+    const access = issueAccess({ Id: who.userId, TenantId: who.tenantId }, changed.tokenVersion);
+    return {
+      refreshToken: next.raw,
+      body: { accessToken: access.token, tokenType: 'Bearer', expiresIn: access.expiresIn },
+    };
   }
 
   /** The caller's profile + permissions (for the admin nav). No extra query: authenticate loaded it. */
@@ -331,16 +265,7 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     };
   }
 
-  return {
-    login,
-    refresh,
-    logout,
-    forgotPassword,
-    resetPassword,
-    me,
-    drain,
-    pendingResets: () => pending.size,
-  };
+  return { login, refresh, logout, changePassword, me };
 }
 
-module.exports = { createAuthService, reportLock, RESET_TTL_MINUTES, MAX_PENDING_RESETS };
+module.exports = { createAuthService };

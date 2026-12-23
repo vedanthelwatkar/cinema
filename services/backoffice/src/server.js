@@ -15,8 +15,5 @@ bootService({
     configureHashPool({ threads: env.BCRYPT_THREADS, maxQueue: env.BCRYPT_MAX_QUEUE });
     dummyHash(env.BCRYPT_COST).catch((err) => logger.warn('dummy hash warm-up failed', { err }));
   },
-  onShutdown: async (app) => {
-    await app.locals.drain(); // queued forgot-password work (A55)
-    await closeHashPool();
-  },
+  onShutdown: () => closeHashPool(),
 });

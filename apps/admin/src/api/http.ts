@@ -66,7 +66,18 @@ function claimsOf(token: string): { sub?: unknown; tid?: unknown } | null {
   }
 }
 
-const NO_REFRESH = ['/api/admin/auth/login', '/api/admin/auth/refresh', '/api/admin/auth/logout'];
+const NO_REFRESH = [
+  '/api/admin/auth/login',
+  '/api/admin/auth/refresh',
+  '/api/admin/auth/logout',
+  '/api/admin/auth/change-password', // holds the refresh lock itself (withRefreshLock)
+];
+
+/** One tab at a time may use or replace the shared refresh cookie. */
+export function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  return locks ? (locks.request('cbp-admin-refresh', fn) as Promise<T>) : fn();
+}
 
 async function doRefresh(started: number): Promise<RefreshResult> {
   if (started !== epoch) return 'ended'; // signed out while waiting for the other tabs
@@ -107,12 +118,7 @@ function refresh(): Promise<RefreshResult> {
   const started = epoch;
   const mine = {
     epoch: started,
-    result: (async () => {
-      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-      return locks
-        ? await locks.request('cbp-admin-refresh', () => doRefresh(started))
-        : await doRefresh(started);
-    })().finally(() => {
+    result: withRefreshLock(() => doRefresh(started)).finally(() => {
       if (refreshing === mine) refreshing = null;
     }),
   };

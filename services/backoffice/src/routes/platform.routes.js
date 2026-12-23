@@ -47,12 +47,11 @@ const { createPlatformController } = require('../controllers/platform.controller
  *           properties:
  *             admin:
  *               type: object
- *               required: [id, email, name, invited]
+ *               required: [id, email, name]
  *               properties:
  *                 id: { type: integer }
  *                 email: { type: string }
  *                 name: { type: string }
- *                 invited: { type: boolean, description: 'always true: a USER_INVITE email (24 h link) was queued; the admin sets their own password (A2.13)' }
  *     CreateTenantRequest:
  *       type: object
  *       required: [code, name, admin]
@@ -66,12 +65,18 @@ const { createPlatformController } = require('../controllers/platform.controller
  *         domains: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, maxLength: 253, format: hostname } }
  *         admin:
  *           type: object
- *           required: [email, name]
- *           additionalProperties: false
- *           description: 'the first tenant_admin; they get an invite email and set their own password (A2.13)'
+ *           required: [email, name, password]
+ *           description: the first tenant_admin; they sign in with this password
  *           properties:
  *             email: { type: string, format: email, maxLength: 254 }
  *             name: { type: string, minLength: 2, maxLength: 150 }
+ *             password: { $ref: '#/components/schemas/NewPassword' }
+ *     SetTenantAdminPasswordRequest:
+ *       type: object
+ *       required: [email, newPassword]
+ *       properties:
+ *         email: { type: string, format: email, maxLength: 254, description: 'a tenant_admin of this tenant; anyone else → 404' }
+ *         newPassword: { $ref: '#/components/schemas/NewPassword' }
  *     TenantPage:
  *       type: object
  *       required: [items, page, pageSize, total]
@@ -91,7 +96,7 @@ function createPlatformRouter({ env, authenticate, tenantContext }) {
    * /api/admin/platform/tenants:
    *   post:
    *     tags: [Platform]
-   *     summary: Create a tenant with domains, system roles, default settings and its first tenant_admin, who is invited by email (platform admin only).
+   *     summary: Create a tenant with domains, system roles, default settings and its first tenant_admin with a password (platform admin only).
    *     requestBody:
    *       required: true
    *       content: { application/json: { schema: { $ref: '#/components/schemas/CreateTenantRequest' } } }
@@ -135,6 +140,27 @@ function createPlatformRouter({ env, authenticate, tenantContext }) {
    *       404: { $ref: '#/components/responses/NotFound' }
    */
   router.get('/:id', ...guard, validate(schemas.get), c.get);
+
+  /**
+   * @openapi
+   * /api/admin/platform/tenants/{id}/admin-password:
+   *   post:
+   *     tags: [Platform]
+   *     operationId: setTenantAdminPassword
+   *     summary: Set a new password for one of the tenant's admins, found by email, and end their sessions (platform admin only).
+   *     parameters:
+   *       - { in: path, name: id, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+   *     requestBody:
+   *       required: true
+   *       content: { application/json: { schema: { $ref: '#/components/schemas/SetTenantAdminPasswordRequest' } } }
+   *     responses:
+   *       204: { description: Password set }
+   *       400: { $ref: '#/components/responses/BadRequest' }
+   *       401: { $ref: '#/components/responses/Unauthenticated' }
+   *       403: { $ref: '#/components/responses/Forbidden' }
+   *       404: { $ref: '#/components/responses/NotFound' }
+   */
+  router.post('/:id/admin-password', ...guard, validate(schemas.setAdminPassword), c.setAdminPassword);
 
   return router;
 }

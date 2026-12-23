@@ -80,7 +80,7 @@ even if the client scales out:
 | `closeShows` | backoffice worker | 5 min | move shows past start+grace to CLOSED; compute show tax |
 | `purgeIdempotencyKeys` | booking worker | daily | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
-| `purgePasswordResetTokens` | booking worker | daily | delete reset/invite links 7 days past expiry |
+| `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
 Run as separate processes: `npm run worker -w services/booking`. The client can
@@ -128,7 +128,6 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `BCRYPT_THREADS`, `BCRYPT_MAX_QUEUE` | bcrypt worker threads (default 2) and the queue bound before 503 (default 64); add threads if many staff sign in at once and the server has the cores |
 | `LOGIN_FAILURES_PER_IP_PER_15MIN`, `SESSION_REQUESTS_PER_IP_PER_15MIN` | backoffice: 100 refused logins, 3000 refreshes / logouts per IP and 15 minutes (D87) |
 | `REFRESH_REUSE_GRACE_SECONDS` | default 30 (0–60, 0 = off): a just-rotated refresh token presented again is not treated as theft (D87) |
-| `ADMIN_APP_URL` | base URL of the admin app, used in password-reset and invite links; required and `https://` in production (A11) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
@@ -136,7 +135,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `UPLOAD_ROOT` | absolute path of the shared folder; **outside** the code directory |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the customer email worker (not built yet; staff get no emails, D95) |
 | `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |

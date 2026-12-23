@@ -41,7 +41,7 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] `@cbp/db`: sequelize instance (tedious, UTC), CLS, `withTransaction(ctx)` with SESSION_CONTEXT, migration conventions, queryCounter test helper
 - [x] Migrations: DB settings (RCSI), global masters, Tenant, TenantDomain, TenantSetting, User/Role/Permission/RefreshToken, AuditLog, IdempotencyKey
 - [x] RLS: predicate function + policy generator helper; integration test proving isolation and fail-closed (passes in CI against SQL Server)
-- [x] Auth: login, refresh rotation, logout, password reset; lockout; RS256 keys; `authenticate`, `authorize`, `tenantContext`, tenant model hook
+- [x] Auth: login, refresh rotation, logout, passwords set by an admin and changed by their owner (D95, closes review finding F3); lockout; RS256 keys; `authenticate`, `authorize`, `tenantContext`, tenant model hook
 - [x] Platform: create tenant (+ seed roles/settings/templates), platform admin seed script (email templates deferred to Week 5, D28)
 - [x] Upload pipeline (magic number, sharp variants, safe paths)
 - [x] Idempotency middleware + tests

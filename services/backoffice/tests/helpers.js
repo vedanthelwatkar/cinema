@@ -226,8 +226,6 @@ function makeApp(env = makeEnv(), limits = {}, deps = {}) {
       login: generous,
       refresh: generous,
       logout: generous,
-      reset: generous,
-      forgot: generous,
       upload: generous,
       userWrites: generous,
       ...limits,

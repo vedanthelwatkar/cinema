@@ -9,7 +9,6 @@ const { testEnv } = require('../../../scripts/integration/migrator');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const { createApp } = require('../src/app');
 const { tokens, makeEnv, SAME_ORIGIN } = require('./helpers');
-const { acceptInvite } = require('./intSetup');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
 const PW = 'platform admin passphrase';
@@ -28,7 +27,7 @@ const tenantBody = (code, adminEmail) => ({
   code,
   name: `Cinema ${code}`,
   domains: [`${code}.example.test`],
-  admin: { email: adminEmail, name: 'Tenant Admin' },
+  admin: { email: adminEmail, name: 'Tenant Admin', password: 'tenant admin passphrase' },
 });
 
 beforeAll(async () => {
@@ -41,8 +40,6 @@ beforeAll(async () => {
       login: generous,
       refresh: generous,
       logout: generous,
-      reset: generous,
-      forgot: generous,
       upload: generous,
       userWrites: generous,
     },
@@ -75,14 +72,9 @@ describe('platform tenants', () => {
       .send(tenantBody(tenantCode, adminEmail));
     expect(res.status).toBe(201);
     tenantId = res.body.id;
-    // A2.13: invited, with no usable password until the invite is accepted.
-    expect(res.body.admin).toMatchObject({ email: adminEmail, invited: true });
-    expect((await login(adminEmail, 'tenant admin passphrase')).status).toBe(401);
-    const [stored] = await withSystemContext('test:check', () =>
-      sql('SELECT PasswordHash FROM dbo.[User] WHERE Email = :e', { e: adminEmail }),
-    );
-    expect(stored.PasswordHash).toBe('!INVITED');
-    await acceptInvite(app, env, adminEmail);
+    // D95: with the password the platform admin gave, which is stored hashed and shown nowhere.
+    expect(res.body.admin).toEqual({ id: expect.any(Number), email: adminEmail, name: 'Tenant Admin' });
+    expect((await login(adminEmail, 'tenant admin passphrase')).status).toBe(200);
     expect(res.body.settings).toMatchObject({ HOLD_TTL_SECONDS: '480' });
     const roles = await withSystemContext('test:check', () =>
       sql('SELECT Name FROM dbo.Role WHERE TenantId = :t ORDER BY Name', { t: tenantId }),
@@ -107,11 +99,12 @@ describe('platform tenants', () => {
       'tier:TIER_4',
     ]);
     const audit = await withSystemContext('test:check', () =>
-      sql(`SELECT COUNT(*) AS n FROM dbo.AuditLog WHERE TenantId = :t AND Action = 'TENANT_CREATED'`, {
+      sql(`SELECT AfterJson FROM dbo.AuditLog WHERE TenantId = :t AND Action = 'TENANT_CREATED'`, {
         t: tenantId,
       }),
     );
-    expect(audit[0].n).toBe(1);
+    expect(audit).toHaveLength(1);
+    expect(JSON.stringify([audit, res.body])).not.toMatch(/passphrase|\$2[aby]\$/);
 
     const dup = await request(app)
       .post('/api/admin/platform/tenants')
@@ -243,7 +236,6 @@ describe('staff auth', () => {
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`a-${suffix()}`, email));
     expect(res.status).toBe(201);
-    await acceptInvite(app, env, email);
   });
 
   // Regression guard for the review's logout/refresh race. It passed before the user lock was
@@ -418,63 +410,12 @@ describe('staff auth', () => {
     ).toBe(401);
   });
 
-  test('forgot → reset via the emailed token; token single-use; old sessions and access tokens die', async () => {
-    const before = await login(email, password);
-    expect((await request(app).post('/api/admin/auth/forgot-password').send({ email })).status).toBe(202);
-    // Forgot-password works after responding: poll the outbox briefly.
-    let mail;
-    for (let i = 0; i < 50 && !mail; i += 1) {
-      [mail] = await withSystemContext('test:read-outbox', () =>
-        sql(
-          `SELECT TOP 1 PayloadJson FROM dbo.EmailOutbox WHERE [To] = :email AND TemplateKey = 'PASSWORD_RESET' ORDER BY Id DESC`,
-          { email },
-        ),
-      );
-      if (!mail) await new Promise((r) => setTimeout(r, 100));
-    }
-    // A second request inside the 60 s cooldown queues nothing new.
-    await request(app).post('/api/admin/auth/forgot-password').send({ email });
-    await new Promise((r) => setTimeout(r, 500));
-    const [{ n }] = await withSystemContext('test:read-outbox', () =>
-      sql(
-        `SELECT COUNT(*) AS n FROM dbo.EmailOutbox WHERE [To] = :email AND TemplateKey = 'PASSWORD_RESET'`,
-        {
-          email,
-        },
-      ),
-    );
-    expect(n).toBe(1);
-    const token = new URL(JSON.parse(mail.PayloadJson).resetUrl).searchParams.get('token');
-    const newPassword = 'a brand new passphrase';
-    expect(
-      (await request(app).post('/api/admin/auth/reset-password').send({ token, newPassword })).status,
-    ).toBe(200);
-    expect(
-      (
-        await request(app)
-          .post('/api/admin/auth/reset-password')
-          .send({ token, newPassword: 'yet another passphrase' })
-      ).status,
-    ).toBe(400);
-    expect(
-      (await request(app).get('/api/admin/auth/me').set('Authorization', `Bearer ${before.body.accessToken}`))
-        .status,
-    ).toBe(401);
-    expect(
-      (await request(app).post('/api/admin/auth/refresh').set(SAME_ORIGIN).set('Cookie', cookieOf(before)))
-        .status,
-    ).toBe(401);
-    expect((await login(email, password)).status).toBe(401);
-    expect((await login(email, newPassword)).status).toBe(200);
-  });
-
   test('one IP is slowed down after a few failures; a concurrent burst from many IPs locks the account (A2.2, A9)', async () => {
     const lockEmail = `lock-${suffix()}@example.test`;
     await request(app)
       .post('/api/admin/platform/tenants')
       .set('Authorization', `Bearer ${platformToken}`)
       .send(tenantBody(`k-${suffix()}`, lockEmail));
-    await acceptInvite(app, env, lockEmail);
     const from = (ip, pw) =>
       request(app)
         .post('/api/admin/auth/login')
@@ -496,124 +437,39 @@ describe('staff auth', () => {
   });
 });
 
-describe('R10: reset and invite links die with the account or the tenant', () => {
-  const { sha256 } = require('@cbp/common/auth/tokens');
-  let tenantId;
-  let userId;
-  const email = `r10-${suffix()}@example.test`;
-  const issue = async (t = tenantId) => {
-    const raw = require('node:crypto').randomBytes(32).toString('hex');
-    await withSystemContext('test:r10-token', () =>
+test('a password reset row whose tenant differs from its user’s (NULL here) cannot be stored (R16, A41)', async () => {
+  // TenantKey = ISNULL(TenantId, 0) makes the composite FK check the NULL case too.
+  const email = `r16-${suffix()}@example.test`;
+  const res = await request(app)
+    .post('/api/admin/platform/tenants')
+    .set('Authorization', `Bearer ${platformToken}`)
+    .send(tenantBody(`r-${suffix()}`, email));
+  const issue = (t) =>
+    withSystemContext('test:r16-token', () =>
       sql(
         `INSERT INTO dbo.PasswordResetToken (TenantId, UserId, TokenHash, ExpiresAtUtc) OUTPUT INSERTED.Id AS id
          VALUES (:t, :u, :h, DATEADD(HOUR, 1, SYSUTCDATETIME()))`,
-        { t, u: userId, h: sha256(raw) },
+        { t, u: res.body.admin.id, h: require('node:crypto').randomBytes(32).toString('hex') },
       ),
     );
-    return raw;
-  };
-  const reset = (token) =>
-    request(app).post('/api/admin/auth/reset-password').send({ token, newPassword: 'r10 fresh passphrase' });
-  const setStatus = (table, id, status) =>
-    withSystemContext('test:r10-status', () =>
-      sql(`UPDATE dbo.${table} SET Status = :s OUTPUT INSERTED.Id AS id WHERE Id = :id`, { s: status, id }),
-    );
+  await expect(issue(null)).rejects.toThrow(/FK_PasswordResetToken_UserTenantKey/);
+  await expect(issue(res.body.id)).resolves.toHaveLength(1);
+});
 
-  beforeAll(async () => {
-    const res = await request(app)
-      .post('/api/admin/platform/tenants')
-      .set('Authorization', `Bearer ${platformToken}`)
-      .send(tenantBody(`r-${suffix()}`, email));
-    expect(res.status).toBe(201);
-    await acceptInvite(app, env, email);
-    [{ TenantId: tenantId, Id: userId }] = await withSystemContext('test:r10-user', () =>
-      sql('SELECT Id, TenantId FROM dbo.[User] WHERE Email = :email', { email }),
-    );
-  });
-
-  test('control: an active user in an active tenant can', async () => {
-    expect((await reset(await issue())).status).toBe(200);
-  });
-
-  test('an inactive user cannot use a reset link', async () => {
-    const token = await issue();
-    await setStatus('[User]', userId, 'INACTIVE');
-    try {
-      expect((await reset(token)).status).toBe(400);
-    } finally {
-      await setStatus('[User]', userId, 'ACTIVE');
-    }
-  });
-
-  test('a token whose tenant differs from its user’s (NULL here) cannot even be stored (R16, A41)', async () => {
-    // TenantKey = ISNULL(TenantId, 0) makes the composite FK check the NULL case too; the app's
-    // own tenant-equality check stays as the first wall.
-    await expect(issue(null)).rejects.toThrow(/FK_PasswordResetToken_UserTenantKey/);
-  });
-
-  test('a suspended tenant’s user cannot use a reset link', async () => {
-    const token = await issue();
-    await setStatus('Tenant', tenantId, 'SUSPENDED');
-    try {
-      expect((await reset(token)).status).toBe(400);
-    } finally {
-      await setStatus('Tenant', tenantId, 'ACTIVE');
-    }
-  });
-
-  describe('creating a link (A30, A2.14)', () => {
-    const system = require('@cbp/db/system');
-    const create = (extra = {}) =>
-      system.createPasswordReset({
-        userId,
-        tenantId,
-        tokenHash: sha256(require('node:crypto').randomBytes(32).toString('hex')),
-        ttlMinutes: 30,
-        to: email,
-        payloadJson: '{}',
-        cooldownSeconds: 0,
-        ...extra,
-      });
-    const clear = () =>
-      withSystemContext('test:a30-clear', () =>
-        sql('DELETE FROM dbo.PasswordResetToken OUTPUT DELETED.Id AS id WHERE UserId = :u', { u: userId }),
-      );
-    beforeEach(clear);
-
-    test('only for the address the user has now, while user and tenant are active', async () => {
-      expect(await create({ to: 'someone-else@example.test' })).toBe(false); // email corrected meanwhile
-      await setStatus('[User]', userId, 'INACTIVE');
-      try {
-        expect(await create()).toBe(false);
-      } finally {
-        await setStatus('[User]', userId, 'ACTIVE');
-      }
-      await setStatus('Tenant', tenantId, 'SUSPENDED');
-      try {
-        expect(await create()).toBe(false);
-      } finally {
-        await setStatus('Tenant', tenantId, 'ACTIVE');
-      }
-      expect(await create()).toBe(true);
-    });
-
-    test('at most RESET_DAILY_CAP links per account per 24 hours', async () => {
-      for (let i = 0; i < system.RESET_DAILY_CAP; i += 1) expect(await create()).toBe(true);
-      expect(await create()).toBe(false);
-      // An admin's link (dailyCap null) still goes out: strangers can't lock a user out this way.
-      expect(await create({ dailyCap: null })).toBe(true);
-    });
-
-    test('a correct password outside login ends the failure window (clearLoginFailures)', async () => {
-      await system.beginLoginAttempt({ userId, tenantId });
-      await system.beginLoginAttempt({ userId, tenantId });
-      const count = () =>
-        withSystemContext('test:failures', () =>
-          sql('SELECT FailedLoginCount AS n FROM dbo.[User] WHERE Id = :u', { u: userId }),
-        ).then(([r]) => r.n);
-      expect(await count()).toBeGreaterThanOrEqual(2);
-      expect(await system.clearLoginFailures({ userId, tenantId })).toBe(1);
-      expect(await count()).toBe(0);
-    });
-  });
+test('a correct password outside login ends the failure window (clearLoginFailures)', async () => {
+  const system = require('@cbp/db/system');
+  const res = await request(app)
+    .post('/api/admin/platform/tenants')
+    .set('Authorization', `Bearer ${platformToken}`)
+    .send(tenantBody(`w-${suffix()}`, `w-${suffix()}@example.test`));
+  const who = { userId: res.body.admin.id, tenantId: res.body.id };
+  await system.beginLoginAttempt(who);
+  await system.beginLoginAttempt(who);
+  const count = () =>
+    withSystemContext('test:failures', () =>
+      sql('SELECT FailedLoginCount AS n FROM dbo.[User] WHERE Id = :u', { u: who.userId }),
+    ).then(([r]) => r.n);
+  expect(await count()).toBe(2);
+  expect(await system.clearLoginFailures(who)).toBe(1);
+  expect(await count()).toBe(0);
 });

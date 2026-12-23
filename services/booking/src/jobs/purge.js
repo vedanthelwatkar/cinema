@@ -18,9 +18,10 @@ const MAX_BATCHES = 200;
 //  - IdempotencyKey: once expired (24 h after its claim). Claims also reclaim expired rows inline.
 //  - RefreshToken: 7 days after it expired (kept a little for support questions). A row another
 //    row still points at (ReplacedById) waits for that row: the self-FK must hold.
-//  - PasswordResetToken: 7 days after it expired (used or not).
+//  - PasswordResetToken: 7 days after it expired. Staff no longer get links (D95), so this clears
+//    the old ones; the table waits for customer password resets.
 //  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
-//    are still to be sent. Payloads hold links, so they are not kept longer than needed.
+//    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
 const PURGES = [
   {
     name: 'purgeIdempotencyKeys',

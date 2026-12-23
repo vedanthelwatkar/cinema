@@ -57,7 +57,7 @@ function userTable(service) {
         operationId: 'createUser',
         limit: true,
         summary:
-          'Create a user (with roles and cinemas) and queue the invite email; no password is ever set by an admin. Email is unique platform-wide',
+          'Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide',
         response: 'UserDetail',
         conflict: 'DUPLICATE (email)',
         handler: (req) => service.create(req.ctx, req.body),
@@ -100,15 +100,15 @@ function userTable(service) {
       {
         method: 'post',
         path: '/:id/reset-password',
-        status: 202,
         perm: [U, edit],
-        schema: v.users.reset,
+        schema: v.users.setPassword,
+        limit: true,
         operationId: 'resetUserPassword',
         summary:
-          'Queue a password-reset email to the user (valid 30 min); the admin never sees or sets the password. Refused unless the caller holds every permission the user holds',
-        response: 'MessageResponse',
-        conflict: 'CONFLICT (INACTIVE or COOLDOWN)',
-        handler: (req) => service.resetPassword(req.ctx, req.params.id),
+          'Set a new password for a user and end their sessions; not your own, not a tenant admin’s. Refused unless the caller holds every permission the user holds',
+        response: 'UserDetail',
+        conflict: 'STALE_WRITE',
+        handler: (req) => service.setPassword(req.ctx, req.params.id, req.body),
       },
       {
         method: 'put',

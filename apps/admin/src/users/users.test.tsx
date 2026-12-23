@@ -186,6 +186,7 @@ describe('UsersPage', () => {
     let drawer = await screen.findByRole('dialog');
     expect(await within(drawer).findByText(/This is you/)).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: 'Deactivate' })).toBeDisabled();
+    expect(within(drawer).queryByRole('button', { name: 'Set password' })).toBeNull();
     await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
 
     await userEvent.click(rows[1]!);
@@ -269,6 +270,74 @@ describe('UsersPage: parts save on their own; permissions gate the controls', ()
     expect(calls.some((c) => c.url.startsWith('/api/admin/roles'))).toBe(false);
   });
 
+  test('set password: a policy refusal lands on the field; saving sends rowVersion and keeps other unsaved edits', async () => {
+    useAuth.setState({ me: ME as never });
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url === '/api/admin/users/5/reset-password') {
+          sent.push(JSON.parse(init.body as string));
+          if (sent.length === 1)
+            return json(400, {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'x',
+                details: [{ path: 'body.newPassword', message: 'Password is too common.' }],
+              },
+            });
+          return json(200, { ...ravi, rowVersion: 'AAAAAAAAB97=' });
+        }
+        if (url.startsWith('/api/admin/users?'))
+          return json(200, { items: [ravi], page: 1, pageSize: 25, total: 1 });
+        if (url === '/api/admin/users/5') return json(200, ravi);
+        return json(200, { items: [], page: 1, pageSize: 100, total: 0 });
+      }),
+    );
+    wrap('/users', '/users', <UsersPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog');
+    const name = within(drawer).getByLabelText('Name');
+    await waitFor(() => expect(name).toBeEnabled());
+    await userEvent.type(name, ' K');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Set password' }));
+    // antd gives every dialog the same title id in tests, so find this one by its title text
+    const title = await screen.findByText('Set password for Ravi');
+    const dialog = title.closest<HTMLElement>('[role="dialog"]')!;
+    const field = within(dialog).getByLabelText('New password');
+    expect(field).toHaveAttribute('type', 'password'); // hidden until the eye is used
+    await userEvent.type(field, 'password123');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save password' }));
+    expect(await within(dialog).findByText('Password is too common.')).toBeInTheDocument();
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.clear(field);
+    await userEvent.type(field, 'a better passphrase');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Save password$/ }));
+    expect(await screen.findByText('Password set')).toBeInTheDocument();
+    expect(sent[1]).toEqual({ newPassword: 'a better passphrase', rowVersion: 'AAAAAAAAB95=' });
+    expect(name).toHaveValue('Ravi K');
+  });
+
+  test('new user: the password is required and sent', async () => {
+    useAuth.setState({ me: ME as never });
+    const calls = serve();
+    wrap('/users', '/users', <UsersPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    const drawer = await screen.findByRole('dialog');
+    await userEvent.type(within(drawer).getByLabelText('Name'), 'Asha');
+    await userEvent.type(within(drawer).getByLabelText('Email'), 'asha@a.test');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Create user' }));
+    expect(await within(drawer).findByText('Password is required')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.type(within(drawer).getByLabelText('Password'), 'ashas passphrase');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Create user' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      url: '/api/admin/users',
+      body: { name: 'Asha', email: 'asha@a.test', password: 'ashas passphrase' },
+    });
+  });
+
   test('without Users:edit nothing can be changed', async () => {
     useAuth.setState({ me: { ...ME, permissions: { Users: ['read'] } } as never });
     serve();
@@ -276,8 +345,8 @@ describe('UsersPage: parts save on their own; permissions gate the controls', ()
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     const drawer = await screen.findByRole('dialog');
     await within(drawer).findByText('Ravi');
-    expect(screen.queryByRole('button', { name: 'Invite user' })).not.toBeInTheDocument();
-    for (const name of ['Save', 'Deactivate', 'Send password reset'])
+    expect(screen.queryByRole('button', { name: 'New user' })).not.toBeInTheDocument();
+    for (const name of ['Save', 'Deactivate', 'Set password'])
       expect(within(drawer).queryByRole('button', { name })).not.toBeInTheDocument();
   });
 });

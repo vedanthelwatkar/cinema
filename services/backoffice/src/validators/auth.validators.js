@@ -1,5 +1,6 @@
 'use strict';
 const Joi = require('joi');
+const f = require('../masters/fields');
 
 const email = Joi.string().trim().lowercase().email({ tlds: false, allowUnicode: false }).max(254).required();
 
@@ -13,11 +14,10 @@ module.exports = {
   },
   refresh: { body: {} },
   logout: { body: {} },
-  forgotPassword: { body: { email } },
-  resetPassword: {
+  changePassword: {
     body: {
-      token: Joi.string().hex().length(64).required(),
-      newPassword: Joi.string().min(1).max(200).required(),
+      currentPassword: Joi.string().min(1).max(200).required(),
+      newPassword: f.newPassword(),
     },
   },
   me: { query: {} },

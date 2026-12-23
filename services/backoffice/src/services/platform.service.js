@@ -1,11 +1,10 @@
 'use strict';
 // Platform administration (cross-tenant). Every function runs under withSystemContext (RLS
 // Bypass, reason logged) and is audited. Callers must be platform admins (route middleware).
-const { withSystemContext, getModels, Op, UniqueConstraintError } = require('@cbp/db');
+const { withSystemContext, getModels, Op, LOCK, literal, UniqueConstraintError } = require('@cbp/db');
 const { escapeLike } = require('@cbp/common/pagination');
 const { audit } = require('@cbp/common/audit');
-const { INVITED_SENTINEL } = require('@cbp/common/auth/passwords');
-const { buildResetLink } = require('./resetLinks');
+const { hashNewPassword, newPasswordValues } = require('./passwords');
 const {
   ValidationError,
   NotFoundError,
@@ -73,9 +72,8 @@ function duplicateError(err) {
 }
 
 /**
- * A2.13: the first tenant_admin is invited like every other user (D41): no password is set or
- * known by the platform admin; a USER_INVITE link (24 h) is queued in the same transaction.
- * @param {{ env: object }} deps ADMIN_APP_URL and CREDENTIALS_ENCRYPTION_KEY for the link
+ * The first tenant_admin gets the password the platform admin gives (D95).
+ * @param {{ env: { BCRYPT_COST: number } }} deps
  */
 async function createTenant(ctx, input, { env }) {
   assertPlatformAdmin(ctx);
@@ -87,6 +85,11 @@ async function createTenant(ctx, input, { env }) {
         type: 'any.only',
       },
     ]);
+  const passwordHash = await hashNewPassword(input.admin.password, {
+    email: input.admin.email,
+    path: 'body.admin.password',
+    cost: env.BCRYPT_COST,
+  });
 
   try {
     return await withSystemContext('platform:tenants:create', async () => {
@@ -101,8 +104,6 @@ async function createTenant(ctx, input, { env }) {
         SalesChannel,
         CinemaTier,
         CinemaRating,
-        PasswordResetToken,
-        EmailOutbox,
       } = getModels();
       // Exact spelling: the database collation is case-insensitive, the zone name is not.
       const zone = await getModels().TimeZone.findOne({
@@ -212,7 +213,7 @@ async function createTenant(ctx, input, { env }) {
       const admin = await User.create({
         TenantId,
         Email: input.admin.email,
-        PasswordHash: INVITED_SENTINEL, // not a hash: nothing verifies until the invite is used
+        PasswordHash: passwordHash,
         Name: input.admin.name,
         Status: USER_STATUS.ACTIVE,
         IsPlatformAdmin: false,
@@ -222,40 +223,21 @@ async function createTenant(ctx, input, { env }) {
       const tenantAdmin = roles.find((r) => r.Name === 'tenant_admin');
       await UserRole.create({ TenantId, UserId: admin.Id, RoleId: tenantAdmin.Id, CreatedBy: by });
 
-      // A2.13: the invite, in this transaction (no cooldown or cap applies to a new user).
-      const link = buildResetLink(env, { name: input.admin.name, templateKey: 'USER_INVITE' });
-      const token = {
-        TenantId,
-        UserId: admin.Id,
-        TokenHash: link.tokenHash,
-        ExpiresAtUtc: new Date(Date.now() + link.ttlMinutes * 60000),
-      };
-      await PasswordResetToken.create(token, { fields: Object.keys(token) });
-      const mail = {
-        TenantId,
-        To: input.admin.email,
-        TemplateKey: 'USER_INVITE',
-        PayloadJson: link.payloadJson,
-      };
-      await EmailOutbox.create(mail, { fields: Object.keys(mail) });
-
       const dto = toTenantDto(tenant, domains, settings);
+      const created = {
+        ...dto,
+        admin: { id: admin.Id, email: input.admin.email, name: input.admin.name },
+      };
       await audit(
         { ...ctx, tenantId: TenantId },
         {
           action: 'TENANT_CREATED',
           entity: 'Tenant',
           entityId: TenantId,
-          after: {
-            ...dto,
-            admin: { id: admin.Id, email: input.admin.email, name: input.admin.name, invited: true },
-          },
+          after: created,
         },
       );
-      return {
-        ...dto,
-        admin: { id: admin.Id, email: input.admin.email, name: input.admin.name, invited: true },
-      };
+      return created;
     });
   } catch (err) {
     if (err instanceof UniqueConstraintError) throw duplicateError(err);
@@ -315,4 +297,63 @@ async function getTenant(ctx, id) {
   });
 }
 
-module.exports = { createTenant, listTenants, getTenant, toTenantDto };
+/**
+ * A tenant admin who forgot their password (D95): their peers can't set it (A2.1), so a platform
+ * admin does. Found by email, which is what the company gives; anyone who isn't a tenant_admin of
+ * this tenant is 404. Every session they had ends.
+ */
+async function setTenantAdminPassword(ctx, tenantId, { email, newPassword }, { env }) {
+  assertPlatformAdmin(ctx);
+  const hash = await hashNewPassword(newPassword, {
+    email,
+    path: 'body.newPassword',
+    cost: env.BCRYPT_COST,
+  });
+  await withSystemContext('platform:tenants:admin-password', async () => {
+    const { Role, UserRole, User, RefreshToken } = getModels();
+    // The role row first, like every role change (users.service lockAdminRole): nobody stops
+    // being a tenant admin between this check and the write.
+    const role = await Role.findOne({
+      where: { TenantId: tenantId, Name: 'tenant_admin', IsSystem: true },
+      attributes: ['Id'],
+      ...LOCK.UPDATE,
+    });
+    const user =
+      role &&
+      (await User.findOne({
+        where: { TenantId: tenantId, Email: email, IsPlatformAdmin: false },
+        attributes: ['Id'],
+      }));
+    const isAdmin =
+      user &&
+      (await UserRole.findOne({
+        where: { TenantId: tenantId, UserId: user.Id, RoleId: role.Id },
+        attributes: ['Id'],
+      }));
+    if (!isAdmin) throw new NotFoundError();
+    const values = {
+      ...newPasswordValues(hash),
+      EditVersion: literal('EditVersion + 1'),
+      UpdatedBy: ctx.userId,
+    };
+    // The email again: it may have moved to someone else's account since it was read.
+    const [n] = await User.update(values, {
+      where: { TenantId: tenantId, Id: user.Id, Email: email },
+      fields: [...Object.keys(values), 'UpdatedAtUtc'],
+    });
+    if (n !== 1) throw new NotFoundError();
+    await RefreshToken.update(
+      { RevokedAtUtc: new Date(), RevokedReason: 'ADMIN' },
+      {
+        where: { TenantId: tenantId, UserId: user.Id, RevokedAtUtc: null },
+        fields: ['RevokedAtUtc', 'RevokedReason'],
+      },
+    );
+    await audit(
+      { ...ctx, tenantId },
+      { action: 'TENANT_ADMIN_PASSWORD_SET', entity: 'User', entityId: user.Id },
+    );
+  });
+}
+
+module.exports = { createTenant, setTenantAdminPassword, listTenants, getTenant, toTenantDto };
