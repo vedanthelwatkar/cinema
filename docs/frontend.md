@@ -201,7 +201,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   email templates, cancellation policy
 - Platform (platform_admin only): tenants list, create tenant, shared lists
   (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and
-  time zones, D100; cinema tiers, grades and territories, film territories and payment modes, D101; same list page as Masters)
+  time zones, D100; cinema tiers, grades and territories, film territories and payment modes, D101; business hours and modules, D102; same list page as Masters)
 
 Forms: Ant Design Form with rules mirroring the API's Joi schema (for UX only);
 server 400 `details` mapped back onto fields. Optimistic concurrency: send

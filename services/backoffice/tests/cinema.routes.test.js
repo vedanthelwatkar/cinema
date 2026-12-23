@@ -14,6 +14,7 @@ jest.mock('@cbp/db', () =>
     Company: {},
     Brand: {},
     CinemaType: {},
+    CinemaBusinessHours: {},
     CinemaTier: {},
     CinemaGrade: {},
     Area: {},
@@ -97,6 +98,13 @@ beforeEach(() => {
     seed({ Id: 2, TenantId: 10, CompanyId: 2, Name: 'Other Brand', Code: 'OTH' }),
   );
   M.CinemaType.rows.push(seed({ Id: 1, TenantId: 20, Name: 'B type', Code: 'T' }));
+  M.CinemaBusinessHours.rows.push(
+    seed({ Id: 1, Name: 'Midnight', Code: 'BH0000', BusinessDayStartTime: '00:00:00' }),
+    seed({ Id: 2, Name: 'Six', Code: 'BH0600', BusinessDayStartTime: '06:00:00' }),
+    seed({ Id: 3, Name: 'Three', Code: 'BH0300', BusinessDayStartTime: '03:00:00' }),
+    seed({ Id: 5, Name: 'Five', Code: 'BH0500', BusinessDayStartTime: '05:00:00' }),
+    seed({ Id: 7, Name: 'Retired', Code: 'BH0700', BusinessDayStartTime: '07:00:00', IsActive: false }),
+  );
   M.TenantSetting.rows.push({ Id: 1, TenantId: 10, Key: 'BUSINESS_DAY_START_HOUR', Value: '5' });
   restoreMgr = overridePrincipal(MGR_A, { cinemaIds: [] });
   app = makeApp();
@@ -112,19 +120,47 @@ async function create(extra, p = ADMIN_A) {
 describe('cinema master', () => {
   test('create: code upper-cased; business-day start from TenantSetting; decimals round-trip', async () => {
     const c = await create();
-    expect(c).toMatchObject({ code: 'MUM01', businessDayStartHour: 5, latitude: 19.1368, companyId: 1 });
+    expect(c).toMatchObject({
+      code: 'MUM01',
+      businessHoursId: 5,
+      businessDayStartHour: 5,
+      latitude: 19.1368,
+      companyId: 1,
+    });
   });
 
-  test('explicit business-day start hour kept; 24 → 400; tenant without the setting → 6', async () => {
-    expect((await create({ businessDayStartHour: 0 })).businessDayStartHour).toBe(0);
-    const bad = await as(ADMIN_A, request(app).post(BASE)).send(
-      cinema({ code: 'X', name: 'X', businessDayStartHour: 24 }),
-    );
-    expect(bad.body.error.details[0].path).toBe('body.businessDayStartHour');
+  test('D102: the day starts with the picked business hours; an hour sent by the client is ignored', async () => {
+    const c = await create({ businessHoursId: 1, businessDayStartHour: 9 });
+    expect(c).toMatchObject({ businessHoursId: 1, businessDayStartHour: 0 });
+    for (const businessHoursId of [7, 99]) {
+      const bad = await as(ADMIN_A, request(app).post(BASE)).send(
+        cinema({ code: 'X', name: 'X', businessHoursId }),
+      );
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.details[0].path).toBe('body.businessHoursId');
+    }
     db.__models.City.rows.push(seed({ Id: 3, StateId: 1, Name: 'Thane' }));
     const b = await as(ADMIN_B, request(app).post(BASE)).send(cinema({ companyId: 9, brandId: null }));
     expect(b.status).toBe(201);
-    expect(b.body.businessDayStartHour).toBe(6);
+    expect(b.body).toMatchObject({ businessHoursId: 2, businessDayStartHour: 6 });
+  });
+
+  test('D102: no business hours start at the company’s default hour → 400 asking to choose', async () => {
+    db.__models.TenantSetting.rows[0].Value = '7'; // only a retired row starts at 7
+    const res = await as(ADMIN_A, request(app).post(BASE)).send(cinema());
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0]).toMatchObject({ path: 'body.businessHoursId', type: 'any.required' });
+  });
+
+  test('D102: a cinema keeps business hours retired since; picking others moves its day', async () => {
+    const c = await create({ businessHoursId: 3 });
+    db.__models.CinemaBusinessHours.rows.find((h) => h.Id === 3).IsActive = false;
+    const put = (extra, rowVersion) =>
+      as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({ ...cinema(extra), rowVersion });
+    const kept = await put({ businessHoursId: 3 }, c.rowVersion);
+    expect(kept.body).toMatchObject({ businessHoursId: 3, businessDayStartHour: 3 });
+    const moved = await put({ businessHoursId: 2 }, kept.body.rowVersion);
+    expect(moved.body).toMatchObject({ businessHoursId: 2, businessDayStartHour: 6 });
   });
 
   test.each([
@@ -189,14 +225,14 @@ describe('cinema master', () => {
     expect((await as(BOX_A, request(app).get(BASE))).status).toBe(403);
   });
 
-  test('update keeps the business-day start hour when omitted', async () => {
-    const c = await create({ businessDayStartHour: 3 });
+  test('update keeps the business hours when omitted', async () => {
+    const c = await create({ businessHoursId: 3 });
     const res = await as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({
       ...cinema({ name: 'Renamed' }),
       rowVersion: c.rowVersion,
     });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ name: 'Renamed', businessDayStartHour: 3 });
+    expect(res.body).toMatchObject({ name: 'Renamed', businessHoursId: 3, businessDayStartHour: 3 });
   });
 
   test('R7: deactivate is refused while the cinema has an active screen (409 IN_USE)', async () => {
@@ -258,7 +294,7 @@ describe('cinema scope (UserCinema)', () => {
     ['gstinOverride', { gstinOverride: '27AAPFU0939F1ZV' }],
     ['stateId', { stateId: 2, cityId: 2 }],
     ['timeZoneId', { timeZoneId: 2 }],
-    ['businessDayStartHour', { businessDayStartHour: 3 }],
+    ['businessHoursId', { businessHoursId: 3 }],
   ])(
     'F10: a restricted user cannot change %s of their own cinema; a tenant-wide user can',
     async (field, change) => {
@@ -281,13 +317,13 @@ describe('cinema scope (UserCinema)', () => {
   );
 
   test('F10: a restricted user may resend the same values (and leave the day start out)', async () => {
-    const mine = await create({ gstinOverride: '27AAPFU0939F1ZV', businessDayStartHour: 4 });
+    const mine = await create({ gstinOverride: '27AAPFU0939F1ZV', businessHoursId: 3 });
     await withPrincipal(MGR_A, { cinemaIds: [mine.id] }, async () => {
       const put = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
         ...cinema({ name: 'Renamed', gstinOverride: '27AAPFU0939F1ZV' }),
         rowVersion: mine.rowVersion,
       });
-      expect([put.status, put.body.businessDayStartHour]).toEqual([200, 4]);
+      expect([put.status, put.body.businessDayStartHour]).toEqual([200, 3]);
       // Leaving the GSTIN override out clears it (PUT replaces): that is a change too.
       const cleared = await as(MGR_A, request(app).put(`${BASE}/${mine.id}`)).send({
         ...cinema({ name: 'Renamed' }),

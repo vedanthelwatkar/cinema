@@ -9,7 +9,7 @@ const { isTenantWide, assertTenantWide } = require('../services/tenantWide');
 const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
 const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
 const india = require('@cbp/common/india');
-const { defineMaster } = require('./defineMaster');
+const { defineMaster, timeText } = require('./defineMaster');
 const { assertCityInState } = require('./companyMasters');
 const f = require('./fields');
 
@@ -41,7 +41,7 @@ const TENANT_WIDE_FIELDS = [
   ['gstinOverride', 'GstinOverride'],
   ['stateId', 'StateId'],
   ['timeZoneId', 'TimeZoneId'],
-  ['businessDayStartHour', 'BusinessDayStartHour'],
+  ['businessHoursId', 'CinemaBusinessHoursId'],
 ];
 
 function assertTenantWideFields(ctx, input, existing) {
@@ -53,12 +53,41 @@ function assertTenantWideFields(ctx, input, existing) {
     assertTenantWide(ctx, `A cinema's ${changed.join(', ')} affect tax and the business day`);
 }
 
+/**
+ * D102: the cinema picks a shared business-hours row; its start hour is copied to the cinema, where the code
+ * reads it. Nothing picked: a new cinema takes the row for the company's default hour, an existing one keeps
+ * its row. The row is read with LOCK.HOLD: its start can't change until this cinema is saved, and that change
+ * then sees the cinema (businessHoursLocks).
+ */
+async function setBusinessHours(ctx, input, existing) {
+  input.businessHoursId ??= existing ? existing.CinemaBusinessHoursId : null;
+  if (existing && input.businessHoursId === existing.CinemaBusinessHoursId) {
+    input.businessDayStartHour = existing.BusinessDayStartHour;
+    return;
+  }
+  const where = { IsActive: true };
+  if (input.businessHoursId) where.Id = input.businessHoursId;
+  else {
+    const hour = await tenantBusinessDayStart(ctx);
+    where.BusinessDayStartTime = `${String(hour).padStart(2, '0')}:00:00`;
+  }
+  const row = await getModels().CinemaBusinessHours.findOne({
+    where,
+    attributes: ['Id', 'BusinessDayStartTime'],
+    order: [['Id', 'ASC']],
+    ...LOCK.HOLD,
+  });
+  if (!row)
+    throw fieldError('body.businessHoursId', 'choose the business hours of this cinema', 'any.required');
+  input.businessHoursId = row.Id;
+  input.businessDayStartHour = Number(timeText(row.BusinessDayStartTime).slice(0, 2));
+}
+
 async function cinemaRules(ctx, input, { op, existing }) {
   if (op !== 'create' && op !== 'update') return;
   const models = getModels();
-  if (input.businessDayStartHour === null || input.businessDayStartHour === undefined)
-    input.businessDayStartHour = existing ? existing.BusinessDayStartHour : await tenantBusinessDayStart(ctx);
-  // After the day-start default (null keeps the current hour), before any lookup.
+  await setBusinessHours(ctx, input, existing);
+  // After the business-hours default (null keeps the current row), before any other lookup.
   if (op === 'update') assertTenantWideFields(ctx, input, existing);
 
   await assertCityInState(ctx, input, 'cityId', 'stateId');
@@ -147,7 +176,11 @@ const CINEMA = defineMaster({
     longitude: { column: 'Longitude', schema: Joi.number().min(-180).max(180).precision(7), type: 'decimal' },
     timeZoneId: ref('TimeZoneId', 'TimeZone', 'global', { required: true }),
     currencyId: ref('CurrencyId', 'Currency', 'global'),
-    businessDayStartHour: { column: 'BusinessDayStartHour', schema: Joi.number().integer().min(0).max(23) },
+    businessHoursId: ref('CinemaBusinessHoursId', 'CinemaBusinessHours', 'global', {
+      derive: (id, input) => ({ BusinessDayStartHour: input.businessDayStartHour }),
+    }),
+    // The start hour of those business hours.
+    businessDayStartHour: { column: 'BusinessDayStartHour', readOnly: true, openapiType: 'integer' },
     // G8/D83: customers see broken seats (seat blocks with reason BROKEN) as broken, not just taken.
     showBrokenSeatsOnline: {
       column: 'ShowBrokenSeatsOnline',

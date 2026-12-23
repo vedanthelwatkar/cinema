@@ -231,6 +231,36 @@ function defineModels(sequelize) {
     RequiresGateway: { ...yesNo },
   });
 
+  // D102. ModuleCode is what SalesChannel.AllowedModules lists.
+  const Module = defineModel(
+    sequelize,
+    'Module',
+    {
+      ...id('ModuleId'),
+      Name: { type: STRING(100), allowNull: false, field: 'ModuleName' },
+      Code: { type: STRING(30), allowNull: false, field: 'ModuleCode' },
+      Description: { type: STRING(500) },
+      DisplayOrder: { type: SMALLINT, allowNull: false },
+      IsSalesModule: { ...yesNo },
+      ...clientMaster,
+    },
+    { schema: 'System' },
+  );
+  const CinemaBusinessHours = defineModel(
+    sequelize,
+    'CinemaBusinessHours',
+    {
+      ...id('CinemaBusinessHoursId'),
+      Name: { type: STRING(100), allowNull: false, field: 'BusinessHoursName' },
+      Code: { type: STRING(20), allowNull: false, field: 'BusinessHoursCode' },
+      BusinessDayStartTime: { type: TIME, allowNull: false },
+      DefaultIntervalMinutes: { type: SMALLINT, allowNull: false, defaultValue: 15 },
+      Description: { type: STRING(500) },
+      ...clientMaster,
+    },
+    MASTER,
+  );
+
   // ---- tenant masters (generic master pattern) -------------------------------------------------
   const tenantMaster = (name, attrs) => {
     const m = defineModel(sequelize, name, {
@@ -247,7 +277,26 @@ function defineModels(sequelize) {
   };
   const Area = tenantMaster('Area', { CityId: { type: INTEGER }, Pincode: { type: STRING(6) } });
   const Territory = tenantMaster('Territory', { StateId: { type: INTEGER } });
-  const CinemaType = tenantMaster('CinemaType', {});
+  /** A company's own list with the client's names (D102). */
+  const clientTenantMaster = (name, attrs, nameLength, codeLength) => {
+    const m = defineModel(
+      sequelize,
+      name,
+      {
+        ...id(`${name}Id`),
+        TenantId: { type: INTEGER, allowNull: false },
+        Name: { type: STRING(nameLength), allowNull: false, field: `${name}Name` },
+        Code: { type: STRING(codeLength), allowNull: false, field: `${name}Code` },
+        ...attrs,
+        Description: { type: STRING(500) },
+        ...clientMaster,
+      },
+      MASTER,
+    );
+    applyTenantGuard(m);
+    return m;
+  };
+  const CinemaType = clientTenantMaster('CinemaType', {}, 100, 20);
   const SeatCategory = tenantMaster('SeatCategory', {
     Name: { type: STRING(50), allowNull: false },
     SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
@@ -257,10 +306,18 @@ function defineModels(sequelize) {
     IconImage: { type: BLOB },
     IconSha256: { type: STRING(64) },
   });
-  const SalesChannel = tenantMaster('SalesChannel', {
-    ChannelType: { type: STRING(10), allowNull: false },
-    IsSystem: { type: BOOLEAN, allowNull: false, defaultValue: false },
-  });
+  // The client's API credential columns exist in the table only: the partner API will use them.
+  const SalesChannel = clientTenantMaster(
+    'SalesChannel',
+    {
+      SalesChannelCategoryId: { type: INTEGER, allowNull: false },
+      ChannelType: { type: STRING(20), allowNull: false },
+      IsSystem: { type: BOOLEAN, allowNull: false, defaultValue: false },
+      AllowedModules: { type: TEXT, allowNull: false },
+    },
+    150,
+    30,
+  );
   const FilmTerritoryState = defineModel(
     sequelize,
     'FilmTerritoryState',
@@ -588,6 +645,8 @@ function defineModels(sequelize) {
     Longitude: { type: DECIMAL(10, 7) },
     TimeZoneId: { type: INTEGER, allowNull: false },
     CurrencyId: { type: INTEGER },
+    // The shared row the cinema picked (D102), and its hour, which is what the code reads.
+    CinemaBusinessHoursId: { type: INTEGER },
     BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
     ShowBrokenSeatsOnline: { type: BOOLEAN, allowNull: false, defaultValue: false },
     GstinOverride: { type: STRING(15) },
@@ -1034,6 +1093,8 @@ function defineModels(sequelize) {
     FilmTerritory,
     FilmTerritoryState,
     CinemaType,
+    CinemaBusinessHours,
+    Module,
     CinemaTier,
     CinemaGrade,
     PaymentMode,

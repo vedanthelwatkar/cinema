@@ -10,7 +10,8 @@
 //   readOnly   returned but never accepted from the client (e.g. isSystem)
 //   nullable   (readOnly fields) the returned value can be null, e.g. a trailer URL not set yet
 //   default    value when omitted (NOT NULL columns with a default) instead of null
-//   type       'decimal' | 'date' for DTO conversion
+//   type       'decimal' | 'date' | 'time' (HH:MM) | 'json' (stored as text) for DTO conversion
+//   derive     (value, input) → more columns saved together with this one
 const Joi = require('joi');
 
 const MAX_INT = 2147483647;

@@ -36,7 +36,7 @@ export interface RefSource {
   /** every row, inactive ones marked (labels for list cells and filters; A7.5) */
   all?: () => Promise<Option[]>;
   /** one row, for a chosen value the loaded options don't have */
-  get?: (id: number) => Promise<Option>;
+  get?: (value: string | number) => Promise<Option>;
 }
 
 export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' | 'movie-still';
@@ -44,7 +44,19 @@ export type UploadEntity = 'company-logo' | 'brand' | 'person' | 'movie-poster' 
 export interface FieldDef {
   name: string;
   label: string;
-  kind: 'text' | 'textarea' | 'number' | 'switch' | 'color' | 'date' | 'time' | 'select' | 'ref' | 'image';
+  kind:
+    | 'text'
+    | 'textarea'
+    | 'number'
+    | 'switch'
+    | 'color'
+    | 'date'
+    | 'time'
+    | 'select'
+    | 'ref'
+    /** several rows of a reference list (the value is an array) */
+    | 'refs'
+    | 'image';
   required?: boolean;
   options?: Option[];
   ref?: RefSource;
@@ -141,7 +153,12 @@ function useRefOptions(source: RefSource, q: string, filter: Record<string, unkn
 }
 
 /** Options for chosen values the loaded list doesn't have (inactive, or past the first page). */
-function useMissingOptions(source: RefSource, values: number[], options: Option[], ready: boolean): Option[] {
+function useMissingOptions(
+  source: RefSource,
+  values: (string | number)[],
+  options: Option[],
+  ready: boolean,
+): Option[] {
   const missing = ready ? values.filter((v) => !options.some((o) => o.value === v)) : [];
   const found = useQueries({
     queries: missing.map((v) => ({
@@ -229,18 +246,21 @@ function RefSelect({
  * typing searches the rest. Labels of every option seen are kept, so chosen values stay named
  * after a search moves on.
  */
-export function RefMultiSelect({
+export function RefMultiSelect<V extends string | number>({
   source,
   value,
   onChange,
   disabled,
   ariaLabel,
+  id,
 }: {
   source: RefSource;
-  value: number[];
-  onChange: (v: number[]) => void;
+  value: V[];
+  onChange: (v: V[]) => void;
   disabled?: boolean;
   ariaLabel: string;
+  /** from Form.Item, so the label and server errors find the control */
+  id?: string;
 }) {
   const [q, setQ] = useState('');
   const { options, loading, ready, failed } = useRefOptions(source, q, NO_FILTER);
@@ -261,17 +281,43 @@ export function RefMultiSelect({
   ];
   return (
     <Select
+      id={id}
       mode="multiple"
       aria-label={ariaLabel}
       style={{ width: '100%' }}
       disabled={disabled}
       value={value}
-      onChange={(v) => onChange(v as number[])}
+      onChange={(v) => onChange(v as V[])}
       options={shown}
       showSearch={{ filterOption: false, onSearch: setQ }}
       loading={loading}
       status={failed ? 'error' : undefined}
       notFoundContent={failed ? 'Could not load the list. Type to retry.' : undefined}
+    />
+  );
+}
+
+function RefsField({
+  field,
+  value,
+  onChange,
+  disabled,
+  id,
+}: {
+  field: FieldDef;
+  id?: string;
+  value?: (string | number)[];
+  onChange?: (v: (string | number)[]) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <RefMultiSelect
+      id={id}
+      source={field.ref!}
+      ariaLabel={field.label}
+      value={value ?? []}
+      onChange={(v) => onChange?.(v)}
+      disabled={disabled}
     />
   );
 }
@@ -358,6 +404,8 @@ function control(field: FieldDef, readOnly: boolean) {
       );
     case 'ref':
       return <RefSelect field={field} readOnly={readOnly} />;
+    case 'refs':
+      return <RefsField field={field} disabled={disabled} />;
     case 'image':
       return <ImageField entity={field.entity!} />;
     default:

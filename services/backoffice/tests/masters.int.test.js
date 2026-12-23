@@ -87,15 +87,19 @@ test('list query count does not grow with page size', async () => {
   expect(bigCount).toBe(smallCount);
 });
 
-test('tenant creation seeds the five system sales channels; they cannot be deactivated', async () => {
+test('tenant creation seeds the five system sales channels (never deactivated) and the client’s cinema types', async () => {
   const list = await as(A, request(app).get('/api/admin/masters/sales-channels?sort=code'));
-  expect(list.body.items.map((c) => [c.code, c.isSystem])).toEqual([
-    ['APP', true],
-    ['BMS', true],
-    ['DISTRICT', true],
-    ['POS', true],
-    ['WEB', true],
+  expect(list.body.items.map((c) => [c.code, c.isSystem, c.allowedModules])).toEqual([
+    ['APP', true, ['TICKETING', 'FNB']],
+    ['BMS', true, ['TICKETING', 'FNB']],
+    ['BOXOFFICEPOS', true, ['TICKETING']],
+    ['DISTRICT', true, ['TICKETING', 'FNB']],
+    ['WEB', true, ['TICKETING', 'FNB']],
   ]);
+  const types = await as(A, request(app).get('/api/admin/masters/cinema-types?sort=code'));
+  expect(types.body.items.map((t) => t.code)).toEqual(
+    expect.arrayContaining(['DOME', 'DRIVEIN', 'MINI', 'MULTI', 'SINGLE']),
+  );
   const web = list.body.items.find((c) => c.code === 'WEB');
   const off = await as(A, request(app).post(`/api/admin/masters/sales-channels/${web.id}/deactivate`)).send({
     rowVersion: web.rowVersion,

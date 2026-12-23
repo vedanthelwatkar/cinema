@@ -276,7 +276,7 @@ beforeEach(() => {
     seed({ Id: 4, TenantId: 20, Name: 'B Gold' }),
   );
   M.SalesChannel.rows.push(
-    seed({ Id: 1, TenantId: 10, Code: 'KIOSK', ChannelType: 'ONLINE' }),
+    seed({ Id: 1, TenantId: 10, Code: 'KIOSK', ChannelType: 'ONLINE', AllowedModules: '[]' }),
     seed({ Id: 2, TenantId: 10, Code: 'COUNTER', ChannelType: 'OFFLINE' }),
   );
   M.MovieFormat.rows.push(
@@ -1057,6 +1057,7 @@ describe('online seat rules', () => {
       name: 'Kiosk',
       code: 'KIOSK',
       channelType: 'OFFLINE',
+      allowedModules: [],
       rowVersion: rv(M.SalesChannel.rows[0]),
     });
     expect(offline.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'online seat rule' });

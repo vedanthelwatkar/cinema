@@ -77,6 +77,49 @@ describe('shared lists (D100)', () => {
     expect(urls[0]).toContain('/platform/masters/payment-modes');
   });
 
+  test('business hours and modules are shared lists too (D102)', async () => {
+    const hours = {
+      id: 2,
+      name: '06 AM to 06 AM',
+      code: 'BH0600',
+      startTime: '06:00',
+      defaultIntervalMinutes: 15,
+      isActive: true,
+      rowVersion: 'AAAA',
+    };
+    show({ isPlatformAdmin: true, permissions: {}, tenantWide: true }, 'business-hours', hours);
+    expect(await screen.findByText('06:00')).toBeInTheDocument();
+    expect(SHARED_LISTS.map((l) => l.key)).toContain('modules');
+  });
+
+  test('a sales channel’s modules are shown by name', async () => {
+    const isModules = (url: string) => url.includes('/global-masters/modules');
+    const module = { id: 1, code: 'FNB', name: 'Food & Beverages', isActive: true, rowVersion: 'AAAA' };
+    const web = {
+      id: 9,
+      code: 'WEB',
+      name: 'Website',
+      allowedModules: ['FNB'],
+      isActive: true,
+      rowVersion: 'A',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => page([isModules(String(url)) ? module : web])),
+    );
+    useAuth.setState({ me: { permissions: { Masters: ['read'] }, tenantWide: true } as unknown as Me });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <AntApp>
+            <MasterListPage resource={SIMPLE_MASTERS.find((l) => l.key === 'sales-channels')!} />
+          </AntApp>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Food & Beverages')).toBeInTheDocument();
+  });
+
   test('the five lists of D101 are here and no longer among a company’s own', () => {
     const moved = [
       'cinema-tiers',

@@ -39,7 +39,7 @@ const MASTERS = {
   territories: (geo) => ({ code: 'TR1', name: 'Territory', stateId: geo.StateId }),
   'cinema-types': () => ({ code: 'CT1', name: 'Type' }),
   'seat-categories': () => ({ code: 'SC1', name: 'Gold', colorHex: '#FFAA00' }),
-  'sales-channels': () => ({ code: 'KIOSK', name: 'Kiosk', channelType: 'OFFLINE' }),
+  'sales-channels': () => ({ code: 'KIOSK', name: 'Kiosk', channelType: 'OFFLINE', allowedModules: ['FNB'] }),
   distributors: () => ({ code: 'D1', name: 'Distributor' }),
   people: () => ({ code: 'P1', name: 'Person' }),
 };
@@ -581,6 +581,8 @@ describe('G11: every write is audited', () => {
       'cinema-territories': () => named,
       'film-territories': () => named,
       'payment-modes': () => ({ ...named, allowOffline: true }),
+      'business-hours': () => ({ ...named, startTime: '04:00' }),
+      modules: () => ({ ...named, displayOrder }),
     };
     for (const [key, body] of Object.entries(bodies)) {
       const made1 = await create(`${M}/${key}`, body(), platform);

@@ -378,6 +378,7 @@ describe('D101: lists the client shares between all companies', () => {
     const qi = db.getQueryInterface();
     if (await h.tableExists(qi, 'dbo.PaymentMode')) await h.runBypassed(qi, 'DELETE FROM dbo.PaymentMode;');
     await mig.up(qi);
+    await find('client-company-lists').up(qi); // 041000 recreates its two old tables too
   });
 
   test('a re-run of the earlier migrations is cleaned up, default tiers and ratings included', async () => {
@@ -538,5 +539,182 @@ describe('D101: lists the client shares between all companies', () => {
 
   test('down() refuses', async () => {
     await expect(mig.down(db.getQueryInterface())).rejects.toThrow(/Refusing to undo client-shared-lists/);
+  });
+});
+
+describe('D102: cinema types, sales channels, business hours and modules', () => {
+  const find = (part) => list('migrations').find((m) => m.name.includes(part)).mod;
+  const mig = find('client-company-lists');
+  const OLD = ['CinemaType', 'SalesChannel'];
+  const h = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const rows = (sql) => db.query(sql, { type: QueryTypes.SELECT });
+  const oldTables = async () => {
+    const there = await Promise.all(OLD.map((n) => h.tableExists(db.getQueryInterface(), `dbo.${n}`)));
+    return OLD.filter((_, i) => there[i]);
+  };
+  const recreate = () => find('041000-tenant-masters').up(db.getQueryInterface());
+  // Drops what a failed assertion left (041000 recreates the old tables of D101 too).
+  afterEach(async () => {
+    const qi = db.getQueryInterface();
+    if (await h.tableExists(qi, 'dbo.CinemaType')) await h.runBypassed(qi, 'DELETE FROM dbo.CinemaType;');
+    await mig.up(qi);
+    await find('client-shared-lists').up(qi);
+  });
+
+  test('a re-run of the earlier migration is cleaned up', async () => {
+    await recreate();
+    expect(await oldTables()).toEqual(OLD);
+    await mig.up(db.getQueryInterface());
+    expect(await oldTables()).toEqual([]);
+  });
+
+  test('it refuses, dropping nothing, when an old table holds somebody’s row', async () => {
+    const qi = db.getQueryInterface();
+    await recreate();
+    await h.runBypassed(
+      qi,
+      "INSERT INTO dbo.CinemaType (TenantId, Name, Code) SELECT TOP 1 Id, N'Stray', 'STRAY' FROM dbo.Tenant;",
+    );
+    await expect(mig.up(qi)).rejects.toThrow(/dbo\.CinemaType holds rows/);
+    expect(await oldTables()).toEqual(OLD);
+  });
+
+  test('the client’s shared rows are there with the client’s ids', async () => {
+    const got =
+      await rows(`SELECT 'category' AS k, SalesChannelCategoryId AS id, CategoryCode AS c FROM Master.SalesChannelCategory
+      UNION ALL SELECT 'hours', CinemaBusinessHoursId, BusinessHoursCode FROM Master.CinemaBusinessHours WHERE CinemaBusinessHoursId < 1000000
+      UNION ALL SELECT 'module', ModuleId, ModuleCode FROM System.Module WHERE ModuleId < 1000000 ORDER BY k, id`);
+    expect(got.map((r) => `${r.k} ${r.id}:${r.c}`)).toEqual([
+      'category 1:OFFLINE',
+      'category 2:ONLINE',
+      'hours 1:BH0000',
+      'hours 2:BH0600',
+      'module 1:FNB',
+      'module 2:TICKETING',
+    ]);
+  });
+
+  test('a channel’s category must agree with its type', async () => {
+    await expect(
+      h.runBypassed(
+        db.getQueryInterface(),
+        "INSERT INTO Master.SalesChannel (TenantId, SalesChannelCategoryId, ChannelType, SalesChannelCode, SalesChannelName) SELECT TOP 1 Id, 1, 'ONLINE', 'MISMATCH', N'Mismatch' FROM dbo.Tenant;",
+      ),
+    ).rejects.toThrow(/FK_SalesChannel_SalesChannelCategory/);
+  });
+
+  describe('converting a database that is in use', () => {
+    // The old tables, keys and rows are rebuilt inside one transaction that is always rolled back.
+    const T = "(SELECT Id FROM dbo.Tenant WHERE Code = 'd102-a')";
+    const channel = (code, name, type, system) =>
+      `INSERT INTO dbo.SalesChannel (TenantId, Code, Name, ChannelType, IsSystem) VALUES (${T}, '${code}', N'${name}', '${type}', ${system});`;
+    const type = (code, name) =>
+      `INSERT INTO dbo.CinemaType (TenantId, Code, Name) VALUES (${T}, '${code}', N'${name}');`;
+    const COMPANY = `
+      ${type('MULTI-PLEX', 'Multiplex')}
+      ${channel('POS', 'Box Office (POS)', 'OFFLINE', 1)}
+      ${channel('KIOSK-1', 'Kiosk', 'ONLINE', 0)}
+      INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (${T}, 'BUSINESS_DAY_START_HOUR', '13');
+      INSERT INTO dbo.Company (TenantId, Name, ShortName, CompanyType, Pan) VALUES (${T}, N'Co', N'Co', 'OTHER', 'AAAAA0001A');
+      INSERT INTO dbo.Cinema (TenantId, CompanyId, Code, Name, StateId, CityId, AddressLine1, TimeZoneId, CinemaTypeId, BusinessDayStartHour)
+        SELECT TOP 1 ${T}, (SELECT Id FROM dbo.Company WHERE TenantId = ${T}), 'C1', N'Cinema', c.StateId, c.CityId, N'Road',
+          (SELECT MIN(TimeZoneId) FROM Master.TimeZone), (SELECT Id FROM dbo.CinemaType WHERE TenantId = ${T}), 5
+          FROM Master.City c ORDER BY c.CityId;
+      INSERT INTO dbo.Movie (TenantId, Code, Title, DurationMinutes, CensorRatingId, ReleaseDate, FilmType)
+        SELECT ${T}, 'M1', N'Film', 120, MIN(Id), '2026-01-01', 'OTHERS' FROM dbo.CensorRating;
+      INSERT INTO dbo.MovieSalesChannel (TenantId, MovieId, SalesChannelId, IsAllowed)
+        SELECT m.TenantId, m.Id, s.Id, 0 FROM dbo.Movie m JOIN dbo.SalesChannel s ON s.TenantId = m.TenantId
+         WHERE m.TenantId = ${T} AND s.Code = 'POS';`;
+
+    async function convert(data, read = async () => {}) {
+      const t = await db.transaction();
+      const qi = { sequelize: { query: (s, o) => db.query(s, { ...o, transaction: t }) } };
+      const KEYS = [
+        ['Cinema', 'CinemaTypeId', 'FK_Cinema_CinemaType', 'CinemaType'],
+        ['OnlineSeatRule', 'SalesChannelId', 'FK_OnlineSeatRule_SalesChannel', 'SalesChannel'],
+        ['MovieSalesChannel', 'SalesChannelId', 'FK_MovieSalesChannel_SalesChannel', 'SalesChannel'],
+      ];
+      try {
+        await h.runBypassed(
+          qi,
+          `DELETE FROM dbo.OnlineSeatRule; DELETE FROM dbo.MovieSalesChannel; UPDATE dbo.Cinema SET CinemaTypeId = NULL;
+          ${KEYS.map(([table, , fk]) => `ALTER TABLE dbo.${table} DROP CONSTRAINT ${fk};`).join('\n')}
+          ALTER TABLE dbo.Cinema DROP CONSTRAINT FK_Cinema_CinemaBusinessHours;
+          DROP INDEX IX_Cinema_CinemaBusinessHoursId ON dbo.Cinema;
+          ALTER TABLE dbo.Cinema DROP COLUMN CinemaBusinessHoursId;
+          DROP TABLE Master.CinemaBusinessHours;
+          DELETE FROM Master.SalesChannel; DELETE FROM Master.CinemaType;
+          INSERT INTO dbo.Tenant (Code, Name) VALUES ('d102-a', N'D102 A');`,
+        );
+        await find('041000-tenant-masters').up(qi);
+        for (const [table, column, fk, old] of KEYS)
+          if (!(await h.objectExists(qi, fk)))
+            await h.run(
+              qi,
+              `ALTER TABLE dbo.${table} ADD CONSTRAINT ${fk} FOREIGN KEY (TenantId, ${column}) REFERENCES dbo.${old} (TenantId, Id);`,
+            );
+        await h.runBypassed(qi, data);
+        await mig.up(qi);
+        await h.run(qi, "EXEC sp_set_session_context @key = N'Bypass', @value = 1;");
+        await read((sql) => qi.sequelize.query(sql, { type: QueryTypes.SELECT }));
+        await h.run(qi, "EXEC sp_set_session_context @key = N'Bypass', @value = NULL;");
+      } finally {
+        await t.rollback().catch(() => {}); // a refusal has already rolled back
+      }
+    }
+
+    // The rollback put everything back.
+    afterEach(async () => {
+      expect(await h.tableExists(db.getQueryInterface(), 'Master.CinemaBusinessHours')).toBe(true);
+      expect(await oldTables()).toEqual([]);
+    });
+
+    test('rows and links are kept, codes take the client’s form, and every hour in use has its row', async () => {
+      let got;
+      await convert(COMPANY, async (q) => {
+        got = {
+          cinema:
+            await q(`SELECT t.CinemaTypeCode AS type, h.BusinessHoursCode AS hours, h.BusinessHoursName AS name
+            FROM dbo.Cinema c JOIN Master.CinemaType t ON t.TenantId = c.TenantId AND t.CinemaTypeId = c.CinemaTypeId
+            JOIN Master.CinemaBusinessHours h ON h.CinemaBusinessHoursId = c.CinemaBusinessHoursId WHERE c.TenantId = ${T}`),
+          types: await q(
+            `SELECT CinemaTypeCode AS c FROM Master.CinemaType WHERE TenantId = ${T} ORDER BY CinemaTypeCode`,
+          ),
+          channels:
+            await q(`SELECT s.SalesChannelCode AS code, s.SalesChannelName AS name, s.SalesChannelCategoryId AS category,
+              s.AllowedModules AS modules, m.IsAllowed AS film FROM Master.SalesChannel s
+              LEFT JOIN dbo.MovieSalesChannel m ON m.TenantId = s.TenantId AND m.SalesChannelId = s.SalesChannelId
+             WHERE s.TenantId = ${T} ORDER BY s.SalesChannelCode`),
+          afternoon: await q(
+            "SELECT BusinessHoursName AS name FROM Master.CinemaBusinessHours WHERE BusinessHoursCode = 'BH1300'",
+          ),
+        };
+      });
+      expect(got).toEqual({
+        cinema: [{ type: 'MULTI_PLEX', hours: 'BH0500', name: '05 AM to 05 AM' }],
+        // The company's own Multiplex stays; the client's row of the same name is not added beside it.
+        types: ['DOME', 'DRIVEIN', 'MINI', 'MULTI_PLEX', 'SINGLE'].map((c) => ({ c })),
+        channels: [
+          { code: 'BOXOFFICEPOS', name: 'BoxOfficePOS', category: 1, modules: '["TICKETING"]', film: false },
+          { code: 'KIOSK_1', name: 'Kiosk', category: 2, modules: '["TICKETING","FNB"]', film: null },
+        ],
+        afternoon: [{ name: '01 PM to 01 PM' }],
+      });
+    });
+
+    test('it refuses when two codes of one company would become the same', async () => {
+      await expect(convert(type('A-B', 'One') + type('A_B', 'Two'))).rejects.toThrow(
+        /Two rows of one company in dbo\.CinemaType/,
+      );
+    });
+  });
+
+  test('down() refuses', async () => {
+    await expect(mig.down(db.getQueryInterface())).rejects.toThrow(/Refusing to undo client-company-lists/);
   });
 });

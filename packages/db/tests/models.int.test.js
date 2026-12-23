@@ -8,7 +8,22 @@ const { defineModels } = require('../src/models');
 const { migratorSequelize } = require('../../../scripts/integration/migrator');
 
 // Columns deliberately absent from the models.
-const NOT_IN_MODEL = new Set(['User.TenantKey', 'RefreshToken.TenantKey', 'PasswordResetToken.TenantKey']);
+const NOT_IN_MODEL = new Set([
+  'User.TenantKey',
+  'RefreshToken.TenantKey',
+  'PasswordResetToken.TenantKey',
+  // D102: the client's API credentials. No code reads or writes them until the partner API is built.
+  'SalesChannel.Username',
+  'SalesChannel.PasswordHash',
+  'SalesChannel.LicenseKeyHash',
+  'SalesChannel.LicenseValidFrom',
+  'SalesChannel.LicenseValidTo',
+  'SalesChannel.RequireIPAllowlist',
+  'SalesChannel.AllowedIPRanges',
+  'SalesChannel.IsAPIEnabled',
+]);
+// Tables no code reads: SalesChannelCategory is two fixed rows behind a foreign key (D102).
+const NO_MODEL = new Set(['SequelizeMeta', 'Master.SalesChannelCategory']);
 
 const FAMILY = {
   INTEGER: ['int'],
@@ -88,6 +103,6 @@ test.each(Object.keys(models))('%s matches its table', (name) => {
 
 test('every table has a model (or is listed as model-less)', () => {
   const modelTables = new Set(Object.values(models).map(tableOf));
-  const without = [...columns.keys()].filter((t) => !modelTables.has(t) && t !== 'SequelizeMeta');
+  const without = [...columns.keys()].filter((t) => !modelTables.has(t) && !NO_MODEL.has(t));
   expect(without).toEqual([]);
 });

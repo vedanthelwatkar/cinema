@@ -20,12 +20,21 @@ jest.mock('@cbp/db', () => {
     UQ_City_LGDLocalBodyCode: ['LgdLocalBodyCode'],
     UQ_Genre_Name: ['Name'],
     ...Object.fromEntries(
-      ['CinemaTier', 'CinemaGrade', 'CinemaTerritory', 'FilmTerritory', 'PaymentMode'].flatMap((t) => [
+      [
+        'CinemaTier',
+        'CinemaGrade',
+        'CinemaTerritory',
+        'FilmTerritory',
+        'PaymentMode',
+        'CinemaBusinessHours',
+        'Module',
+      ].flatMap((t) => [
         [`UQ_${t}_Code`, ['Code']],
         [`UQ_${t}_Name`, ['Name']],
       ]),
     ),
     UQ_CinemaGrade_DisplayOrder: ['DisplayOrder'],
+    UQ_Module_DisplayOrder: ['DisplayOrder'],
     UQ_CensorRating_CountryId_Code: ['CountryId', 'Code'],
     UQ_MovieFormat_Code: ['Code'],
     UQ_SoundFormat_Code: ['Code'],
@@ -37,7 +46,7 @@ jest.mock('@cbp/db', () => {
       Object.fromEntries(Object.keys(c.unique).map((name) => [name, uniqueCols[name]])),
     ]),
   );
-  return require('./fakeDb').createFakeDb(specs);
+  return require('./fakeDb').createFakeDb({ ...specs, Cinema: {} });
 });
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -301,6 +310,8 @@ describe('D101: the lists that used to belong to each company', () => {
     ['cinema-territories', {}],
     ['film-territories', {}],
     ['payment-modes', { allowOnline: true }],
+    ['business-hours', { startTime: '04:00' }],
+    ['modules', { displayOrder: 9 }],
   ])('%s: a platform admin adds, a company only reads; code and name are unique', async (key, extra) => {
     const made = await add(key, { code: 'new_1', name: 'New', ...extra });
     expect(made.status).toBe(201);
@@ -333,6 +344,58 @@ describe('D101: the lists that used to belong to each company', () => {
     expect((await add('film-territories', { code: 'C', name: 'C', territoryType: 'STATE' })).status).toBe(
       400,
     );
+  });
+
+  test('D102: business hours start on a whole hour, fixed while any cinema uses them', async () => {
+    for (const startTime of ['04:30', '24:00', '4:00'])
+      expect((await add('business-hours', { code: 'A', name: 'A', startTime })).status).toBe(400);
+    const made = (await add('business-hours', { code: 'A', name: 'A', startTime: '04:00' })).body;
+    expect(made).toMatchObject({ startTime: '04:00', defaultIntervalMinutes: 15 });
+    const put = (body) =>
+      as(PLATFORM, request(app).put(`${BASE}/business-hours/${made.id}`)).send({
+        code: 'A',
+        name: 'A',
+        startTime: '04:00',
+        rowVersion: made.rowVersion,
+        ...body,
+      });
+    db.__models.Cinema.rows.push(row({ Id: 1, TenantId: 20, CinemaBusinessHoursId: made.id }));
+    const moved = await put({ startTime: '05:00' });
+    expect(moved.status).toBe(400);
+    expect(moved.body.error.details[0]).toMatchObject({ path: 'body.startTime', type: 'any.locked' });
+  });
+
+  test('D102: business hours in use can be renamed; unused ones can start later', async () => {
+    const hours = async (code) =>
+      (await add('business-hours', { code, name: code, startTime: '04:00' })).body;
+    const [used, free] = [await hours('A'), await hours('B')];
+    db.__models.Cinema.rows.push(row({ Id: 1, TenantId: 20, CinemaBusinessHoursId: used.id }));
+    const put = (h, body) =>
+      as(PLATFORM, request(app).put(`${BASE}/business-hours/${h.id}`)).send({
+        code: h.code,
+        name: h.name,
+        startTime: h.startTime,
+        rowVersion: h.rowVersion,
+        ...body,
+      });
+    expect((await put(used, { name: 'Renamed' })).status).toBe(200);
+    expect((await put(free, { startTime: '05:00' })).body.startTime).toBe('05:00');
+  });
+
+  test('D102: a module’s code is fixed, because sales channels list it', async () => {
+    const made = (await add('modules', { code: 'PARKING', name: 'Parking', displayOrder: 3 })).body;
+    expect(made.isSalesModule).toBe(false);
+    const put = (body) =>
+      as(PLATFORM, request(app).put(`${BASE}/modules/${made.id}`)).send({
+        code: 'PARKING',
+        name: 'Parking',
+        displayOrder: 3,
+        rowVersion: made.rowVersion,
+        ...body,
+      });
+    const recoded = await put({ code: 'PARK' });
+    expect(recoded.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.immutable' });
+    expect((await put({ isSalesModule: true })).body.isSalesModule).toBe(true);
   });
 
   test('a payment mode must be allowed online or offline', async () => {

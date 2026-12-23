@@ -12,7 +12,7 @@ const {
   IANA_ZONE,
 } = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES, fieldError } = require('@cbp/common/errors');
-const { defineMaster } = require('./defineMaster');
+const { defineMaster, timeText } = require('./defineMaster');
 const f = require('./fields');
 
 const g = (model) => ({ model, scope: 'global' });
@@ -74,6 +74,29 @@ function paymentModeRules(ctx, input, { op, existing }) {
     throw new ConflictError(CODES.CONFLICT, 'Allow this payment mode online or offline first.');
   if ((op === 'create' || op === 'update') && !input.allowOnline && !input.allowOffline)
     throw fieldError('body.allowOnline', 'or allowOffline must be on', 'any.required');
+}
+
+/**
+ * D102: every cinema on these business hours copied their start, and its shows are dated by it, so it can't
+ * change under them. Runs after the compare-and-set; platform admins only, so it looks across companies.
+ */
+async function businessHoursLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || timeText(existing.BusinessDayStartTime) === input.startTime) return;
+  const { getModels, LOCK } = require('@cbp/db');
+  const hit = await getModels().Cinema.findOne({
+    where: { CinemaBusinessHoursId: existing.Id },
+    attributes: ['Id'],
+    // tenancy-check: allow shared row: does any company's cinema use these hours? Nothing of it is returned
+    skipTenantCheck: 'platform:masters:business-hours:in-use',
+    ...LOCK.COMMITTED,
+  });
+  if (hit) throw fieldError('body.startTime', 'cannot change while a cinema uses these hours', 'any.locked');
+}
+
+/** Sales channels list modules by code (D102). */
+function moduleRules(ctx, input, { op, existing }) {
+  if (op === 'update' && input.code !== existing.Code)
+    throw fieldError('body.code', 'cannot change once created', 'any.immutable');
 }
 
 /** A list with the client's shape (D101): name, code, description, unique on both. */
@@ -520,6 +543,45 @@ const GLOBAL_MASTERS = [
       requiresGateway: flag('RequiresGateway', false),
     },
     beforeWrite: paymentModeRules,
+  }),
+  sharedList({
+    key: 'business-hours',
+    model: 'CinemaBusinessHours',
+    plural: 'CinemaBusinessHoursList',
+    defaultSort: 'startTime',
+    fields: {
+      startTime: {
+        column: 'BusinessDayStartTime',
+        schema: Joi.string().pattern(/^([01][0-9]|2[0-3]):00$/, 'a whole hour, HH:00'),
+        required: true,
+        sort: true,
+        type: 'time',
+      },
+      defaultIntervalMinutes: {
+        column: 'DefaultIntervalMinutes',
+        schema: Joi.number().integer().min(1).max(1440),
+        default: 15,
+      },
+    },
+    lockedChecks: businessHoursLocks,
+  }),
+  sharedList({
+    key: 'modules',
+    model: 'Module',
+    plural: 'Modules',
+    codeLength: 30,
+    defaultSort: 'displayOrder',
+    fields: {
+      displayOrder: {
+        column: 'DisplayOrder',
+        schema: Joi.number().integer().min(1).max(32767),
+        required: true,
+        sort: true,
+      },
+      isSalesModule: { ...flag('IsSalesModule', false), filter: true },
+    },
+    unique: { UQ_Module_DisplayOrder: 'displayOrder' },
+    beforeWrite: moduleRules,
   }),
   defineMaster({
     key: 'projection-types',
