@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Runs the CI gates (.github/workflows/ci.yml) locally before you push: `make pipe`.
+# Runs the CI gates (.github/workflows/ci.yml) locally before you push: `npm run pipe`.
 # Every gate runs even if an earlier one fails; a summary follows, and the exit code is
-# non-zero if any gate failed. Skip gates by name: SKIP=secrets,sast,integration make pipe
+# non-zero if any gate failed. Skip gates by name with the SKIP variable (secrets,sast,integration):
+#   PowerShell: $env:SKIP='sast'; npm run pipe      Git Bash: SKIP=sast npm run pipe
+# On Windows it runs in Git Bash (scripts/bash.js).
 #
 # Differences from CI:
 # - The base is origin/master (fetched first) and the head is your current HEAD.
 # - access checks the commit emails only (the GitHub actor and PR author exist only in CI).
-# - secrets and sast need Docker. They scan the commits and the committed files only (a clean
+# - secrets and sast need gitleaks and semgrep, installed (on the PATH or in .tools/bin) or through
+#   Docker. With neither, the gate shows "CI only": the pull request still runs it. They scan the commits and the committed files only (a clean
 #   export of HEAD), never local files such as .env.integration.
 # - .env.integration is read as plain KEY=VALUE lines, never run as shell code (A96).
 # - integration creates a fresh throwaway database (<DB_NAME>_pipe) when .env.integration has
@@ -51,7 +54,13 @@ load_env_file() {
     export "$key=$val"
   done <"$1"
 }
-need_docker() { command -v docker >/dev/null || { echo "Docker is not available (or SKIP=$1)."; return 1; }; }
+PATH="$PATH:$PWD/.tools/bin"
+CI_ONLY=75 # a gate that can't run here because its scanner is missing (no scanner exits with 75)
+have() { command -v "$1" >/dev/null 2>&1; }
+# Docker from Git Bash: paths inside the container (/src) stay as written, ours become C:/...
+docker_run() { MSYS_NO_PATHCONV=1 docker run --rm "$@"; }
+host_path() { if have cygpath; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+no_scanner() { echo "$1 is not installed and there is no Docker: only CI runs this gate."; return "$CI_ONLY"; }
 
 access() { ALLOWED_ACTORS=local ACTOR=local bash .github/scripts/access-check.sh "$(git merge-base "$BASE" HEAD)" HEAD; }
 hygiene() { bash .github/scripts/hygiene.sh "$(git merge-base "$BASE" HEAD)" HEAD "$BRANCH"; }
@@ -60,23 +69,32 @@ rebase() { bash .github/scripts/rebase-check.sh "$BASE" HEAD; }
 docs() { PR_LABELS='[]' bash .github/scripts/docs-check.sh "$BASE" HEAD && bash .github/scripts/migrations-check.sh "$BASE" HEAD; }
 lint() { npm run --silent lint; }
 secrets() {
-  need_docker secrets && export_head || return 1
+  have gitleaks || have docker || { no_scanner gitleaks; return; }
+  export_head || return 1
   local img=ghcr.io/gitleaks/gitleaks:v8.30.1
   echo "Commits $BASE..HEAD"
+  if have gitleaks; then
+    gitleaks git . --log-opts="$BASE..HEAD" --redact --verbose --no-banner --exit-code 1 || return 1
+    echo "Committed files"
+    gitleaks dir "$EXPORT" --redact --verbose --no-banner --exit-code 1
+    return
+  fi
   # Same mode as CI (git history, read-only mount): gitleaks reads the commits, not the work tree.
-  docker run --rm -v "$PWD:/repo:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+  docker_run -v "$(host_path "$PWD"):/repo:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
     "$img" git /repo --log-opts="$BASE..HEAD" --redact --verbose --no-banner --exit-code 1 || return 1
   echo "Committed files"
-  docker run --rm -v "$EXPORT:/repo:ro" "$img" dir /repo --redact --verbose --no-banner --exit-code 1
+  docker_run -v "$(host_path "$EXPORT"):/repo:ro" "$img" dir /repo --redact --verbose --no-banner --exit-code 1
 }
 deps() { npm audit --audit-level=high; }
 sast() {
-  need_docker sast && export_head || return 1
-  docker run --rm -v "$EXPORT:/src:ro" -w /src semgrep/semgrep:1.188.0 \
-    semgrep scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
+  have semgrep || have docker || { no_scanner semgrep; return; }
+  export_head || return 1
+  local run=(semgrep)
+  have semgrep || run=(docker_run -v "$(host_path "$EXPORT"):/src:ro" -w /src semgrep/semgrep:1.188.0 semgrep)
+  (cd "$EXPORT" && "${run[@]}" scan --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
     --severity ERROR --severity WARNING --error --metrics off \
     --exclude-rule ajinabraham.njsscan.dos.regex_dos.regex_dos \
-    --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**'
+    --exclude 'tests' --exclude '*.test.*' --exclude 'docs' --exclude 'openapi' --exclude '**/generated/**')
 }
 tenancy() { node .github/scripts/tenancy-check.js .; }
 unit() { node .github/scripts/coverage.js && npm test -w apps/web --if-present; }
@@ -127,7 +145,9 @@ gate() { # gate <name> <function>
   NAMES+=("$1")
   if [[ ",${SKIP:-}," == *",$1,"* ]]; then RESULTS+=(SKIP); return; fi
   printf '\n\033[1m▶ %s\033[0m\n' "$1"
-  if "$2"; then RESULTS+=(PASS); else RESULTS+=(FAIL); fi
+  local rc=0
+  "$2" || rc=$?
+  case "$rc" in 0) RESULTS+=(PASS) ;; "$CI_ONLY") RESULTS+=("CI only") ;; *) RESULTS+=(FAIL) ;; esac
 }
 
 gate access access

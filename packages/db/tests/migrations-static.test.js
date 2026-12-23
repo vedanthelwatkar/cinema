@@ -85,7 +85,7 @@ describe('migrations: conventions', () => {
 
   // A4.2: a migration added on a branch must sort after every migration already on master.
   // Otherwise a fresh database runs it earlier than an upgraded one does, and the two schemas
-  // can differ. Needs origin/master (make pipe and the CI unit job fetch it): CI fails without it.
+  // can differ. Needs origin/master (npm run pipe and the CI unit job fetch it): CI fails without it.
   const onMaster = (() => {
     try {
       const out = execFileSync(

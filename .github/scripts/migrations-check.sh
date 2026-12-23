@@ -4,7 +4,7 @@
 # schema between machines. Fix forward with a new migration instead.
 # The same for migrationHelpers.js (N11): every old migration calls it, so editing it changes what a
 # new database gets. A change that leaves them alone (a new helper, a comment) needs the PR label
-# "migration-helpers", which CI passes as MIGRATION_HELPERS_OK=true (set it yourself for make pipe).
+# "migration-helpers", which CI passes as MIGRATION_HELPERS_OK=true (set it yourself for npm run pipe).
 # Usage: migrations-check.sh <base> <head>   (compares the merge base of the two with <head>)
 set -euo pipefail
 BASE="$1" HEAD="$2"

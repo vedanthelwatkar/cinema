@@ -1,0 +1,3 @@
+# Same bytes on every machine: LF in the work tree on Windows too, whatever core.autocrlf says.
+# The shell hooks and scripts don't run with CRLF, and prettier checks for LF.
+* text=auto eol=lf

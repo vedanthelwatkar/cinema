@@ -15,17 +15,21 @@ reporting, partner) on one Microsoft SQL Server database.
 ## Getting started
 ```bash
 npm install
-cp services/booking/.env.example services/booking/.env   # repeat per service; loaded by the dev scripts
+# copy .env.example to .env in packages/db and in each service, then fill it in (loaded by the dev scripts)
 npm run keys:generate      # dev RS256 key pairs (staff, customer) into ./.keys (gitignored)
 npm run db:migrate
 npm run db:seed
-make dev                   # all five API services; Ctrl-C stops them all
-make web                   # customer app  :5173 (separate terminal)
-make admin                 # admin app     :5174 (separate terminal)
+npm run dev                # all five API services; Ctrl-C stops them all
+npm run dev:web            # customer app  :5173 (separate terminal)
+npm run dev:admin          # admin app     :5174 (separate terminal)
 ```
 
-Before pushing, run every CI gate locally with `make pipe` (summary at the end). `make test`,
-`make itest` and `make lint` run single steps; `make help` lists them all.
+Before pushing, run every CI gate locally with `npm run pipe` (summary at the end). To skip some,
+set `SKIP` first: `$env:SKIP='secrets,sast'` in PowerShell. Without gitleaks and semgrep installed, those two
+gates show "CI only" and run on the pull request.
+Development and the client's server are both Windows (D98). You need Node 22 or later, Git for Windows (its
+Git Bash runs the `.sh` scripts and hooks) and SQL Server; Docker and WSL aren't used. Database setup:
+[docs/database.md](docs/database.md) → SQL Server on Windows.
 For the integration gate to use a fresh throwaway database (as CI does), set `DB_ADMIN_USER` and
 `DB_ADMIN_PASSWORD` in `.env.integration` (see `.env.integration.example`). The integration suite
 runs only on a database whose name has `test`, `pipe` or `scratch` as a `_`-separated part, and the throwaway database
@@ -42,7 +46,7 @@ See [docs/architecture.md](docs/architecture.md) for ports, env vars and jobs.
 ```bash
 npm test                   # unit tests, every workspace (no database)
 npm run test:integration   # real SQL Server; reads .env.integration (see .env.integration.example)
-TEST_LOG=1 LOG_LEVEL=debug npm run test:integration   # also print service logs (the error behind a 500)
+$env:TEST_LOG=1; $env:LOG_LEVEL='debug'; npm run test:integration   # PowerShell: also print service logs (the error behind a 500)
 ```
 Integration tests need a SQL Server 2019+ database with the three logins from
 `packages/db/scripts/create-logins.sql`; the run applies migrations first (as the migrator login).

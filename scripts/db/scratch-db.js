@@ -1,5 +1,5 @@
 'use strict';
-// Creates or drops a throwaway database for `make pipe` (collation Latin1_General_100_CI_AS, the one
+// Creates or drops a throwaway database for `npm run pipe` (collation Latin1_General_100_CI_AS, the one
 // we recommend: docs/database.md, A4.3), so the migration and schema-drift checks run
 // on a fresh database exactly as CI does (a long-lived test database can hold leftovers).
 //   node scripts/db/scratch-db.js create <name>   CREATE DATABASE + packages/db/scripts/create-logins.sql

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by the local gate runner (`make pipe`). Sets the values that CI reads from repository
+# Sourced by the local gate runner (`npm run pipe`). Sets the values that CI reads from repository
 # variables, so the hygiene and file checks run locally with the same word lists. The tooling
 # words and paths live here because only CLAUDE.md and .claude/ may contain them; the other
 # organisations' names come from the local-only rule file, as in the hooks.

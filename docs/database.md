@@ -45,6 +45,27 @@ predicate checks them):
 Migrations run with a separate DDL-capable login (`cbp_migrator`), never at app boot. Its data
 pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHelpers).
 
+## SQL Server on Windows (development and production, D98)
+
+One-time setup per machine, as a Windows administrator. Any edition works from 2019 on; development uses
+the free Developer edition.
+
+1. **Port:** SQL Server Configuration Manager → Protocols → TCP/IP: enabled, and under IP Addresses → IPAll
+   a fixed TCP port (1433). A named instance (`SQLEXPRESS`) gets a random port until you set one; the
+   services connect by host and port, not by instance name.
+2. **Logins:** server properties → Security → "SQL Server and Windows Authentication mode". The platform's
+   logins are SQL logins.
+3. **Startup parameter** `-T11042` (above). Restart the SQL Server service after steps 1–3.
+4. **Database**, in SSMS: `CREATE DATABASE [cbp] COLLATE Latin1_General_100_CI_AS;` For the integration
+   tests also create `cbp_test` the same way.
+5. **Logins script:** open `packages/db/scripts/create-logins.sql`, turn on Query → SQLCMD Mode, fill in the
+   passwords (don't save them in the file), run it, then again with `DbName` set to `cbp_test`.
+6. Fill in `packages/db/.env` and each service's `.env` (`DB_HOST=localhost`), close the SSMS query windows,
+   then `npm run db:migrate` and `npm run db:seed`. The integration tests read `.env.integration`.
+
+A development instance has a self-signed certificate: set `DB_TRUST_SERVER_CERTIFICATE=true` there, never in
+production.
+
 ## Naming
 
 | Thing | Convention | Example |
@@ -297,7 +318,7 @@ files with it. CI fails if they drift from the migrations.
   strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
   (`Code`, `Pan`, `Gstin`, `FilePath`) into scans. Enforced (A4.3): services check the
   collation at boot (`assertDatabase`, which also checks the logins); a `SQL_*` collation stops a production start and is a
-  warning elsewhere. `make pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
+  warning elsewhere. `npm run pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
   lookups also `CAST` their string parameters to the column type (one character wider for
   VARCHAR, so an over-long value finds nothing instead of a truncated match): idempotency keys,
   token hashes, `TenantDomain.Host`.
@@ -306,11 +327,11 @@ files with it. CI fails if they drift from the migrations.
 - **Re-runnable:** guard each DDL with an existence check (`sys.tables`,
   `sys.columns`, `sys.indexes`, `sys.check_constraints`).
 - **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
-  origin/master (static test, A4.2). CI (docs job) and `make pipe` (docs gate) fail when a
+  origin/master (static test, A4.2). CI (docs job) and `npm run pipe` (docs gate) fail when a
   migration on master is changed, renamed or deleted (`.github/scripts/migrations-check.sh`, F12).
   They also fail when `packages/db/src/migrationHelpers.js` changes, because that changes what every
   old migration builds on a new database (D96). Add a new helper instead; if the change is meant and
-  safe, put the label `migration-helpers` on the PR (locally `MIGRATION_HELPERS_OK=true make pipe`).
+  safe, put the label `migration-helpers` on the PR (locally `MIGRATION_HELPERS_OK=true`, then `npm run pipe`).
 - **Collation:** every database is created `COLLATE Latin1_General_100_CI_AS` (CI, scratch-db.js)
   and a production boot refuses a `SQL_*` collation (`assertCollation`; elsewhere a warning).
 - **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from
@@ -332,7 +353,7 @@ files with it. CI fails if they drift from the migrations.
   (`addTenantRls`). Changes to the predicate function itself go in their own migration.
 - Add new required columns as NULL → backfill → NOT NULL across steps.
 
-CI and `make pipe` also restore `db/backup/schema.sql` into an empty scratch database
+CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch database
 (`scripts/db/scratch-db.js check-restore <name>`), so the backup is known to run (D87).
 
 ### Audit migrations that need a maintenance window

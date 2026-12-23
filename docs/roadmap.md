@@ -126,7 +126,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Orphaned-upload cleanup job (D33)
 - [ ] Security pass: reviewer agents, `npm audit`, cross-tenant test sweep, headers, CORS, rate limits
 - [ ] OpenAPI complete for all services; partner signing examples
-- [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, proxy configs (IIS + nginx), process manager, backups note
+- [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, IIS + ARR config, Windows services, folder permissions, backups note
 - [ ] Seed/demo data script for client testing
 - [ ] Handover; client testing begins; bug-fix loop
 - [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12; EXECUTE narrowed, `cbp_system`, append-only triggers done in PR-3); check query plans for the R18 casts on the client's server; fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21). Done in the audit PRs: R16 (TenantKey FKs), R18 casts + collation check, R19, the movie reactivation lock order (A4.19) and `withDeadlockRetry` (A34)
