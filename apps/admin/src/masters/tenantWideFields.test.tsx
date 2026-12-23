@@ -61,7 +61,7 @@ test('the cinema form marks exactly the fields the server guards', () => {
     .map((f) => f.name)
     .sort();
   // services/backoffice/src/masters/cinemaMasters.js TENANT_WIDE_FIELDS
-  expect(marked).toEqual(['businessDayStartHour', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
+  expect(marked).toEqual(['businessHoursId', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
 });
 
 test('companies are read-only to restricted staff; brands are not', () => {

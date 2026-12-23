@@ -80,6 +80,12 @@ const yesNo = (name: string, label: string): FieldDef => ({
   defaultValue: false,
 });
 
+/** The server takes whole hours only: shows are dated by the hour the day starts. */
+const WHOLE_HOURS = Array.from({ length: 24 }, (_, h) => {
+  const value = `${String(h).padStart(2, '0')}:00`;
+  return { value, label: value };
+});
+
 export const SHARED_LISTS: MasterResource[] = [
   {
     key: 'countries',
@@ -411,6 +417,66 @@ export const SHARED_LISTS: MasterResource[] = [
         yesNo('allowOffline', 'Allowed offline'),
         yesNo('requiresReferenceNumber', 'Needs a reference number'),
         yesNo('requiresGateway', 'Needs a payment gateway'),
+      ],
+    },
+  ),
+  named(
+    'business-hours',
+    'Business hours',
+    'Business hours',
+    crud({
+      list: api.platformListCinemaBusinessHoursList,
+      get: api.platformGetCinemaBusinessHours,
+      create: api.platformCreateCinemaBusinessHours,
+      update: api.platformUpdateCinemaBusinessHours,
+      activate: api.platformActivateCinemaBusinessHours,
+      deactivate: api.platformDeactivateCinemaBusinessHours,
+    }),
+    {
+      columns: [
+        { key: 'startTime', title: 'Day starts at' },
+        { key: 'defaultIntervalMinutes', title: 'Interval (minutes)' },
+      ],
+      fields: [
+        {
+          name: 'startTime',
+          label: 'Business day starts at',
+          kind: 'select',
+          options: WHOLE_HOURS,
+          required: true,
+          help: 'Cannot change while a cinema uses these hours',
+        },
+        {
+          name: 'defaultIntervalMinutes',
+          label: 'Default interval (minutes)',
+          kind: 'number',
+          min: 1,
+          max: 1440,
+          defaultValue: 15,
+        },
+      ],
+    },
+  ),
+  named(
+    'modules',
+    'Modules',
+    'Module',
+    crud({
+      list: api.platformListModules,
+      get: api.platformGetModule,
+      create: api.platformCreateModule,
+      update: api.platformUpdateModule,
+      activate: api.platformActivateModule,
+      deactivate: api.platformDeactivateModule,
+    }),
+    {
+      columns: [
+        { key: 'displayOrder', title: 'Order' },
+        { key: 'isSalesModule', title: 'Sales', bool: true },
+      ],
+      fields: [
+        { name: 'displayOrder', label: 'Order', kind: 'number', min: 1, required: true },
+        yesNo('isSalesModule', 'Sales channels can sell it'),
       ],
     },
   ),

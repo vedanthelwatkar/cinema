@@ -53,7 +53,8 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
 }
 
 function RefCell({ source, value }: { source: RefSource; value: unknown }) {
-  return <>{useRefLabel(source)(value)}</>;
+  const label = useRefLabel(source);
+  return <>{Array.isArray(value) ? value.map(label).join(', ') : label(value)}</>;
 }
 
 function FilterSelect({
@@ -273,12 +274,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
           />
         )}
         {editing !== null && editing !== 'new' && resource.isSystemRow?.(editing) && (
-          <Alert
-            type="info"
-            showIcon
-            title="System row: only the description can change."
-            style={{ marginBottom: 16 }}
-          />
+          <Alert type="info" showIcon title={resource.systemRowNote} style={{ marginBottom: 16 }} />
         )}
         <GuardedForm form={form} unsaved={unsaved} disabled={saving || !canSave} onUploading={setUploading}>
           <FieldsGrid groups={resource.groups} />

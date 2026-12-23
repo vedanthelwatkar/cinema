@@ -15,6 +15,7 @@ const GLOBAL = [
   'FilmIndustry',
   'Genre',
   'Language',
+  'Master.CinemaBusinessHours',
   'Master.CinemaGrade',
   'Master.CinemaTerritory',
   'Master.CinemaTier',
@@ -23,12 +24,14 @@ const GLOBAL = [
   'Master.Currency',
   'Master.FilmTerritory',
   'Master.PaymentMode',
+  'Master.SalesChannelCategory',
   'Master.State',
   'Master.TimeZone',
   'MovieFormat',
   'PaymentGateway',
   'ProjectionType',
   'SoundFormat',
+  'System.Module',
   'UnitOfMeasure',
 ];
 /** Only where sequelize-cli ran (CI, npm run pipe): its own bookkeeping. */

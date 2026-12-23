@@ -84,6 +84,13 @@ Shared with every company since D101, so edited by platform admins like Country 
 territory (`regionId`). A grade has its own place in the order (`displayOrder`); a payment mode must be
 allowed online or offline.
 
+Also shared (D102):
+- `business-hours`: when the business day starts, a whole hour (`startTime` `HH:00`), and a default interval in
+  minutes (kept for the client; nothing uses it yet). The start can't change while any company's cinema uses the
+  row (400 `any.locked`): add another row and pick it on the cinema.
+- `modules`: what a sales channel can sell (`isSalesModule`), today `TICKETING` and `FNB`. The code can't change
+  (400 `any.immutable`), because channels list modules by code.
+
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:
@@ -92,10 +99,14 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
   `rowVersion` is a fingerprint of the mapping, so a save from an older one is 409 `STALE_WRITE`.
 - `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
   code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
-  SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
+  SYSTEM_ROW`). Only the description and the modules are editable. `isSystem` is never accepted from clients.
   System codes are reserved: no other channel may be created with one or re-coded to one
   (400 `any.reserved`). An ordinary channel that already holds a code a later release reserves
   stays editable as long as it keeps that code.
+  `allowedModules` (D102) lists codes of active sales modules (400 `ref.invalid` otherwise; one retired later may
+  stay); it is required, so a save can't empty it by accident. The booking engine does not check it yet.
+- `cinema-types`, `sales-channels`: codes take capital letters, digits and `_` only (the client's rule, D102). A new
+  company starts with the client's five cinema types.
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`;
   `showOnline` (offered on online channels; POS sees every category); `iconSha256` read-only.
   Seat icon (scope v2, D80): `PUT /:id/icon` (multipart `file`, JPEG/PNG/WebP ≤ 1 MB, re-encoded
@@ -180,18 +191,20 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   (unique when set), name (unique per tenant), display name, type, tier, area, region,
   territory, state + city (required; the city must belong to the state), address, pincode,
   latitude/longitude, time zone (required, from the TimeZone master), currency,
-  business-day start hour (0–23; omitted → the tenant's `BUSINESS_DAY_START_HOUR` setting
-  on create, unchanged on update), GSTIN override, FSSAI number/expiry, phones, email,
+  business hours (below), GSTIN override, FSSAI number/expiry, phones, email,
   website, remarks, show broken seats to customers (`showBrokenSeatsOnline`, default off, D83).
 - Company, brand, type, tier, area, region and territory must be active rows of the same
   tenant (400 on the field); the brand must belong to the chosen company.
 - GSTIN override: valid check digit, first two digits = the cinema state's GST code, and
   the PAN part = the operating company's PAN.
+- Business hours (D102): `businessHoursId` picks a shared row; `businessDayStartHour` is read-only and is that row's
+  hour, copied to the cinema. Left out on a new cinema: the active row that starts at the company's default hour
+  (`BUSINESS_DAY_START_HOUR`), or 400 asking to choose when there is none.
 - Cinema scope (D38): list/get/update/activate/deactivate and operating hours apply
   `cinemaScope(ctx)`; a cinema outside the user's scope is 404. Only tenant-wide users
   create cinemas (403 otherwise). F10 (D89): only tenant-wide users change a cinema's
-  **company, GSTIN override, state, time zone and business-day start** (403 naming the fields;
-  resending the same values is fine, and a `null` day start keeps the current hour). They decide
+  **company, GSTIN override, state, time zone and business hours** (403 naming the fields;
+  resending the same values is fine, and `null` business hours keep the current ones). They decide
   tax and the business day of every show and booking there. The admin shows them read-only to
   cinema-restricted staff (`GET /auth/me` → `tenantWide: false`). Once shows exist, time zone and
   day start are also locked while the cinema has future shows (Week 4, roadmap "Show-dependent

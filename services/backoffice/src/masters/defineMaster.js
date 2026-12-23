@@ -10,6 +10,9 @@ const f = require('./fields');
 const BASE_COLUMNS = ['Id', 'IsActive', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
 const BASE_SORT = { id: 'Id', updatedAt: 'UpdatedAtUtc' };
 
+/** A TIME column as HH:MM (the driver returns a Date on 1970-01-01 UTC, or text). */
+const timeText = (v) => (v instanceof Date ? v.toISOString().slice(11) : String(v)).slice(0, 5);
+
 function presence(field) {
   if (field.required) return field.schema.required();
   // N6: a cleared input arrives as null; both mean "use the default". A switch can't be cleared, so null
@@ -92,6 +95,8 @@ function defineMaster(config) {
   function fromDb(fld, v) {
     if (v === null || v === undefined) return null;
     if (fld.type === 'decimal') return Number(v);
+    if (fld.type === 'json') return JSON.parse(v);
+    if (fld.type === 'time') return timeText(v);
     if (fld.type === 'date')
       return typeof v === 'string' ? v.slice(0, 10) : new Date(v).toISOString().slice(0, 10);
     if (typeof v === 'boolean' || fld.type === 'boolean') return Boolean(v);
@@ -112,9 +117,13 @@ function defineMaster(config) {
 
   /** Validated body (field names) → column values for writable fields. */
   function toColumns(input) {
-    return Object.fromEntries(
-      writable.filter(([k]) => input[k] !== undefined).map(([k, fld]) => [fld.column, input[k]]),
-    );
+    const out = {};
+    for (const [k, fld] of writable) {
+      if (input[k] === undefined) continue;
+      out[fld.column] = fld.type === 'json' ? JSON.stringify(input[k]) : input[k];
+      if (fld.derive) Object.assign(out, fld.derive(input[k], input));
+    }
+    return out;
   }
 
   return Object.freeze({
@@ -134,4 +143,4 @@ function defineMaster(config) {
   });
 }
 
-module.exports = { defineMaster, BASE_COLUMNS };
+module.exports = { defineMaster, timeText, BASE_COLUMNS };

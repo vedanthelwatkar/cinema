@@ -19,6 +19,7 @@ jest.mock('@cbp/db', () => {
     City: {},
     State: {},
     FilmTerritory: {},
+    Module: {},
     FilmTerritoryState: { UQ_FilmTerritoryState: ['TenantId', 'FilmTerritoryId', 'StateId'] },
   });
 });
@@ -34,7 +35,7 @@ const SAMPLE = {
   areas: { cityId: 1, pincode: '400053' },
   territories: { stateId: 1 },
   'seat-categories': { colorHex: '#e10600', sortOrder: 2 },
-  'sales-channels': { channelType: 'OFFLINE' },
+  'sales-channels': { channelType: 'OFFLINE', allowedModules: [] },
 };
 const body = (key, n = 1) => ({ name: `${key} ${n}`, code: `C${n}`, ...(SAMPLE[key] || {}) });
 
@@ -46,6 +47,12 @@ beforeEach(() => {
     { Id: 1, IsActive: true },
     { Id: 2, IsActive: true },
     { Id: 3, IsActive: false },
+  );
+  db.__models.Module.rows.push(
+    { Id: 1, Code: 'FNB', IsSalesModule: true, IsActive: true },
+    { Id: 2, Code: 'TICKETING', IsSalesModule: true, IsActive: true },
+    { Id: 3, Code: 'PAYROLL', IsSalesModule: false, IsActive: true },
+    { Id: 4, Code: 'PARKING', IsSalesModule: true, IsActive: false },
   );
   audit.mockClear();
   app = makeApp();
@@ -182,6 +189,7 @@ describe('master-specific rules', () => {
         Name: 'Website',
         ChannelType: 'ONLINE',
         IsSystem: true,
+        AllowedModules: '["TICKETING","PARKING"]',
         IsActive: true,
         Description: null,
         RowVersion: Buffer.from([0, 0, 0, 0, 0, 0, 9, 0]),
@@ -192,7 +200,10 @@ describe('master-specific rules', () => {
     });
 
     test('system channel codes are reserved for new channels', async () => {
-      const res = await as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), code: 'POS' });
+      const res = await as(ADMIN_A, request(app).post(BASE)).send({
+        ...body('sales-channels'),
+        code: 'BOXOFFICEPOS',
+      });
       expect(res.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.reserved' });
     });
 
@@ -202,7 +213,7 @@ describe('master-specific rules', () => {
       ).body;
       const res = await as(ADMIN_A, request(app).put(`${BASE}/${own.id}`)).send({
         ...body('sales-channels'),
-        code: 'POS',
+        code: 'BOXOFFICEPOS',
         rowVersion: own.rowVersion,
       });
       expect(res.status).toBe(400);
@@ -213,10 +224,11 @@ describe('master-specific rules', () => {
       db.__models.SalesChannel.rows.push({
         Id: 901,
         TenantId: 10,
-        Code: 'POS',
+        Code: 'BOXOFFICEPOS',
         Name: 'Old POS',
         ChannelType: 'COUNTER',
         IsSystem: false,
+        AllowedModules: '[]',
         IsActive: true,
         Description: null,
         RowVersion: Buffer.from([0, 0, 0, 0, 0, 0, 9, 1]),
@@ -226,11 +238,47 @@ describe('master-specific rules', () => {
       const row = (await as(ADMIN_A, request(app).get(`${BASE}/901`))).body;
       const res = await as(ADMIN_A, request(app).put(`${BASE}/901`)).send({
         ...body('sales-channels'),
-        code: 'POS',
+        code: 'BOXOFFICEPOS',
         name: 'Counter POS',
         rowVersion: row.rowVersion,
       });
       expect(res.status).toBe(200);
+    });
+
+    test('D102: a channel sells active sales modules, stored by code; the type sets the client’s category', async () => {
+      const add = (extra) =>
+        as(ADMIN_A, request(app).post(BASE)).send({ ...body('sales-channels'), ...extra });
+      const made = await add({ channelType: 'ONLINE', allowedModules: ['FNB', 'TICKETING'] });
+      expect(made.body.allowedModules).toEqual(['FNB', 'TICKETING']);
+      expect(db.__models.SalesChannel.rows.at(-1)).toMatchObject({
+        AllowedModules: '["FNB","TICKETING"]',
+        SalesChannelCategoryId: 2,
+      });
+      for (const code of ['PAYROLL', 'PARKING', 'NOPE']) {
+        const bad = await add({ code: 'C2', name: 'Two', allowedModules: ['FNB', code] });
+        expect(bad.status).toBe(400);
+        expect(bad.body.error.details).toEqual([
+          { path: 'body.allowedModules.1', message: 'is not an active sales module', type: 'ref.invalid' },
+        ]);
+      }
+      expect((await add({ code: 'C2', name: 'Two', allowedModules: ['FNB', 'FNB'] })).status).toBe(400);
+      expect((await add({ code: 'C-2', name: 'Two' })).status).toBe(400);
+      expect((await add({ code: 'C2', name: 'Two' })).body.allowedModules).toEqual([]);
+      for (const allowedModules of [undefined, null]) {
+        const none = await add({ code: 'C3', name: 'Three', allowedModules });
+        expect(none.body.error.details[0].path).toBe('body.allowedModules');
+      }
+    });
+
+    test('D102: a system channel’s modules may change; a module retired since may stay', async () => {
+      const res = await as(ADMIN_A, request(app).put(`${BASE}/900`)).send({
+        name: 'Website',
+        code: 'WEB',
+        channelType: 'ONLINE',
+        allowedModules: ['PARKING', 'FNB'],
+        rowVersion: sys.rowVersion,
+      });
+      expect([res.status, res.body.allowedModules]).toEqual([200, ['PARKING', 'FNB']]);
     });
 
     test('a client cannot create a system channel (isSystem is read-only)', async () => {
@@ -247,6 +295,7 @@ describe('master-specific rules', () => {
           name: 'Website',
           code: 'WEB',
           channelType: 'ONLINE',
+          allowedModules: sys.allowedModules,
           rowVersion: sys.rowVersion,
           ...patch,
         });

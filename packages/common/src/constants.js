@@ -51,16 +51,47 @@ const REFRESH_REVOKED_REASONS = Object.freeze({
   ADMIN: 'ADMIN',
 });
 
-// SalesChannel.ChannelType.
+// SalesChannel.ChannelType, and the client's row for each in Master.SalesChannelCategory (D102). The migration
+// inserts the two rows with these ids; a foreign key over both columns refuses any other pair.
 const CHANNEL_TYPES = Object.freeze({ ONLINE: 'ONLINE', OFFLINE: 'OFFLINE' });
+const CHANNEL_CATEGORY_IDS = Object.freeze({ OFFLINE: 1, ONLINE: 2 });
+// System.Module codes a sales channel may sell (SalesChannel.AllowedModules).
+const SALES_MODULES = Object.freeze({ TICKETING: 'TICKETING', FNB: 'FNB' });
+const SELLS_ALL = Object.freeze([SALES_MODULES.TICKETING, SALES_MODULES.FNB]);
 
 // Seeded for every tenant at creation with IsSystem = 1: can't be renamed or deactivated.
 const SYSTEM_SALES_CHANNELS = Object.freeze([
-  Object.freeze({ code: 'WEB', name: 'Website', channelType: 'ONLINE' }),
-  Object.freeze({ code: 'APP', name: 'Mobile App', channelType: 'ONLINE' }),
-  Object.freeze({ code: 'POS', name: 'Box Office (POS)', channelType: 'OFFLINE' }),
-  Object.freeze({ code: 'BMS', name: 'BookMyShow', channelType: 'ONLINE' }),
-  Object.freeze({ code: 'DISTRICT', name: 'District', channelType: 'ONLINE' }),
+  Object.freeze({ code: 'WEB', name: 'Website', channelType: 'ONLINE', modules: SELLS_ALL }),
+  Object.freeze({ code: 'APP', name: 'Mobile App', channelType: 'ONLINE', modules: SELLS_ALL }),
+  Object.freeze({
+    code: 'BOXOFFICEPOS',
+    name: 'BoxOfficePOS',
+    channelType: 'OFFLINE',
+    modules: [SALES_MODULES.TICKETING],
+  }),
+  Object.freeze({ code: 'BMS', name: 'BookMyShow', channelType: 'ONLINE', modules: SELLS_ALL }),
+  Object.freeze({ code: 'DISTRICT', name: 'District', channelType: 'ONLINE', modules: SELLS_ALL }),
+]);
+
+// The client's cinema types: every new company starts with them and may change them (D102).
+const DEFAULT_CINEMA_TYPES = Object.freeze([
+  Object.freeze({
+    code: 'DOME',
+    name: 'Dome Cinema',
+    description: 'Cinema operating within a dome structure.',
+  }),
+  Object.freeze({
+    code: 'DRIVEIN',
+    name: 'Drive-In Cinema',
+    description: 'Outdoor cinema designed for viewing from vehicles.',
+  }),
+  Object.freeze({ code: 'MINI', name: 'Miniplex', description: 'Compact cinema format.' }),
+  Object.freeze({ code: 'MULTI', name: 'Multiplex', description: 'Cinema with multiple screens.' }),
+  Object.freeze({
+    code: 'SINGLE',
+    name: 'Single Screen',
+    description: 'Cinema operating with a single screen.',
+  }),
 ]);
 
 const FILM_TERRITORY_TYPES = Object.freeze({ CIRCUIT: 'CIRCUIT', NATIONAL: 'NATIONAL' });
@@ -273,6 +304,9 @@ module.exports = {
   TIME_FORMATS,
   REFRESH_REVOKED_REASONS,
   CHANNEL_TYPES,
+  CHANNEL_CATEGORY_IDS,
+  SALES_MODULES,
+  DEFAULT_CINEMA_TYPES,
   SYSTEM_SALES_CHANNELS,
   FILM_TERRITORY_TYPES,
   COMPANY_TYPES,

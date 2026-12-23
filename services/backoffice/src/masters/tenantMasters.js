@@ -2,7 +2,12 @@
 // Simple tenant masters on the generic pattern (docs/backoffice.md → Masters). Code and Name
 // are unique per tenant (D34). Mockup field lists, our naming (docs/reference/mockups).
 const Joi = require('joi');
-const { CHANNEL_TYPES, MODULES, SYSTEM_SALES_CHANNELS } = require('@cbp/common/constants');
+const {
+  CHANNEL_CATEGORY_IDS,
+  CHANNEL_TYPES,
+  MODULES,
+  SYSTEM_SALES_CHANNELS,
+} = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
@@ -14,8 +19,23 @@ const nameField = (max = 100) => ({
   search: true,
   sort: true,
 });
-const codeField = () => ({ column: 'Code', schema: f.code(20), required: true, search: true, sort: true });
-const description = () => ({ column: 'Description', schema: f.text(300) });
+const codeField = (schema = f.code(20)) => ({
+  column: 'Code',
+  schema,
+  required: true,
+  search: true,
+  sort: true,
+});
+/** The client's tables take capital letters, digits and _ only (D102). */
+const clientCode = (max) =>
+  codeField(
+    Joi.string()
+      .trim()
+      .uppercase()
+      .max(max)
+      .pattern(/^[A-Z0-9_]+$/, 'letters, digits and _'),
+  );
+const description = (max = 300) => ({ column: 'Description', schema: f.text(max) });
 const channelType = () => ({
   schema: Joi.string().valid(...Object.values(CHANNEL_TYPES)),
   required: true,
@@ -24,14 +44,24 @@ const channelType = () => ({
 });
 const uniques = (t) => ({ [`UQ_${t}_TenantId_Code`]: 'code', [`UQ_${t}_TenantId_Name`]: 'name' });
 
-function simple({ key, model, plural, fields = {}, defaultSort = 'name', name = nameField(), ...rest }) {
+function simple({
+  key,
+  model,
+  plural,
+  fields = {},
+  defaultSort = 'name',
+  name = nameField(),
+  code = codeField(),
+  about = description(),
+  ...rest
+}) {
   return defineMaster({
     key,
     model,
     entity: model,
     plural,
     defaultSort,
-    fields: { name, code: codeField(), ...fields, description: description() },
+    fields: { name, code, ...fields, description: about },
     unique: uniques(model),
     ...rest,
   });
@@ -39,8 +69,32 @@ function simple({ key, model, plural, fields = {}, defaultSort = 'name', name = 
 
 const SYSTEM_CODES = new Set(SYSTEM_SALES_CHANNELS.map((c) => c.code));
 
+/** A channel sells active sales modules (System.Module); one retired since may stay on a channel that has it. */
+async function checkModules(input, existing) {
+  const kept = new Set(existing ? JSON.parse(existing.AllowedModules) : []);
+  const added = input.allowedModules.filter((code) => !kept.has(code));
+  if (!added.length) return;
+  const { getModels, Op } = require('@cbp/db');
+  const found = await getModels().Module.findAll({
+    where: { Code: { [Op.in]: added }, IsActive: true, IsSalesModule: true },
+    attributes: ['Code'],
+  });
+  const ok = new Set(found.map((m) => m.Code));
+  const bad = added.filter((code) => !ok.has(code));
+  if (bad.length)
+    throw new ValidationError(
+      'Request validation failed.',
+      bad.map((code) => ({
+        path: `body.allowedModules.${input.allowedModules.indexOf(code)}`,
+        message: 'is not an active sales module',
+        type: 'ref.invalid',
+      })),
+    );
+}
+
 /** System channels (seeded per tenant) keep their name, code and type, and stay active. */
 async function salesChannelRules(ctx, input, { op, existing }) {
+  if (op === 'create' || op === 'update') await checkModules(input, existing);
   // System codes are reserved for the seeded channels (also ones added in later releases). An
   // ordinary row that already holds a code reserved later stays editable while it keeps it.
   const recoded = op === 'update' && !existing.IsSystem && input.code !== existing.Code;
@@ -97,6 +151,8 @@ const TENANT_MASTERS = [
     key: 'cinema-types',
     model: 'CinemaType',
     plural: 'CinemaTypes',
+    code: clientCode(20),
+    about: description(500),
     usedBy: [{ model: 'Cinema', column: 'CinemaTypeId', label: 'cinema' }],
   }),
   simple({
@@ -129,8 +185,29 @@ const TENANT_MASTERS = [
     key: 'sales-channels',
     model: 'SalesChannel',
     plural: 'SalesChannels',
+    name: nameField(150),
+    code: clientCode(30),
+    about: description(500),
     fields: {
-      channelType: { column: 'ChannelType', ...channelType() },
+      channelType: {
+        column: 'ChannelType',
+        ...channelType(),
+        derive: (type) => ({ SalesChannelCategoryId: CHANNEL_CATEGORY_IDS[type] }),
+      },
+      allowedModules: {
+        column: 'AllowedModules',
+        schema: Joi.array()
+          .items(
+            Joi.string()
+              .max(30)
+              .pattern(/^[A-Z0-9_]+$/, 'module code'),
+          )
+          .unique()
+          .max(20),
+        // Required, not "left out = none": a save that forgets it must not empty the channel.
+        required: true,
+        type: 'json',
+      },
       isSystem: { column: 'IsSystem', readOnly: true, default: false, type: 'boolean' },
     },
     beforeWrite: salesChannelRules,

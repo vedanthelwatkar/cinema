@@ -628,12 +628,13 @@ export interface Cinema {
      * @nullable
      */
   brandId: number | null;
+  businessDayStartHour: number;
   /**
-     * @minimum 0
-     * @maximum 23
+     * @minimum 1
+     * @maximum 2147483647
      * @nullable
      */
-  businessDayStartHour: number | null;
+  businessHoursId: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -783,6 +784,103 @@ export interface Cinema {
   website: string | null;
 }
 
+export interface CinemaBusinessHours {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  createdAtUtc: string;
+  /**
+     * @minimum 1
+     * @maximum 1440
+     * @nullable
+     */
+  defaultIntervalMinutes: number | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description: string | null;
+  id: number;
+  isActive: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  /** @pattern ^([01][0-9]|2[0-3]):00$ */
+  startTime: string;
+  updatedAtUtc: string;
+}
+
+export interface CinemaBusinessHoursInput {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  /**
+     * @minimum 1
+     * @maximum 1440
+     */
+  defaultIntervalMinutes?: number;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^([01][0-9]|2[0-3]):00$ */
+  startTime: string;
+}
+
+export interface CinemaBusinessHoursPage {
+  items: CinemaBusinessHours[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface CinemaBusinessHoursUpdate {
+  /**
+     * @maxLength 20
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  /**
+     * @minimum 1
+     * @maximum 1440
+     */
+  defaultIntervalMinutes?: number;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /** @pattern ^([01][0-9]|2[0-3]):00$ */
+  startTime: string;
+}
+
 export interface CinemaGrade {
   /**
      * @maxLength 10
@@ -905,11 +1003,11 @@ export interface CinemaInput {
      */
   brandId?: number | null;
   /**
-     * @minimum 0
-     * @maximum 23
+     * @minimum 1
+     * @maximum 2147483647
      * @nullable
      */
-  businessDayStartHour?: number | null;
+  businessHoursId?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -1266,12 +1364,12 @@ export interface CinemaTierUpdate {
 export interface CinemaType {
   /**
      * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   createdAtUtc: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
@@ -1292,11 +1390,11 @@ export interface CinemaType {
 export interface CinemaTypeInput {
   /**
      * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
@@ -1319,11 +1417,11 @@ export interface CinemaTypePage {
 export interface CinemaTypeUpdate {
   /**
      * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
@@ -1370,11 +1468,11 @@ export interface CinemaUpdate {
      */
   brandId?: number | null;
   /**
-     * @minimum 0
-     * @maximum 23
+     * @minimum 1
+     * @maximum 2147483647
      * @nullable
      */
-  businessDayStartHour?: number | null;
+  businessHoursId?: number | null;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -3535,6 +3633,100 @@ export interface Me {
   tenantWide: boolean;
 }
 
+export interface Module {
+  /**
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  createdAtUtc: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description: string | null;
+  /**
+     * @minimum 1
+     * @maximum 32767
+     */
+  displayOrder: number;
+  id: number;
+  isActive: boolean;
+  /** @nullable */
+  isSalesModule: boolean | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** send back unchanged on update (optimistic concurrency) */
+  rowVersion: string;
+  updatedAtUtc: string;
+}
+
+export interface ModuleInput {
+  /**
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 32767
+     */
+  displayOrder: number;
+  isSalesModule?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+}
+
+export interface ModulePage {
+  items: Module[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface ModuleUpdate {
+  /**
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
+     */
+  code: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  description?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 32767
+     */
+  displayOrder: number;
+  isSalesModule?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+}
+
 export type MovieFilmType = typeof MovieFilmType[keyof typeof MovieFilmType];
 
 
@@ -4415,15 +4607,21 @@ export const SalesChannelChannelType = {
 } as const;
 
 export interface SalesChannel {
+  /**
+     * @maxItems 20
+     * @items.maxLength 30
+     * @items.pattern ^[A-Z0-9_]+$
+     */
+  allowedModules: string[];
   channelType: SalesChannelChannelType;
   /**
-     * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   createdAtUtc: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
@@ -4433,7 +4631,7 @@ export interface SalesChannel {
   isSystem: boolean;
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -4451,21 +4649,27 @@ export const SalesChannelInputChannelType = {
 } as const;
 
 export interface SalesChannelInput {
+  /**
+     * @maxItems 20
+     * @items.maxLength 30
+     * @items.pattern ^[A-Z0-9_]+$
+     */
+  allowedModules: string[];
   channelType: SalesChannelInputChannelType;
   /**
-     * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -4487,21 +4691,27 @@ export const SalesChannelUpdateChannelType = {
 } as const;
 
 export interface SalesChannelUpdate {
+  /**
+     * @maxItems 20
+     * @items.maxLength 30
+     * @items.pattern ^[A-Z0-9_]+$
+     */
+  allowedModules: string[];
   channelType: SalesChannelUpdateChannelType;
   /**
-     * @maxLength 20
-     * @pattern ^[A-Z0-9][A-Z0-9_-]*$
+     * @maxLength 30
+     * @pattern ^[A-Z0-9_]+$
      */
   code: string;
   /**
-     * @maxLength 300
+     * @maxLength 500
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   description?: string | null;
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -6367,6 +6577,36 @@ export const ListBanksSort = {
   '-sortOrder': '-sortOrder',
 } as const;
 
+export type ListCinemaBusinessHoursListParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListCinemaBusinessHoursListSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListCinemaBusinessHoursListSort = typeof ListCinemaBusinessHoursListSort[keyof typeof ListCinemaBusinessHoursListSort];
+
+
+export const ListCinemaBusinessHoursListSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  name: 'name',
+  '-name': '-name',
+  code: 'code',
+  '-code': '-code',
+  startTime: 'startTime',
+  '-startTime': '-startTime',
+} as const;
+
 export type ListCensorRatingsParams = {
   /** @minimum 1 */
   page?: number;
@@ -6700,6 +6940,37 @@ export const ListLanguagesSort = {
   '-code': '-code',
   name: 'name',
   '-name': '-name',
+} as const;
+
+export type ListModulesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListModulesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+  isSalesModule?: boolean;
+};
+
+export type ListModulesSort = typeof ListModulesSort[keyof typeof ListModulesSort];
+
+
+export const ListModulesSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  name: 'name',
+  '-name': '-name',
+  code: 'code',
+  '-code': '-code',
+  displayOrder: 'displayOrder',
+  '-displayOrder': '-displayOrder',
 } as const;
 
 export type ListMovieFormatsParams = {
@@ -7634,6 +7905,36 @@ export const PlatformListBanksSort = {
   '-sortOrder': '-sortOrder',
 } as const;
 
+export type PlatformListCinemaBusinessHoursListParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListCinemaBusinessHoursListSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type PlatformListCinemaBusinessHoursListSort = typeof PlatformListCinemaBusinessHoursListSort[keyof typeof PlatformListCinemaBusinessHoursListSort];
+
+
+export const PlatformListCinemaBusinessHoursListSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  name: 'name',
+  '-name': '-name',
+  code: 'code',
+  '-code': '-code',
+  startTime: 'startTime',
+  '-startTime': '-startTime',
+} as const;
+
 export type PlatformListCensorRatingsParams = {
   /** @minimum 1 */
   page?: number;
@@ -7967,6 +8268,37 @@ export const PlatformListLanguagesSort = {
   '-code': '-code',
   name: 'name',
   '-name': '-name',
+} as const;
+
+export type PlatformListModulesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: PlatformListModulesSort;
+  /** @maxLength 100 */
+  q?: string;
+  isActive?: boolean;
+  isSalesModule?: boolean;
+};
+
+export type PlatformListModulesSort = typeof PlatformListModulesSort[keyof typeof PlatformListModulesSort];
+
+
+export const PlatformListModulesSort = {
+  id: 'id',
+  '-id': '-id',
+  updatedAt: 'updatedAt',
+  '-updatedAt': '-updatedAt',
+  name: 'name',
+  '-name': '-name',
+  code: 'code',
+  '-code': '-code',
+  displayOrder: 'displayOrder',
+  '-displayOrder': '-displayOrder',
 } as const;
 
 export type PlatformListMovieFormatsParams = {
@@ -12076,6 +12408,278 @@ export function useGetBank<TData = Awaited<ReturnType<typeof getBank>>, TError =
 
 
 
+export type listCinemaBusinessHoursListResponse200 = {
+  data: CinemaBusinessHoursPage
+  status: 200
+}
+
+export type listCinemaBusinessHoursListResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listCinemaBusinessHoursListResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listCinemaBusinessHoursListResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listCinemaBusinessHoursListResponseSuccess = (listCinemaBusinessHoursListResponse200) & {
+  headers: Headers;
+};
+export type listCinemaBusinessHoursListResponseError = (listCinemaBusinessHoursListResponse400 | listCinemaBusinessHoursListResponse401 | listCinemaBusinessHoursListResponse403) & {
+  headers: Headers;
+};
+
+export type listCinemaBusinessHoursListResponse = (listCinemaBusinessHoursListResponseSuccess | listCinemaBusinessHoursListResponseError)
+
+export const getListCinemaBusinessHoursListUrl = (params?: ListCinemaBusinessHoursListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/business-hours?${stringifiedParams}` : `/api/admin/global-masters/business-hours`
+}
+
+/**
+ * @summary List CinemaBusinessHoursList (any signed-in staff user).
+ */
+export const listCinemaBusinessHoursList = async (params?: ListCinemaBusinessHoursListParams, options?: Parameters<typeof apiFetch>[1]): Promise<listCinemaBusinessHoursListResponse> => {
+
+  return apiFetch<listCinemaBusinessHoursListResponse>(getListCinemaBusinessHoursListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCinemaBusinessHoursListQueryKey = (params?: ListCinemaBusinessHoursListParams,) => {
+    return [
+    `/api/admin/global-masters/business-hours`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListCinemaBusinessHoursListQueryOptions = <TData = Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCinemaBusinessHoursListQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>> = ({ signal }) => listCinemaBusinessHoursList(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListCinemaBusinessHoursListQueryResult = NonNullable<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>>
+export type ListCinemaBusinessHoursListQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List CinemaBusinessHoursList (any signed-in staff user). */
+export function useListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListCinemaBusinessHoursListParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCinemaBusinessHoursList>>,
+          TError,
+          Awaited<ReturnType<typeof listCinemaBusinessHoursList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (any signed-in staff user). */
+export function useListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCinemaBusinessHoursList>>,
+          TError,
+          Awaited<ReturnType<typeof listCinemaBusinessHoursList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (any signed-in staff user). */
+export function useListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (any signed-in staff user). */
+export function useListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListCinemaBusinessHoursListQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getCinemaBusinessHoursResponse200 = {
+  data: CinemaBusinessHours
+  status: 200
+}
+
+export type getCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getCinemaBusinessHoursResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getCinemaBusinessHoursResponseSuccess = (getCinemaBusinessHoursResponse200) & {
+  headers: Headers;
+};
+export type getCinemaBusinessHoursResponseError = (getCinemaBusinessHoursResponse400 | getCinemaBusinessHoursResponse401 | getCinemaBusinessHoursResponse403 | getCinemaBusinessHoursResponse404) & {
+  headers: Headers;
+};
+
+export type getCinemaBusinessHoursResponse = (getCinemaBusinessHoursResponseSuccess | getCinemaBusinessHoursResponseError)
+
+export const getGetCinemaBusinessHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/business-hours/${id}`
+}
+
+/**
+ * @summary Get one CinemaBusinessHours (any signed-in staff user).
+ */
+export const getCinemaBusinessHours = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getCinemaBusinessHoursResponse> => {
+
+  return apiFetch<getCinemaBusinessHoursResponse>(getGetCinemaBusinessHoursUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCinemaBusinessHoursQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/business-hours/${id}`
+    ] as const;
+    }
+
+
+export const getGetCinemaBusinessHoursQueryOptions = <TData = Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCinemaBusinessHoursQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCinemaBusinessHours>>> = ({ signal }) => getCinemaBusinessHours(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCinemaBusinessHoursQueryResult = NonNullable<Awaited<ReturnType<typeof getCinemaBusinessHours>>>
+export type GetCinemaBusinessHoursQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one CinemaBusinessHours (any signed-in staff user). */
+export function useGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCinemaBusinessHours>>,
+          TError,
+          Awaited<ReturnType<typeof getCinemaBusinessHours>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (any signed-in staff user). */
+export function useGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCinemaBusinessHours>>,
+          TError,
+          Awaited<ReturnType<typeof getCinemaBusinessHours>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (any signed-in staff user). */
+export function useGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (any signed-in staff user). */
+export function useGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCinemaBusinessHoursQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type listCensorRatingsResponse200 = {
   data: CensorRatingPage
   status: 200
@@ -15056,6 +15660,278 @@ export function useGetLanguage<TData = Awaited<ReturnType<typeof getLanguage>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetLanguageQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listModulesResponse200 = {
+  data: ModulePage
+  status: 200
+}
+
+export type listModulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listModulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listModulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listModulesResponseSuccess = (listModulesResponse200) & {
+  headers: Headers;
+};
+export type listModulesResponseError = (listModulesResponse400 | listModulesResponse401 | listModulesResponse403) & {
+  headers: Headers;
+};
+
+export type listModulesResponse = (listModulesResponseSuccess | listModulesResponseError)
+
+export const getListModulesUrl = (params?: ListModulesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/global-masters/modules?${stringifiedParams}` : `/api/admin/global-masters/modules`
+}
+
+/**
+ * @summary List Modules (any signed-in staff user).
+ */
+export const listModules = async (params?: ListModulesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listModulesResponse> => {
+
+  return apiFetch<listModulesResponse>(getListModulesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListModulesQueryKey = (params?: ListModulesParams,) => {
+    return [
+    `/api/admin/global-masters/modules`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListModulesQueryOptions = <TData = Awaited<ReturnType<typeof listModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: ListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListModulesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listModules>>> = ({ signal }) => listModules(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListModulesQueryResult = NonNullable<Awaited<ReturnType<typeof listModules>>>
+export type ListModulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List Modules (any signed-in staff user). */
+export function useListModules<TData = Awaited<ReturnType<typeof listModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  ListModulesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModules>>,
+          TError,
+          Awaited<ReturnType<typeof listModules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (any signed-in staff user). */
+export function useListModules<TData = Awaited<ReturnType<typeof listModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModules>>,
+          TError,
+          Awaited<ReturnType<typeof listModules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (any signed-in staff user). */
+export function useListModules<TData = Awaited<ReturnType<typeof listModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (any signed-in staff user). */
+export function useListModules<TData = Awaited<ReturnType<typeof listModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: ListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListModulesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getModuleResponse200 = {
+  data: Module
+  status: 200
+}
+
+export type getModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getModuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getModuleResponseSuccess = (getModuleResponse200) & {
+  headers: Headers;
+};
+export type getModuleResponseError = (getModuleResponse400 | getModuleResponse401 | getModuleResponse403 | getModuleResponse404) & {
+  headers: Headers;
+};
+
+export type getModuleResponse = (getModuleResponseSuccess | getModuleResponseError)
+
+export const getGetModuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/global-masters/modules/${id}`
+}
+
+/**
+ * @summary Get one Module (any signed-in staff user).
+ */
+export const getModule = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getModuleResponse> => {
+
+  return apiFetch<getModuleResponse>(getGetModuleUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleQueryKey = (id: number,) => {
+    return [
+    `/api/admin/global-masters/modules/${id}`
+    ] as const;
+    }
+
+
+export const getGetModuleQueryOptions = <TData = Awaited<ReturnType<typeof getModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModule>>> = ({ signal }) => getModule(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetModuleQueryResult = NonNullable<Awaited<ReturnType<typeof getModule>>>
+export type GetModuleQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one Module (any signed-in staff user). */
+export function useGetModule<TData = Awaited<ReturnType<typeof getModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModule>>,
+          TError,
+          Awaited<ReturnType<typeof getModule>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (any signed-in staff user). */
+export function useGetModule<TData = Awaited<ReturnType<typeof getModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModule>>,
+          TError,
+          Awaited<ReturnType<typeof getModule>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (any signed-in staff user). */
+export function useGetModule<TData = Awaited<ReturnType<typeof getModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (any signed-in staff user). */
+export function useGetModule<TData = Awaited<ReturnType<typeof getModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetModuleQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -28720,6 +29596,720 @@ export const usePlatformDeactivateBank = <TError = BadRequestResponse | Unauthen
       return useMutation(getPlatformDeactivateBankMutationOptions(options), queryClient);
     }
 
+export type platformListCinemaBusinessHoursListResponse200 = {
+  data: CinemaBusinessHoursPage
+  status: 200
+}
+
+export type platformListCinemaBusinessHoursListResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListCinemaBusinessHoursListResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListCinemaBusinessHoursListResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListCinemaBusinessHoursListResponseSuccess = (platformListCinemaBusinessHoursListResponse200) & {
+  headers: Headers;
+};
+export type platformListCinemaBusinessHoursListResponseError = (platformListCinemaBusinessHoursListResponse400 | platformListCinemaBusinessHoursListResponse401 | platformListCinemaBusinessHoursListResponse403) & {
+  headers: Headers;
+};
+
+export type platformListCinemaBusinessHoursListResponse = (platformListCinemaBusinessHoursListResponseSuccess | platformListCinemaBusinessHoursListResponseError)
+
+export const getPlatformListCinemaBusinessHoursListUrl = (params?: PlatformListCinemaBusinessHoursListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/business-hours?${stringifiedParams}` : `/api/admin/platform/masters/business-hours`
+}
+
+/**
+ * @summary List CinemaBusinessHoursList (platform admin only).
+ */
+export const platformListCinemaBusinessHoursList = async (params?: PlatformListCinemaBusinessHoursListParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListCinemaBusinessHoursListResponse> => {
+
+  return apiFetch<platformListCinemaBusinessHoursListResponse>(getPlatformListCinemaBusinessHoursListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListCinemaBusinessHoursListQueryKey = (params?: PlatformListCinemaBusinessHoursListParams,) => {
+    return [
+    `/api/admin/platform/masters/business-hours`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListCinemaBusinessHoursListQueryOptions = <TData = Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListCinemaBusinessHoursListQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>> = ({ signal }) => platformListCinemaBusinessHoursList(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListCinemaBusinessHoursListQueryResult = NonNullable<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>>
+export type PlatformListCinemaBusinessHoursListQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List CinemaBusinessHoursList (platform admin only). */
+export function usePlatformListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListCinemaBusinessHoursListParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>,
+          TError,
+          Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (platform admin only). */
+export function usePlatformListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>,
+          TError,
+          Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (platform admin only). */
+export function usePlatformListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List CinemaBusinessHoursList (platform admin only). */
+export function usePlatformListCinemaBusinessHoursList<TData = Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListCinemaBusinessHoursListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListCinemaBusinessHoursList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListCinemaBusinessHoursListQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreateCinemaBusinessHoursResponse201 = {
+  data: CinemaBusinessHours
+  status: 201
+}
+
+export type platformCreateCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreateCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreateCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreateCinemaBusinessHoursResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreateCinemaBusinessHoursResponseSuccess = (platformCreateCinemaBusinessHoursResponse201) & {
+  headers: Headers;
+};
+export type platformCreateCinemaBusinessHoursResponseError = (platformCreateCinemaBusinessHoursResponse400 | platformCreateCinemaBusinessHoursResponse401 | platformCreateCinemaBusinessHoursResponse403 | platformCreateCinemaBusinessHoursResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreateCinemaBusinessHoursResponse = (platformCreateCinemaBusinessHoursResponseSuccess | platformCreateCinemaBusinessHoursResponseError)
+
+export const getPlatformCreateCinemaBusinessHoursUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/business-hours`
+}
+
+/**
+ * @summary Create CinemaBusinessHours (platform admin only, audited).
+ */
+export const platformCreateCinemaBusinessHours = async (cinemaBusinessHoursInput: CinemaBusinessHoursInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreateCinemaBusinessHoursResponse> => {
+
+  return apiFetch<platformCreateCinemaBusinessHoursResponse>(getPlatformCreateCinemaBusinessHoursUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cinemaBusinessHoursInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreateCinemaBusinessHoursMutationKey = () => ['platformCreateCinemaBusinessHours'] as const;
+
+export const getPlatformCreateCinemaBusinessHoursMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>, TError,PlatformCreateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>, TError,PlatformCreateCinemaBusinessHoursMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreateCinemaBusinessHoursMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>, PlatformCreateCinemaBusinessHoursMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreateCinemaBusinessHours(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreateCinemaBusinessHoursMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>>
+    export type PlatformCreateCinemaBusinessHoursMutationBody = CinemaBusinessHoursInput
+    export type PlatformCreateCinemaBusinessHoursMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreateCinemaBusinessHoursMutationVariables = {data: CinemaBusinessHoursInput}
+
+    /** @summary Create CinemaBusinessHours (platform admin only, audited). */
+export const usePlatformCreateCinemaBusinessHours = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>, TError,PlatformCreateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreateCinemaBusinessHours>>,
+        TError,
+        PlatformCreateCinemaBusinessHoursMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreateCinemaBusinessHoursMutationOptions(options), queryClient);
+    }
+
+export type platformGetCinemaBusinessHoursResponse200 = {
+  data: CinemaBusinessHours
+  status: 200
+}
+
+export type platformGetCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetCinemaBusinessHoursResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetCinemaBusinessHoursResponseSuccess = (platformGetCinemaBusinessHoursResponse200) & {
+  headers: Headers;
+};
+export type platformGetCinemaBusinessHoursResponseError = (platformGetCinemaBusinessHoursResponse400 | platformGetCinemaBusinessHoursResponse401 | platformGetCinemaBusinessHoursResponse403 | platformGetCinemaBusinessHoursResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetCinemaBusinessHoursResponse = (platformGetCinemaBusinessHoursResponseSuccess | platformGetCinemaBusinessHoursResponseError)
+
+export const getPlatformGetCinemaBusinessHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/business-hours/${id}`
+}
+
+/**
+ * @summary Get one CinemaBusinessHours (platform admin only).
+ */
+export const platformGetCinemaBusinessHours = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetCinemaBusinessHoursResponse> => {
+
+  return apiFetch<platformGetCinemaBusinessHoursResponse>(getPlatformGetCinemaBusinessHoursUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetCinemaBusinessHoursQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/business-hours/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetCinemaBusinessHoursQueryOptions = <TData = Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetCinemaBusinessHoursQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>> = ({ signal }) => platformGetCinemaBusinessHours(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetCinemaBusinessHoursQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>>
+export type PlatformGetCinemaBusinessHoursQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one CinemaBusinessHours (platform admin only). */
+export function usePlatformGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (platform admin only). */
+export function usePlatformGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (platform admin only). */
+export function usePlatformGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one CinemaBusinessHours (platform admin only). */
+export function usePlatformGetCinemaBusinessHours<TData = Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetCinemaBusinessHours>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetCinemaBusinessHoursQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdateCinemaBusinessHoursResponse200 = {
+  data: CinemaBusinessHours
+  status: 200
+}
+
+export type platformUpdateCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdateCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdateCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdateCinemaBusinessHoursResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdateCinemaBusinessHoursResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdateCinemaBusinessHoursResponseSuccess = (platformUpdateCinemaBusinessHoursResponse200) & {
+  headers: Headers;
+};
+export type platformUpdateCinemaBusinessHoursResponseError = (platformUpdateCinemaBusinessHoursResponse400 | platformUpdateCinemaBusinessHoursResponse401 | platformUpdateCinemaBusinessHoursResponse403 | platformUpdateCinemaBusinessHoursResponse404 | platformUpdateCinemaBusinessHoursResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdateCinemaBusinessHoursResponse = (platformUpdateCinemaBusinessHoursResponseSuccess | platformUpdateCinemaBusinessHoursResponseError)
+
+export const getPlatformUpdateCinemaBusinessHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/business-hours/${id}`
+}
+
+/**
+ * @summary Replace CinemaBusinessHours (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdateCinemaBusinessHours = async (id: number,
+    cinemaBusinessHoursUpdate: CinemaBusinessHoursUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdateCinemaBusinessHoursResponse> => {
+
+  return apiFetch<platformUpdateCinemaBusinessHoursResponse>(getPlatformUpdateCinemaBusinessHoursUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cinemaBusinessHoursUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdateCinemaBusinessHoursMutationKey = () => ['platformUpdateCinemaBusinessHours'] as const;
+
+export const getPlatformUpdateCinemaBusinessHoursMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>, TError,PlatformUpdateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>, TError,PlatformUpdateCinemaBusinessHoursMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdateCinemaBusinessHoursMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>, PlatformUpdateCinemaBusinessHoursMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdateCinemaBusinessHours(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdateCinemaBusinessHoursMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>>
+    export type PlatformUpdateCinemaBusinessHoursMutationBody = CinemaBusinessHoursUpdate
+    export type PlatformUpdateCinemaBusinessHoursMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdateCinemaBusinessHoursMutationVariables = {id: number;data: CinemaBusinessHoursUpdate}
+
+    /** @summary Replace CinemaBusinessHours (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdateCinemaBusinessHours = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>, TError,PlatformUpdateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdateCinemaBusinessHours>>,
+        TError,
+        PlatformUpdateCinemaBusinessHoursMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdateCinemaBusinessHoursMutationOptions(options), queryClient);
+    }
+
+export type platformActivateCinemaBusinessHoursResponse200 = {
+  data: CinemaBusinessHours
+  status: 200
+}
+
+export type platformActivateCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivateCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivateCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivateCinemaBusinessHoursResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivateCinemaBusinessHoursResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivateCinemaBusinessHoursResponseSuccess = (platformActivateCinemaBusinessHoursResponse200) & {
+  headers: Headers;
+};
+export type platformActivateCinemaBusinessHoursResponseError = (platformActivateCinemaBusinessHoursResponse400 | platformActivateCinemaBusinessHoursResponse401 | platformActivateCinemaBusinessHoursResponse403 | platformActivateCinemaBusinessHoursResponse404 | platformActivateCinemaBusinessHoursResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivateCinemaBusinessHoursResponse = (platformActivateCinemaBusinessHoursResponseSuccess | platformActivateCinemaBusinessHoursResponseError)
+
+export const getPlatformActivateCinemaBusinessHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/business-hours/${id}/activate`
+}
+
+/**
+ * @summary Activate CinemaBusinessHours (platform admin only, audited).
+ */
+export const platformActivateCinemaBusinessHours = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivateCinemaBusinessHoursResponse> => {
+
+  return apiFetch<platformActivateCinemaBusinessHoursResponse>(getPlatformActivateCinemaBusinessHoursUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivateCinemaBusinessHoursMutationKey = () => ['platformActivateCinemaBusinessHours'] as const;
+
+export const getPlatformActivateCinemaBusinessHoursMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>, TError,PlatformActivateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>, TError,PlatformActivateCinemaBusinessHoursMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivateCinemaBusinessHoursMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>, PlatformActivateCinemaBusinessHoursMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivateCinemaBusinessHours(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivateCinemaBusinessHoursMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>>
+    export type PlatformActivateCinemaBusinessHoursMutationBody = RowVersionInput
+    export type PlatformActivateCinemaBusinessHoursMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivateCinemaBusinessHoursMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate CinemaBusinessHours (platform admin only, audited). */
+export const usePlatformActivateCinemaBusinessHours = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>, TError,PlatformActivateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivateCinemaBusinessHours>>,
+        TError,
+        PlatformActivateCinemaBusinessHoursMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivateCinemaBusinessHoursMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivateCinemaBusinessHoursResponse200 = {
+  data: CinemaBusinessHours
+  status: 200
+}
+
+export type platformDeactivateCinemaBusinessHoursResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivateCinemaBusinessHoursResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivateCinemaBusinessHoursResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivateCinemaBusinessHoursResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivateCinemaBusinessHoursResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivateCinemaBusinessHoursResponseSuccess = (platformDeactivateCinemaBusinessHoursResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivateCinemaBusinessHoursResponseError = (platformDeactivateCinemaBusinessHoursResponse400 | platformDeactivateCinemaBusinessHoursResponse401 | platformDeactivateCinemaBusinessHoursResponse403 | platformDeactivateCinemaBusinessHoursResponse404 | platformDeactivateCinemaBusinessHoursResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivateCinemaBusinessHoursResponse = (platformDeactivateCinemaBusinessHoursResponseSuccess | platformDeactivateCinemaBusinessHoursResponseError)
+
+export const getPlatformDeactivateCinemaBusinessHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/business-hours/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate CinemaBusinessHours (platform admin only, audited).
+ */
+export const platformDeactivateCinemaBusinessHours = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivateCinemaBusinessHoursResponse> => {
+
+  return apiFetch<platformDeactivateCinemaBusinessHoursResponse>(getPlatformDeactivateCinemaBusinessHoursUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivateCinemaBusinessHoursMutationKey = () => ['platformDeactivateCinemaBusinessHours'] as const;
+
+export const getPlatformDeactivateCinemaBusinessHoursMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>, TError,PlatformDeactivateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>, TError,PlatformDeactivateCinemaBusinessHoursMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivateCinemaBusinessHoursMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>, PlatformDeactivateCinemaBusinessHoursMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivateCinemaBusinessHours(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivateCinemaBusinessHoursMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>>
+    export type PlatformDeactivateCinemaBusinessHoursMutationBody = RowVersionInput
+    export type PlatformDeactivateCinemaBusinessHoursMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivateCinemaBusinessHoursMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate CinemaBusinessHours (platform admin only, audited). */
+export const usePlatformDeactivateCinemaBusinessHours = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>, TError,PlatformDeactivateCinemaBusinessHoursMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivateCinemaBusinessHours>>,
+        TError,
+        PlatformDeactivateCinemaBusinessHoursMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivateCinemaBusinessHoursMutationOptions(options), queryClient);
+    }
+
 export type platformListCensorRatingsResponse200 = {
   data: CensorRatingPage
   status: 200
@@ -36572,6 +38162,720 @@ export const usePlatformDeactivateLanguage = <TError = BadRequestResponse | Unau
         TContext
       > => {
       return useMutation(getPlatformDeactivateLanguageMutationOptions(options), queryClient);
+    }
+
+export type platformListModulesResponse200 = {
+  data: ModulePage
+  status: 200
+}
+
+export type platformListModulesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformListModulesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformListModulesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformListModulesResponseSuccess = (platformListModulesResponse200) & {
+  headers: Headers;
+};
+export type platformListModulesResponseError = (platformListModulesResponse400 | platformListModulesResponse401 | platformListModulesResponse403) & {
+  headers: Headers;
+};
+
+export type platformListModulesResponse = (platformListModulesResponseSuccess | platformListModulesResponseError)
+
+export const getPlatformListModulesUrl = (params?: PlatformListModulesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/platform/masters/modules?${stringifiedParams}` : `/api/admin/platform/masters/modules`
+}
+
+/**
+ * @summary List Modules (platform admin only).
+ */
+export const platformListModules = async (params?: PlatformListModulesParams, options?: Parameters<typeof apiFetch>[1]): Promise<platformListModulesResponse> => {
+
+  return apiFetch<platformListModulesResponse>(getPlatformListModulesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformListModulesQueryKey = (params?: PlatformListModulesParams,) => {
+    return [
+    `/api/admin/platform/masters/modules`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlatformListModulesQueryOptions = <TData = Awaited<ReturnType<typeof platformListModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(params?: PlatformListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformListModulesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformListModules>>> = ({ signal }) => platformListModules(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformListModulesQueryResult = NonNullable<Awaited<ReturnType<typeof platformListModules>>>
+export type PlatformListModulesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
+
+
+/** @summary List Modules (platform admin only). */
+export function usePlatformListModules<TData = Awaited<ReturnType<typeof platformListModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params: undefined |  PlatformListModulesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListModules>>,
+          TError,
+          Awaited<ReturnType<typeof platformListModules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (platform admin only). */
+export function usePlatformListModules<TData = Awaited<ReturnType<typeof platformListModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformListModules>>,
+          TError,
+          Awaited<ReturnType<typeof platformListModules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (platform admin only). */
+export function usePlatformListModules<TData = Awaited<ReturnType<typeof platformListModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List Modules (platform admin only). */
+export function usePlatformListModules<TData = Awaited<ReturnType<typeof platformListModules>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
+ params?: PlatformListModulesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformListModules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformListModulesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformCreateModuleResponse201 = {
+  data: Module
+  status: 201
+}
+
+export type platformCreateModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformCreateModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformCreateModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformCreateModuleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformCreateModuleResponseSuccess = (platformCreateModuleResponse201) & {
+  headers: Headers;
+};
+export type platformCreateModuleResponseError = (platformCreateModuleResponse400 | platformCreateModuleResponse401 | platformCreateModuleResponse403 | platformCreateModuleResponse409) & {
+  headers: Headers;
+};
+
+export type platformCreateModuleResponse = (platformCreateModuleResponseSuccess | platformCreateModuleResponseError)
+
+export const getPlatformCreateModuleUrl = () => {
+
+
+
+
+  return `/api/admin/platform/masters/modules`
+}
+
+/**
+ * @summary Create Module (platform admin only, audited).
+ */
+export const platformCreateModule = async (moduleInput: ModuleInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformCreateModuleResponse> => {
+
+  return apiFetch<platformCreateModuleResponse>(getPlatformCreateModuleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(moduleInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformCreateModuleMutationKey = () => ['platformCreateModule'] as const;
+
+export const getPlatformCreateModuleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateModule>>, TError,PlatformCreateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformCreateModule>>, TError,PlatformCreateModuleMutationVariables, TContext> => {
+
+const mutationKey = getPlatformCreateModuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformCreateModule>>, PlatformCreateModuleMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  platformCreateModule(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformCreateModuleMutationResult = NonNullable<Awaited<ReturnType<typeof platformCreateModule>>>
+    export type PlatformCreateModuleMutationBody = ModuleInput
+    export type PlatformCreateModuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
+    export type PlatformCreateModuleMutationVariables = {data: ModuleInput}
+
+    /** @summary Create Module (platform admin only, audited). */
+export const usePlatformCreateModule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformCreateModule>>, TError,PlatformCreateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformCreateModule>>,
+        TError,
+        PlatformCreateModuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformCreateModuleMutationOptions(options), queryClient);
+    }
+
+export type platformGetModuleResponse200 = {
+  data: Module
+  status: 200
+}
+
+export type platformGetModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformGetModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformGetModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformGetModuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformGetModuleResponseSuccess = (platformGetModuleResponse200) & {
+  headers: Headers;
+};
+export type platformGetModuleResponseError = (platformGetModuleResponse400 | platformGetModuleResponse401 | platformGetModuleResponse403 | platformGetModuleResponse404) & {
+  headers: Headers;
+};
+
+export type platformGetModuleResponse = (platformGetModuleResponseSuccess | platformGetModuleResponseError)
+
+export const getPlatformGetModuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/modules/${id}`
+}
+
+/**
+ * @summary Get one Module (platform admin only).
+ */
+export const platformGetModule = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<platformGetModuleResponse> => {
+
+  return apiFetch<platformGetModuleResponse>(getPlatformGetModuleUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlatformGetModuleQueryKey = (id: number,) => {
+    return [
+    `/api/admin/platform/masters/modules/${id}`
+    ] as const;
+    }
+
+
+export const getPlatformGetModuleQueryOptions = <TData = Awaited<ReturnType<typeof platformGetModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlatformGetModuleQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof platformGetModule>>> = ({ signal }) => platformGetModule(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlatformGetModuleQueryResult = NonNullable<Awaited<ReturnType<typeof platformGetModule>>>
+export type PlatformGetModuleQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Get one Module (platform admin only). */
+export function usePlatformGetModule<TData = Awaited<ReturnType<typeof platformGetModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetModule>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetModule>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (platform admin only). */
+export function usePlatformGetModule<TData = Awaited<ReturnType<typeof platformGetModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof platformGetModule>>,
+          TError,
+          Awaited<ReturnType<typeof platformGetModule>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (platform admin only). */
+export function usePlatformGetModule<TData = Awaited<ReturnType<typeof platformGetModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get one Module (platform admin only). */
+export function usePlatformGetModule<TData = Awaited<ReturnType<typeof platformGetModule>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof platformGetModule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlatformGetModuleQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type platformUpdateModuleResponse200 = {
+  data: Module
+  status: 200
+}
+
+export type platformUpdateModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformUpdateModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformUpdateModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformUpdateModuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformUpdateModuleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformUpdateModuleResponseSuccess = (platformUpdateModuleResponse200) & {
+  headers: Headers;
+};
+export type platformUpdateModuleResponseError = (platformUpdateModuleResponse400 | platformUpdateModuleResponse401 | platformUpdateModuleResponse403 | platformUpdateModuleResponse404 | platformUpdateModuleResponse409) & {
+  headers: Headers;
+};
+
+export type platformUpdateModuleResponse = (platformUpdateModuleResponseSuccess | platformUpdateModuleResponseError)
+
+export const getPlatformUpdateModuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/modules/${id}`
+}
+
+/**
+ * @summary Replace Module (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited).
+ */
+export const platformUpdateModule = async (id: number,
+    moduleUpdate: ModuleUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<platformUpdateModuleResponse> => {
+
+  return apiFetch<platformUpdateModuleResponse>(getPlatformUpdateModuleUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(moduleUpdate)
+  }
+);}
+
+
+
+
+
+export const getPlatformUpdateModuleMutationKey = () => ['platformUpdateModule'] as const;
+
+export const getPlatformUpdateModuleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateModule>>, TError,PlatformUpdateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformUpdateModule>>, TError,PlatformUpdateModuleMutationVariables, TContext> => {
+
+const mutationKey = getPlatformUpdateModuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformUpdateModule>>, PlatformUpdateModuleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformUpdateModule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformUpdateModuleMutationResult = NonNullable<Awaited<ReturnType<typeof platformUpdateModule>>>
+    export type PlatformUpdateModuleMutationBody = ModuleUpdate
+    export type PlatformUpdateModuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformUpdateModuleMutationVariables = {id: number;data: ModuleUpdate}
+
+    /** @summary Replace Module (send rowVersion; 409 STALE_WRITE if it changed) (platform admin only, audited). */
+export const usePlatformUpdateModule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformUpdateModule>>, TError,PlatformUpdateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformUpdateModule>>,
+        TError,
+        PlatformUpdateModuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformUpdateModuleMutationOptions(options), queryClient);
+    }
+
+export type platformActivateModuleResponse200 = {
+  data: Module
+  status: 200
+}
+
+export type platformActivateModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformActivateModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformActivateModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformActivateModuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformActivateModuleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformActivateModuleResponseSuccess = (platformActivateModuleResponse200) & {
+  headers: Headers;
+};
+export type platformActivateModuleResponseError = (platformActivateModuleResponse400 | platformActivateModuleResponse401 | platformActivateModuleResponse403 | platformActivateModuleResponse404 | platformActivateModuleResponse409) & {
+  headers: Headers;
+};
+
+export type platformActivateModuleResponse = (platformActivateModuleResponseSuccess | platformActivateModuleResponseError)
+
+export const getPlatformActivateModuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/modules/${id}/activate`
+}
+
+/**
+ * @summary Activate Module (platform admin only, audited).
+ */
+export const platformActivateModule = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformActivateModuleResponse> => {
+
+  return apiFetch<platformActivateModuleResponse>(getPlatformActivateModuleUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformActivateModuleMutationKey = () => ['platformActivateModule'] as const;
+
+export const getPlatformActivateModuleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateModule>>, TError,PlatformActivateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformActivateModule>>, TError,PlatformActivateModuleMutationVariables, TContext> => {
+
+const mutationKey = getPlatformActivateModuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformActivateModule>>, PlatformActivateModuleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformActivateModule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformActivateModuleMutationResult = NonNullable<Awaited<ReturnType<typeof platformActivateModule>>>
+    export type PlatformActivateModuleMutationBody = RowVersionInput
+    export type PlatformActivateModuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformActivateModuleMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Activate Module (platform admin only, audited). */
+export const usePlatformActivateModule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformActivateModule>>, TError,PlatformActivateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformActivateModule>>,
+        TError,
+        PlatformActivateModuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformActivateModuleMutationOptions(options), queryClient);
+    }
+
+export type platformDeactivateModuleResponse200 = {
+  data: Module
+  status: 200
+}
+
+export type platformDeactivateModuleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type platformDeactivateModuleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type platformDeactivateModuleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type platformDeactivateModuleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type platformDeactivateModuleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type platformDeactivateModuleResponseSuccess = (platformDeactivateModuleResponse200) & {
+  headers: Headers;
+};
+export type platformDeactivateModuleResponseError = (platformDeactivateModuleResponse400 | platformDeactivateModuleResponse401 | platformDeactivateModuleResponse403 | platformDeactivateModuleResponse404 | platformDeactivateModuleResponse409) & {
+  headers: Headers;
+};
+
+export type platformDeactivateModuleResponse = (platformDeactivateModuleResponseSuccess | platformDeactivateModuleResponseError)
+
+export const getPlatformDeactivateModuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/platform/masters/modules/${id}/deactivate`
+}
+
+/**
+ * @summary Deactivate Module (platform admin only, audited).
+ */
+export const platformDeactivateModule = async (id: number,
+    rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<platformDeactivateModuleResponse> => {
+
+  return apiFetch<platformDeactivateModuleResponse>(getPlatformDeactivateModuleUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rowVersionInput)
+  }
+);}
+
+
+
+
+
+export const getPlatformDeactivateModuleMutationKey = () => ['platformDeactivateModule'] as const;
+
+export const getPlatformDeactivateModuleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateModule>>, TError,PlatformDeactivateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateModule>>, TError,PlatformDeactivateModuleMutationVariables, TContext> => {
+
+const mutationKey = getPlatformDeactivateModuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof platformDeactivateModule>>, PlatformDeactivateModuleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  platformDeactivateModule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PlatformDeactivateModuleMutationResult = NonNullable<Awaited<ReturnType<typeof platformDeactivateModule>>>
+    export type PlatformDeactivateModuleMutationBody = RowVersionInput
+    export type PlatformDeactivateModuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type PlatformDeactivateModuleMutationVariables = {id: number;data: RowVersionInput}
+
+    /** @summary Deactivate Module (platform admin only, audited). */
+export const usePlatformDeactivateModule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof platformDeactivateModule>>, TError,PlatformDeactivateModuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof platformDeactivateModule>>,
+        TError,
+        PlatformDeactivateModuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPlatformDeactivateModuleMutationOptions(options), queryClient);
     }
 
 export type platformListMovieFormatsResponse200 = {

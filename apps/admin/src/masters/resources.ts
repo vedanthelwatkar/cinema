@@ -106,6 +106,8 @@ export interface MasterResource {
   detailPath?: (id: number | 'new') => string;
   /** rows that the server treats as read-only system rows */
   isSystemRow?: (row: Row) => boolean;
+  /** what the form of such a row says */
+  systemRowNote?: string;
   /** extra panel in the edit drawer of an existing row (e.g. the seat-category icon) */
   drawerExtra?: (row: Row, extra: DrawerExtra) => ReactNode;
 }
@@ -153,7 +155,7 @@ export function refFrom<P>(
   return {
     dependsOn,
     all: async () => (await listAll(list, fixed)).map(marked),
-    get: async (id) => marked((await get(id)).data as Row),
+    get: async (id) => marked((await get(Number(id))).data as Row),
     async load(q, filter) {
       const params: ListParams = {
         pageSize: 100,
@@ -172,7 +174,32 @@ const codeAndName = (r: Row) => `${String(r.code)} — ${String(r.name)}`;
 const cityOf = (field: string) =>
   refFrom(api.listCities, api.getCity, { dependsOn: { field, param: 'stateId' } });
 
+/** Sales modules by code: a sales channel stores the codes (D102). */
+const activeModules = { isActive: true, isSalesModule: true };
+const moduleOption = (r: Row): Option => ({
+  value: String(r.code),
+  label:
+    r.isActive === false
+      ? `${String(r.name)} (inactive)`
+      : r.isSalesModule === false
+        ? `${String(r.name)} (not for sale)`
+        : String(r.name),
+});
+const salesModule: RefSource = {
+  all: async () => (await listAll(api.listModules)).map(moduleOption),
+  load: async (q) =>
+    (await listAll(api.listModules, { ...activeModules, ...(q ? { q } : {}) })).map(moduleOption),
+  // Chosen, but no longer offered: the list has no lookup by code.
+  get: async (code) =>
+    (await listAll(api.listModules)).map(moduleOption).find((o) => o.value === code) ?? {
+      value: code,
+      label: String(code),
+    },
+};
+
 export const refs = {
+  salesModule,
+  businessHours: refFrom(api.listCinemaBusinessHoursList, api.getCinemaBusinessHours),
   state: refFrom(api.listStates, api.getState),
   /** any city; `city` / `regCity` / `commCity` follow the state chosen on the same form */
   anyCity: refFrom(api.listCities, api.getCity),
@@ -302,6 +329,8 @@ export const SIMPLE_MASTERS: MasterResource[] = [
       activate: api.activateCinemaType,
       deactivate: api.deactivateCinemaType,
     }),
+    [],
+    [{ key: 'description', title: 'Description' }],
   ),
   {
     ...simple(
@@ -354,13 +383,26 @@ export const SIMPLE_MASTERS: MasterResource[] = [
         activate: api.activateSalesChannel,
         deactivate: api.deactivateSalesChannel,
       }),
-      [channel('channelType')],
+      [
+        channel('channelType'),
+        {
+          name: 'allowedModules',
+          label: 'Sells',
+          kind: 'refs',
+          ref: refs.salesModule,
+          defaultValue: [],
+          span: 24,
+          help: 'What this channel may sell',
+        },
+      ],
       [
         { key: 'channelType', title: 'Type' },
+        { key: 'allowedModules', title: 'Sells', ref: refs.salesModule },
         { key: 'isSystem', title: 'System', bool: true },
       ],
     ),
     isSystemRow: (r) => r.isSystem === true,
+    systemRowNote: 'System channel: its name, code and type cannot change.',
   },
 ];
 
@@ -552,12 +594,11 @@ export const CINEMA_GROUPS: FieldGroup[] = [
       },
       { name: 'currencyId', label: 'Currency', kind: 'ref', ref: refs.currency },
       {
-        name: 'businessDayStartHour',
-        label: 'Business day starts at (hour)',
-        kind: 'number',
-        min: 0,
-        max: 23,
-        help: 'Empty on a new cinema = tenant default; empty on edit keeps the current hour',
+        name: 'businessHoursId',
+        label: 'Business hours',
+        kind: 'ref',
+        ref: refs.businessHours,
+        help: 'Empty on a new cinema = your company default; empty on edit keeps the current ones',
         tenantWideOnly: true,
       },
       {

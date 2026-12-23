@@ -12,6 +12,7 @@ let login;
 let A;
 let B;
 let geo;
+let platform;
 const BASE = '/api/admin/cinemas';
 const as = (auth, req) => req.set('Authorization', auth);
 
@@ -19,6 +20,7 @@ beforeAll(async () => {
   ({
     app,
     login,
+    platform,
     tenants: [A, B],
   } = await setup(2));
   [geo] = await sql(
@@ -39,7 +41,7 @@ async function companyFor(t, pan) {
   return res.body;
 }
 
-async function cinemaFor(t, companyId, code) {
+async function cinemaFor(t, companyId, code, extra = {}) {
   const res = await as(t.auth, request(app).post(BASE)).send({
     companyId,
     code,
@@ -48,6 +50,7 @@ async function cinemaFor(t, companyId, code) {
     cityId: geo.CityId,
     addressLine1: 'Main Road',
     timeZoneId: geo.TimeZoneId,
+    ...extra,
   });
   expect(res.status).toBe(201);
   return res.body;
@@ -81,9 +84,38 @@ async function manager(t, cinemaIds) {
 test('business-day start defaults from the tenant setting; tenant B → 404', async () => {
   const co = await companyFor(A, 'AAPFU0939F');
   const c = await cinemaFor(A, co.id, 'INT01');
-  expect(c.businessDayStartHour).toBe(6);
+  expect(c).toMatchObject({ businessHoursId: 2, businessDayStartHour: 6 });
   expect((await as(B.auth, request(app).get(`${BASE}/${c.id}`))).status).toBe(404);
   expect((await as(B.auth, request(app).get(`${BASE}?q=INT01`))).body.total).toBe(0);
+});
+
+test('D102: hours any company’s cinema uses keep their start, whoever’s cinema it is', async () => {
+  const P = '/api/admin/platform/masters/business-hours';
+  const add = async (n) => {
+    const res = await as(platform, request(app).post(P)).send({
+      code: `LOCK${n}_${A.id}`,
+      name: `Lock ${n} ${A.id}`,
+      startTime: '04:00',
+    });
+    expect(res.status).toBe(201);
+    return res.body;
+  };
+  const move = (h) =>
+    as(platform, request(app).put(`${P}/${h.id}`)).send({
+      code: h.code,
+      name: h.name,
+      startTime: '05:00',
+      rowVersion: h.rowVersion,
+    });
+  const [used, free] = [await add(1), await add(2)];
+  const co = await companyFor(A, 'AAAAA7777A');
+  const c = await cinemaFor(A, co.id, 'INTBH', { businessHoursId: used.id });
+  expect(c.businessDayStartHour).toBe(4);
+  const locked = await move(used);
+  expect(locked.status).toBe(400);
+  expect(locked.body.error.details[0]).toMatchObject({ path: 'body.startTime', type: 'any.locked' });
+  const moved = await move(free);
+  expect([moved.status, moved.body.startTime]).toEqual([200, '05:00']);
 });
 
 test('UserCinema: assigned cinemas only; none assigned → sees nothing; cannot create', async () => {

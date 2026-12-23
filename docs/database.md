@@ -110,7 +110,8 @@ Known exceptions to the conventions, kept on purpose (renaming would rebuild key
 - `UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId` abbreviates `ComponentType`.
 - Indexes that don't start with `TenantId`, because the lookup happens before the tenant is
   known (D13): `UQ_User_Email`, `UQ_TenantDomain_Host`, the token-hash keys and token
-  `UserId`/`FamilyId`/`ExpiresAtUtc` indexes.
+  `UserId`/`FamilyId`/`ExpiresAtUtc` indexes, and the client's API credentials on `Master.SalesChannel`
+  (`UQ_SalesChannel_Username_Set`, `UQ_SalesChannel_LicenseKeyHash_Set`, D102).
 - Server-generated file paths are `VARCHAR` (ASCII by construction), except
   `MovieMedia.FilePath`, which is `NVARCHAR` (it is in a unique key; values are ASCII).
 - Open sets with no CHECK, validated in code: `EmailOutbox.TemplateKey` (templates are code)
@@ -140,13 +141,15 @@ Prevents two admins silently overwriting each other.
 
 ## Global vs tenant tables
 
-**Client-named tables (D100, D101).** `Currency`, `TimeZone`, `Country`, `State`, `City`, `CinemaTier`,
-`CinemaGrade`, `CinemaTerritory`, `FilmTerritory` and `PaymentMode` live in the client's `Master` schema with the client's column names (`Master.City.CityName`). Models map them to
+**Client-named tables (D100, D101, D102).** `Currency`, `TimeZone`, `Country`, `State`, `City`, `CinemaTier`,
+`CinemaGrade`, `CinemaTerritory`, `FilmTerritory`, `PaymentMode`, `CinemaBusinessHours`, `SalesChannelCategory`, and per
+company `CinemaType` and `SalesChannel`, live in the client's `Master` schema, and `Module` in `System`, with the client's
+column names (`Master.City.CityName`). Models map them to
 our attribute names, so services read `Code` and `Name` as everywhere; raw SQL uses the real columns.
 On a database first created with D100, client rows have the client's ids; ours start at 1,000,000. A
 database seeded earlier keeps the ids it had, so never join it to the client's by id: rebuild it.
-`Master` is created by `create-logins.sql`, owned by `dbo` (a migration run without that script
-creates it owned by the migration login, which works but gives that login more rights than it needs).
+`Master` and `System` are created by `create-logins.sql`, owned by `dbo` (a migration run without that script
+creates them owned by the migration login, which works but gives that login more rights than it needs).
 
 **Global (no TenantId, platform-admin managed, seeded):** `Country`, `State`,
 `City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`,
@@ -180,7 +183,8 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 ### Location & organisation masters (tenant)
 Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per tenant,
 upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
-- `Area` (+ `CityId` → City, `Pincode`; name unique per city, `UQ_Area_TenantId_CityId_Name`, D96), `Territory` (+ `StateId` → State), `CinemaType`
+- `Area` (+ `CityId` → City, `Pincode`; name unique per city, `UQ_Area_TenantId_CityId_Name`, D96), `Territory` (+ `StateId` → State)
+- `Master.CinemaType` (per company, RLS; the client's columns, D102)
 - `FilmTerritoryState` (TenantId, FilmTerritoryId → `Master.FilmTerritory`, StateId) — the states a company maps to a
   shared territory, edited as one sub-resource
 - Shared since D101, in schema `Master`: `CinemaTier`, `CinemaGrade` (+ `DisplayOrder`, unique; was `CinemaRating`),
@@ -189,13 +193,18 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
   `Cinema.RegionId` keep their names (earlier migrations look for them) and point at the grade and the territory.
 - `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`, `ShowOnline` (default 1), `IconImage` VARBINARY ≤ 64 KB +
   `IconSha256` (both or neither; the seat icon in the database, D80; never in list/detail attributes))
-- `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
+- Shared since D102: `Master.CinemaBusinessHours` (+ `BusinessDayStartTime`, whole hours by CHECK, `DefaultIntervalMinutes`),
+  `System.Module` (+ `DisplayOrder` unique, `IsSalesModule`), `Master.SalesChannelCategory` (two fixed rows, no model)
+- `Master.SalesChannel` (per company, RLS; + `ChannelType` ONLINE/OFFLINE, `SalesChannelCategoryId` (one FK over both keeps
+  them in step), `AllowedModules` JSON array of module codes, `IsSystem`): WEB, APP, BOXOFFICEPOS, BMS, DISTRICT seeded per
+  tenant at creation (D35, D102). The client's credential columns (`Username`, `PasswordHash`, `LicenseKeyHash`, …) are in the
+  table but not in the model until the partner API uses them
 - `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
 - `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
 - `Brand` (CompanyId, Name, LogoPath, colours); `UQ_Brand_TenantId_CompanyId_Id` also serves lookups by (TenantId, CompanyId) (the separate index was dropped in `202612091100-review-cleanup`)
 
 ### Cinema & screens
-- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, CinemaRatingId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, BusinessDayStartHour `TINYINT` 0–23 default from TenantSetting, ShowBrokenSeatsOnline `BIT` default 0 (D83), GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
+- `CinemaComplex` (optional grouping; not built yet), `Cinema` (CompanyId, BrandId, Code, ErpCode, Name, DisplayName, CinemaTypeId, CinemaTierId, CinemaRatingId, AreaId, RegionId, TerritoryId, StateId, CityId, address, Pincode, Latitude/Longitude `DECIMAL(10,7)`, TimeZoneId → TimeZone master, CurrencyId, CinemaBusinessHoursId → `Master.CinemaBusinessHours`, BusinessDayStartHour `TINYINT` 0–23 = that row's hour (D102), ShowBrokenSeatsOnline `BIT` default 0 (D83), GstinOverride, FSSAI number/expiry, contacts, IsActive, RowVersion). Every tenant ref is a composite `(TenantId, XId)` FK; `Code` and `Name` unique per tenant, `ErpCode` unique when set (migration `202612041020-cinema`)
 - `CinemaOperatingHours` (CinemaId, DayOfWeek 1 = Monday … 7, IsClosed, OpensAt/ClosesAt `TIME(0)` cinema-local; ClosesAt ≤ OpensAt = closes after midnight; one row per day)
 - `Screen` (CinemaId, Code + Name unique per cinema, ScreenType, ProjectionTypeId (global, scope v2), Description, Width/HeightMeters, Capacity (= current layout's seat count, read-only), CleaningMinutes 0–120 default 15, IsActive, RowVersion); `ScreenFormat` (ScreenId, MovieFormatId) = supported formats (migration `202612071000-screens-layouts`)
 - `SeatCategory` — see Location & organisation masters (Name e.g. Recliner/Gold/Silver)
@@ -372,6 +381,10 @@ CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch 
 
 ### Audit migrations that need a maintenance window
 
+- `202612271000-client-company-lists` (D102): stop the services, take a backup (`down()` refuses), re-run
+  `create-logins.sql` (it adds the `System` schema), migrate, start the new version. `-` in cinema type and sales
+  channel codes becomes `_`, and the box office channel's code `POS` becomes `BOXOFFICEPOS`. It stops without changing
+  anything when that would give two rows of one company the same code or name: rename one and re-run.
 - `202612261000-client-shared-lists` (D101): stop the services and take a backup first, since `down()`
   refuses. Each company's tiers, ratings, regions, film territories and payment modes are matched to the
   client's rows by code, then name. It stops without changing anything when a cinema, a film's

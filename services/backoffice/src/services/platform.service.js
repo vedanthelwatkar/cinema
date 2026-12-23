@@ -25,6 +25,8 @@ const {
   TENANT_STATUS,
   USER_STATUS,
   ACTIONS,
+  CHANNEL_CATEGORY_IDS,
+  DEFAULT_CINEMA_TYPES,
   SYSTEM_SALES_CHANNELS,
 } = require('@cbp/common/constants');
 const { TENANT_SORT } = require('../validators/platform.validators');
@@ -164,6 +166,8 @@ async function createTenant(ctx, input, { env }) {
           Code: c.code,
           Name: c.name,
           ChannelType: c.channelType,
+          SalesChannelCategoryId: CHANNEL_CATEGORY_IDS[c.channelType],
+          AllowedModules: JSON.stringify(c.modules),
           IsSystem: true,
           IsActive: true,
           CreatedBy: by,
@@ -175,12 +179,28 @@ async function createTenant(ctx, input, { env }) {
             'Code',
             'Name',
             'ChannelType',
+            'SalesChannelCategoryId',
+            'AllowedModules',
             'IsSystem',
             'IsActive',
             'CreatedBy',
             'UpdatedBy',
           ],
         },
+      );
+
+      // The client's cinema types, the company's own from here on (D102).
+      await getModels().CinemaType.bulkCreate(
+        DEFAULT_CINEMA_TYPES.map((c) => ({
+          TenantId,
+          Code: c.code,
+          Name: c.name,
+          Description: c.description,
+          IsActive: true,
+          CreatedBy: by,
+          UpdatedBy: by,
+        })),
+        { fields: ['TenantId', 'Code', 'Name', 'Description', 'IsActive', 'CreatedBy', 'UpdatedBy'] },
       );
 
       const admin = await User.create({
