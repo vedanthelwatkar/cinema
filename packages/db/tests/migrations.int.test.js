@@ -353,3 +353,190 @@ describe('db-settings (runs last: closes the shared pool)', () => {
     await s.close();
   });
 });
+
+describe('D101: lists the client shares between all companies', () => {
+  const find = (part) => list('migrations').find((m) => m.name.includes(part)).mod;
+  const mig = find('client-shared-lists');
+  const OLD = ['CinemaTier', 'CinemaRating', 'Region', 'FilmTerritory', 'PaymentMode'];
+  const h = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const rows = (sql) => db.query(sql, { type: QueryTypes.SELECT });
+  const oldTables = async () => {
+    const there = await Promise.all(OLD.map((n) => h.tableExists(db.getQueryInterface(), `dbo.${n}`)));
+    return OLD.filter((_, i) => there[i]);
+  };
+  const recreate = async () => {
+    await find('041000-tenant-masters').up(db.getQueryInterface());
+    await find('220900-scope-v2-masters').up(db.getQueryInterface());
+  };
+  // Drops what a failed assertion left, so later test files see the finished schema.
+  afterEach(async () => {
+    const qi = db.getQueryInterface();
+    if (await h.tableExists(qi, 'dbo.PaymentMode')) await h.runBypassed(qi, 'DELETE FROM dbo.PaymentMode;');
+    await mig.up(qi);
+  });
+
+  test('a re-run of the earlier migrations is cleaned up, default tiers and ratings included', async () => {
+    await recreate();
+    expect(await oldTables()).toEqual(OLD);
+    await mig.up(db.getQueryInterface());
+    expect(await oldTables()).toEqual([]);
+  });
+
+  test('it refuses, dropping nothing, when an old table holds somebody’s row', async () => {
+    const qi = db.getQueryInterface();
+    await recreate();
+    await h.runBypassed(
+      qi,
+      "INSERT INTO dbo.PaymentMode (TenantId, Name, Code, ModeType) SELECT TOP 1 Id, N'Stray', 'STRAY', 'ONLINE' FROM dbo.Tenant;",
+    );
+    await expect(mig.up(qi)).rejects.toThrow(/dbo\.PaymentMode holds rows/);
+    expect(await oldTables()).toEqual(OLD);
+  });
+
+  test('the client’s rows are there with the client’s ids', async () => {
+    const got =
+      await rows(`SELECT 'tier' AS k, CinemaTierId AS id, CinemaTierCode AS c FROM Master.CinemaTier WHERE CinemaTierId < 1000000
+      UNION ALL SELECT 'grade', CinemaGradeId, CinemaGradeCode FROM Master.CinemaGrade WHERE CinemaGradeId < 1000000
+      UNION ALL SELECT 'territory', CinemaTerritoryId, CinemaTerritoryCode FROM Master.CinemaTerritory WHERE CinemaTerritoryId < 1000000
+      UNION ALL SELECT 'film', FilmTerritoryId, FilmTerritoryCode FROM Master.FilmTerritory WHERE FilmTerritoryId < 1000000
+      UNION ALL SELECT 'pay', PaymentModeId, PaymentModeCode FROM Master.PaymentMode WHERE PaymentModeId < 1000000 ORDER BY k, id`);
+    const of = (k) =>
+      got
+        .filter((r) => r.k === k)
+        .map((r) => `${r.id}:${r.c}`)
+        .join(' ');
+    expect(of('tier')).toBe('1:METRO 2:TIER1 3:TIER2 4:TIER3 5:TIER4');
+    expect(of('grade')).toBe('1:A 2:A_PLUS 3:B 4:B_PLUS 5:C');
+    expect(of('territory')).toBe('1:CENTRAL 2:EAST 3:NORTH 4:NORTHEAST 5:SOUTH 6:WEST');
+    expect(of('film')).toBe(
+      '1:AP 2:ASM 3:BIH 4:CI 5:CPB 6:DUP 7:EPU 8:IN 9:KL 10:MUM 11:MYS 12:NIZ 13:ODI 14:RAJ 15:TN 16:WB',
+    );
+    expect(of('pay')).toBe('1:BANKTRANSFER 2:CASH 3:CCARD 4:CHEQUE 5:DCARD 6:NETBANKING 7:UPI');
+  });
+
+  describe('converting a database that is in use', () => {
+    // The old tables, keys and rows are rebuilt inside one transaction that is always rolled back.
+    const USERS = [
+      ['Cinema', 'CinemaTierId', 'FK_Cinema_CinemaTier', 'CinemaTier'],
+      ['Cinema', 'CinemaRatingId', 'FK_Cinema_CinemaRating', 'CinemaRating'],
+      ['Cinema', 'RegionId', 'FK_Cinema_Region', 'Region'],
+      ['MovieDistributor', 'FilmTerritoryId', 'FK_MovieDistributor_FilmTerritory', 'FilmTerritory'],
+      ['FilmTerritoryState', 'FilmTerritoryId', 'FK_FilmTerritoryState_FilmTerritory', 'FilmTerritory'],
+    ];
+    const NEW = ['CinemaTier', 'CinemaGrade', 'CinemaTerritory', 'FilmTerritory', 'PaymentMode'];
+    const T = (code) => `(SELECT Id FROM dbo.Tenant WHERE Code = 'd101-${code}')`;
+    // A company with one cinema, film and distributor. territories: [code, name].
+    const company = (code, { rating, region, territories }) => `
+      INSERT INTO dbo.Region (TenantId, Code, Name) VALUES (${T(code)}, '${region[0]}', N'${region[1]}');
+      ${territories
+        .map(
+          ([c, n]) =>
+            `INSERT INTO dbo.FilmTerritory (TenantId, Code, Name) VALUES (${T(code)}, '${c}', N'${n}');`,
+        )
+        .join('\n')}
+      INSERT INTO dbo.Company (TenantId, Name, ShortName, CompanyType, Pan) VALUES (${T(code)}, N'Co', N'Co', 'OTHER', 'AAAAA0001A');
+      INSERT INTO dbo.Cinema (TenantId, CompanyId, Code, Name, StateId, CityId, AddressLine1, TimeZoneId, CinemaTierId, CinemaRatingId, RegionId)
+        SELECT TOP 1 ${T(code)}, (SELECT Id FROM dbo.Company WHERE TenantId = ${T(code)}), 'C1', N'Cinema', c.StateId, c.CityId, N'Road',
+          (SELECT MIN(TimeZoneId) FROM Master.TimeZone),
+          (SELECT Id FROM dbo.CinemaTier WHERE TenantId = ${T(code)} AND Code = 'TIER_1'),
+          (SELECT Id FROM dbo.CinemaRating WHERE TenantId = ${T(code)} AND Code = '${rating}'),
+          (SELECT Id FROM dbo.Region WHERE TenantId = ${T(code)}) FROM Master.City c ORDER BY c.CityId;
+      INSERT INTO dbo.Movie (TenantId, Code, Title, DurationMinutes, CensorRatingId, ReleaseDate, FilmType)
+        SELECT ${T(code)}, 'M1', N'Film', 120, MIN(Id), '2026-01-01', 'OTHERS' FROM dbo.CensorRating;
+      INSERT INTO dbo.Distributor (TenantId, Code, Name) VALUES (${T(code)}, 'D1', N'Dist');`;
+    const terms = (
+      code,
+    ) => `INSERT INTO dbo.MovieDistributor (TenantId, MovieId, DistributorId, FilmTerritoryId, FromDate)
+      SELECT f.TenantId, m.Id, d.Id, f.Id, DATEADD(DAY, f.Id, '2026-01-01') FROM dbo.FilmTerritory f
+        JOIN dbo.Movie m ON m.TenantId = f.TenantId JOIN dbo.Distributor d ON d.TenantId = f.TenantId WHERE f.TenantId = ${T(code)};`;
+    const states = (code) => `INSERT INTO dbo.FilmTerritoryState (TenantId, FilmTerritoryId, StateId)
+      SELECT f.TenantId, f.Id, (SELECT MIN(StateId) FROM Master.State) FROM dbo.FilmTerritory f WHERE f.TenantId = ${T(code)};`;
+
+    /** Runs the migration on the old tables holding `data`; `read` sees the result before the rollback. */
+    async function convert(data, read = async () => {}) {
+      const t = await db.transaction();
+      const qi = { sequelize: { query: (s, o) => db.query(s, { ...o, transaction: t }) } };
+      try {
+        await h.runBypassed(
+          qi,
+          `DELETE FROM dbo.MovieShareTerm; DELETE FROM dbo.MovieDistributor; DELETE FROM dbo.FilmTerritoryState;
+          UPDATE dbo.Cinema SET CinemaTierId = NULL, CinemaRatingId = NULL, RegionId = NULL;
+          ${USERS.map(([table, , fk]) => `ALTER TABLE dbo.${table} DROP CONSTRAINT ${fk};`).join('\n')}
+          ${NEW.map((n) => `DROP TABLE Master.${n};`).join('\n')}
+          INSERT INTO dbo.Tenant (Code, Name) VALUES ('d101-a', N'D101 A'), ('d101-b', N'D101 B');`,
+        );
+        await find('041000-tenant-masters').up(qi);
+        await find('220900-scope-v2-masters').up(qi);
+        for (const [table, column, fk, old] of USERS)
+          if (!(await h.objectExists(qi, fk)))
+            await h.run(
+              qi,
+              `ALTER TABLE dbo.${table} ADD CONSTRAINT ${fk} FOREIGN KEY (TenantId, ${column}) REFERENCES dbo.${old} (TenantId, Id);`,
+            );
+        await h.runBypassed(qi, data);
+        await mig.up(qi);
+        await h.run(qi, "EXEC sp_set_session_context @key = N'Bypass', @value = 1;");
+        await read((sql) => qi.sequelize.query(sql, { type: QueryTypes.SELECT }));
+        await h.run(qi, "EXEC sp_set_session_context @key = N'Bypass', @value = NULL;");
+      } finally {
+        await t.rollback().catch(() => {}); // a refusal has already rolled back
+      }
+    }
+    const A = { rating: 'A_PLUS', region: ['WEST', 'West zone'], territories: [['BOM', 'Mumbai']] };
+    const B = { rating: 'C', region: ['NTH', 'North'], territories: [['MUM', 'Bombay circuit']] };
+
+    // The rollback put everything back: the shared lists, and none of the old tables.
+    afterEach(async () => {
+      expect(await h.tableExists(db.getQueryInterface(), 'Master.PaymentMode')).toBe(true);
+      expect(await oldTables()).toEqual([]);
+    });
+
+    test('every link moves to the client’s row, matched by code or by name', async () => {
+      let got;
+      await convert(
+        company('a', A) + terms('a') + states('a') + company('b', B) + terms('b') + states('b'),
+        async (q) => {
+          got =
+            await q(`SELECT t.Code AS tenant, ti.CinemaTierCode AS tier, g.CinemaGradeCode AS grade, r.CinemaTerritoryCode AS region,
+              f.FilmTerritoryCode AS film, fs.FilmTerritoryCode AS states
+            FROM dbo.Tenant t JOIN dbo.Cinema c ON c.TenantId = t.Id
+            JOIN Master.CinemaTier ti ON ti.CinemaTierId = c.CinemaTierId
+            JOIN Master.CinemaGrade g ON g.CinemaGradeId = c.CinemaRatingId
+            JOIN Master.CinemaTerritory r ON r.CinemaTerritoryId = c.RegionId
+            JOIN dbo.MovieDistributor md ON md.TenantId = t.Id JOIN Master.FilmTerritory f ON f.FilmTerritoryId = md.FilmTerritoryId
+            JOIN dbo.FilmTerritoryState s ON s.TenantId = t.Id JOIN Master.FilmTerritory fs ON fs.FilmTerritoryId = s.FilmTerritoryId
+            WHERE t.Code IN ('d101-a', 'd101-b') ORDER BY t.Code`);
+        },
+      );
+      expect(got).toEqual([
+        { tenant: 'd101-a', tier: 'TIER1', grade: 'A_PLUS', region: 'WEST', film: 'MUM', states: 'MUM' },
+        { tenant: 'd101-b', tier: 'TIER1', grade: 'C', region: 'NORTH', film: 'MUM', states: 'MUM' },
+      ]);
+    });
+
+    test('it refuses when a cinema has a rating the client does not list', async () => {
+      await expect(convert(company('a', { ...A, rating: 'C_PLUS' }))).rejects.toThrow(
+        /dbo\.Cinema\.CinemaRatingId uses rows of dbo\.CinemaRating that are not in the shared list/,
+      );
+    });
+
+    test.each([
+      ['MovieDistributor', terms],
+      ['FilmTerritoryState', states],
+    ])('it refuses to merge two territories of one company (%s)', async (table, links) => {
+      const two = { ...A, territories: [...A.territories, ...B.territories] };
+      await expect(convert(company('a', two) + links('a'))).rejects.toThrow(
+        new RegExp(`dbo\\.${table}\\.FilmTerritoryId uses two rows of dbo\\.FilmTerritory`),
+      );
+    });
+  });
+
+  test('down() refuses', async () => {
+    await expect(mig.down(db.getQueryInterface())).rejects.toThrow(/Refusing to undo client-shared-lists/);
+  });
+});

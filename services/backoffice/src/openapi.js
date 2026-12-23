@@ -29,7 +29,8 @@ function filmTerritoryStatePaths() {
       get: {
         tags: ['Masters'],
         operationId: 'getFilmTerritoryStates',
-        summary: 'States mapped to a film territory, with the territory’s rowVersion (Masters:read).',
+        summary:
+          'The states your company maps to a film territory, with the mapping’s rowVersion (Masters:read).',
         parameters: idParam,
         responses: {
           200: { description: 'Mapping', ...json(out) },
@@ -43,7 +44,7 @@ function filmTerritoryStatePaths() {
         tags: ['Masters'],
         operationId: 'replaceFilmTerritoryStates',
         summary:
-          'Replace the mapped states in one transaction; send the territory’s rowVersion (Masters:edit).',
+          'Replace your company’s mapped states in one transaction; send the mapping’s rowVersion (Masters:edit).',
         parameters: idParam,
         requestBody: { required: true, ...json(ref('FilmTerritoryStatesInput')) },
         responses: {

@@ -26,7 +26,6 @@ const {
   USER_STATUS,
   ACTIONS,
   SYSTEM_SALES_CHANNELS,
-  TENANT_DEFAULT_MASTERS,
 } = require('@cbp/common/constants');
 const { TENANT_SORT } = require('../validators/platform.validators');
 
@@ -93,18 +92,8 @@ async function createTenant(ctx, input, { env }) {
 
   try {
     return await withSystemContext('platform:tenants:create', async () => {
-      const {
-        Tenant,
-        TenantDomain,
-        Role,
-        RolePermission,
-        TenantSetting,
-        User,
-        UserRole,
-        SalesChannel,
-        CinemaTier,
-        CinemaRating,
-      } = getModels();
+      const { Tenant, TenantDomain, Role, RolePermission, TenantSetting, User, UserRole, SalesChannel } =
+        getModels();
       // Exact spelling: the database collation is case-insensitive, the zone name is not.
       const zone = await getModels().TimeZone.findOne({
         attributes: ['IanaName'],
@@ -193,23 +182,6 @@ async function createTenant(ctx, input, { env }) {
           ],
         },
       );
-
-      // Default cinema tiers and ratings (scope v2; ordinary rows the tenant can edit).
-      const defaults = (rows, withSort) =>
-        rows.map((r) => ({
-          TenantId,
-          Code: r.code,
-          Name: r.name,
-          ...(withSort ? { SortOrder: r.sortOrder } : {}),
-          CreatedBy: by,
-          UpdatedBy: by,
-        }));
-      await CinemaTier.bulkCreate(defaults(TENANT_DEFAULT_MASTERS.CinemaTier, false), {
-        fields: ['TenantId', 'Code', 'Name', 'CreatedBy', 'UpdatedBy'],
-      });
-      await CinemaRating.bulkCreate(defaults(TENANT_DEFAULT_MASTERS.CinemaRating, true), {
-        fields: ['TenantId', 'Code', 'Name', 'SortOrder', 'CreatedBy', 'UpdatedBy'],
-      });
 
       const admin = await User.create({
         TenantId,

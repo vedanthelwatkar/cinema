@@ -68,13 +68,8 @@ beforeAll(async () => {
   }
   // Two rows in every tenant list.
   for (const i of [1, 2]) {
-    await post('/masters/regions', { code: `RG${i}`, name: `Region ${i}` });
     await post('/masters/territories', { code: `TR${i}`, name: `Territory ${i}`, stateId: geo.StateId });
-    await post('/masters/film-territories', { code: `FT${i}`, name: `Film territory ${i}` });
     await post('/masters/cinema-types', { code: `CT${i}`, name: `Type ${i}` });
-    await post('/masters/cinema-tiers', { code: `TI${i}`, name: `Test tier ${i}` });
-    await post('/masters/cinema-ratings', { code: `CR${i}`, name: `Rating ${i}` });
-    await post('/masters/payment-modes', { code: `PM${i}`, name: `Mode ${i}`, modeType: 'ONLINE' });
     await post('/masters/seat-categories', { code: `SC${i}`, name: `Cat ${i}`, colorHex: '#FFAA00' });
     await post('/masters/distributors', { code: `D${i}`, name: `Distributor ${i}` });
     await post('/masters/people', { code: `P${i}`, name: `Person ${i}` });
@@ -173,15 +168,20 @@ afterAll(() => closeDb());
 
 const GLOBAL = [
   'censor-ratings',
+  'cinema-grades',
+  'cinema-territories',
+  'cinema-tiers',
   'cities',
   'countries',
   'currencies',
   'banks',
   'film-industries',
+  'film-territories',
   'genres',
   'languages',
   'movie-formats',
   'payment-gateways',
+  'payment-modes',
   'projection-types',
   'sound-formats',
   'states',
@@ -202,15 +202,10 @@ const TENANT_LISTS = [
   ['/roles', () => '/roles'],
   ...[
     'brands',
-    'cinema-ratings',
-    'cinema-tiers',
     'cinema-types',
     'companies',
     'distributors',
-    'film-territories',
-    'payment-modes',
     'people',
-    'regions',
     'sales-channels',
     'seat-categories',
     'territories',

@@ -85,12 +85,6 @@ const TENANT_MASTERS = [
     unique: { UQ_Area_TenantId_Code: 'code', UQ_Area_TenantId_CityId_Name: 'name' },
   }),
   simple({
-    key: 'regions',
-    model: 'Region',
-    plural: 'Regions',
-    usedBy: [{ model: 'Cinema', column: 'RegionId', label: 'cinema' }],
-  }),
-  simple({
     key: 'territories',
     model: 'Territory',
     plural: 'Territories',
@@ -100,40 +94,10 @@ const TENANT_MASTERS = [
     usedBy: [{ model: 'Cinema', column: 'TerritoryId', label: 'cinema' }],
   }),
   simple({
-    key: 'film-territories',
-    model: 'FilmTerritory',
-    plural: 'FilmTerritories',
-    // Refused while an active movie's distributor terms use the territory (lazy require: see seat-categories).
-    lockedChecks: (...args) => require('./movieMasters').territoryInUse(...args),
-  }),
-  simple({
     key: 'cinema-types',
     model: 'CinemaType',
     plural: 'CinemaTypes',
     usedBy: [{ model: 'Cinema', column: 'CinemaTypeId', label: 'cinema' }],
-  }),
-  simple({
-    key: 'cinema-tiers',
-    model: 'CinemaTier',
-    plural: 'CinemaTiers',
-    usedBy: [{ model: 'Cinema', column: 'CinemaTierId', label: 'cinema' }],
-  }),
-  simple({
-    key: 'cinema-ratings',
-    model: 'CinemaRating',
-    plural: 'CinemaRatings',
-    defaultSort: 'sortOrder',
-    fields: { sortOrder: { column: 'SortOrder', schema: f.sortOrder(), default: 0, sort: true } },
-    usedBy: [{ model: 'Cinema', column: 'CinemaRatingId', label: 'cinema' }],
-  }),
-  simple({
-    key: 'payment-modes',
-    model: 'PaymentMode',
-    plural: 'PaymentModes',
-    fields: {
-      modeType: { column: 'ModeType', ...channelType() },
-      requiresGateway: { column: 'RequiresGateway', schema: Joi.boolean(), default: false, type: 'boolean' },
-    },
   }),
   simple({
     key: 'seat-categories',

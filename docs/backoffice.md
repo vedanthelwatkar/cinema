@@ -75,16 +75,21 @@ platform admin; tenants read them:
   under `withSystemContext`, audited with no tenant. A time zone's IANA name can't change
   after creation (tenants and cinemas store it).
 
-Tenant masters: Area, Region, Territory, FilmTerritory, Company (+ GST per state,
-contacts, documents), Brand, CinemaType, CinemaTier, CinemaRating, SalesChannel, PaymentMode,
-SeatCategory, Distributor.
+Tenant masters: Area, Territory, Company (+ GST per state, contacts, documents), Brand, CinemaType,
+SalesChannel, SeatCategory, Distributor.
 
-Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regions`,
-`territories`, `film-territories`, `cinema-types`, `cinema-tiers`, `payment-modes`,
-`seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
+Shared with every company since D101, so edited by platform admins like Country and State
+(`cinema-tiers`, `cinema-grades`, `cinema-territories`, `film-territories`, `payment-modes` under
+`/global-masters` and `/platform/masters`): a cinema still picks its tier, grade (`cinemaRatingId`) and
+territory (`regionId`). A grade has its own place in the order (`displayOrder`); a payment mode must be
+allowed online or offline.
+
+Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
+`territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:
-- `film-territories/:id/states`: `GET` and `PUT { rowVersion, stateIds[] }`. The PUT
-  replaces the mapping in one transaction and compare-and-sets the territory's RowVersion.
+- `film-territories/:id/states`: `GET` and `PUT { rowVersion, stateIds[] }`. The
+  territory is shared, the mapping is each company's own (D101). The PUT replaces it in one transaction;
+  `rowVersion` is a fingerprint of the mapping, so a save from an older one is 409 `STALE_WRITE`.
 - `sales-channels`: system rows (`isSystem`, seeded at tenant creation, D35) keep name,
   code and type (400) and can't be deactivated (409 `CONFLICT`, `details.reason =
   SYSTEM_ROW`). Only the description is editable. `isSystem` is never accepted from clients.
@@ -295,9 +300,8 @@ Permission module `Movies` for movies, distributors and people (D45).
   remarks. Can't be deactivated while an active movie's distributor terms use it (409 `IN_USE`).
 - `/api/admin/masters/people`: cast & crew; code, name, photo (upload entity `person`), bio.
   Can't be deactivated while credited on an active movie.
-- A film territory can't be deactivated while an active movie's distributor terms use it.
-- The other way round: a movie can't be reactivated while one of its distributors, film
-  territories or credited people is inactive (409 `REF_INACTIVE`, `field` = `distributors` or
+- The other way round: a movie can't be reactivated while one of its distributors
+  or credited people is inactive (409 `REF_INACTIVE`, `field` = `distributors` or
   `credits`); reactivate the master or remove it from the movie first.
 - `/api/admin/movies`: code, title, original title, tag line, synopsis, duration, interval
   (default 15), end-credit minutes, censor rating, release date, `FilmType`

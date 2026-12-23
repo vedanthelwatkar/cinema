@@ -90,7 +90,7 @@ describe('operating hours', () => {
 });
 
 describe('MasterListPage', () => {
-  const regions = SIMPLE_MASTERS.find((m) => m.key === 'regions')!;
+  const types = SIMPLE_MASTERS.find((m) => m.key === 'cinema-types')!;
   const row = {
     id: 5,
     name: 'West',
@@ -109,7 +109,7 @@ describe('MasterListPage', () => {
         <AntApp>
           <MemoryRouter initialEntries={[url]}>
             <Routes>
-              <Route path="/masters/regions" element={<MasterListPage resource={regions} />} />
+              <Route path="/masters/cinema-types" element={<MasterListPage resource={types} />} />
             </Routes>
           </MemoryRouter>
         </AntApp>
@@ -124,7 +124,7 @@ describe('MasterListPage', () => {
       'fetch',
       vi.fn(async (url: string, init: RequestInit = {}) => {
         calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined });
-        if ((init.method ?? 'GET') === 'GET' && url.startsWith('/api/admin/masters/regions?'))
+        if ((init.method ?? 'GET') === 'GET' && url.startsWith('/api/admin/masters/cinema-types?'))
           return json(200, { items: [row], page: 1, pageSize: 25, total: 1 });
         if (init.method === 'PUT') {
           putCount += 1;
@@ -142,9 +142,9 @@ describe('MasterListPage', () => {
       }),
     );
 
-    renderAt('/masters/regions?q=we&isActive=true');
+    renderAt('/masters/cinema-types?q=we&isActive=true');
     expect(await screen.findByText('West')).toBeInTheDocument();
-    const listUrl = calls.find((c) => c.url.startsWith('/api/admin/masters/regions?'))!.url;
+    const listUrl = calls.find((c) => c.url.startsWith('/api/admin/masters/cinema-types?'))!.url;
     expect(listUrl).toContain('q=we');
     expect(listUrl).toContain('isActive=true');
 

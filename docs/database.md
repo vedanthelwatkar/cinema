@@ -140,8 +140,8 @@ Prevents two admins silently overwriting each other.
 
 ## Global vs tenant tables
 
-**Client-named tables (D100).** `Currency`, `TimeZone`, `Country`, `State` and `City` live in the
-client's `Master` schema with the client's column names (`Master.City.CityName`). Models map them to
+**Client-named tables (D100, D101).** `Currency`, `TimeZone`, `Country`, `State`, `City`, `CinemaTier`,
+`CinemaGrade`, `CinemaTerritory`, `FilmTerritory` and `PaymentMode` live in the client's `Master` schema with the client's column names (`Master.City.CityName`). Models map them to
 our attribute names, so services read `Code` and `Name` as everywhere; raw SQL uses the real columns.
 On a database first created with D100, client rows have the client's ids; ours start at 1,000,000. A
 database seeded earlier keeps the ids it had, so never join it to the client's by id: rebuild it.
@@ -180,11 +180,13 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 ### Location & organisation masters (tenant)
 Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per tenant,
 upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
-- `Area` (+ `CityId` → City, `Pincode`; name unique per city, `UQ_Area_TenantId_CityId_Name`, D96), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
-- `FilmTerritoryState` (TenantId, FilmTerritoryId, StateId) — the territory's states, edited as one sub-resource
-- `CinemaRating` (scope v2: A+, B+, C+, C seeded per tenant; SortOrder; Q37) and default `CinemaTier` rows Tier 1–4,
-  both seeded at tenant creation and for existing tenants by migration `202612220900`
-- `CinemaType`, `CinemaTier`, `PaymentMode` (+ `ModeType` ONLINE/OFFLINE, `RequiresGateway`)
+- `Area` (+ `CityId` → City, `Pincode`; name unique per city, `UQ_Area_TenantId_CityId_Name`, D96), `Territory` (+ `StateId` → State), `CinemaType`
+- `FilmTerritoryState` (TenantId, FilmTerritoryId → `Master.FilmTerritory`, StateId) — the states a company maps to a
+  shared territory, edited as one sub-resource
+- Shared since D101, in schema `Master`: `CinemaTier`, `CinemaGrade` (+ `DisplayOrder`, unique; was `CinemaRating`),
+  `CinemaTerritory` (was `Region`), `FilmTerritory` (+ `FilmTerritoryType` CIRCUIT/NATIONAL), `PaymentMode`
+  (+ `AllowOnline`, `AllowOffline`, `RequiresReferenceNumber`, `RequiresGateway`). `Cinema.CinemaRatingId` and
+  `Cinema.RegionId` keep their names (earlier migrations look for them) and point at the grade and the territory.
 - `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`, `ShowOnline` (default 1), `IconImage` VARBINARY ≤ 64 KB +
   `IconSha256` (both or neither; the seat icon in the database, D80; never in list/detail attributes))
 - `SalesChannel` (+ `ChannelType` ONLINE/OFFLINE, `IsSystem`): WEB, APP, POS, BMS, DISTRICT seeded per tenant at creation (D35)
@@ -354,7 +356,8 @@ files with it. CI fails if they drift from the migrations.
 - Use `sp_rename` for renames (keeps data, indexes, FKs). Moving a table to another schema is not
   possible with the migration login (it needs CONTROL on the table): create the new table, copy the
   rows with their ids, point the foreign keys at it under their old names and drop the old one, in one
-  transaction (`202612251000-client-geography`).
+  transaction (`202612251000-client-geography`). For a table under RLS, `dropPredicatesSql`
+  (`packages/db/src/migrationRls.js`) takes it out of the policy in that same transaction.
   A guarded rename must also handle both names existing: an earlier migration re-run after the
   rename recreates the old name (its guard checks the old name), so drop the old copy instead of
   keeping a duplicate (see `renameIndex` in `202612091010-movies-tax-hardening.js`).
@@ -369,6 +372,13 @@ CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch 
 
 ### Audit migrations that need a maintenance window
 
+- `202612261000-client-shared-lists` (D101): stop the services and take a backup first, since `down()`
+  refuses. Each company's tiers, ratings, regions, film territories and payment modes are matched to the
+  client's rows by code, then name. It stops without changing anything when a cinema, a film's
+  distributor terms or a territory's list of states use a row with no match (our default rating C+ has
+  none), or when two film territories of one company match the same row: choose a listed one, or clear the
+  territory's states, and re-run. Unused rows with no match are dropped. Payment modes start with the
+  client's settings; ours are dropped.
 - `202612251000-client-geography` (D100): stop the services and take a backup first, since `down()`
   refuses. Re-run `create-logins.sql` (it adds the `Master` schema), migrate, seed, start the new
   version. It stops without changing anything when a

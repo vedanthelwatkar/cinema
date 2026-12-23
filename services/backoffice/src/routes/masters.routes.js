@@ -45,8 +45,27 @@ function companyRoutes(service, { readGuard, editGuard, roots }) {
   };
 }
 
+/** Which states a (shared) film territory covers, per company: Masters:read / Masters:edit. */
+function mountFilmTerritoryStates(app, { authenticate, tenantContext }) {
+  const states = createFilmTerritoryStates();
+  const path = '/api/admin/masters/film-territories/:id/states';
+  const guard = (action) => [authenticate, tenantContext, authorize(MODULES.Masters, action)];
+  app.get(
+    path,
+    ...guard(ACTIONS.read),
+    validate({ params: filmTerritoryStates.params }),
+    async (req, res) => {
+      res.status(200).json(await states.get(req.ctx, req.params.id));
+    },
+  );
+  app.put(path, ...guard(ACTIONS.edit), validate(filmTerritoryStates), async (req, res) => {
+    res.status(200).json(await states.replace(req.ctx, req.params.id, req.body));
+  });
+}
+
 /** Mounts every tenant master router on `app` under /api/admin/masters. Returns the services. */
 function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {} }) {
+  mountFilmTerritoryStates(app, { authenticate, tenantContext });
   const services = {};
   for (const config of [...TENANT_MASTERS, COMPANY, BRAND, DISTRIBUTOR, PERSON]) {
     const service = createMasterService(config);
@@ -56,22 +75,6 @@ function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {}
     const createGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.create)];
     const editGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.edit)];
     let extend;
-    if (config.key === 'film-territories') {
-      const states = createFilmTerritoryStates(service);
-      extend = (router) => {
-        router.get(
-          '/:id/states',
-          ...readGuard,
-          validate({ params: filmTerritoryStates.params }),
-          async (req, res) => {
-            res.status(200).json(await states.get(req.ctx, req.params.id));
-          },
-        );
-        router.put('/:id/states', ...editGuard, validate(filmTerritoryStates), async (req, res) => {
-          res.status(200).json(await states.replace(req.ctx, req.params.id, req.body));
-        });
-      };
-    }
     if (config.key === 'seat-categories') {
       const icon = createSeatCategoryIcon(service);
       extend = (router) => {
