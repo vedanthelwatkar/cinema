@@ -16,13 +16,13 @@ const { COMPANY, BRAND } = require('../masters/companyMasters');
 const { DISTRIBUTOR, PERSON } = require('../masters/movieMasters');
 const { createFilmTerritoryStates } = require('../services/filmTerritory.service');
 const { createSeatCategoryIcon } = require('../services/seatCategoryIcon.service');
-const { uploadMiddleware } = require('@cbp/common/upload');
+const { uploadMiddleware, uploadRoots } = require('@cbp/common/upload');
 const { seatCategoryIcon } = require('../validators/masters.validators');
 const { createCompanyService } = require('../services/company.service');
 const { sendPdf } = require('../http/sendPdf');
 
-function companyRoutes(service, { readGuard, editGuard, uploadRoot }) {
-  const company = createCompanyService(service, { uploadRoot });
+function companyRoutes(service, { readGuard, editGuard, roots }) {
+  const company = createCompanyService(service, { roots });
   return (router) => {
     for (const [name, schema] of Object.entries(companyTabs)) {
       router.get(`/:id/${name}`, ...readGuard, validate({ params: schema.params }), async (req, res) => {
@@ -103,7 +103,7 @@ function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {}
       };
     }
     if (config.key === 'companies')
-      extend = companyRoutes(service, { readGuard, editGuard, uploadRoot: env.UPLOAD_ROOT });
+      extend = companyRoutes(service, { readGuard, editGuard, roots: uploadRoots(env) });
     app.use(
       `/api/admin/masters/${config.key}`,
       createMasterRouter({ service, readGuard, editGuard, extend }),

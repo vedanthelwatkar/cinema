@@ -4,6 +4,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const system = require('@cbp/db/system');
 const { logger } = require('@cbp/common/logger');
+const { ServiceBusyError } = require('@cbp/common/errors');
 const {
   makeApp,
   makeEnv,
@@ -157,11 +158,10 @@ describe('POST /api/admin/auth/login', () => {
       .post('/api/admin/auth/login')
       .set('X-Forwarded-For', '10.0.0.1')
       .send({ email: 'admin@a.test', password: PASSWORD });
-    expect(throttled.status).toBe(401); // even the right password waits
+    // N4: even the right password waits, and the answer says so, with no database work
+    expect([throttled.status, throttled.body.error.code]).toEqual([429, 'RATE_LIMITED']);
+    expect(throttled.headers['retry-after']).toBe('1');
     expect(system.beginLoginAttempt.mock.calls.length).toBe(calls);
-    expect(system.recordAuthAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ details: { reason: 'throttled' } }),
-    );
     const other = await request(app)
       .post('/api/admin/auth/login')
       .set('X-Forwarded-For', '10.0.0.2')
@@ -177,7 +177,7 @@ describe('POST /api/admin/auth/login', () => {
         .set('X-Forwarded-For', '10.0.1.1')
         .send({ email: 'admin@a.test', password });
     for (let i = 0; i < 5; i += 1) expect((await from('not the password')).status).toBe(401);
-    for (let i = 0; i < 3; i += 1) expect((await from(PASSWORD)).status).toBe(401); // throttled
+    for (let i = 0; i < 3; i += 1) expect((await from(PASSWORD)).status).toBe(429); // throttled
     await new Promise((r) => setTimeout(r, 1100)); // the first delay is 1 s, still
     expect((await from(PASSWORD)).status).toBe(200);
   });
@@ -203,7 +203,7 @@ describe('POST /api/admin/auth/login', () => {
           .send({ email: 'admin@a.test', password: 'not the password' }),
       ),
     );
-    expect(burst.every((r) => r.status === 401)).toBe(true);
+    expect(burst.every((r) => r.status === 401 || r.status === 429)).toBe(true);
     // At most the free attempts reached the account counter (the rest were throttled or over
     // the in-flight cap), far below the lock.
     expect(failures).toBeLessThanOrEqual(5);
@@ -214,7 +214,7 @@ describe('POST /api/admin/auth/login', () => {
     expect(real.status).toBe(200);
   });
 
-  test('F4: at most 4 logins at once per account and IP; the rest look like any refusal', async () => {
+  test('F4: at most 4 logins at once per account and IP; the rest are asked to wait', async () => {
     let running = 0;
     let peak = 0;
     system.findStaffForLogin.mockImplementation(async () => {
@@ -232,11 +232,11 @@ describe('POST /api/admin/auth/login', () => {
           .send({ email: 'admin@a.test', password: PASSWORD }),
       ),
     );
-    // Those over the cap never reach the account (no DB attempt) and get the same 401.
+    // Those over the cap never reach the account (no DB attempt) and get a 429.
     expect(system.beginLoginAttempt.mock.calls.length).toBeLessThanOrEqual(4);
     expect(res.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
     for (const r of res.filter((x) => x.status !== 200))
-      expect([r.status, r.body.error.code]).toEqual([401, 'UNAUTHENTICATED']);
+      expect([r.status, r.body.error.code]).toEqual([429, 'RATE_LIMITED']);
     // After they finish, the slots are free again: the right password logs in.
     const again = await request(app)
       .post('/api/admin/auth/login')
@@ -248,17 +248,45 @@ describe('POST /api/admin/auth/login', () => {
   test('a busy hash pool still costs the IP a throttle failure (adversarial review)', async () => {
     system.findStaffForLogin.mockResolvedValue(userRow());
     const pool = require('@cbp/common/auth/hashPool');
-    const busy = jest.spyOn(pool, 'compareOnPool').mockRejectedValue(new Error('pool full'));
+    const busy = jest.spyOn(pool, 'compareOnPool').mockRejectedValue(new ServiceBusyError());
     const from = () =>
       request(app)
         .post('/api/admin/auth/login')
         .set('X-Forwarded-For', '10.0.2.1')
         .send({ email: 'admin@a.test', password: PASSWORD });
-    for (let i = 0; i < 5; i += 1) expect((await from()).status).toBe(500);
+    for (let i = 0; i < 5; i += 1) expect((await from()).status).toBe(503);
     busy.mockRestore();
     const counted = system.beginLoginAttempt.mock.calls.length;
-    expect((await from()).status).toBe(401); // throttled: the busy attempts counted
+    expect((await from()).status).toBe(429); // throttled: the busy attempts counted
     expect(system.beginLoginAttempt.mock.calls.length).toBe(counted);
+  });
+
+  test('N4: failures of our own do not count: after an outage the right password gets in', async () => {
+    const from = (password) =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.5.1')
+        .send({ email: 'admin@a.test', password });
+    system.findStaffForLogin.mockRejectedValue(new Error('database down'));
+    for (let i = 0; i < 8; i += 1) expect((await from(PASSWORD)).status).toBe(500);
+    // too slow rather than down: out of time before the password was checked
+    system.findStaffForLogin.mockRejectedValue(new ServiceBusyError('slow', { reason: 'DEADLINE' }));
+    for (let i = 0; i < 8; i += 1) expect((await from(PASSWORD)).status).toBe(503);
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    expect((await from(PASSWORD)).status).toBe(200);
+  });
+
+  test('N4: a wrong password stays counted when only recording it failed', async () => {
+    system.findStaffForLogin.mockResolvedValue(userRow());
+    system.recordAuthAudit.mockRejectedValue(new Error('database down'));
+    const from = () =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .set('X-Forwarded-For', '10.0.6.1')
+        .send({ email: 'admin@a.test', password: 'not the password' });
+    for (let i = 0; i < 5; i += 1) expect((await from()).status).toBe(500);
+    system.recordAuthAudit.mockResolvedValue(undefined);
+    expect((await from()).status).toBe(429);
   });
 
   test('session only via the compare-and-set on the verified hash; losing it (reset/lock in between) → 401', async () => {

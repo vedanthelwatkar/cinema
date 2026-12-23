@@ -19,7 +19,7 @@ const HEX = 'd'.repeat(32);
 let root;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-files-'));
-  configureFiles({ uploadRoot: root });
+  configureFiles({ roots: { images: root, documents: path.join(root, '..', 'cbp-files-private') } });
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 const plant = (rel) => {

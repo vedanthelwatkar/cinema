@@ -55,7 +55,7 @@ Menu items hidden by permission (cosmetic — server enforces). Inside a screen,
 hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
 Staff limited to some cinemas (`GET /auth/me` → `tenantWide: false`, F10/D89) see fields marked
 `tenantWideOnly` read-only with the reason (a cinema's company, GSTIN override, state, time zone,
-business-day start), companies (`tenantWideOnly` on the resource) and the film rebates tab read-only; the server refuses those changes anyway.
+business-day start), companies and films (`tenantWideOnly` on the resource; a film's Cinema intervals tab stays editable) and the film rebates tab read-only; "New cinema" and "New movie" are hidden (D96). The server refuses those changes anyway.
 A new record's form starts with each field's `defaultValue`, the server's default (F13): every
 switch states one, and an untouched switch is sent as it, never as `false` by accident (a new seat
 category is sold online unless switched off). `switchDefaults.test.tsx` fails on a switch without one.
@@ -100,7 +100,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   IsActive switch calls activate/deactivate with the row's rowVersion. Save sends the
   record's rowVersion; a 409 `STALE_WRITE` keeps the user's input and shows a Reload
   banner; 400 `details` (`body.x`, `body.items.2.x`) and 409 `DUPLICATE` land on the
-  field (`src/api/errors.ts`). Reference pickers search the server, show a failed list as an
+  field (`src/api/errors.ts`). **An error is never lost (D96):** `lib/placeFieldErrors.ts` puts each one on its field
+  only when that field is on the page and visible, and returns the text of all the others for the message at
+  the top; every form uses it. Help lines use `extra`, never antd's `help`, which replaces the errors (tested). Reference pickers search the server, show a failed list as an
   error (not as "no options"), follow the form's disabled state, and clear a dependent choice
   (e.g. city) when the user picks another parent (not when a record loads). Multi-pickers
   over large lists (cinemas on a user) search the server too; list cells, list filters and
@@ -129,9 +131,11 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     included. Only new seats and rows are labelled automatically: the next free number in the
     row (left→right or right→left), the next free letter. The "Seat number" tool sets one seat's
     number (1–999, unique in the row; empty = automatic); **Renumber** labels everything
-    again, after a confirmation. The Publish confirmation lists the labels that
+    again, after a confirmation. A number outside 1–999 is refused with a message, never changed into another one, and **Undo**
+    takes back the last 50 steps (D96). The Publish confirmation lists the labels that
     now name another chair than in the current version; inserted aisles and gap rows are lined up
-    first, so they alone list nothing. A typed number counts when the field is left (or Enter).
+    first, so they alone list nothing. The list is exact for what was changed in this
+    session (each seat remembers its saved label); for a draft from an earlier session it is an estimate by position, and says so. A typed number counts when the field is left (or Enter).
     Couple seats pair with their right neighbour.
   - The grid is one `<canvas>` (`SeatCanvas`), redrawn at most once per animation
     frame and only when something it draws changed (hover moving inside one cell does

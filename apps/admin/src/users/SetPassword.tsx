@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { App as AntApp, Button, Form, Input, Modal, Typography } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { UserDetail } from '../api/generated/backoffice';
-import { describeError, isStale } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { isStale } from '../api/errors';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { validated } from '../lib/forms';
 import { POLICY_HINT } from '../lib/policyHint';
 
@@ -38,7 +38,10 @@ export function SetPassword({
       if (isStale(err)) {
         setOpen(false);
         onStale();
-      } else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      } else {
+        const rest = placeFieldErrors(form, err);
+        if (rest) void message.error(rest);
+      }
     } finally {
       setBusy(false);
     }

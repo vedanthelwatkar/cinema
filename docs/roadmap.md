@@ -4,7 +4,7 @@ Tick boxes as work lands. Each item = route + validator + service + tests +
 OpenAPI + (where relevant) admin screen. Scope: [scope.md](scope.md) (v2, D73). Work runs as a topic
 queue with a daily review (D78); the sections below are in build order.
 
-## Where we are (2026-12-22)
+## Where we are (2026-12-23)
 
 - **On master:** the foundation, the back office (masters, company/brand, cinema, users & roles, screens,
   layouts and designer, seat blocks and rules, movies, tax engine), the audit fixes (#12–#18), all of the
@@ -16,7 +16,7 @@ queue with a daily review (D78); the sections below are in build order.
   (Q33) and the tax procedure contract (Q31) are agreed.
 - **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q31 tax procedure, Q32 rebate, Q33 pricing approach,
   Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q37 cinema rating, Q38 show states,
-  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q42 online seat rule, Q2 payment gateway sandbox, Q10 partner docs.
+  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q42 online seat rule, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
 
 ## Week plan (provisional)
 
@@ -81,7 +81,14 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Tenant-wide user needed for rebates and a cinema's company, GSTIN, state, time zone and day start
 - [x] Design: ShowSeat sale and block state (D90), one lock per screen (D91), blocks across layout versions (D92, proposed, Q23), show row lock (D93), one show state, one moment for ShowSeat, prices (D94)
 
+- [x] Second review (D96, D97): refused saves always show why, exact label changes and Undo in the designer, login 429, films changed by head office only, private folder for PDFs, masked personal data, audited downloads; the design below corrected before its first migration
+
 ## Show creation & schedule (needs the go-ahead)
+- [ ] Groundwork: one business-day helper (business date + time → UTC, D97), shared money inputs in the admin app, React lint rules
+- [ ] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
+- [ ] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
+- [ ] Back-office worker process (`services/backoffice/src/worker.js`, none exists yet) with the show closing job and the house-seat job
+- [ ] Time zone and business-day start locked while a cinema has future shows (D89)
 - [ ] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check on real times under the screen lock, which seat blocks and layout publish/take-back take too (D91)
 - [ ] Price per seat category + 3D column on the show; tax via `TaxProvider`; PriceHistory on every change (D77)
 - [ ] Sales channels per show; special show / paid preview flags
@@ -89,9 +96,18 @@ that finishes early or waits for an answer moves the ones after it.
 - [ ] Open show → ShowSeat bulk insert (D90, D94), applying seat rules, house seats and broken seats
 - [ ] Copy/paste a show, copy previous/next day, bulk copy (result list); day and week view by screen
 - [ ] Show-dependent rules left as TODO + `test.todo` (A74): cinema, screen and movie deactivation refused while future shows exist; layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
-- [ ] House-seat auto-release job (minutes before show, by rule)
+- [ ] House-seat auto-release job (minutes before show, by rule), in the back-office worker
 
 ## Booking engine (after Q31 + Q33)
+Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settle in the design **before** the code:
+- [ ] D6: captured money always ends as a booking or a full refund, never neither
+- [ ] D7: the grace period really protects a customer who is paying
+- [ ] D8: refunds can't be lost or paid twice
+- [ ] D9: the booking and payment tables match the flow
+- [ ] D10: "correct past bookings" runs in batches, not in one huge transaction
+- [ ] D11: the client's tax procedure isn't called while seats are locked (Q31); F5: the tax adapter returns what the booking line stores
+- [ ] F11: values in raw SQL travel as parameters, not as text
+- [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), applyPaid, reconciliation job; refunds

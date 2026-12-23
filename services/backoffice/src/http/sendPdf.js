@@ -1,7 +1,7 @@
 'use strict';
 // Private PDF download (company documents, movie certificates): streamed by hand, because
 // Express's sendFile forces the app's ETag setting and checks dotfiles on every ancestor of
-// UPLOAD_ROOT. The stored path is validated by the caller (hex name in the tenant's folder), and
+// the upload folder. The stored path is validated by the caller (hex name in the tenant's folder), and
 // a no-store document gets no ETag / Last-Modified (A24).
 const fs = require('fs');
 const fsp = require('fs/promises');

@@ -97,7 +97,8 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
             >
               <Button icon={<UploadOutlined />}>{doc?.filePath ? 'Replace' : 'Upload PDF'}</Button>
             </Upload>
-            {doc?.id && (
+            {/* no path = this reader may not open the file (N8) */}
+            {doc?.id && doc.filePath && (
               <Button
                 disabled={false}
                 icon={<DownloadOutlined />}
@@ -111,8 +112,8 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
             )}
             <Form.Item
               name={['items', index, 'filePath']}
-              hidden
-              noStyle
+              // not hidden or unstyled: its errors ("Upload the PDF") must be seen (N1)
+              style={{ margin: 0 }}
               rules={[{ required: true, message: 'Upload the PDF' }]}
             >
               <input type="hidden" />

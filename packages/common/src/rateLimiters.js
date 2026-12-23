@@ -102,13 +102,15 @@ const globalLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opt
 const authLimiter = (opts = {}) => limiter({ windowMs: 15 * MIN, limit: 30, ...opts });
 /**
  * D87: refused logins / 15 minutes per IP. A successful login is not counted (an office shares one
- * address), nor is a 5xx: a busy server is not a failed guess.
+ * address), nor is a 5xx: a busy server is not a failed guess. Nor is a 429 (D96): no password was
+ * checked, and one person retrying during their wait must not use up the whole office's budget.
  */
 const loginLimiter = (opts = {}) =>
   authLimiter({
     limit: 100,
     skipSuccessfulRequests: true,
-    requestWasSuccessful: (req, res) => res.statusCode < 400 || res.statusCode >= 500,
+    requestWasSuccessful: (req, res) =>
+      res.statusCode < 400 || res.statusCode === 429 || res.statusCode >= 500,
     ...opts,
   });
 /** The principal a request runs as (`staff:5`, `customer:9`, `partner:2`), else its IP. */

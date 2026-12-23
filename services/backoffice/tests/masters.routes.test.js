@@ -8,7 +8,9 @@ jest.mock('@cbp/db', () => {
       c.model,
       {
         [`UQ_${c.model}_TenantId_Code`]: ['TenantId', 'Code'],
-        [`UQ_${c.model}_TenantId_Name`]: ['TenantId', 'Name'],
+        ...(c.key === 'areas'
+          ? { UQ_Area_TenantId_CityId_Name: ['TenantId', 'CityId', 'Name'] }
+          : { [`UQ_${c.model}_TenantId_Name`]: ['TenantId', 'Name'] }),
       },
     ]),
   );
@@ -102,6 +104,39 @@ describe.each(TENANT_MASTERS.map((c) => [c.key, c]))('%s', (key) => {
 });
 
 describe('master-specific rules', () => {
+  test('N12: the same area name is allowed in another city', async () => {
+    db.__models.City.rows.push({ Id: 3, StateId: 1, IsActive: true });
+    const add = (code, cityId) =>
+      as(ADMIN_A, request(app).post('/api/admin/masters/areas')).send({ name: 'MG Road', code, cityId });
+    expect((await add('A1', 1)).status).toBe(201);
+    expect((await add('A2', 3)).status).toBe(201);
+    expect((await add('A3', 3)).body.error.details).toEqual({ field: 'name' });
+  });
+
+  test('N6: a cleared field that has a default (null) means the default, on create and update', async () => {
+    const path = '/api/admin/masters/seat-categories';
+    const made = await as(ADMIN_A, request(app).post(path)).send({
+      ...body('seat-categories'),
+      sortOrder: null,
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.sortOrder).toBe(0);
+    const saved = await as(ADMIN_A, request(app).put(`${path}/${made.body.id}`)).send({
+      ...body('seat-categories'),
+      sortOrder: null,
+      rowVersion: made.body.rowVersion,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.sortOrder).toBe(0);
+    // a switch can't be cleared: null is refused, not read as "on"
+    const onOff = await as(ADMIN_A, request(app).put(`${path}/${made.body.id}`)).send({
+      ...body('seat-categories'),
+      showOnline: null,
+      rowVersion: saved.body.rowVersion,
+    });
+    expect(onOff.body.error.details[0].path).toBe('body.showOnline');
+  });
+
   test('areas: an inactive or unknown city → 400 on cityId; bad PIN → 400', async () => {
     for (const cityId of [2, 99]) {
       const res = await as(ADMIN_A, request(app).post('/api/admin/masters/areas')).send({

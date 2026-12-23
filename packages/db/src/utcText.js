@@ -6,8 +6,8 @@
 // Why a wrapper is needed: Sequelize formats a Date in `replacements` with the process's own time
 // zone and an offset ('2026-12-25 15:30:00.000 +05:30'), ignoring the instance's `timezone`
 // option, and DATETIME2 drops the offset: on a server in IST the stored time is 5h30 late. A Date
-// in `bind` goes to tedious as NVarChar with its local toString(). Models are not affected
-// (types.js DATETIME2 already writes UTC text).
+// in `bind` goes to tedious as NVarChar with its local toString(). Models are not affected:
+// they follow the instance's `timezone`, which is UTC (types.js).
 
 /** @param {Date|string|number} d */
 function utcText(d) {

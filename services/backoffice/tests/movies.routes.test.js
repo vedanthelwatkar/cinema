@@ -53,6 +53,7 @@ const {
   makeApp,
   makeEnv,
   plantUpload,
+  diskPath,
   bearer,
   withPrincipal,
   ADMIN_A,
@@ -617,11 +618,10 @@ describe('movie tabs', () => {
 
   test('A22, A3.6: a replaced poster loses all its variants after commit; a new one must be on disk', async () => {
     const fs = require('node:fs');
-    const path = require('node:path');
     const m = await movie();
     const base = (n) => `10/movie-poster/${'c'.repeat(30)}${n}`;
     const files = (n) => ['thumb', 'md', 'lg'].map((v) => `${base(n)}-${v}.webp`);
-    const exists = (rel) => fs.existsSync(path.join(env.UPLOAD_ROOT, ...rel.split('/')));
+    const exists = (rel) => fs.existsSync(diskPath(env, rel));
     files('01').forEach((r) => plantUpload(env, r));
     files('02').forEach((r) => plantUpload(env, r));
     const poster = (n) => [{ mediaType: 'POSTER', filePath: `${base(n)}-md.webp` }];
@@ -644,7 +644,6 @@ describe('movie tabs', () => {
 
   test('D87: a poster another film also uses stays on disk when one film drops it', async () => {
     const fs = require('node:fs');
-    const path = require('node:path');
     const shared = `10/movie-poster/${'d'.repeat(32)}-md.webp`;
     plantUpload(env, shared);
     const items = [{ mediaType: 'POSTER', filePath: shared }];
@@ -653,7 +652,7 @@ describe('movie tabs', () => {
     const one = await put(ADMIN_A, a.id, 'media', { rowVersion: a.rowVersion, items });
     const two = await put(ADMIN_A, b.id, 'media', { rowVersion: b.rowVersion, items });
     expect([one.status, two.status]).toEqual([200, 200]);
-    const onDisk = () => fs.existsSync(path.join(env.UPLOAD_ROOT, ...shared.split('/')));
+    const onDisk = () => fs.existsSync(diskPath(env, shared));
     await put(ADMIN_A, a.id, 'media', { rowVersion: one.body.rowVersion, items: [] });
     expect(onDisk()).toBe(true);
     await put(ADMIN_A, b.id, 'media', { rowVersion: two.body.rowVersion, items: [] });
@@ -793,6 +792,77 @@ describe('movie tabs', () => {
   });
 });
 
+describe('N5: a film belongs to every cinema of the company', () => {
+  const restricted = (fn) => withPrincipal(ADMIN_A, { cinemaIds: [100] }, fn);
+
+  test('staff limited to some cinemas cannot create, edit, deactivate or save a tab; nothing changes', async () => {
+    const m = await movie();
+    const before = JSON.stringify(M.Movie.rows);
+    await restricted(async () => {
+      const post = (path, body = {}) => as(ADMIN_A, request(app).post(`${BASE}${path}`)).send(body);
+      const { rowVersion } = m;
+      const tries = [
+        await post('', movieBody({ code: 'M002' })),
+        await as(ADMIN_A, request(app).put(`${BASE}/${m.id}`)).send({
+          ...movieBody({ durationMinutes: 90 }),
+          rowVersion,
+        }),
+        await post(`/${m.id}/deactivate`, { rowVersion }),
+        await put(ADMIN_A, m.id, 'classification', {
+          rowVersion,
+          languageIds: [1],
+          genreIds: [1],
+          movieFormatIds: [1],
+          soundFormatIds: [],
+        }),
+        await put(ADMIN_A, m.id, 'credits', { rowVersion, items: [] }),
+        await put(ADMIN_A, m.id, 'distributors', { rowVersion, items: [] }),
+        await put(ADMIN_A, m.id, 'media', { rowVersion, trailerUrl: null, items: [] }),
+        await put(ADMIN_A, m.id, 'sales-channels', { rowVersion, items: [] }),
+        await put(ADMIN_A, m.id, 'certificate', { rowVersion, certificate: null }),
+      ];
+      expect(tries.map((r) => r.status)).toEqual(tries.map(() => 403));
+      expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).status).toBe(200);
+    });
+    expect(M.Movie.rows).toHaveLength(1);
+    expect(M.Movie.rows[0].DurationMinutes).toBe(JSON.parse(before)[0].DurationMinutes);
+    expect(M.Movie.rows[0].IsActive).toBe(true);
+  });
+
+  test("another tenant's film stays a 404 for them", async () => {
+    const theirs = await movie(ADMIN_B);
+    await restricted(async () => {
+      const r = await put(ADMIN_A, theirs.id, 'credits', { rowVersion: theirs.rowVersion, items: [] });
+      expect(r.status).toBe(404);
+    });
+  });
+
+  test("N9: a distributor's contact is shortened for staff who only read films", async () => {
+    const made = await as(ADMIN_A, request(app).post('/api/admin/masters/distributors')).send({
+      code: 'D9',
+      name: 'Dist Nine',
+      contactEmail: 'ravi@example.com',
+      contactPhone: '9876543210',
+    });
+    expect(made.status).toBe(201);
+    const url = `/api/admin/masters/distributors/${made.body.id}`;
+    await withPrincipal(BOX_A, { permissions: { Movies: ['read'] } }, async () => {
+      const { body } = await as(BOX_A, request(app).get(url));
+      expect(body).toMatchObject({ contactEmail: 'r•••@example.com', contactPhone: '••••••3210' });
+    });
+    expect((await as(ADMIN_A, request(app).get(url))).body.contactEmail).toBe('ravi@example.com');
+  });
+
+  test('distributor shares are read with Movies:edit only; the other tabs with Movies:read', async () => {
+    const m = await movie();
+    await withPrincipal(BOX_A, { permissions: { Movies: ['read'] } }, async () => {
+      expect((await tab(BOX_A, m.id, 'distributors')).status).toBe(403);
+      expect((await tab(BOX_A, m.id, 'credits')).status).toBe(200);
+    });
+    expect((await tab(ADMIN_A, m.id, 'distributors')).status).toBe(200);
+  });
+});
+
 describe('censor certificate (G9)', () => {
   const rel = (tenant, hex = 'c') => `${tenant}/movie-certificate/${hex.repeat(32)}.pdf`;
   const cert = (filePath, extra = {}) => ({
@@ -802,7 +872,7 @@ describe('censor certificate (G9)', () => {
     fileName: 'U certificate.pdf',
     ...extra,
   });
-  const fileExists = (r) => require('fs').existsSync(require('path').join(env.UPLOAD_ROOT, ...r.split('/')));
+  const fileExists = (r) => require('fs').existsSync(diskPath(env, r));
 
   test('attach, download (Movies:edit, no-store), replace drops the old file, null removes it; audited', async () => {
     const mv = await movie();
@@ -829,6 +899,19 @@ describe('censor certificate (G9)', () => {
     expect(dl.headers['content-type']).toBe('application/pdf');
     expect(dl.headers['cache-control']).toBe('private, no-store');
     expect(dl.headers['content-disposition']).toMatch(/^attachment; filename="U certificate.pdf"/);
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'DOCUMENT_DOWNLOADED',
+        entity: 'MovieCertificate',
+        entityId: mv.id,
+      }),
+    );
+    // N8: someone who only reads films sees the certificate's details, not where the file is
+    await withPrincipal(BOX_A, { permissions: { Movies: ['read'] } }, async () => {
+      const seen = await as(BOX_A, request(app).get(url));
+      expect(seen.body.certificate).toEqual({ ...cert(rel(10)), filePath: null });
+    });
     expect((await as(BOX_A, request(app).get(`${url}/download`))).status).toBe(403);
     expect((await as(ADMIN_B, request(app).get(`${url}/download`))).status).toBe(404);
     expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);

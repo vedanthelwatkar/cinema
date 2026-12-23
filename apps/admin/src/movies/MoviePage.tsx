@@ -4,7 +4,7 @@
 import { useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Form, Input, Select, Switch, Table } from 'antd';
+import { Alert, Button, Form, Input, Select, Switch, Table } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type {
   MovieCinemaIntervalsItemsItem,
@@ -14,6 +14,7 @@ import type {
   MovieSalesChannels,
   MovieSalesChannelsItemsItem,
 } from '../api/generated/backoffice';
+import { useCan } from '../auth/useCan';
 import { enumOptions } from '../lib/labels';
 import { ImageField } from '../masters/fields';
 import type { FieldDef } from '../masters/fields';
@@ -244,6 +245,10 @@ export function MoviePage() {
   const [form] = Form.useForm();
   const rec = useRecord(MOVIES, id, form);
   const row = rec.row;
+  // N5: the film belongs to every cinema, so only tenant-wide staff change it (MOVIES is
+  // tenantWideOnly). Its interval per cinema is the exception: staff set their own cinemas'.
+  const mayEditMovies = useCan('Movies', 'edit');
+  const intervalLink = { ...rec.link, canEdit: mayEditMovies };
   // Stable loaders: a tab reloads when its load changes (A7.1).
   const movieId = id ?? 0;
   const loadCredits = useCallback(
@@ -282,26 +287,31 @@ export function MoviePage() {
           />
         ),
       },
-      {
-        key: 'distributors',
-        label: 'Distributors & share',
-        children: (
-          <TabListEditor<api.ReplaceMovieDistributorsBodyItemsItem>
-            load={loadDistributors}
-            save={async (body) =>
-              fromDistributorRows(
-                (await api.replaceMovieDistributors(id, body)).data as api.MovieDistributors,
-              )
-            }
-            record={rec.link}
-            fields={DISTRIBUTOR_FIELDS}
-            toItems={toDistributorItems}
-            newItem={() => ({})}
-            max={50}
-            addLabel="Add period"
-          />
-        ),
-      },
+      // The distributor's share is read by those who may edit films (the server's rule, N5).
+      ...(mayEditMovies
+        ? [
+            {
+              key: 'distributors',
+              label: 'Distributors & share',
+              children: (
+                <TabListEditor<api.ReplaceMovieDistributorsBodyItemsItem>
+                  load={loadDistributors}
+                  save={async (body) =>
+                    fromDistributorRows(
+                      (await api.replaceMovieDistributors(id, body)).data as api.MovieDistributors,
+                    )
+                  }
+                  record={rec.link}
+                  fields={DISTRIBUTOR_FIELDS}
+                  toItems={toDistributorItems}
+                  newItem={() => ({})}
+                  max={50}
+                  addLabel="Add period"
+                />
+              ),
+            },
+          ]
+        : []),
       { key: 'media', label: 'Media', children: <MediaTab {...shared} /> },
       { key: 'certificate', label: 'Censor certificate', children: <CertificateTab {...shared} /> },
       { key: 'rebates', label: 'Rebates', children: <RebatesTab {...shared} /> },
@@ -316,7 +326,7 @@ export function MoviePage() {
               (await api.replaceMovieCinemaIntervals(id, body as api.ReplaceMovieCinemaIntervalsBody))
                 .data as TabData<MovieCinemaIntervalsItemsItem>
             }
-            record={rec.link}
+            record={intervalLink}
             fields={INTERVAL_FIELDS}
             newItem={() => ({ intervalMinutes: 15 })}
             max={500}
@@ -337,6 +347,14 @@ export function MoviePage() {
       onReload={() => void rec.reload()}
       onBack={() => void navigate('/movies')}
     >
+      {id !== null && mayEditMovies && !rec.link.canEdit && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="A film belongs to every cinema: only staff with access to every cinema can change it. You can set the interval of your own cinemas."
+        />
+      )}
       <RecordTabs
         main={{ key: 'main', label: 'Details', children: rec.mainForm() }}
         tabs={tabs}

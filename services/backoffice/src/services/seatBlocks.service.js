@@ -49,9 +49,11 @@ WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId
       AND n.Status = 'PUBLISHED' AND n.Version > l.Version AND n.EffectiveFromDate = l.EffectiveFromDate))
   AND s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds));`;
 
-// Overlap with an unreleased block: existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
+// Overlap with an unreleased block of the SAME reason (S9): a house or VIP seat can break, and must
+// be blockable as BROKEN, or releasing the house seats would put it on sale.
+// existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
 const BLOCK_CLASHES_SQL = `SELECT b.Id, b.SeatId FROM dbo.SeatBlock b
-WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL
+WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL AND b.Reason = :reason
   AND b.SeatId IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
   AND (b.ToUtc IS NULL OR b.ToUtc > :fromUtc)
   AND (:toUtc IS NULL OR b.FromUtc < :toUtc);`;
@@ -62,8 +64,30 @@ OUTPUT INSERTED.Id, INSERTED.SeatId INTO @ins
 SELECT :tenantId, :screenId, j.SeatId, :reason, :fromUtc, :toUtc, :note, :userId
   FROM OPENJSON(:seatIds) WITH (SeatId BIGINT '$') AS j;
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, Note, ByUserId)
-SELECT :tenantId, :screenId, i.SeatId, i.Id, 'AVAILABLE', 'BLOCKED', :reason, :note, :userId FROM @ins AS i;
+SELECT :tenantId, :screenId, i.SeatId, i.Id,
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId
+              AND o.SeatId = i.SeatId AND o.Id <> i.Id AND o.ReleasedAtUtc IS NULL
+              AND (o.ToUtc IS NULL OR (o.ToUtc > :fromUtc AND o.ToUtc > SYSUTCDATETIME()))
+              AND (:toUtc IS NULL OR o.FromUtc < :toUtc))
+            THEN 'BLOCKED' ELSE 'AVAILABLE' END,
+       'BLOCKED', :reason, :note, :userId FROM @ins AS i;
 SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
+
+// Releases of different blocks of one seat, and a new block on it, go one after the other, on the same
+// row lock as BLOCK_SEATS_SQL. Otherwise two releases at once each see the other block still there.
+const LOCK_BLOCKED_SEATS_SQL = `SELECT s.Id FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
+ WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId AND s.Id IN (
+   SELECT b.SeatId FROM dbo.SeatBlock b WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId
+      AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds)))
+ ORDER BY s.Id;`;
+
+// S9: a seat can be under blocks of different reasons; the history says BLOCKED for as long as
+// another unreleased one covers any of the same time.
+const STILL_BLOCKED_SQL = `SELECT TOP 1 o.Id FROM dbo.SeatBlock o
+  JOIN dbo.SeatBlock b ON b.TenantId = o.TenantId AND b.SeatId = o.SeatId AND b.Id = :blockId
+ WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.Id <> b.Id AND o.ReleasedAtUtc IS NULL
+   AND (o.ToUtc IS NULL OR o.ToUtc > SYSUTCDATETIME())
+   AND (o.ToUtc IS NULL OR o.ToUtc > b.FromUtc) AND (b.ToUtc IS NULL OR o.FromUtc < b.ToUtc);`;
 
 // Compare-and-set in one statement, as release() does for one block; the history rows in the same.
 const RELEASE_BLOCKS_SQL = `DECLARE @done TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL, Reason VARCHAR(20) NOT NULL);
@@ -74,7 +98,13 @@ OUTPUT INSERTED.Id, INSERTED.SeatId, INSERTED.Reason INTO @done
    AND (b.ToUtc IS NULL OR b.ToUtc > SYSUTCDATETIME())
    AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, ByUserId)
-SELECT :tenantId, :screenId, d.SeatId, d.Id, 'BLOCKED', 'AVAILABLE', d.Reason, :userId FROM @done AS d;
+SELECT :tenantId, :screenId, d.SeatId, d.Id, 'BLOCKED',
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o JOIN dbo.SeatBlock b ON b.TenantId = o.TenantId AND b.Id = d.Id
+             WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.SeatId = d.SeatId AND o.Id <> d.Id
+               AND o.ReleasedAtUtc IS NULL AND (o.ToUtc IS NULL OR o.ToUtc > SYSUTCDATETIME())
+               AND (o.ToUtc IS NULL OR o.ToUtc > b.FromUtc) AND (b.ToUtc IS NULL OR o.FromUtc < b.ToUtc))
+            THEN 'BLOCKED' ELSE 'AVAILABLE' END,
+       d.Reason, :userId FROM @done AS d;
 SELECT Id FROM @done;`;
 const BLOCK_LABELS_SQL = `SELECT s.Label FROM dbo.SeatBlock b
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
@@ -219,16 +249,21 @@ function createSeatBlocks(screens, { businessDates }) {
           tenantId: ctx.tenantId,
           screenId,
           seatIds: seatIdsJson,
+          reason: input.reason,
           fromUtc,
           toUtc: toUtc || null,
         },
         type: QueryTypes.SELECT,
       });
       if (clashes.length)
-        throw new ConflictError(CODES.CONFLICT, 'Some seats are already blocked in this period.', {
-          reason: 'OVERLAP',
-          seats: [...new Set(clashes.map((c) => found.get(Number(c.SeatId))))].sort(),
-        });
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Some seats are already blocked for this reason in this period.',
+          {
+            reason: 'OVERLAP',
+            seats: [...new Set(clashes.map((c) => found.get(Number(c.SeatId))))].sort(),
+          },
+        );
 
       // TODO(Week 4, Show/ShowSeat): refuse with 409 listing the bookings when a booked ShowSeat
       // of this screen falls in [fromUtc, toUtc); then flip affected future ShowSeat rows
@@ -278,6 +313,12 @@ function createSeatBlocks(screens, { businessDates }) {
     });
   }
 
+  const lockSeatsOf = (ctx, screenId, blockIds) =>
+    getSequelize().query(LOCK_BLOCKED_SEATS_SQL, {
+      replacements: { tenantId: ctx.tenantId, screenId, blockIds: JSON.stringify(blockIds) },
+      type: QueryTypes.SELECT,
+    });
+
   async function release(ctx, screenId, blockId) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
@@ -286,6 +327,7 @@ function createSeatBlocks(screens, { businessDates }) {
         attributes: BLOCK_ATTRS,
       });
       if (!block) throw new NotFoundError();
+      await lockSeatsOf(ctx, screenId, [blockId]);
       const now = new Date();
       // Compare-and-set: only an unreleased block that has not ended is released, once. The end
       // is checked in the same UPDATE, so a block ending between the read and here stays (A40).
@@ -310,6 +352,10 @@ function createSeatBlocks(screens, { businessDates }) {
           throw new ConflictError(CODES.CONFLICT, 'This block was already released.', { reason: 'RELEASED' });
         throw new ConflictError(CODES.CONFLICT, 'This block has already ended.', { reason: 'ENDED' });
       }
+      const other = await getSequelize().query(STILL_BLOCKED_SQL, {
+        replacements: { tenantId: ctx.tenantId, screenId, blockId },
+        type: QueryTypes.SELECT,
+      });
       await m().SeatStatusHistory.create(
         {
           TenantId: ctx.tenantId,
@@ -317,7 +363,7 @@ function createSeatBlocks(screens, { businessDates }) {
           SeatId: block.SeatId,
           SeatBlockId: blockId,
           OldStatus: SEAT_STATUS.BLOCKED,
-          NewStatus: SEAT_STATUS.AVAILABLE,
+          NewStatus: other.length ? SEAT_STATUS.BLOCKED : SEAT_STATUS.AVAILABLE,
           Reason: block.Reason,
           ByUserId: ctx.userId,
           AtUtc: now,
@@ -364,6 +410,7 @@ function createSeatBlocks(screens, { businessDates }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       const ids = JSON.stringify(blockIds);
+      await lockSeatsOf(ctx, screenId, blockIds);
       const released = await getSequelize().query(RELEASE_BLOCKS_SQL, {
         replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids, userId: ctx.userId },
         type: QueryTypes.SELECT,
@@ -463,4 +510,6 @@ module.exports = {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
+  STILL_BLOCKED_SQL,
+  LOCK_BLOCKED_SEATS_SQL,
 };

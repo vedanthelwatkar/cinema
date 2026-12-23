@@ -2,8 +2,7 @@
 // password and the policy; it ends every other session and this one continues on new tokens.
 import { useState } from 'react';
 import { App as AntApp, Button, Form, Input, Modal } from 'antd';
-import { describeError } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { validated } from '../lib/forms';
 import { POLICY_HINT } from '../lib/policyHint';
 import { useAuth } from './store';
@@ -24,7 +23,8 @@ export function ChangePassword() {
       void message.success('Password changed. Your other sessions are signed out.');
       setOpen(false);
     } catch (err) {
-      if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      const rest = placeFieldErrors(form, err);
+      if (rest) void message.error(rest);
     } finally {
       setBusy(false);
     }

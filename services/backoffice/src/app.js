@@ -28,13 +28,14 @@ const { mountMovies } = require('./routes/movies.routes');
 const { mountTax } = require('./routes/tax.routes');
 const { createClientProcedures } = require('@cbp/db');
 const { configureFiles } = require('./files');
+const { uploadRoots } = require('@cbp/common/upload');
 
 /**
  * @param {object} env validated config (src/config.js)
  * @param {object} [deps] test seams: tokens, loadPrincipal, limits
  */
 function createApp(env, deps = {}) {
-  configureFiles({ uploadRoot: env.UPLOAD_ROOT });
+  configureFiles({ roots: uploadRoots(env) });
   const tokens =
     deps.tokens ||
     createTokenService({
@@ -91,7 +92,7 @@ function createApp(env, deps = {}) {
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
-      mountMovies(app, { authenticate: auth, tenantContext: ctx, uploadRoot: env.UPLOAD_ROOT, procedures });
+      mountMovies(app, { authenticate: auth, tenantContext: ctx, roots: uploadRoots(env), procedures });
       mountTax(app, { authenticate: auth, tenantContext: ctx, env, procedures });
     },
   });

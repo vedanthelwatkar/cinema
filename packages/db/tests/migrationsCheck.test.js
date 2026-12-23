@@ -22,7 +22,12 @@ const write = (f, text) => {
   fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
   fs.writeFileSync(path.join(dir, f), text);
 };
-const check = () => spawnSync('bash', [SCRIPT, 'master', 'HEAD'], { cwd: dir, encoding: 'utf8' });
+const check = (env = {}) =>
+  spawnSync('bash', [SCRIPT, 'master', 'HEAD'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, MIGRATION_HELPERS_OK: '', ...env },
+  });
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-check-'));
@@ -73,4 +78,15 @@ test('histories with no common base fail; they are never reported as clean', () 
   git('checkout', '-q', '--orphan', 'unrelated');
   git('commit', '-q', '-m', 'no shared history');
   expect(check().status).toBe(1);
+});
+
+test('N11: changing migrationHelpers.js fails unless the PR says it is meant', () => {
+  write('packages/db/src/migrationHelpers.js', 'module.exports = {};\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'helpers');
+  const r = check();
+  expect(r.status).toBe(1);
+  expect(r.stdout).toContain('migrationHelpers.js');
+  expect(check({ MIGRATION_HELPERS_OK: 'false' }).status).toBe(1);
+  expect(check({ MIGRATION_HELPERS_OK: 'true' }).status).toBe(0);
 });

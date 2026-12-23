@@ -79,8 +79,8 @@ export interface Column {
 }
 
 export interface DrawerExtra {
-  /** the row as its own save returned it; unsaved edits in the drawer's form stay */
-  onChanged: (row: Row) => void;
+  /** what the panel's own save changed, merged into the row; unsaved edits in the form stay */
+  onChanged: (changed: Partial<Row>) => void;
   canEdit: boolean;
 }
 
@@ -98,6 +98,8 @@ export interface MasterResource {
   filters: FieldDef[];
   /** F10: only staff with access to every cinema may write it; read-only to the rest (cosmetic) */
   tenantWideOnly?: boolean;
+  /** the same for creating only: staff limited to some cinemas may edit theirs, not add one (D38) */
+  tenantWideCreate?: boolean;
   /** open a full page instead of the drawer (tabbed records) */
   detailPath?: (id: number | 'new') => string;
   /** rows that the server treats as read-only system rows */
@@ -186,7 +188,8 @@ export const refs = {
   cinemaRating: refFrom(api.listCinemaRatings, api.getCinemaRating),
   projectionType: refFrom(api.listProjectionTypes, api.getProjectionType),
   filmIndustry: refFrom(api.listFilmIndustries, api.getFilmIndustry),
-  area: refFrom(api.listAreas, api.getArea),
+  // the same name may exist in two cities (N12): the code tells them apart
+  area: refFrom(api.listAreas, api.getArea, { label: codeAndName }),
   region: refFrom(api.listRegions, api.getRegion),
   territory: refFrom(api.listTerritories, api.getTerritory),
   cinema: refFrom(api.listCinemas, api.getCinema, { label: codeAndName }),
@@ -670,6 +673,7 @@ export const CINEMAS: MasterResource = {
     { name: 'companyId', label: 'Company', kind: 'ref', ref: refs.company },
     { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state },
   ],
+  tenantWideCreate: true,
   detailPath: (id) => `/cinemas/${id}`,
 };
 
@@ -795,6 +799,7 @@ export const MOVIES: MasterResource = {
   title: 'Movies',
   noun: 'Movie',
   module: 'Movies',
+  tenantWideOnly: true,
   api: crud({
     list: api.listMovies,
     get: api.getMovie,

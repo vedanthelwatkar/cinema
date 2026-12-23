@@ -150,13 +150,14 @@ describe('rate limiters', () => {
     return a;
   };
 
-  test('login limiter counts refusals per IP, not successes or our own 5xx (D87)', async () => {
+  test('login limiter counts refusals per IP, not successes, waits (429) or our own 5xx (D87, D96)', async () => {
     const a = express();
     a.post('/:status', loginLimiter({ limit: 2 }), (req, res) => res.sendStatus(Number(req.params.status)));
     a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
     const hit = async (s) => (await request(a).post(`/${s}`)).status;
-    for (const s of [200, 200, 200, 503, 503, 503, 401, 200, 401]) expect(await hit(s)).toBe(s);
-    expect(await hit(200)).toBe(429);
+    for (const s of [200, 200, 429, 429, 429, 503, 503, 503, 401, 200, 401]) expect(await hit(s)).toBe(s);
+    // over the budget every login is refused, and stays refused
+    for (let i = 0; i < 4; i += 1) expect(await hit(200)).toBe(429);
   });
 
   test('upload limiter is per user', async () => {

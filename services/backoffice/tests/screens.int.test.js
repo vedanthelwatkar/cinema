@@ -7,7 +7,7 @@ const request = require('supertest');
 const { closeDb, getSequelize, withSystemContext } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql } = require('./intSetup');
-const { BLOCK_SEATS_SQL } = require('../src/services/seatBlocks.service');
+const { BLOCK_SEATS_SQL, LOCK_BLOCKED_SEATS_SQL } = require('../src/services/seatBlocks.service');
 
 let app;
 let A;
@@ -313,4 +313,50 @@ test('D87: taking a version back waits for a block being created on it, and then
   }
   const after = await as(A.auth, request(app).get(`${S}/layouts/${v.id}`));
   expect(after.body).toMatchObject({ status: 'PUBLISHED', isCurrent: true, effectiveFrom: date(20) });
+});
+
+test('S9: a house seat can break; its history says AVAILABLE once, after the last block, also when both are released at once', async () => {
+  const S = `/api/admin/screens/${screen.id}`;
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  const latest = (await as(A.auth, request(app).get(`${S}/layouts`))).body.items.find((v) => v.isCurrent);
+  const seat = (await as(A.auth, request(app).get(`${S}/layouts/${latest.id}`))).body.seats[1];
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString();
+  const block = (reason) =>
+    post('/seat-blocks', { seatIds: [seat.id], reason, fromUtc: day(21), toUtc: day(22) });
+  const statuses = async () =>
+    (await as(A.auth, request(app).get(`${S}/seats/${seat.id}/history`))).body.items.map((h) => h.newStatus);
+
+  const [house, broken] = [await block('HOUSE'), await block('BROKEN')];
+  expect([house.status, broken.status]).toEqual([201, 201]);
+  expect((await block('BROKEN')).body.error.details.reason).toBe('OVERLAP');
+
+  // Hold the first release right after its seat lock; the second must wait for it.
+  const db = getSequelize();
+  const query = db.query.bind(db);
+  let reached;
+  let open;
+  let first = true;
+  const paused = new Promise((r) => (reached = r));
+  const gate = new Promise((r) => (open = r));
+  const spy = jest.spyOn(db, 'query').mockImplementation(async (text, opts) => {
+    const out = await query(text, opts);
+    if (text === LOCK_BLOCKED_SEATS_SQL && first) {
+      first = false;
+      reached();
+      await gate;
+    }
+    return out;
+  });
+  try {
+    const one = post(`/seat-blocks/${house.body.items[0].id}/release`).then((r) => r);
+    await paused;
+    const two = post('/seat-blocks/release', { blockIds: [broken.body.items[0].id] }).then((r) => r);
+    await new Promise((r) => setTimeout(r, 500)); // let it get as far as it can
+    open();
+    expect([(await one).status, (await two).status]).toEqual([200, 200]);
+  } finally {
+    open();
+    spy.mockRestore();
+  }
+  expect(await statuses()).toEqual(['AVAILABLE', 'BLOCKED', 'BLOCKED', 'BLOCKED']);
 });

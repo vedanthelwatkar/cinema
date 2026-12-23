@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { App as AntApp, Button } from 'antd';
 import type { FormInstance } from 'antd';
-import { describeError, duplicateField, isStale, serverFieldErrors, STALE_MESSAGE } from '../api/errors';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
+import { isStale, STALE_MESSAGE } from '../api/errors';
 import { useCanEditResource } from './useCanEditResource';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
@@ -15,15 +16,6 @@ import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import type { RecordLink } from './useVersionedTab';
-
-/** Puts 400 details / a DUPLICATE field on the form; reports whether anything was placed. */
-export function placeFieldErrors(form: FormInstance, err: unknown): boolean {
-  const errors = serverFieldErrors(err);
-  const dup = duplicateField(err);
-  if (dup) errors.push({ name: [dup], errors: [`This ${dup} is already in use`] });
-  if (errors.length) form.setFields(errors);
-  return errors.length > 0;
-}
 
 export function useRecord(resource: MasterResource, id: number | null, form: FormInstance) {
   const { message } = AntApp.useApp();
@@ -80,7 +72,10 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
       if (id === null && resource.detailPath) void navigate(resource.detailPath(saved.id), { replace: true });
     } catch (err) {
       if (isStale(err)) setStale(STALE_MESSAGE);
-      else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      else {
+        const rest = placeFieldErrors(form, err);
+        if (rest) void message.error(rest);
+      }
     } finally {
       setSaving(false);
     }

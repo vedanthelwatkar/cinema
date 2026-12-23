@@ -124,9 +124,11 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
   - `GET /companies/:id/documents/:documentId/download` (`Masters:edit`, D37): streams the PDF
     as an attachment with `no-store`, `nosniff` and a sandbox CSP, and no `ETag` /
     `Last-Modified` (streamed by the route, not `sendFile`, which adds them and refuses an
-    `UPLOAD_ROOT` under a dot-directory). The name is visible text (no control or bidi
+    folder under a dot-directory). Every download is audited (`DOCUMENT_DOWNLOADED`, D96). The name is visible text (no control or bidi
     characters), and the download name never collapses to a dotfile. Another tenant's
     company or document → 404.
+  - **What readers see (D96):** staff with `Masters:read` but not `Masters:edit` get the PAN and the
+    contacts' email and phones shortened (`••••••939F`, `a•••@example.com`), and `filePath: null`.
 - Deactivating a master that an active row still uses is 409 `CONFLICT` `reason: IN_USE`
   (company → brands/cinemas; brand, cinema type/tier, area, region, territory → cinemas), D39.
 - Reactivating a master whose tenant parent is inactive (e.g. a brand of an inactive company)
@@ -212,7 +214,7 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   The release itself runs once ShowSeat exists (booking engine); several matching rules → the
   earliest release wins.
 - Deactivate only while no active screen uses the cinema (409 `IN_USE`, `usedBy: screen`) and
-  no future show (DRAFT or OPEN) exists. The show part is **not enforced yet**: it needs `Show`
+  no future show (Scheduling → What "future show" means) exists. The show part is **not enforced yet**: it needs `Show`
   (Week 4); TODO in `cinemaMasters.js` and a pending test (`test.todo`) in
   `tests/cinema.routes.test.js`.
 
@@ -256,14 +258,16 @@ out of scope = 404), D42.
 - Publishing a new version affects only shows opened after it: a show takes its layout version when
   it opens (Scheduling). See "Layout changes and seat blocks" below for what Week 4 changes here.
 - **Deactivating a screen** (Week 4, D94) is refused with 409 `IN_USE`, `usedBy: show`, while a future
-  show (DRAFT or OPEN) uses it, as planned for cinemas and movies. It takes the screen lock first, so
+  show uses it (Scheduling → What "future show" means), as planned for cinemas and movies. It takes the screen lock first, so
   a show can't be created on it at the same moment.
 - **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
   toUtc|null, note }` blocks 1–1,000 seats of any published layout version in use or scheduled
   (each version has its own seats; 409 `NO_LAYOUT` without one). A block may not run past the last day
   of its version, nor end before its first day, and a scheduled version replaced from its own first
   day can't be blocked: such a block would never apply (D87). Block each version's seats separately;
-  an unreleased block overlapping the range is 409 `OVERLAP` listing the seat labels;
+  an unreleased block **with the same reason** overlapping the range is 409 `OVERLAP` listing the seat
+  labels (D96: a house seat can also be blocked as BROKEN; the history says BLOCKED until the last
+  one ends);
   `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
   `ENDED` once its range is over); `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,
   all or none (409 `RELEASED` names those already released); times need `Z` or an offset (never a server-local wall
@@ -301,7 +305,10 @@ Permission module `Movies` for movies, distributors and people (D45).
   title, filters censor rating/film type/active, sort code/title/duration/release date/display
   order (default newest release first). `trailerUrl` is read-only here (the media tab sets it). `intervalMinutes` and
   `endCreditMinutes` must each be less than `durationMinutes` (400).
-- TODO Week 4: deactivating a movie with future non-cancelled shows → 409 `IN_USE`.
+- **A film belongs to every cinema of the company (D96):** only a tenant-wide user creates, edits,
+  activates or deactivates it or saves its tabs (403 for cinema-restricted staff, after the 404 check).
+  The exception is `cinema-intervals`, where they save their own cinemas' rows. To be confirmed (Q41).
+- TODO Week 4: deactivating a movie with future shows → 409 `IN_USE`.
 
 **Tabs** — `GET`/`PUT /api/admin/movies/:id/<tab>`, each a whole list saved in one transaction
 against the movie's `rowVersion` (stale → 409 `STALE_WRITE`; the response carries the new one).
@@ -312,7 +319,7 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | --- | --- | --- |
 | `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
 | `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
-| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week; week 0 alone = flat rate, otherwise weeks run 1, 2, … with no gap (400, D49) | periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
+| `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week; week 0 alone = flat rate, otherwise weeks run 1, 2, … with no gap (400, D49) | read with `Movies:edit` only (D96); periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
 | `media` | `trailerUrl` (https, YouTube or Vimeo only: the customer app embeds it), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
 | `sales-channels` | `items[]`: salesChannelId, isAllowed | GET lists every active channel; no row = allowed |
 | `cinema-intervals` | `items[]`: cinemaId, intervalMinutes 0–60 and less than the movie's duration | cinema-restricted staff see and replace only their cinemas' rows (D38) |
@@ -320,7 +327,8 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 | `rebates` | `items[]`: {stateId, benefitType TAX_FREE/TAX_REBATE, rebateBp (TAX_REBATE only), fromDate, toDate or null, notificationRef, remarks}; `correctPastBookings` (required, no default) | film rebates per state (D76, D86); periods of one state may not overlap; audited `MOVIE_REBATES_REPLACED` |
 
 - **Certificate download**: `GET /api/admin/movies/:id/certificate/download` streams the PDF as an
-  attachment (`no-store`, no `ETag`), `Movies:edit` only, like company documents (D37, Q27).
+  attachment (`no-store`, no `ETag`), `Movies:edit` only and audited, like company documents (D37, Q27).
+  Without `Movies:edit` the tab's `filePath` is `null`.
 
 - **Rebates → "Correct past bookings?"**: the admin asks on every save. `true` recomputes
   **all** past bookings of the film from the rebates now listed (also ones saved earlier with No): it
@@ -341,10 +349,18 @@ open-ended broken or house seats must put them back on sale to get a new layout.
   that isn't cancelled uses it**. Seats of a version in use can be blocked and released, so a show
   already on sale keeps its layout and its seats can still be blocked. A block may run to the end of
   the version's range or of its last such show, whichever is later.
-- **Publishing carries blocks over by seat label.** For every unreleased block that reaches into the
-  new version's time, a copy is made on the seat with the same label in the new version, from that
-  version's start, with the same reason, end and note, and `SeatBlock.CarriedFromId` pointing at the
-  original. The original stays for shows that use the old version.
+- **Publishing carries blocks over by seat label.** For every unreleased block **on the layout being
+  replaced** (not on older ones: their blocks were carried when they were replaced) that reaches into
+  the new version's time, one copy is made on the seat with the same label in the new version, with the
+  same reason, end and note. The original stays for shows that use the old version (D97).
+  - **It starts at the later of the two dates:** the block's own start or the new version's start. A
+    block for 20–25 January carried to a layout that starts on the 10th still starts on the 20th.
+  - **`SeatBlock.CarriedFromId` always names the first original**, also when a copy is copied, so all rows
+    of one blocked chair share one id. A filtered unique index on (TenantId, CarriedFromId, SeatId)
+    stops a second copy.
+  - **Copies write no `SeatStatusHistory`.** The block and its release are recorded on the original only. That
+    table refuses deletes and has foreign keys to the block and the seat, so a copy with a history row
+    could never be removed when the version is taken back. A seat's history is read through the original.
 - **Never onto another chair unnoticed.** The designer keeps labels (frontend.md, F2), but Renumber, the
   seat number field and row labels can still move one to another chair: a broken A5 would go back on
   sale and its neighbour be blocked. So the **server** compares the blocked seats' grid positions in the
@@ -354,7 +370,8 @@ open-ended broken or house seats must put them back on sale to get a new layout.
   in a `SeatChannelRule` are checked and listed with them. The list in the designer is only a help.
 - **Refused only for seats that disappear:** 409 `ACTIVE_BLOCKS` lists the blocked labels the new
   version doesn't have. Staff release those or put the seats back.
-- Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair.
+- Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair,
+  and one history row on the original.
 - **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). Copies
   made by the publish don't count as `SEATS_USED`; they are deleted with it and the originals carry on.
 - All of it runs under the screen lock (Scheduling → One lock per screen).
@@ -370,11 +387,21 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 
 - Day view per cinema (all screens × timeline) and week view, as in the schedule mockups.
 - **Create show:** screen, film, language (one of the film's), format, sound format, start time (cinema
-  local). Censor rating, interval and credits are copied from the film and editable on the show. The
-  server computes `StartsAtUtc`, `EndsAtUtc = start + duration + interval` and
-  `BusinessDate` (cinema day-start rule), and copies the screen's `CleaningMinutes`.
+  local). Censor rating, film length, interval, credits and trailers are copied and stored on the show, so a
+  film edited later doesn't move shows already saved; interval, credits and trailers are editable there. The
+  interval is the cinema's own when it has one (`cinema-intervals`), else the film's. The
+  server computes `StartsAtUtc`, `EndsAtUtc` and copies the screen's `CleaningMinutes`.
+- **End time (D97):** `EndsAtUtc = start + trailers + film length + interval`. The end credits are part
+  of the film's length (they must be shorter than it, D49), so they are not added again; the show
+  stores them for the staff's view of when cleaning can start. Trailers default to 0 (Q43).
+- **Business date and time in the API (D97):** a show is sent as `{ businessDate, time }`, both in the cinema's
+  zone, never as one date-time. The server decides the calendar day: a time before the cinema's day start
+  belongs to the next one, so "00:30" in Friday's view is early Saturday. The answer carries both and `StartsAtUtc`.
+- **Booking window (D97, Q44):** `BookingOpensAtUtc` (empty = as soon as the show is open),
+  `BookingClosesMinutesBefore` (customers and partners; 0 = until the start; the box office may sell until the closing
+  job) and `CancelCutoffMinutesBefore` (empty = the cancellation policy). The client's Add Show form has all three.
 - Format must be supported by both screen and film (3D only when both allow it); the film must be
-  active and released by that date.
+  active and released by that date, **except for a paid preview**, which is by definition earlier (D97).
 - Sales channels per show (open/closed); channels the film isn't allowed on can't be opened.
 - Flags for reporting: special show, paid preview.
 
@@ -385,12 +412,16 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 | --- | --- |
 | → DRAFT | saved, not on sale, no `ShowSeat` rows; may lack prices |
 | DRAFT → OPEN | the **one moment** seats are created (below) |
-| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold; deletes its `ShowSeat` rows |
+| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold; deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
 | DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); bookings must be cancelled and refunded with it; order of steps in booking-engine.md (D93) |
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
 time can't. To pause sales, close the channels.
+
+**What "future show" means, everywhere** (deactivating a cinema, screen or film, the lock on time zone
+and day start, a layout version in use): **not cancelled and not ended** (`Status <> 'CANCELLED' AND EndsAtUtc >
+now`). A CLOSED show that hasn't ended still counts: people hold tickets for it (D97).
 
 **Opening** runs in one transaction: take the screen lock; check that the screen, cinema and film are
 still active; pick the layout version for the show's business date (D81) and store it in
@@ -409,7 +440,8 @@ show) for every category in that layout, else 422 listing the ones missing; crea
 - **The lock:** `sp_getapplock('screen:{tenantId}:{screenId}')`, exclusive, owned by the transaction,
   5 s timeout then 503 `SERVICE_BUSY`. No date in the name: a lock per date is what let those two shows both save.
 - **Everything that depends on a screen's shows, seats or blocks takes it first**, before any
-  other lock: show create, edit, open, take off sale and cancel; seat block create and release; the
+  other lock: show create, edit, open, take off sale and cancel; **price and channel edits** (a price could
+  otherwise be cleared while the show is being opened, D97); seat block create and release; the
   house-seat job (one show at a time);
   layout publish and take-back; screen deactivation. Without it, a show could open with a seat that
   was being blocked at that moment.

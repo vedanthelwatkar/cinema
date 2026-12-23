@@ -44,6 +44,7 @@ function makeEnv(extra = {}) {
       parts.staffSigning,
       parts.sessions,
       parts.upload,
+      parts.privateUpload,
       parts.credentials,
       parts.clientProcedures,
     ],
@@ -58,7 +59,8 @@ function makeEnv(extra = {}) {
       JWT_STAFF_PUBLIC_KEY_PATH: '/unused',
       JWT_STAFF_PRIVATE_KEY_PATH: '/unused',
       BCRYPT_COST: '4',
-      UPLOAD_ROOT: uploadRoot,
+      UPLOAD_ROOT: path.join(uploadRoot, 'public'),
+      UPLOAD_PRIVATE_ROOT: path.join(uploadRoot, 'private'),
       MAX_UPLOAD_MB: '1',
       ...extra,
     },
@@ -208,9 +210,13 @@ function refused(res, status) {
 }
 
 const generous = { limit: 100000 };
-/** Write a placeholder file at a stored path under env.UPLOAD_ROOT (records must name real files). */
+/** Where a stored path is on disk: PDFs in the private folder, images in the public one (N8). */
+const diskPath = (env, rel) =>
+  path.join(rel.endsWith('.pdf') ? env.UPLOAD_PRIVATE_ROOT : env.UPLOAD_ROOT, ...rel.split('/'));
+
+/** Write a placeholder file at a stored path (records must name real files). */
 function plantUpload(env, rel, data = 'stored') {
-  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  const abs = diskPath(env, rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, data);
   return rel;
@@ -236,6 +242,7 @@ function makeApp(env = makeEnv(), limits = {}, deps = {}) {
 module.exports = {
   SAME_ORIGIN,
   plantUpload,
+  diskPath,
   tokens,
   makeEnv,
   makeApp,

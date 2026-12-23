@@ -68,6 +68,10 @@ Raw SQL: a `Date` passed in `replacements` or `bind` is written as UTC text
 (`packages/db/src/utcText.js`, D88). Sequelize on its own writes it in the process's time zone with
 an offset, which `DATETIME2` drops. `npm run test:integration:tz` runs the time-sensitive
 integration tests again under Asia/Kolkata to keep it that way.
+What keeps dates in UTC is the Sequelize `timezone: '+00:00'` setting plus the `utcText` wrapper for raw SQL;
+`DATETIME2()` in the models is only a short name for `DATE(3)` (`packages/db/tests/dates.test.js`).
+**Seat blocks saved before D88 from a machine on Indian time are 5 h 30 min late.** Only development databases
+can hold them (nothing is live): re-create the database, or release those blocks and block again.
 
 Sequelize models: `freezeTableName: true`, `timestamps: true` with
 `createdAt: 'CreatedAtUtc'`, `updatedAt: 'UpdatedAtUtc'`, dates typed with
@@ -147,7 +151,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 ### Location & organisation masters (tenant)
 Simple masters (generic pattern) share: `Name` (UQ per tenant), `Code` (UQ per tenant,
 upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id` for composite FKs (D34):
-- `Area` (+ `CityId` → City, `Pincode`), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
+- `Area` (+ `CityId` → City, `Pincode`; name unique per city, `UQ_Area_TenantId_CityId_Name`, D96), `Region`, `Territory` (+ `StateId` → State), `FilmTerritory`
 - `FilmTerritoryState` (TenantId, FilmTerritoryId, StateId) — the territory's states, edited as one sub-resource
 - `CinemaRating` (scope v2: A+, B+, C+, C seeded per tenant; SortOrder; Q37) and default `CinemaTier` rows Tier 1–4,
   both seeded at tenant creation and for existing tenants by migration `202612220900`
@@ -193,8 +197,8 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 ### Scheduling & pricing
 Design for Week 4 (D90–D94), not built. All tenant-owned with RLS and composite `(TenantId, …)` FKs.
 There is no `PriceCard` table (D77).
-- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, IntervalMinutes, EndCreditMinutes, CleaningMinutes (copied from the screen), Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, RowVersion)
-  - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR ScreenLayoutId IS NOT NULL`
+- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, CancelCutoffMinutesBefore NULL, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, RowVersion)
+  - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR (ScreenLayoutId IS NOT NULL AND OpenedAtUtc IS NOT NULL)`; `Status <> 'DRAFT' OR (ScreenLayoutId IS NULL AND OpenedAtUtc IS NULL AND HouseSeatsReleasedAtUtc IS NULL)`: a show taken off sale keeps nothing from the time it was open (D97)
   - FK (TenantId, CinemaId, ScreenId) → `UQ_Screen_TenantId_CinemaId_Id`, (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout: the database checks that screen, cinema and layout belong together
   - overlap: checked under `sp_getapplock('screen:{TenantId}:{ScreenId}')` on real times, across business dates (D91; backoffice.md → One lock per screen); index `(TenantId, ScreenId, StartsAtUtc) INCLUDE (EndsAtUtc, CleaningMinutes, Status)`
   - `(TenantId, MovieId, StartsAtUtc)` for "a future show uses this film", `(TenantId, ScreenLayoutId)` for "a show uses this version"
@@ -202,8 +206,8 @@ There is no `PriceCard` table (D77).
 - `PriceHistory` BIGINT, insert-only (ShowId, SeatCategoryId, OldPricePaise, NewPricePaise, OldPrice3dPaise, NewPrice3dPaise, Source MANUAL/COPY, ChangedByUserId, ChangedAtUtc); index (TenantId, ShowId, SeatCategoryId, ChangedAtUtc); written in the transaction of the price change
 - `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen); unique (TenantId, ShowId, SalesChannelId)
 - `ShowSeat` — one row per seat of an opened show; sale state and block state are separate columns (D90); DDL in booking-engine.md
-- `ShowOnlineQuota` (ShowId, SalesChannelId, SeatCategoryId, LimitSeats, UsedSeats; CHECK `UsedSeats BETWEEN 0 AND LimitSeats`) — counter for `OnlineSeatRule.MaxOnlinePercent`; unique (TenantId, ShowId, SalesChannelId, SeatCategoryId)
-- `SeatBlock.CarriedFromId` BIGINT NULL → SeatBlock: a block copied to a new layout version (D92, proposed; Q23)
+- `ShowOnlineQuota` (ShowId, SalesChannelId, SeatCategoryId, OpensAtUtc NULL, LimitSeats NULL, UsedSeats; CHECK `UsedSeats >= 0 AND (LimitSeats IS NULL OR UsedSeats <= LimitSeats)`, CHECK that OpensAtUtc or LimitSeats is set) — both kinds of `OnlineSeatRule`, fixed when the show opens (D97); unique (TenantId, ShowId, SalesChannelId, SeatCategoryId)
+- `SeatBlock.CarriedFromId` BIGINT NULL → SeatBlock: a block copied to a new layout version, always naming the first original (D92, D97, proposed; Q23); filtered unique index (TenantId, CarriedFromId, SeatId) WHERE CarriedFromId IS NOT NULL
 
 ### Tax — see tax-engine.md (migration `202612091000-tax-policies`, all tenant-scoped with RLS)
 - `TaxPolicy` (Scope INDIA/STATE, StateId only for STATE (CHECK), Name, Version (unique per scope),
@@ -230,7 +234,8 @@ There is no `PriceCard` table (D77).
 
 ### Booking & payments — see booking-engine.md / payments.md
 - `Customer` (TenantId, Email UNIQUE per tenant, PasswordHash, Name, Mobile, Status)
-- `SeatHold` (PublicId, ShowId, CustomerId/PartnerId, Channel, ExpiresAtUtc, Status ACTIVE/CONVERTED/RELEASED/EXPIRED)
+- `SeatHold` (PublicId, ShowId, CustomerId/PartnerId, Channel, ExpiresAtUtc, Status ACTIVE/CONVERTED/RELEASED/EXPIRED); filtered index (ExpiresAtUtc) WHERE Status = 'ACTIVE' for the sweeper
+- `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97)
 - `Booking` (PublicId, BookingCode, ShowId, CustomerId, Channel, PartnerId, Status, SubtotalPaise, DiscountPaise, TotalPaise, tax totals, VoucherId, CreatedAtUtc, ConfirmedAtUtc, CancelledAtUtc)
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatCategoryId, PricePaise, tax breakup columns, Status CONFIRMED/CANCELLED)
 - `Payment` (BookingId, Provider, GatewayOrderId UNIQUE, GatewayPaymentId, AmountPaise, Status, Method, RawStatus, AtUtc)
@@ -262,7 +267,7 @@ There is no `PriceCard` table (D77).
   - show listing: `Show (TenantId, CinemaId, BusinessDate, Status) INCLUDE (MovieId, StartsAtUtc, ScreenId)`
   - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
-  - hold sweeper: filtered `ShowSeat (HoldExpiresAtUtc) WHERE Status = 'HELD'`
+  - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; seats are then found by (ShowId, HoldId) on the clustered key. `ShowSeat` has no index on hold, booking or expiry, so always pass `ShowId` (D97)
   - customer bookings: `Booking (TenantId, CustomerId, CreatedAtUtc DESC)`
 - FK columns get an index unless already the leading column of another index. Exception:
   `RefreshToken.UserId` has only the filtered `IX_RefreshToken_UserId_Live` (D87): every lookup is for
@@ -303,6 +308,9 @@ files with it. CI fails if they drift from the migrations.
 - **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
   origin/master (static test, A4.2). CI (docs job) and `make pipe` (docs gate) fail when a
   migration on master is changed, renamed or deleted (`.github/scripts/migrations-check.sh`, F12).
+  They also fail when `packages/db/src/migrationHelpers.js` changes, because that changes what every
+  old migration builds on a new database (D96). Add a new helper instead; if the change is meant and
+  safe, put the label `migration-helpers` on the PR (locally `MIGRATION_HELPERS_OK=true make pipe`).
 - **Collation:** every database is created `COLLATE Latin1_General_100_CI_AS` (CI, scratch-db.js)
   and a production boot refuses a `SQL_*` collation (`assertCollation`; elsewhere a warning).
 - **Data pre-checks run under Bypass** (`runBypassed`, `replaceCheck`): a plain `COUNT(*)` from

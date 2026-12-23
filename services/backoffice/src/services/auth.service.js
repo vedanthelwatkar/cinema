@@ -9,7 +9,14 @@ const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
 const { reportLock } = require('./accountLock');
 const { assertPasswordPolicy, hashNewPassword, assertCurrentPassword } = require('./passwords');
 const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
-const { UnauthenticatedError, ForbiddenError, CODES } = require('@cbp/common/errors');
+const { logger } = require('@cbp/common/logger');
+const {
+  AppError,
+  UnauthenticatedError,
+  ForbiddenError,
+  RateLimitedError,
+  CODES,
+} = require('@cbp/common/errors');
 const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/constants');
 
 const INVALID_LOGIN = 'Invalid email or password.';
@@ -42,31 +49,48 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     // see each other; at most a few run at once per (account, IP). Success clears the count.
     const throttleKey = throttle.keyOf(email, meta.ip);
     const gate = throttle.begin(throttleKey);
+    // N4: refused before any database or bcrypt work, and said plainly. The delay is kept per email
+    // as typed and address, whether or not such an account exists, so 429 tells nothing about it.
+    if (!gate.allowed) {
+      logger.warn('login throttled', { ip: meta.ip, requestId: meta.requestId });
+      const seconds = Math.ceil(gate.retryAfterMs / 1000);
+      throw new RateLimitedError('Too many sign-in attempts. Wait a little and try again.', seconds);
+    }
+    const progress = { judged: false };
     try {
-      return await attemptLogin({ email, password }, meta, throttleKey, gate);
+      return await attemptLogin({ email, password }, meta, throttleKey, progress);
+    } catch (err) {
+      // N4: our own failure before the password was judged (database down, request out of time or
+      // dropped) isn't the caller's. Any other AppError is a decision, and a full hash pool's 503
+      // still counts: guesses never become free.
+      const ours =
+        !(err instanceof AppError) ||
+        err.code === CODES.CLIENT_CLOSED ||
+        (err.code === CODES.SERVICE_BUSY && err.details?.reason === 'DEADLINE');
+      if (!progress.judged && ours) gate.refund();
+      throw err;
     } finally {
       gate.release();
     }
   }
 
-  async function attemptLogin({ email, password }, meta, throttleKey, gate) {
+  async function attemptLogin({ email, password }, meta, throttleKey, progress) {
     const user = await system.findStaffForLogin(email);
     // A9: the attempt is counted before the password is checked (unknown accounts run the same
-    // kind of transaction, A2.10). A throttled IP doesn't count against the account.
-    const attempt = gate.allowed
-      ? await system.beginLoginAttempt({
-          userId: user ? user.Id : null,
-          tenantId: user ? user.TenantId : null,
-        })
-      : { allowed: false, lockedNow: false, repeated: false };
-    // Always do the bcrypt work, so unknown, locked and throttled accounts and over-long passwords
-    // (refused by verifyPassword) take as long as wrong passwords.
-    const usable = user && gate.allowed && attempt.allowed;
+    // kind of transaction, A2.10).
+    const attempt = await system.beginLoginAttempt({
+      userId: user ? user.Id : null,
+      tenantId: user ? user.TenantId : null,
+    });
+    // Always do the bcrypt work, so unknown and locked accounts and over-long passwords (refused by
+    // verifyPassword) take as long as wrong passwords.
+    const usable = user && attempt.allowed;
     const hash = usable ? user.PasswordHash : await dummyHash(env.BCRYPT_COST);
     // A 503 SERVICE_BUSY from a full hash pool still costs the attempt: `begin` counted it, so a
     // busy pool doesn't make guesses free.
     const verified = await verifyPassword(password, hash, env.BCRYPT_COST);
     const ok = verified && usable;
+    progress.judged = !ok; // a wrong password stays counted even if recording it fails
     const audit = (action, details) =>
       system.recordAuthAudit({
         tenantId: user ? user.TenantId : null,
@@ -77,8 +101,6 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
         requestId: meta.requestId,
       });
     const refuse = async (reason) => {
-      // Already counted by `begin`; a throttled retry was not counted (it would double the wait
-      // for everyone behind the same address).
       await audit('LOGIN_FAILED', { reason });
       throw new UnauthenticatedError(INVALID_LOGIN);
     };
@@ -90,7 +112,6 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
         ip: meta.ip,
         requestId: meta.requestId,
       });
-    if (!gate.allowed) await refuse('throttled');
     if (!user) await refuse('unknown_account');
     if (!attempt.allowed) await refuse('locked');
     if (!ok) await refuse('bad_password');

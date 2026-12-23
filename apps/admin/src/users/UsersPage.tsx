@@ -25,7 +25,7 @@ import {
 import * as api from '../api/generated/backoffice';
 import type { RoleRef, RoleRefList, RolePage, User, UserDetail, UserPage } from '../api/generated/backoffice';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { refs } from '../masters/resources';
 import { useAuth } from '../auth/store';
 import { useCan } from '../auth/useCan';
@@ -156,7 +156,10 @@ function UserDrawer({
       return true;
     } catch (err) {
       if (isStale(err)) setStale(true);
-      else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      else {
+        const rest = placeFieldErrors(form, err);
+        if (rest) void message.error(rest);
+      }
       return false;
     } finally {
       setBusy(false);
@@ -243,7 +246,7 @@ function UserDrawer({
           </Form.Item>
           <Form.Item
             label="Cinemas"
-            help="Needed for every role except tenant admin, accountant and report viewer, which see all cinemas."
+            extra="Needed for every role except tenant admin, accountant and report viewer, which see all cinemas."
           >
             <RefMultiSelect
               source={refs.cinema}

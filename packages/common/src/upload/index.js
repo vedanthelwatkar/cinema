@@ -4,7 +4,8 @@
 //  - multer memory storage; nothing touches disk before validation
 //  - type by magic number (JPEG/PNG/WebP for images; PDF only for 'pdf' entities); no SVG
 //  - images re-encoded by sharp to WebP thumb/md/lg, metadata stripped
-//  - {UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp written with flag wx
+//  - images {UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp, PDFs in the separate
+//    {UPLOAD_PRIVATE_ROOT} (N8: the proxy serves only the first), written with flag wx
 //  - stored paths parsed with a strict regex before any filesystem call
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -126,11 +127,18 @@ function parseStoredPath(rel) {
   return { tenantId: Number(m[5]), entity: m[6], name: m[7], variant: null, ext: 'pdf' };
 }
 
-/** Absolute path for a stored relative path, refusing anything outside UPLOAD_ROOT. */
-function resolveStoredPath(root, rel) {
+/** The two upload folders. Every function that touches the disk takes both and picks by kind. */
+const uploadRoots = (env) => ({ images: env.UPLOAD_ROOT, documents: env.UPLOAD_PRIVATE_ROOT });
+
+/**
+ * Absolute path for a stored relative path: PDFs in the private folder, images in the public one,
+ * never anything outside them.
+ * @param {{ images: string, documents: string }} roots
+ */
+function resolveStoredPath(roots, rel) {
   const parsed = parseStoredPath(rel);
   if (!parsed) return null;
-  const base = path.resolve(root);
+  const base = path.resolve(parsed.ext === 'pdf' ? roots.documents : roots.images);
   const abs = path.resolve(base, ...rel.split('/'));
   if (!abs.startsWith(base + path.sep)) return null;
   return abs;
@@ -230,9 +238,9 @@ async function encodeIcon(buffer) {
 
 /**
  * Validate + re-encode + store. Returns relative paths keyed by variant.
- * @param {{ root: string, tenantId: number, entity: string, buffer: Buffer }} o
+ * @param {{ roots: { images: string, documents: string }, tenantId: number, entity: string, buffer: Buffer }} o
  */
-async function storeUpload({ root, tenantId, entity, buffer }) {
+async function storeUpload({ roots, tenantId, entity, buffer }) {
   const cfg = Object.hasOwn(ENTITY_CONFIG, entity) ? ENTITY_CONFIG[entity] : null; // A27
   if (!cfg) throw new ValidationError('Unknown upload entity.');
   if (!Number.isSafeInteger(tenantId) || tenantId <= 0) throw new Error('storeUpload: tenantId');
@@ -254,7 +262,7 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
 
   if (type === 'pdf') {
     const rel = `${dir}/${name}.pdf`;
-    await writeExclusive(resolveStoredPath(root, rel), buffer);
+    await writeExclusive(resolveStoredPath(roots, rel), buffer);
     return { document: rel };
   }
 
@@ -263,11 +271,11 @@ async function storeUpload({ root, tenantId, entity, buffer }) {
   try {
     for (const [variant, data] of encoded) {
       const rel = `${dir}/${name}-${variant}.webp`;
-      await writeExclusive(resolveStoredPath(root, rel), data);
+      await writeExclusive(resolveStoredPath(roots, rel), data);
       out[variant] = rel;
     }
   } catch (err) {
-    await Promise.allSettled(Object.values(out).map((rel) => fs.unlink(resolveStoredPath(root, rel))));
+    await Promise.allSettled(Object.values(out).map((rel) => fs.unlink(resolveStoredPath(roots, rel))));
     throw err;
   }
   return out;
@@ -282,15 +290,15 @@ function filesOf(rel) {
 }
 
 /** Delete every variant of a stored upload (A22). Missing files are fine; returns how many went. */
-async function deleteStoredVariants(root, rel) {
+async function deleteStoredVariants(roots, rel) {
   let n = 0;
-  for (const f of filesOf(rel)) if (await deleteStored(root, f)) n += 1;
+  for (const f of filesOf(rel)) if (await deleteStored(roots, f)) n += 1;
   return n;
 }
 
 /** Whether the stored file is on disk (a well-formed path can still name nothing; A3.6). */
-async function storedExists(root, rel) {
-  const abs = resolveStoredPath(root, rel);
+async function storedExists(roots, rel) {
+  const abs = resolveStoredPath(roots, rel);
   if (!abs) return false;
   try {
     await fs.access(abs);
@@ -300,8 +308,8 @@ async function storedExists(root, rel) {
   }
 }
 
-async function deleteStored(root, rel) {
-  const abs = resolveStoredPath(root, rel);
+async function deleteStored(roots, rel) {
+  const abs = resolveStoredPath(roots, rel);
   if (!abs) return false;
   try {
     await fs.unlink(abs);
@@ -321,6 +329,7 @@ module.exports = {
   VARIANTS,
   detectType,
   parseStoredPath,
+  uploadRoots,
   resolveStoredPath,
   assertOwnUploadPath,
   uploadMiddleware,

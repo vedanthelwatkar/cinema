@@ -6,8 +6,8 @@ import { Form } from 'antd';
 import type { Me } from '../api/generated/backoffice';
 import { useAuth } from '../auth/store';
 import { FieldItem, TENANT_WIDE_ONLY_HELP, type FieldDef } from './fields';
-import { BRANDS, CINEMAS, COMPANIES } from './resources';
-import { useCanEditResource } from './useCanEditResource';
+import { BRANDS, CINEMAS, COMPANIES, MOVIES } from './resources';
+import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 
 const me = (tenantWide: boolean) => ({
   id: 1,
@@ -75,4 +75,21 @@ test('companies are read-only to restricted staff; brands are not', () => {
   expect([canEdit(COMPANIES), canEdit(BRANDS)]).toEqual([false, true]);
   useAuth.setState({ me: { ...me(true), permissions } });
   expect(canEdit(COMPANIES)).toBe(true);
+});
+
+test('films are read-only to restricted staff; they may edit their cinema but not add one', () => {
+  const ask = (wide: boolean) => {
+    useAuth.setState({
+      me: { ...me(wide), permissions: { Movies: ['read', 'edit'], Cinemas: ['read', 'edit'] } } as never,
+    });
+    const hook = renderHook(() => ({
+      editMovie: useCanEditResource(MOVIES),
+      editCinema: useCanEditResource(CINEMAS),
+      newCinema: useCanCreateResource(CINEMAS),
+    }));
+    hook.unmount();
+    return hook.result.current;
+  };
+  expect(ask(true)).toEqual({ editMovie: true, editCinema: true, newCinema: true });
+  expect(ask(false)).toEqual({ editMovie: false, editCinema: true, newCinema: false });
 });

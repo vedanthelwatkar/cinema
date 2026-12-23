@@ -10,12 +10,15 @@
 const fs = require('fs/promises');
 const { invalid, NotFoundError } = require('@cbp/common/errors');
 const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
+const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { holds } = require('@cbp/common/auth/middleware');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
 const { assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const india = require('@cbp/common/india');
 
 const { duplicateError, rowVersionB64 } = require('../masters/createMasterService');
+const { maskEmail, maskTail } = require('./mask');
 const { assertCompanyTenantWide } = require('../masters/companyMasters');
 
 const TABS = {
@@ -63,6 +66,13 @@ const TABS = {
       Mobile: i.mobile || null,
       IsPrimary: Boolean(i.isPrimary),
     }),
+    // N9: readers see who the contact is, not how to reach them privately
+    forReaders: (d) => ({
+      ...d,
+      email: maskEmail(d.email),
+      phone: maskTail(d.phone),
+      mobile: maskTail(d.mobile),
+    }),
     unique: {},
   },
   documents: {
@@ -85,15 +95,17 @@ const TABS = {
       ExpiresOn: i.expiresOn || null,
       IsActive: i.isActive !== false,
     }),
+    // N8: readers get no stored path
+    forReaders: (d) => ({ ...d, filePath: null }),
     unique: { UQ_CompanyDocument_TenantId_FilePath: 'filePath' },
   },
 };
 
 /**
  * @param {ReturnType<import('../masters/createMasterService').createMasterService>} master Company
- * @param {{ uploadRoot: string }} o
+ * @param {{ roots: { images: string, documents: string } }} o
  */
-function createCompanyService(master, { uploadRoot }) {
+function createCompanyService(master, { roots }) {
   async function load(ctx, tab, companyId) {
     const t = TABS[tab];
     const rows = await getModels()[t.model].findAll({
@@ -107,7 +119,10 @@ function createCompanyService(master, { uploadRoot }) {
   async function get(ctx, tab, companyId) {
     return master.read(ctx, async () => {
       const company = await master.findById(ctx, companyId, ['Id', 'RowVersion']);
-      return { items: await load(ctx, tab, companyId), rowVersion: rowVersionB64(company) };
+      const items = await load(ctx, tab, companyId);
+      const { forReaders } = TABS[tab];
+      const whole = !forReaders || holds(ctx, MODULES.Masters, ACTIONS.edit);
+      return { items: whole ? items : items.map(forReaders), rowVersion: rowVersionB64(company) };
     });
   }
 
@@ -195,7 +210,7 @@ function createCompanyService(master, { uploadRoot }) {
     const results = await Promise.allSettled(
       paths.map(async (filePath) => {
         const parsed = assertOwnUploadPath(ctx, filePath, 'company-document');
-        const abs = resolveStoredPath(uploadRoot, filePath);
+        const abs = resolveStoredPath(roots, filePath);
         const onDisk = abs
           ? await fs.access(abs).then(
               () => true,
@@ -315,14 +330,23 @@ function createCompanyService(master, { uploadRoot }) {
   async function documentFile(ctx, companyId, documentId) {
     const doc = await master.read(ctx, async () => {
       await master.findById(ctx, companyId, ['Id']);
-      return getModels().CompanyDocument.findOne({
+      const found = await getModels().CompanyDocument.findOne({
         where: withTenant(ctx, { Id: documentId, CompanyId: companyId }),
-        attributes: ['Id', 'FilePath', 'FileName'],
+        attributes: ['Id', 'DocumentType', 'FilePath', 'FileName'],
       });
+      // N9: who opened a private file is on record, like who changed it
+      if (found)
+        await audit(ctx, {
+          action: 'DOCUMENT_DOWNLOADED',
+          entity: 'CompanyDocument',
+          entityId: documentId,
+          after: { companyId, documentType: found.DocumentType, fileName: found.FileName },
+        });
+      return found;
     });
     if (!doc) throw new NotFoundError();
     assertOwnUploadPath(ctx, doc.FilePath, 'company-document');
-    const abs = resolveStoredPath(uploadRoot, doc.FilePath);
+    const abs = resolveStoredPath(roots, doc.FilePath);
     if (!abs) throw new NotFoundError();
     return { abs, fileName: doc.FileName };
   }

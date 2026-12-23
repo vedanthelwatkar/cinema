@@ -73,4 +73,30 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     expect(t.inFlight(k)).toBe(0);
     expect(t.check(k).allowed).toBe(true);
   });
+
+  test('N4: refund takes back exactly this attempt, once, and restores the earlier wait', () => {
+    const k = t.keyOf('x@y.z', 'c');
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.begin(k).release();
+    clock += 1000;
+    const g = t.begin(k);
+    clock += 1;
+    g.refund();
+    g.refund();
+    g.release();
+    expect(t.check(k).allowed).toBe(true); // as before the attempt: its own 1 s wait is over
+    t.begin(k).release();
+    expect(t.check(k).retryAfterMs).toBe(2000);
+    const only = t.begin(t.keyOf('x@y.z', 'd'));
+    only.refund();
+    expect(t.check(t.keyOf('x@y.z', 'd')).allowed).toBe(true);
+  });
+
+  test('N4: a refund after a success does not touch the new count', () => {
+    const k = t.keyOf('x@y.z', 'e');
+    const slow = t.begin(k);
+    t.succeed(k);
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.fail(k);
+    slow.refund();
+    expect(t.check(k).allowed).toBe(false);
+  });
 });

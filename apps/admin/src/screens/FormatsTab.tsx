@@ -5,6 +5,7 @@ import { Alert, Button, Select, Space } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import * as api from '../api/generated/backoffice';
 import type { MovieFormatPage, ScreenFormats } from '../api/generated/backoffice';
+import { describeError } from '../api/errors';
 import { ApiError } from '../api/http';
 import { listAll } from '../masters/resources';
 import { useVersionedTab } from '../masters/useVersionedTab';
@@ -30,7 +31,8 @@ export function FormatsTab({ screenId, record }: { screenId: number; record: Rec
       async (rowVersion) =>
         (await api.replaceScreenFormats(screenId, { rowVersion, movieFormatIds: ids })).data as ScreenFormats,
       (err) => {
-        if (!(err instanceof ApiError) || err.status !== 400 || !Array.isArray(err.details)) return false;
+        if (!(err instanceof ApiError) || err.status !== 400 || !Array.isArray(err.details))
+          return describeError(err);
         setProblem(
           (err.details as { path?: string; message?: string }[])
             .map((d) => {
@@ -40,7 +42,7 @@ export function FormatsTab({ screenId, record }: { screenId: number; record: Rec
             })
             .join('; '),
         );
-        return true;
+        return null;
       },
     );
   };

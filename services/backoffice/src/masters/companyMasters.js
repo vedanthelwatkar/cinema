@@ -5,12 +5,14 @@
 const Joi = require('joi');
 const { fieldError, NotFoundError } = require('@cbp/common/errors');
 const { getModels, withTenant, Op, LOCK } = require('@cbp/db');
-const { COMPANY_TYPES } = require('@cbp/common/constants');
+const { COMPANY_TYPES, MODULES, ACTIONS } = require('@cbp/common/constants');
 const { assertOwnUploadPath } = require('@cbp/common/upload');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 const { assertTenantWide } = require('../services/tenantWide');
+const { maskTail } = require('../services/mask');
+const { holds } = require('@cbp/common/auth/middleware');
 
 const upper = (re, label, max) => Joi.string().trim().uppercase().max(max).pattern(re, label);
 const ref = (column, model, scope, extra = {}) => ({
@@ -145,6 +147,11 @@ const COMPANY = defineMaster({
     primaryActivity: { column: 'PrimaryActivity', schema: f.text(200) },
     remarks: { column: 'Remarks', schema: f.text(500) },
   },
+  // N9: staff who only read masters see the end of the PAN. (A GSTIN contains the PAN, but it is
+  // printed on every invoice.)
+  present: (ctx, dto) =>
+    holds(ctx, MODULES.Masters, ACTIONS.edit) ? dto : { ...dto, pan: maskTail(dto.pan) },
+  canSearch: (ctx, column) => column !== 'Pan' || holds(ctx, MODULES.Masters, ACTIONS.edit),
   unique: { UQ_Company_TenantId_Name: 'name', UQ_Company_TenantId_Pan: 'pan' },
   files: { logoPath: 'company-logo' },
   usedBy: [

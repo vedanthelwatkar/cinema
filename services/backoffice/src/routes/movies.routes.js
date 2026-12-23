@@ -51,6 +51,8 @@ const TABS = [
     name: 'MovieDistributors',
     get: 'getDistributors',
     put: 'replaceDistributors',
+    // N5: the share percentages are a commercial term; box office and other readers don't see them
+    readPerm: edit,
     what: 'distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap',
   },
   {
@@ -107,7 +109,7 @@ function tabTable(tabs) {
       {
         method: 'get',
         path: `/:id/${t.path}`,
-        perm: [M, read],
+        perm: [M, t.readPerm || read],
         schema: t.v.get,
         operationId: op('get', t.name),
         summary: `Movie ${t.what}, with the movie rowVersion`,
@@ -180,7 +182,12 @@ const SCHEMAS = {
   MovieCinemaIntervals: listOf({ cinemaId: int, cinemaName: nstr, intervalMinutes: int }),
   MovieCertificate: obj({
     certificate: {
-      ...obj({ certificateNumber: str, issuedOn: { ...date, nullable: true }, filePath: str, fileName: str }),
+      ...obj({
+        certificateNumber: str,
+        issuedOn: { ...date, nullable: true },
+        filePath: nstr,
+        fileName: str,
+      }),
       nullable: true,
     },
     rowVersion: str,
@@ -207,11 +214,11 @@ SCHEMAS.MovieRebates = obj({
 SCHEMAS.MovieMedia.required = ['trailerUrl', 'items', 'rowVersion'];
 SCHEMAS.MovieMedia.properties = { trailerUrl: nstr, ...SCHEMAS.MovieMedia.properties };
 
-function mountMovies(app, { authenticate, tenantContext, uploadRoot, procedures }) {
+function mountMovies(app, { authenticate, tenantContext, roots, procedures }) {
   const service = createMasterService(MOVIE);
   const readGuard = [authenticate, tenantContext, authorize(MOVIE.module, read)];
   const editGuard = [authenticate, tenantContext, authorize(MOVIE.module, edit)];
-  const certificate = createMovieCertificate(service, { uploadRoot });
+  const certificate = createMovieCertificate(service, { roots });
   const rebates = createMovieRebates(service, { procedures });
   tabTable({ ...createMovieTabs(service), ...certificate, ...rebates }).mount(app, {
     authenticate,

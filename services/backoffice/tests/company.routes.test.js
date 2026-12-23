@@ -29,6 +29,7 @@ const {
   makeApp,
   makeEnv,
   plantUpload,
+  diskPath,
   bearer,
   withPrincipal,
   ADMIN_A,
@@ -133,7 +134,7 @@ describe('company master', () => {
   test('A3.6, A22: a logo must be an uploaded md file; a replaced logo loses all its variants after commit', async () => {
     const hex = (ch) => ch.repeat(32);
     const variants = (h) => ['thumb', 'md', 'lg'].map((v) => `10/company-logo/${h}-${v}.webp`);
-    const exists = (rel) => fs.existsSync(path.join(env.UPLOAD_ROOT, ...rel.split('/')));
+    const exists = (rel) => fs.existsSync(diskPath(env, rel));
     variants(hex('1')).forEach((r) => plantUpload(env, r));
     variants(hex('2')).forEach((r) => plantUpload(env, r));
     const notUploaded = await as(ADMIN_A, request(app).post(C)).send(
@@ -384,10 +385,35 @@ describe('company contacts tab', () => {
   });
 });
 
+describe('N9: what staff who only read masters see', () => {
+  test('PAN and contact details are masked for them, whole for editors', async () => {
+    const c = await createCompany();
+    await as(ADMIN_A, request(app).put(`${C}/${c.id}/contacts`)).send({
+      rowVersion: c.rowVersion,
+      items: [{ name: 'Asha', email: 'asha@example.com', mobile: '9876543210', isPrimary: true }],
+    });
+    const one = await as(MGR_A, request(app).get(`${C}/${c.id}`));
+    const list = await as(MGR_A, request(app).get(C));
+    const contacts = await as(MGR_A, request(app).get(`${C}/${c.id}/contacts`));
+    for (const r of [one, list, contacts]) {
+      expect(r.status).toBe(200);
+      expect(JSON.stringify(r.body)).not.toMatch(/AAPFU0939F|asha@|98765/);
+    }
+    expect(one.body.pan).toMatch(/939F$/);
+    expect(contacts.body.items[0]).toMatchObject({ name: 'Asha', mobile: expect.stringMatching(/3210$/) });
+    expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}`))).body.pan).toBe('AAPFU0939F');
+    // a hidden value that can be searched can be guessed letter by letter
+    const search = async (p) => (await as(p, request(app).get(C).query({ q: 'U0939F' }))).body.items.length;
+    expect([await search(MGR_A), await search(ADMIN_A)]).toEqual([0, 1]);
+    const whole = await as(ADMIN_A, request(app).get(`${C}/${c.id}/contacts`));
+    expect(whole.body.items[0]).toMatchObject({ email: 'asha@example.com', mobile: '9876543210' });
+  });
+});
+
 describe('company documents tab and download', () => {
   const rel = (tenant, hex = 'd') => `${tenant}/company-document/${hex.repeat(32)}.pdf`;
   function plant(r) {
-    const abs = path.join(env.UPLOAD_ROOT, ...r.split('/'));
+    const abs = diskPath(env, r);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, '%PDF-1.4 test');
     return abs;
@@ -414,6 +440,15 @@ describe('company documents tab and download', () => {
     // A24: a no-store PDF carries no validators that describe the file
     expect(res.headers.etag).toBeUndefined();
     expect(res.headers['last-modified']).toBeUndefined();
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'DOCUMENT_DOWNLOADED',
+        entity: 'CompanyDocument',
+        entityId: id,
+        after: expect.objectContaining({ companyId: c.id, documentType: 'PAN' }),
+      }),
+    );
     expect((await as(ADMIN_B, request(app).get(url))).status).toBe(404);
     expect((await as(ADMIN_A, request(app).get(`${C}/${c.id}/documents/999/download`))).status).toBe(404);
   });
@@ -465,7 +500,13 @@ describe('company documents tab and download', () => {
     const url = `${C}/${c.id}/documents/${put.body.items[0].id}/download`;
     expect((await as(BOX_A, request(app).get(url))).status).toBe(403);
     expect((await as(MGR_A, request(app).get(url))).status).toBe(403);
-    expect((await as(MGR_A, request(app).get(`${C}/${c.id}/documents`))).status).toBe(200);
+    // N8: a reader sees which documents there are, not where they are stored
+    const seen = await as(MGR_A, request(app).get(`${C}/${c.id}/documents`));
+    expect(seen.body.items[0]).toMatchObject({ documentType: 'PAN', filePath: null });
+    expect(audit).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'DOCUMENT_DOWNLOADED' }),
+    );
   });
 
   test("another tenant's or an image path → 404; a path never uploaded → 400; a file gone from disk → 404", async () => {

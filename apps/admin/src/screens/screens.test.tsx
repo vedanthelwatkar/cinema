@@ -371,7 +371,7 @@ describe('LayoutDesigner', () => {
     await userEvent.click(screen.getByText('Seat number'));
     screen.getByRole('application', { name: /^Seat layout/ }).focus();
     await userEvent.keyboard('{Enter}'); // the first cell: A17
-    const field = screen.getByRole('spinbutton', { name: 'Seat number' });
+    const field = screen.getByRole('textbox', { name: 'Seat number' });
 
     // "15" is taken; on the way there "1" is free and must not stick.
     await userEvent.clear(field);
@@ -387,6 +387,24 @@ describe('LayoutDesigner', () => {
     await userEvent.type(field, '18{Enter}');
     expect(await screen.findByText('Seat A18')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save draft/ })).toBeEnabled();
+
+    // N3: out of range is refused with a message, never cut to another number.
+    await userEvent.clear(field);
+    await userEvent.type(field, '1000{Enter}');
+    expect(await screen.findByText('Use a whole number from 1 to 999.')).toBeInTheDocument();
+    expect(screen.getByText('Seat A18')).toBeInTheDocument();
+    const cols = screen.getByRole('textbox', { name: 'Grid columns' });
+    const before = (cols as HTMLInputElement).value;
+    await userEvent.clear(cols);
+    await userEvent.type(cols, '120');
+    await userEvent.tab();
+    expect(await screen.findByText('Grid columns: Use a whole number from 1 to 100.')).toBeInTheDocument();
+    expect(cols).toHaveValue(before);
+
+    // N12: Undo brings the seat back with the number it had.
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Seat A17')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
 
   test('loads the draft, saves with its rowVersion, and shows 400 details on the seats', async () => {
@@ -439,7 +457,7 @@ describe('LayoutDesigner', () => {
     expect(screen.getByRole('button', { name: /Publish/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: /Save draft/ }));
 
-    const alert = await screen.findByText(/The server refused the layout: 1 seat\(s\) marked in red/);
+    const alert = await screen.findByText(/The server refused the last save: 1 seat\(s\) marked in red/);
     expect(alert).toBeInTheDocument();
     // Right-to-left: the seat at x=1 is A1 now; the error names it.
     const box = alert.closest('.ant-alert')! as HTMLElement;

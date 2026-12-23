@@ -12,7 +12,10 @@ const BASE_SORT = { id: 'Id', updatedAt: 'UpdatedAtUtc' };
 
 function presence(field) {
   if (field.required) return field.schema.required();
-  if (field.default !== undefined) return field.schema.default(field.default);
+  // N6: a cleared input arrives as null; both mean "use the default". A switch can't be cleared, so null
+  // stays a 400 there instead of turning something on.
+  if (field.default !== undefined)
+    return (field.schema.type === 'boolean' ? field.schema : field.schema.empty(null)).default(field.default);
   return field.schema.allow(null).empty('').default(null);
 }
 
@@ -29,6 +32,9 @@ function presence(field) {
  * @param {string} config.defaultSort
  * @param {Record<string, string>} [config.unique] constraint name → field name (409 DUPLICATE details)
  * @param {Function} [config.beforeWrite] async (ctx, input, { op, existing }) → throws to refuse
+ * @param {Function} [config.present] (ctx, dto) → what list and get answer this reader (masking)
+ * @param {Function} [config.canSearch] (ctx, column) → whether q may match it for this reader: a
+ *   masked column that can be searched can be guessed letter by letter
  * @param {Function} [config.scopeWhere]  (ctx) → extra where for every read/write (cinema scope)
  * @param {Array<{model: string, column: string, label: string}>} [config.usedBy] tenant tables
  *   whose active rows block deactivation (409 CONFLICT, reason IN_USE)
