@@ -198,7 +198,8 @@ WITH (STATE = ON);
   - you change your own with `POST /auth/change-password` and your current password.
 - Setting a password bumps `TokenVersion`, revokes every refresh token and clears the login lock in
   one transaction, with its audit row (`USER_PASSWORD_SET`, `TENANT_ADMIN_PASSWORD_SET`,
-  `PASSWORD_CHANGED`). Changing your own starts one new session for the caller in that same
+  `PASSWORD_CHANGED`). The in-memory delay per (account, IP) is not cleared: someone who has just
+  failed many times waits it out before the new password works from that address. Changing your own starts one new session for the caller in that same
   transaction, so only the *other* sessions end.
 - The hash is made before the writing transaction opens, so a full hash pool (503) changes nothing.
   A password is never in a response, log line, audit row or error. There is no forced change, no
@@ -228,7 +229,9 @@ Race rules (D30):
   The admin app serialises refreshes across tabs with a Web Lock.
 - Logout revokes the presented token's whole family.
 - Changing your own password compare-and-sets the hash the current password was checked
-  against, so an admin's new password that commits first wins (D95).
+  against and the `TokenVersion` read with it, so an admin's new password that commits first wins,
+  and a sign-out meanwhile is not followed by a new session (401, D95). The admin app sends it under
+  the same Web Lock as refreshes.
 - Passwords must not equal the account email; passwords may not contain
   control characters and need 10 characters after trimming.
 

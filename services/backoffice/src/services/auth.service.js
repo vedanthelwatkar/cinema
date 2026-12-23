@@ -7,12 +7,7 @@ const system = require('@cbp/db/system');
 const { hashPassword, verifyPassword, dummyHash, hashCost } = require('@cbp/common/auth/passwords');
 const { newOpaqueToken, sha256 } = require('@cbp/common/auth/tokens');
 const { reportLock } = require('./accountLock');
-const {
-  assertPasswordPolicy,
-  hashNewPassword,
-  assertCurrentPassword,
-  wrongCurrentPassword,
-} = require('./passwords');
+const { assertPasswordPolicy, hashNewPassword, assertCurrentPassword } = require('./passwords');
 const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
 const { UnauthenticatedError, ForbiddenError, CODES } = require('@cbp/common/errors');
 const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/constants');
@@ -238,6 +233,7 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     const changed = await system.changeOwnPassword({
       ...who,
       passwordHashRead: own.passwordHash,
+      tokenVersionRead: own.tokenVersion,
       newPasswordHash,
       tokenHash: next.hash,
       familyId: randomUUID(),
@@ -245,8 +241,8 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
       familyMaxAgeSeconds: familyMaxAge,
       audit: { ip: ctx.ip, requestId: ctx.requestId },
     });
-    // An admin set another password (or deactivated the account) after we checked this one.
-    if (!changed) throw wrongCurrentPassword();
+    // Signed out, deactivated or given another password since we read the row: this session is over.
+    if (!changed) throw new UnauthenticatedError();
     const access = issueAccess({ Id: who.userId, TenantId: who.tenantId }, changed.tokenVersion);
     return {
       refreshToken: next.raw,

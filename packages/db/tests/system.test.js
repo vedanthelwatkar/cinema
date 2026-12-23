@@ -63,6 +63,7 @@ const tenantWrites = [
         userId: 1,
         tenantId: 10,
         passwordHashRead: 'h',
+        tokenVersionRead: 3,
         newPasswordHash: 'n',
         tokenHash: 't',
         familyId: 'f',

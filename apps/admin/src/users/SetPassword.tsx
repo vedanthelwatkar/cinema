@@ -7,7 +7,7 @@ import type { UserDetail } from '../api/generated/backoffice';
 import { describeError, isStale } from '../api/errors';
 import { placeFieldErrors } from '../masters/useRecord';
 import { validated } from '../lib/forms';
-import { PASSWORD_HINT } from '../lib/password';
+import { POLICY_HINT } from '../lib/policyHint';
 
 export function SetPassword({
   user,
@@ -65,7 +65,7 @@ export function SetPassword({
           <Form.Item
             name="newPassword"
             label="New password"
-            extra={PASSWORD_HINT}
+            extra={POLICY_HINT}
             rules={[{ required: true, message: 'New password is required' }]}
           >
             <Input.Password autoComplete="new-password" />

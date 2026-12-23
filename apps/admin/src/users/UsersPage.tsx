@@ -36,7 +36,7 @@ import { SearchBox } from '../masters/SearchBox';
 import { validated } from '../lib/forms';
 import { formatDateTime, STAFF_TZ } from '../lib/time';
 import { RefMultiSelect } from '../masters/fields';
-import { PASSWORD_HINT } from '../lib/password';
+import { POLICY_HINT } from '../lib/policyHint';
 import { SetPassword } from './SetPassword';
 
 /** URL → list params (known keys only). */
@@ -233,7 +233,7 @@ function UserDrawer({
           <Form.Item
             name="password"
             label="Password"
-            extra={PASSWORD_HINT}
+            extra={POLICY_HINT}
             rules={[{ required: true, message: 'Password is required' }]}
           >
             <Input.Password autoComplete="new-password" />

@@ -38,7 +38,7 @@ beforeEach(() => {
   system.recordAuthAudit.mockResolvedValue();
   system.completeLogin.mockResolvedValue({ tokenVersion: 3 });
   system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
-  system.findOwnPassword.mockResolvedValue({ email: 'admin@a.test', passwordHash: hash });
+  system.findOwnPassword.mockResolvedValue({ email: 'admin@a.test', passwordHash: hash, tokenVersion: 3 });
   system.changeOwnPassword.mockResolvedValue({ tokenVersion: 4 });
 });
 
@@ -564,7 +564,12 @@ describe('POST /api/admin/auth/change-password (D95)', () => {
     });
     const raw = /^cbp_rt=([0-9a-f]{64});/.exec(cookieOf(res))[1];
     const arg = system.changeOwnPassword.mock.calls[0][0];
-    expect(arg).toMatchObject({ userId: p.userId, tenantId, passwordHashRead: hash });
+    expect(arg).toMatchObject({
+      userId: p.userId,
+      tenantId,
+      passwordHashRead: hash,
+      tokenVersionRead: 3,
+    });
     expect(await bcrypt.compare(NEXT, arg.newPasswordHash)).toBe(true);
     expect(arg.tokenHash).not.toBe(raw); // stored hashed
     expect(system.beginLoginAttempt).toHaveBeenCalledWith({ userId: p.userId, tenantId });
@@ -609,11 +614,10 @@ describe('POST /api/admin/auth/change-password (D95)', () => {
     },
   );
 
-  test('an admin set another password meanwhile: refused, no cookie', async () => {
+  test('signed out, or given another password by an admin, meanwhile: 401, no cookie', async () => {
     system.changeOwnPassword.mockResolvedValue(null);
     const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
-    expect(res.status).toBe(400);
-    expect(res.body.error.details[0].path).toBe('body.currentPassword');
+    expect(res.status).toBe(401);
     expect(cookieOf(res)).toBe('');
   });
 

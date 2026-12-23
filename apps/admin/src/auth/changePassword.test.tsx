@@ -20,9 +20,27 @@ test('a wrong current password lands on its field; success swaps the access toke
   useAuth.setState({ me: { id: 1, tenantId: 1 } as never });
   tokenStore.set('old-token');
   const sent: unknown[] = [];
+  // Refreshes take the same lock, so none can overlap the change with the cookie it replaces.
+  const held: string[] = [];
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    userAgent: navigator.userAgent,
+    locks: {
+      request: async (name: string, fn: () => Promise<unknown>) => {
+        held.push(name);
+        try {
+          return await fn();
+        } finally {
+          held.pop();
+        }
+      },
+    },
+  });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit = {}) => {
+      expect(held).toEqual(['cbp-admin-refresh']); // never nested: that would deadlock
+      if (url === '/api/admin/auth/refresh') return json(503, {}); // the current token is still tried
       expect(url).toBe('/api/admin/auth/change-password');
       sent.push(JSON.parse(init.body as string));
       return sent.length === 1

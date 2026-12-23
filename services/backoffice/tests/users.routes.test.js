@@ -355,6 +355,18 @@ describe('users: update, status, reset', () => {
     expect(locked.status).toBe(400); // a locked account can't be re-emailed by guessing
     expect(system.clearLoginFailures).not.toHaveBeenCalled();
     expect(M.User.rows.find((r) => r.Id === 1).Email).toBe('admin@a.test');
+    // The new address can't be the password itself.
+    M.User.rows.find((r) => r.Id === 1).PasswordHash = bcrypt.hashSync('Boss@A.test', 4);
+    const same = await as(ADMIN_A, request(app).put(`${U}/1`)).send({
+      ...body,
+      currentPassword: 'Boss@A.test',
+    });
+    expect(same.body.error.details).toEqual([
+      { path: 'body.email', message: 'must not equal your password', type: 'password.policy' },
+    ]);
+    expect(M.User.rows.find((r) => r.Id === 1).Email).toBe('admin@a.test');
+    M.User.rows.find((r) => r.Id === 1).PasswordHash = bcrypt.hashSync('Right-Password-1', 4);
+    system.clearLoginFailures.mockClear();
     const ok = await as(ADMIN_A, request(app).put(`${U}/1`)).send({
       ...body,
       currentPassword: 'Right-Password-1',

@@ -215,6 +215,30 @@ describe('D95: passwords', () => {
     expect(JSON.stringify(rows)).not.toMatch(/passphrase|not my password|\$2[aby]\$/);
   });
 
+  test('signing out while a change is being hashed: no new session, the password stays', async () => {
+    await staff(A, 'box_office', 'gone');
+    const email = `gone-${A.code}@example.test`;
+    const s = await session(email, OLD);
+    const pool = require('@cbp/common/auth/hashPool');
+    const real = pool.hashOnPool;
+    const slow = jest.spyOn(pool, 'hashOnPool').mockImplementation(async (...args) => {
+      await request(app).post('/api/admin/auth/logout').set(SAME_ORIGIN).set('Cookie', s.cookie);
+      return real(...args);
+    });
+    let res;
+    try {
+      res = await as(s.auth, request(app).post('/api/admin/auth/change-password')).send({
+        currentPassword: OLD,
+        newPassword: 'never to be stored',
+      });
+    } finally {
+      slow.mockRestore();
+    }
+    expect(res.status).toBe(401);
+    expect(cookieOf(res)).toBe('');
+    expect((await session(email, OLD)).status).toBe(200);
+  });
+
   test('two changes at once with the same current password: exactly one wins', async () => {
     await staff(A, 'box_office', 'race');
     const email = `race-${A.code}@example.test`;

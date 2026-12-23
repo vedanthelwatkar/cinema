@@ -392,11 +392,14 @@ function bumpTokenVersion({ userId, tenantId }) {
 
 // ---- changing your own password -------------------------------------------------------------
 
-/** The signed-in user's email (for the policy) and stored hash (for the current-password check). */
+/**
+ * The signed-in user's email (for the policy), stored hash (for the current-password check) and
+ * TokenVersion (changeOwnPassword compares both, to see what happened since).
+ */
 function findOwnPassword({ userId, tenantId }) {
   return writeFor(tenantId, 'auth:own-password-lookup', async () => {
     const [row] = await select(
-      `SELECT Email AS email, PasswordHash AS passwordHash FROM dbo.[User]
+      `SELECT Email AS email, PasswordHash AS passwordHash, TokenVersion AS tokenVersion FROM dbo.[User]
         WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND Status = 'ACTIVE'`,
       { userId, tenantId: tenantIdOf(tenantId) },
     );
@@ -407,7 +410,8 @@ function findOwnPassword({ userId, tenantId }) {
 /**
  * Store a new password for its owner, in ONE transaction:
  *   1. compare-and-set the User row: still the hash the current password was checked against (an
- *      admin's new password that commits first wins) and still active. TokenVersion + 1 ends every
+ *      admin's new password that commits first wins), still active, and TokenVersion as it was, so
+ *      a sign-out while the hashes were being made is not followed by a new session. TokenVersion + 1 ends every
  *      access token, EditVersion + 1 refuses an email change checked with the old password.
  *   2. revoke every refresh token, then start one new family for this session;
  *   3. audit (A35).
@@ -417,6 +421,7 @@ function changeOwnPassword({
   userId,
   tenantId,
   passwordHashRead,
+  tokenVersionRead,
   newPasswordHash,
   tokenHash,
   familyId,
@@ -434,8 +439,8 @@ function changeOwnPassword({
               UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
        OUTPUT INSERTED.TokenVersion AS tokenVersion
         WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
-          AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'`,
-      { userId, tenantId: t, passwordHashRead, newHash: newPasswordHash },
+          AND PasswordHash = :passwordHashRead AND TokenVersion = :tokenVersionRead AND Status = 'ACTIVE'`,
+      { userId, tenantId: t, passwordHashRead, tokenVersionRead, newHash: newPasswordHash },
     );
     if (!user) return null;
     await update(

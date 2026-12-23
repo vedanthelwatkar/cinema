@@ -461,6 +461,9 @@ function createUsersService({ env }) {
       cost: env.BCRYPT_COST,
       what: 'email',
     });
+    // The policy's "not the email" from the other side; only here is the password at hand.
+    if (input.currentPassword.trim().toLowerCase() === input.email.toLowerCase())
+      throw fieldError('body.email', 'must not equal your password', 'password.policy');
   }
 
   async function update(ctx, id, input) {

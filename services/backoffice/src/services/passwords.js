@@ -69,10 +69,4 @@ async function assertCurrentPassword(ctx, { password, passwordHash, cost, what }
   await system.clearLoginFailures(who);
 }
 
-module.exports = {
-  assertPasswordPolicy,
-  hashNewPassword,
-  newPasswordValues,
-  assertCurrentPassword,
-  wrongCurrentPassword: () => refuse('is not your current password'),
-};
+module.exports = { assertPasswordPolicy, hashNewPassword, newPasswordValues, assertCurrentPassword };
