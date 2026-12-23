@@ -34,6 +34,15 @@ test('operationIds are unique and every operation documents 401 and 403', () => 
   }
 });
 
+test('D99: every POST that makes a record needs create, and no other change does', () => {
+  const staff = operations.filter(([, p]) => !p.startsWith('/api/admin/platform/'));
+  const wrong = staff
+    .filter(([m]) => m !== 'GET')
+    .filter(([m, , op]) => /:create\b/.test(op.summary) !== (m === 'POST' && Boolean(op.responses[201])))
+    .map(([m, p]) => `${m} ${p}`);
+  expect(wrong).toEqual([]);
+});
+
 test('every $ref points to a defined schema or shared response (generated, annotated or common)', () => {
   const refs = new Set();
   (function walk(v) {

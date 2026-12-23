@@ -106,7 +106,9 @@ ShowTaxCharge      (TenantId, ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRu
   versions of a scope neither overlap nor leave a gap.
 - GST slabs split evenly: `sgstBp` must equal `cgstBp` (intra-state GST), each at most 2000
   (20%, the highest GST rate being 40%). 400 otherwise.
-- Approval workflows are out of scope; publish permission = `Tax:edit`. A policy applies to every
+- Approval workflows are out of scope; publish permission = `Tax:edit`. Starting
+  or copying a draft, and a cinema's first show tax amount, need `Tax:create`; a later amount ends the one
+  in force, so it needs `Tax:edit` as well (D99). A policy applies to every
   cinema of its state (or the country), so changing one also needs tenant-wide access: staff limited
   to some cinemas get 403 (D87).
 - The service-charge-by-language variant seen in one Maharashtra mockup is

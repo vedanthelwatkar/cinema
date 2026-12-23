@@ -24,6 +24,7 @@ function toPermissions(rows) {
     if (!r.Module) continue;
     const set = perms[r.Module] || (perms[r.Module] = new Set());
     if (r.CanRead) set.add(ACTIONS.read);
+    if (r.CanCreate) set.add(ACTIONS.create);
     if (r.CanEdit) set.add(ACTIONS.edit);
     if (r.CanDelete) set.add(ACTIONS.delete);
   }
@@ -61,7 +62,7 @@ async function loadStaffPrincipal(claims) {
     // (roles and cinemas as JSON), instead of three round trips on every request.
     const [u] = await select(
       `SELECT u.Id, u.Email, u.Name, u.Status, u.TokenVersion, t.Status AS TenantStatus,
-              (SELECT r.Name AS RoleName, r.IsSystem, p.Module, p.CanRead, p.CanEdit, p.CanDelete
+              (SELECT r.Name AS RoleName, r.IsSystem, p.Module, p.CanRead, p.CanCreate, p.CanEdit, p.CanDelete
                  FROM dbo.UserRole ur
                  JOIN dbo.Role r ON r.TenantId = ur.TenantId AND r.Id = ur.RoleId
                  LEFT JOIN dbo.RolePermission p ON p.TenantId = r.TenantId AND p.RoleId = r.Id

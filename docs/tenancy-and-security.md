@@ -239,7 +239,9 @@ Race rules (D30):
 
 ## Authorization
 
-- Permission = (Module, Action). Actions: `read`, `edit`, `delete`. Modules
+- Permission = (Module, Action). Actions: `read`, `create`, `edit`, `delete`;
+  the last three need read. `create` is for a request that makes a new record, `edit` for every change to
+  an existing one (D99). Modules
   are a fixed list in `@cbp/common/constants` (mirrors a CHECK constraint):
   `Dashboard, Users, Roles, Masters, Cinemas, Screens, Movies, Schedules, Pricing,
   Tax, Vouchers, Bookings, Refunds, Customers, Inventory, Purchasing, Reports,
@@ -248,6 +250,7 @@ Race rules (D30):
   failure). `authorize.any([modules], action)` accepts any one of several modules, for reference data
   another module needs: seat categories are readable with `Masters:read` or `Screens:read` (a master's
   `readableWith`), so box office staff see seat maps in colour without reading company records (D87).
+  The action may be a list too: the list of assignable roles accepts `create` or `edit`.
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can
   create custom roles. Nobody can grant a permission they don't hold, or change
@@ -255,7 +258,9 @@ Race rules (D30):
   removing a role, and creating or editing one, needs every permission involved; nobody
   changes their own roles, cinemas or status, or a role they hold; cinema-restricted
   callers manage only users inside their cinemas and never grant tenant-wide roles; the
-  last active `tenant_admin` is protected with a lock. A role edit re-checks "not a role
+  last active `tenant_admin` is protected with a lock. Roles, tax policies, companies, movies and new
+  cinemas belong to every cinema, so changing them also needs a tenant-wide user: whatever a custom role
+  grants, staff limited to some cinemas get 403. A role edit re-checks "not a role
   you hold" after its compare-and-set with a locking read, and a user change holds the
   target's roles (`LOCK.HOLD`), so neither check can be raced (A31). Changing your own email
   or password needs your current password; a peer can't change a `tenant_admin`'s email or
@@ -266,31 +271,31 @@ Race rules (D30):
   as their authorize step (401 when not signed in, 403 for any other principal). `GET /auth/me` uses `authorize.self()` (any signed-in
   staff user, own record only).
 
-System role permissions (R = read, E = edit, D = delete), from `SYSTEM_ROLES`
+System role permissions (R = read, C = create, E = edit, D = delete), from `SYSTEM_ROLES`
 in `@cbp/common/constants`, copied into each tenant's `RolePermission` rows at
 tenant creation:
 
 | Module | `tenant_admin` | `cinema_manager` | `box_office` | `inventory_manager` | `accountant` | `report_viewer` |
 | --- | --- | --- | --- | --- | --- | --- |
-| Dashboard | RED | R | R | R | R | R |
-| Users | RED | R | — | — | — | — |
-| Roles | RED | — | — | — | — | — |
-| Masters | RED | R | — | R | — | — |
-| Cinemas | RED | RE | R | R | R | — |
-| Screens | RED | RED | R | — | — | — |
-| Movies | RED | RE | R | — | — | — |
-| Schedules | RED | RED | R | — | — | — |
-| Pricing | RED | RE | R | — | R | — |
-| Tax | RED | R | — | — | R | — |
-| Vouchers | RED | R | R | — | — | — |
-| Bookings | RED | RE | RE | — | R | — |
-| Refunds | RED | RE | — | — | RE | — |
-| Customers | RED | R | R | — | — | — |
-| Inventory | RED | R | — | RED | — | — |
-| Purchasing | RED | — | — | RED | R | — |
-| Reports | RED | R | — | R | R | R |
-| Partners | RED | — | — | — | — | — |
-| Settings | RED | — | — | — | — | — |
+| Dashboard | RCED | R | R | R | R | R |
+| Users | RCED | R | — | — | — | — |
+| Roles | RCED | — | — | — | — | — |
+| Masters | RCED | R | — | R | — | — |
+| Cinemas | RCED | RCE | R | R | R | — |
+| Screens | RCED | RCED | R | — | — | — |
+| Movies | RCED | RCE | R | — | — | — |
+| Schedules | RCED | RCED | R | — | — | — |
+| Pricing | RCED | RCE | R | — | R | — |
+| Tax | RCED | R | — | — | R | — |
+| Vouchers | RCED | R | R | — | — | — |
+| Bookings | RCED | RCE | RCE | — | R | — |
+| Refunds | RCED | RCE | — | — | RCE | — |
+| Customers | RCED | R | R | — | — | — |
+| Inventory | RCED | R | — | RCED | — | — |
+| Purchasing | RCED | — | — | RCED | R | — |
+| Reports | RCED | R | — | R | R | R |
+| Partners | RCED | — | — | — | — | — |
+| Settings | RCED | — | — | — | — | — |
 
 ## Partner API security — see partner-api.md
 API key (prefix + hashed secret), HMAC-SHA256 request signature over
@@ -352,7 +357,8 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
   validated first and the permission is checked for it next (A76).
   An entity is enabled only once its owning module ships (D29): `company-logo`, `brand` and
   `company-document` (`Masters:edit`, Week 2); `movie-poster`, `movie-still` and `person`
-  (`Movies:edit`, Weeks 2–3); `movie-certificate` (PDF, `Movies:edit`, scope v2 G9). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
+  (`Movies:edit`, Weeks 2–3); `movie-certificate` (PDF, `Movies:edit`, scope v2 G9). `company-logo`,
+  `brand` and `person` also accept `create`, since a new record's form carries them (D99). Not enabled yet → 400 `VALIDATION_ERROR` on `params.entity`:
   `tenant-logo` (`Settings:edit` once the tenant branding API that stores it ships, Week 5;
   A6.7), `cinema`, `product`. Platform admins → 403 (no tenant).
 - multer **memory** storage, size limit `MAX_UPLOAD_MB`. Nothing touches disk

@@ -25,7 +25,7 @@ import * as api from '../api/generated/backoffice';
 import type { TaxPolicyDetail, TaxPolicyDetailProblemsSlabsItem } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanTenantWide } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { enumLabel, enumOptions } from '../lib/labels';
 import { useUnsaved } from '../lib/unsaved';
@@ -135,9 +135,10 @@ export function TaxPolicyPage() {
   const [dirty, setDirty] = useState(false);
   const scope = detail?.scope ?? (sp.get('scope') === 'STATE' ? 'STATE' : 'INDIA');
   const unsaved = useUnsaved();
-  const canEdit = useCan('Tax', 'edit');
+  const canEdit = useCanTenantWide('Tax', 'edit');
+  const canCreate = useCanTenantWide('Tax', 'create');
   const published = detail !== null && detail.status !== 'DRAFT';
-  const readOnly = published || !canEdit;
+  const readOnly = published || loading || !(id === null ? canCreate : canEdit);
 
   const load = useCallback(async () => {
     // A new id (or "new") starts clean: nothing from the previous policy may linger (A88).
@@ -615,7 +616,7 @@ export function TaxPolicyPage() {
         {dirty && detail && detail.status === 'DRAFT' && (
           <Typography.Text type="secondary">Save the draft before publishing</Typography.Text>
         )}
-        {canEdit && published && (
+        {canCreate && published && (
           <Button
             loading={busy}
             onClick={() =>

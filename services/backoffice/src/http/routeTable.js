@@ -8,6 +8,7 @@
 //     { method: 'get', path: '/:id', perm: [MODULES.Users, ACTIONS.read], schema: { params },
 //       operationId: 'getUser', summary: '…', response: 'UserDetail', handler: (req) => … },
 //   ]})
+// perm's action may be a list: any one of them is enough.
 // response: a components/schemas name, an inline schema object, or null with status 204.
 // conflict / unprocessable: the 409 / 422 description (codes and reasons the handler can return).
 const Joi = require('joi');
@@ -80,7 +81,10 @@ function routeTable({ base, tag, routes }) {
       const op = {
         tags: [tag],
         operationId: r.operationId,
-        summary: `${r.summary} (${r.perm[0]}:${r.perm[1]})`,
+        summary: `${r.summary} (${[]
+          .concat(r.perm[1])
+          .map((a) => `${r.perm[0]}:${a}`)
+          .join(' or ')})`,
         parameters: parameters(r.schema),
         responses,
       };

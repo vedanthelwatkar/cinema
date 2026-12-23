@@ -143,8 +143,10 @@ describe('LayoutDesigner', () => {
 });
 
 describe('SeatBlocksTab', () => {
-  const tab = (canEdit = true) =>
-    show(<SeatBlocksTab screenId={3} timeZone={TZ} categories={CATS} canEdit={canEdit} />);
+  const tab = (canEdit = true, canCreate = canEdit) =>
+    show(
+      <SeatBlocksTab screenId={3} timeZone={TZ} categories={CATS} canCreate={canCreate} canEdit={canEdit} />,
+    );
 
   test('versions in use or scheduled are offered, oldest first', () => {
     const past = version({ id: 9, effectiveTo: '2020-12-31' });

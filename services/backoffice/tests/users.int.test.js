@@ -327,7 +327,7 @@ test('A54/R20: user and role writes answer from the loaded row plus OUTPUT INSER
   const R = `/api/admin/roles/${created.body.id}`;
   const updated = await as(A.auth, request(app).put(R)).send({
     name: `r20b_${A.code.replace(/-/g, '_')}`,
-    permissions: { Masters: ['read', 'edit'] },
+    permissions: { Masters: ['read', 'create', 'edit'] },
     rowVersion: created.body.rowVersion,
   });
   expect(updated.status).toBe(200);

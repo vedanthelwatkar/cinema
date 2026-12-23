@@ -77,10 +77,24 @@ test('companies are read-only to restricted staff; brands are not', () => {
   expect(canEdit(COMPANIES)).toBe(true);
 });
 
+test('D99: New follows the create right, saving a change follows the edit right', () => {
+  const ask = (actions: string[]) => {
+    useAuth.setState({ me: { ...me(true), permissions: { Masters: actions } } as never });
+    const hook = renderHook(() => [useCanCreateResource(BRANDS), useCanEditResource(BRANDS)]);
+    hook.unmount();
+    return hook.result.current;
+  };
+  expect(ask(['read', 'create'])).toEqual([true, false]);
+  expect(ask(['read', 'edit'])).toEqual([false, true]);
+});
+
 test('films are read-only to restricted staff; they may edit their cinema but not add one', () => {
   const ask = (wide: boolean) => {
     useAuth.setState({
-      me: { ...me(wide), permissions: { Movies: ['read', 'edit'], Cinemas: ['read', 'edit'] } } as never,
+      me: {
+        ...me(wide),
+        permissions: { Movies: ['read', 'create', 'edit'], Cinemas: ['read', 'create', 'edit'] },
+      } as never,
     });
     const hook = renderHook(() => ({
       editMovie: useCanEditResource(MOVIES),

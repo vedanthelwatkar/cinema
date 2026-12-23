@@ -94,6 +94,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   });
 
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
+  // The open form saves with the create right for a new record, the edit right for an existing one.
+  const canSave = editing === 'new' ? canCreate : canEdit;
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -252,8 +254,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         destroyOnHidden
         extra={
           <Space>
-            <Button onClick={askAndClose}>{canEdit ? 'Cancel' : 'Close'}</Button>
-            {canEdit && (
+            <Button onClick={askAndClose}>{canSave ? 'Cancel' : 'Close'}</Button>
+            {canSave && (
               <Button type="primary" loading={saving} disabled={uploading} onClick={() => void save()}>
                 Save
               </Button>
@@ -278,7 +280,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
             style={{ marginBottom: 16 }}
           />
         )}
-        <GuardedForm form={form} unsaved={unsaved} disabled={saving || !canEdit} onUploading={setUploading}>
+        <GuardedForm form={form} unsaved={unsaved} disabled={saving || !canSave} onUploading={setUploading}>
           <FieldsGrid groups={resource.groups} />
         </GuardedForm>
         {editing !== null &&

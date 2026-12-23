@@ -102,8 +102,11 @@ describe('stored paths', () => {
   test('every enabled entity has a permission; disabled ones have none', () => {
     for (const e of u.ENABLED_ENTITIES) expect(u.ENTITY_CONFIG[e].permission).toHaveLength(2);
     expect(u.ENABLED_ENTITIES).not.toContain('cinema');
-    for (const e of ['movie-poster', 'movie-still', 'person'])
+    for (const e of ['movie-poster', 'movie-still', 'movie-certificate'])
       expect(u.ENTITY_CONFIG[e].permission).toEqual(['Movies', 'edit']);
+    // on the record's own form, so also for a new one (D99)
+    expect(u.ENTITY_CONFIG.person.permission).toEqual(['Movies', ['create', 'edit']]);
+    expect(u.ENTITY_CONFIG['company-document'].permission).toEqual(['Masters', 'edit']);
   });
 });
 

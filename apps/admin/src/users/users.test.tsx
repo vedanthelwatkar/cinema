@@ -43,16 +43,22 @@ const ME = {
   isPlatformAdmin: false,
   tenantId: 1,
   roles: ['site_admin'],
-  permissions: { Users: ['read', 'edit'], Roles: ['read', 'edit', 'delete'], Screens: ['read'] },
+  tenantWide: true,
+  permissions: {
+    Users: ['read', 'create', 'edit'],
+    Roles: ['read', 'create', 'edit', 'delete'],
+    Screens: ['read'],
+  },
 };
 
 describe('permission grid', () => {
-  test('edit/delete pull in read; clearing read clears the module', () => {
+  test('create/edit/delete pull in read; clearing read clears the module', () => {
     expect(MODULES_COMPLETE).toBe(true);
     let g = toggle({}, 'Screens', 'edit', true);
     expect(g).toEqual({ Screens: ['read', 'edit'] });
     g = toggle(g, 'Screens', 'delete', true);
     expect(g).toEqual({ Screens: ['read', 'edit', 'delete'] });
+    expect(toggle({}, 'Tax', 'create', true)).toEqual({ Tax: ['read', 'create'] });
     g = toggle(g, 'Screens', 'edit', false);
     expect(g).toEqual({ Screens: ['read', 'delete'] });
     expect(toggle(g, 'Screens', 'read', false)).toEqual({});
@@ -60,6 +66,23 @@ describe('permission grid', () => {
 });
 
 describe('RolesPage', () => {
+  test('D99: New role needs create and access to every cinema', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(200, { items: [], page: 1, pageSize: 25, total: 0 })),
+    );
+    const offered = (me: object) => {
+      useAuth.setState({ me: { ...ME, ...me } as never });
+      const page = wrap('/roles', '/roles', <RolesPage />);
+      const found = screen.queryByRole('button', { name: 'New role' }) !== null;
+      page.unmount();
+      return found;
+    };
+    expect(offered({ permissions: { Roles: ['read', 'create'] } })).toBe(true);
+    expect(offered({ permissions: { Roles: ['read', 'edit'] } })).toBe(false);
+    expect(offered({ permissions: { Roles: ['read', 'create'] }, tenantWide: false })).toBe(false);
+  });
+
   test('system roles open read-only; custom role save sends the grid; cells you lack are greyed', async () => {
     useAuth.setState({ me: ME as never });
     const custom = {
@@ -262,7 +285,7 @@ describe('UsersPage: parts save on their own; permissions gate the controls', ()
   });
 
   test('without Roles:read the role filter offers the assignable roles', async () => {
-    useAuth.setState({ me: { ...ME, permissions: { Users: ['read', 'edit'] } } as never });
+    useAuth.setState({ me: { ...ME, permissions: { Users: ['read', 'create', 'edit'] } } as never });
     const calls = serve();
     wrap('/users', '/users', <UsersPage />);
     await userEvent.click(await screen.findByRole('combobox', { name: 'Role' }));

@@ -42,12 +42,24 @@ const config = defineMaster({
 
 const perms = (actions) => ({ Masters: actions });
 const principals = {
-  1: { userId: 1, tenantId: 10, roles: ['tenant_admin'], permissions: perms(['delete', 'edit', 'read']) },
+  1: {
+    userId: 1,
+    tenantId: 10,
+    roles: ['tenant_admin'],
+    permissions: perms(['create', 'delete', 'edit', 'read']),
+  },
   2: { userId: 2, tenantId: 10, roles: ['viewer'], permissions: perms(['read']) },
   3: { userId: 3, tenantId: 10, roles: ['box_office'], permissions: { Bookings: ['read'] } },
-  4: { userId: 4, tenantId: 20, roles: ['tenant_admin'], permissions: perms(['delete', 'edit', 'read']) },
+  5: { userId: 5, tenantId: 10, roles: ['adder'], permissions: perms(['create', 'read']) },
+  6: { userId: 6, tenantId: 10, roles: ['editor'], permissions: perms(['edit', 'read']) },
+  4: {
+    userId: 4,
+    tenantId: 20,
+    roles: ['tenant_admin'],
+    permissions: perms(['create', 'delete', 'edit', 'read']),
+  },
 };
-const [ADMIN_A, VIEWER_A, BOX_A, ADMIN_B] = [1, 2, 3, 4].map((i) => principals[i]);
+const [ADMIN_A, VIEWER_A, BOX_A, ADMIN_B, ADDER_A, EDITOR_A] = [1, 2, 3, 4, 5, 6].map((i) => principals[i]);
 const bearer = (p) =>
   `Bearer ${tokens.signAccess({ userId: p.userId, tenantId: p.tenantId, typ: 'staff', aud: 'staff', tokenVersion: 0 }).token}`;
 
@@ -70,6 +82,7 @@ function makeTestApp() {
         createMasterRouter({
           service,
           readGuard: [auth, tenantContext(), authorize('Masters', 'read')],
+          createGuard: [auth, tenantContext(), authorize('Masters', 'create')],
           editGuard: [auth, tenantContext(), authorize('Masters', 'edit')],
         }),
       );
@@ -103,6 +116,23 @@ describe('generic master: auth and validation', () => {
     const res = await create(VIEWER_A, { name: 'X', code: 'X' });
     expect(res.status).toBe(403);
     expect(db.__models.Widget.rows).toHaveLength(0);
+  });
+
+  test('D99: create adds but never changes; edit changes but never adds', async () => {
+    expect((await create(EDITOR_A, { name: 'X', code: 'X' })).status).toBe(403);
+    const made = await create(ADDER_A, { name: 'X', code: 'X' });
+    expect(made.status).toBe(201);
+    const { id, rowVersion } = made.body;
+    const change = (p) =>
+      request(app)
+        .put(`${BASE}/${id}`)
+        .set('Authorization', bearer(p))
+        .send({ name: 'Y', code: 'X', rowVersion });
+    const off = (p) =>
+      request(app).post(`${BASE}/${id}/deactivate`).set('Authorization', bearer(p)).send({ rowVersion });
+    expect((await change(ADDER_A)).status).toBe(403);
+    expect((await off(ADDER_A)).status).toBe(403);
+    expect((await change(EDITOR_A)).status).toBe(200);
   });
 
   test.each([

@@ -33,7 +33,7 @@ export function ShowTaxRulesPage() {
     placeholderData: keepPreviousData,
   });
   const cinemaLabel = useRefLabel(refs.cinema);
-  const canEdit = useCan('Tax', 'edit');
+  const canCreate = useCan('Tax', 'create');
 
   const add = async () => {
     const v = await validated(form);
@@ -60,7 +60,11 @@ export function ShowTaxRulesPage() {
   return (
     <>
       <Typography.Title level={4}>Show tax</Typography.Title>
-      <Card size="small" title={canEdit ? 'New amount for a cinema' : 'Cinema'} style={{ marginBottom: 16 }}>
+      <Card
+        size="small"
+        title={canCreate ? 'New amount for a cinema' : 'Cinema'}
+        style={{ marginBottom: 16 }}
+      >
         <Form
           form={form}
           layout="inline"
@@ -76,7 +80,7 @@ export function ShowTaxRulesPage() {
               field={{ name: 'cinemaId', label: 'Cinema', kind: 'ref', ref: refs.cinema, required: true }}
             />
           </div>
-          {canEdit && (
+          {canCreate && (
             <>
               {' '}
               <Form.Item

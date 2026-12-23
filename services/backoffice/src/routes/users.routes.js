@@ -11,7 +11,7 @@ const { userWriteLimiter } = require('@cbp/common/rateLimiters');
 
 const U = MODULES.Users;
 const R = MODULES.Roles;
-const { read, edit } = ACTIONS;
+const { read, create, edit } = ACTIONS;
 
 function userTable(service) {
   return routeTable({
@@ -32,7 +32,7 @@ function userTable(service) {
       {
         method: 'get',
         path: '/assignable-roles',
-        perm: [U, edit],
+        perm: [U, [create, edit]],
         operationId: 'listAssignableRoles',
         summary: 'Roles the caller may grant (they hold every permission of the role)',
         response: 'RoleRefList',
@@ -52,7 +52,7 @@ function userTable(service) {
         method: 'post',
         path: '/',
         created: true,
-        perm: [U, edit],
+        perm: [U, create],
         schema: v.users.create,
         operationId: 'createUser',
         limit: true,
@@ -167,7 +167,7 @@ function roleTable(service) {
         method: 'post',
         path: '/',
         created: true,
-        perm: [R, edit],
+        perm: [R, create],
         schema: v.roles.create,
         operationId: 'createRole',
         summary: 'Create a custom role; only permissions you hold',
@@ -212,7 +212,7 @@ const roleRef = {
 };
 const permissionsSchema = {
   type: 'object',
-  additionalProperties: { type: 'array', items: { type: 'string', enum: ['read', 'edit', 'delete'] } },
+  additionalProperties: { type: 'array', items: { type: 'string', enum: Object.values(ACTIONS) } },
 };
 const userProps = {
   id: int,

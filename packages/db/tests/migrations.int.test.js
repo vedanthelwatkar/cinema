@@ -175,6 +175,63 @@ describe('A4.5 / A4.17 / A4.18: helpers and re-runs with data present', () => {
   });
 });
 
+describe('D99: the create permission', () => {
+  const mig = list('migrations').find((m) => m.name.includes('create-permission')).mod;
+  const { runBypassed, columnExists } = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+
+  test('existing roles that could edit can create; a re-run grants nothing; down refuses to lose data', async () => {
+    const qi = db.getQueryInterface();
+    const SEEN = `(SELECT STRING_AGG(CONCAT(p.Module, ':', p.CanCreate), ',') WITHIN GROUP (ORDER BY p.Module)
+       FROM dbo.RolePermission p JOIN dbo.Role r ON r.TenantId = p.TenantId AND r.Id = p.RoleId
+       JOIN dbo.Tenant t ON t.Id = r.TenantId WHERE t.Code = 'zz-create-perm')`;
+    const expectGrid = (grid) =>
+      runBypassed(
+        qi,
+        `DECLARE @seen NVARCHAR(400) = ${SEEN}; IF ISNULL(@seen, '') <> '${grid}' THROW 50009, @seen, 1;`,
+      );
+    const cleanup = `DELETE p FROM dbo.RolePermission p JOIN dbo.Tenant t ON t.Id = p.TenantId WHERE t.Code = 'zz-create-perm';
+  DELETE r FROM dbo.Role r JOIN dbo.Tenant t ON t.Id = r.TenantId WHERE t.Code = 'zz-create-perm';
+  DELETE FROM dbo.Tenant WHERE Code = 'zz-create-perm';`;
+    // The table as it was before this migration, holding one role: edit, read only, edit without read.
+    await runBypassed(
+      qi,
+      `${cleanup}
+  ALTER TABLE dbo.RolePermission DROP CONSTRAINT CK_RolePermission_CanCreate, DF_RolePermission_CanCreate;
+  ALTER TABLE dbo.RolePermission DROP COLUMN CanCreate;
+  INSERT INTO dbo.Tenant (Code, Name) VALUES ('zz-create-perm', N'Create permission');
+  INSERT INTO dbo.Role (TenantId, Name) SELECT Id, 'keeper' FROM dbo.Tenant WHERE Code = 'zz-create-perm';
+  INSERT INTO dbo.RolePermission (TenantId, RoleId, Module, CanRead, CanEdit)
+    SELECT r.TenantId, r.Id, v.Module, v.CanRead, v.CanEdit
+      FROM dbo.Role r JOIN dbo.Tenant t ON t.Id = r.TenantId
+     CROSS JOIN (VALUES ('Movies', 1, 1), ('Screens', 1, 0), ('Tax', 0, 1)) v (Module, CanRead, CanEdit)
+     WHERE t.Code = 'zz-create-perm';`,
+    );
+    try {
+      await mig.up(qi);
+      await expectGrid('Movies:1,Screens:0,Tax:0');
+      await runBypassed(
+        qi,
+        "UPDATE p SET CanCreate = 0 FROM dbo.RolePermission p JOIN dbo.Tenant t ON t.Id = p.TenantId WHERE t.Code = 'zz-create-perm';",
+      );
+      await mig.up(qi); // taken away by an admin: a re-run must not give it back
+      await expectGrid('Movies:0,Screens:0,Tax:0');
+      await expect(mig.down(qi)).rejects.toThrow(/Refusing to drop dbo\.RolePermission\.CanCreate/);
+      expect(await columnExists(qi, 'dbo.RolePermission', 'CanCreate')).toBe(true);
+    } finally {
+      try {
+        await runBypassed(qi, cleanup);
+      } finally {
+        await mig.up(qi); // guarded: only when the column is missing
+      }
+    }
+  });
+});
+
 // Last in the file: this test needs every other connection closed, so the shared pool is closed
 // in this block's hook (not inside a test) and nothing after it uses the pool (A70).
 describe('db-settings (runs last: closes the shared pool)', () => {

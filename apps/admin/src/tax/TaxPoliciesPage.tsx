@@ -6,7 +6,7 @@ import { Alert, Button, Select, Space, Table, Typography } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { TaxPolicy, TaxPolicyPage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
-import { useCan } from '../auth/useCan';
+import { useCanTenantWide } from '../auth/useCan';
 import { enumOptions } from '../lib/labels';
 import { pageParams, useListParams } from '../lib/listParams';
 import { useRefLabel } from '../masters/refLabels';
@@ -16,7 +16,7 @@ import { PolicyStatus } from './PolicyStatus';
 
 export function TaxPoliciesPage() {
   const navigate = useNavigate();
-  const canEdit = useCan('Tax', 'edit');
+  const canCreate = useCanTenantWide('Tax', 'create');
   const { sp, setParam, pagination } = useListParams();
   const params = pageParams(sp);
   const scope = sp.get('scope') || undefined;
@@ -40,7 +40,7 @@ export function TaxPoliciesPage() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           Tax policies
         </Typography.Title>
-        {canEdit && (
+        {canCreate && (
           <Space>
             <Button onClick={() => void navigate('/tax/policies/new?scope=INDIA')}>
               New India (GST) draft

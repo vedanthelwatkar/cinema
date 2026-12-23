@@ -724,7 +724,7 @@ describe('GET /api/admin/auth/me', () => {
     const res = await request(app).get('/api/admin/auth/me').set('Authorization', bearer(ADMIN_A));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: 1, tenantId: 10, isPlatformAdmin: false, roles: ['tenant_admin'] });
-    expect(res.body.permissions.Settings).toEqual(['delete', 'edit', 'read']);
+    expect(res.body.permissions.Settings).toEqual(['create', 'delete', 'edit', 'read']);
     expect(res.body.tenantWide).toBe(true);
   });
 

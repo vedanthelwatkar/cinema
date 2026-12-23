@@ -162,7 +162,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 
 ### Users & access
 - `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), EditVersion (D87) — admin edits are compare-and-set on EditVersion, which every admin edit bumps; ROWVERSION also moves on each login)
-- `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanEdit, CanDelete)
+- `Role` (TenantId, Name, IsSystem), `RolePermission` (RoleId, Module, CanRead, CanCreate, CanEdit, CanDelete)
 - `UserRole` (TenantId, UserId, RoleId); `RolePermission` also carries TenantId (child tables carry TenantId)
 - `UserCinema` (TenantId, UserId, CinemaId) — restrict staff to cinemas; created with the Cinema migration in Week 2 (D17); composite FKs to `User` and `Cinema`, RLS; see D38
 - `RefreshToken` (TenantId NULL for platform admins (D15), UserId/CustomerId, TokenHash, FamilyId, ExpiresAtUtc, RevokedAtUtc, ReplacedById)
@@ -358,6 +358,8 @@ CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch 
 
 ### Audit migrations that need a maintenance window
 
+- `202612241000-create-permission` (D99): stop the services, migrate, start the new version. The new code
+  can't read roles without the column, and a role saved by the old code meanwhile would lose create.
 - `202612091210-rls-bypass-users` drops and re-creates the security policy in one transaction
   (`LOCK_TIMEOUT` 30 s): for that moment every tenant table is locked. Run it with the services
   stopped, after `cbp_system` exists (`create-logins.sql`) and `DB_SYSTEM_USER` is set.

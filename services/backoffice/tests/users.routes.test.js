@@ -40,6 +40,7 @@ const {
   MGR_A,
   SITE_A,
   HR_A,
+  withPrincipal,
 } = require('./helpers');
 
 const U = '/api/admin/users';
@@ -70,6 +71,7 @@ function role(Id, TenantId, Name, IsSystem, perms) {
       RoleId: Id,
       Module,
       CanRead: actions.includes('read'),
+      CanCreate: actions.includes('create'),
       CanEdit: actions.includes('edit'),
       CanDelete: actions.includes('delete'),
     });
@@ -108,12 +110,12 @@ beforeEach(() => {
   system.clearLoginFailures.mockClear();
   system.beginLoginAttempt.mockResolvedValue({ allowed: true, lockedNow: false, repeated: false });
   audit.mockClear();
-  const all = Object.fromEntries(ALL.map((m) => [m, ['delete', 'edit', 'read']]));
+  const all = Object.fromEntries(ALL.map((m) => [m, ['create', 'delete', 'edit', 'read']]));
   role(1, 10, 'tenant_admin', true, all);
-  role(2, 10, 'cinema_manager', true, { Users: ['read'], Cinemas: ['edit', 'read'] });
+  role(2, 10, 'cinema_manager', true, { Users: ['read'], Cinemas: ['create', 'edit', 'read'] });
   role(3, 10, 'report_viewer', true, { Dashboard: ['read'], Reports: ['read'] });
-  role(4, 10, 'box_office', true, { Bookings: ['edit', 'read'], Dashboard: ['read'] });
-  role(5, 10, 'site_admin', false, { Users: ['edit', 'read'], Screens: ['read'] });
+  role(4, 10, 'box_office', true, { Bookings: ['create', 'edit', 'read'], Dashboard: ['read'] });
+  role(5, 10, 'site_admin', false, { Users: ['create', 'edit', 'read'], Screens: ['read'] });
   role(6, 20, 'tenant_admin', true, all);
   role(7, 10, 'usher', false, { Bookings: ['read'] });
   M.Cinema.rows.push(
@@ -285,7 +287,7 @@ describe('users: update, status, reset', () => {
     const body = { email: 'attacker@evil.test', name: 'mgr', mobile: null, rowVersion: mgr.rowVersion };
     const takeover = await as(SITE_A, request(app).put(`${U}/12`)).send(body);
     expect(takeover.status).toBe(403);
-    expect(takeover.body.error.message).toMatch('Cinemas:edit');
+    expect(takeover.body.error.message).toMatch('Cinemas:create');
     expect(M.User.rows.find((r) => r.Id === 12).Email).toBe('mgr@a.test');
     expect(
       (
@@ -622,7 +624,7 @@ describe('users: roles and cinemas tabs', () => {
     // SITE_A lacks Cinemas:edit, which cinema_manager holds
     const beyond = await put(SITE_A, 7, 'roles', { rowVersion: ok.body.rowVersion, roleIds: [2] });
     expect(beyond.status).toBe(403);
-    expect(beyond.body.error.message).toMatch('Cinemas:edit');
+    expect(beyond.body.error.message).toMatch('Cinemas:create');
     const nine = (await get(ADMIN_A, 9)).body;
     M.User.rows.find((r) => r.Id === 1).Status = 'INACTIVE';
     const last = await put(ADMIN_A, 9, 'roles', { rowVersion: nine.rowVersion, roleIds: [] });
@@ -674,7 +676,7 @@ describe('users: roles and cinemas tabs', () => {
 });
 
 describe('roles', () => {
-  const grid = { Users: ['read'], Bookings: ['edit', 'read'] };
+  const grid = { Users: ['read'], Bookings: ['create', 'edit', 'read'] };
 
   test('list + get with the permission grid; tenant B → 404; no Roles permission → 403', async () => {
     const list = await as(ADMIN_A, request(app).get(R));
@@ -691,14 +693,72 @@ describe('roles', () => {
     expect(db.__calls.n).toBe(one);
   });
 
-  test('create: only permissions you hold; edit needs read; unknown module → 400; duplicate name → 409', async () => {
+  test('D99: create and edit are separate, on users and on roles, and neither is granted by the other', async () => {
+    // SITE_A's grid without create (keeper) and without edit (adder).
+    const grids = { keeper: ['edit', 'read'], adder: ['create', 'read'] };
+    const row = (await get(ADMIN_A, 7)).body;
+    const newUser = {
+      email: 'new@a.test',
+      name: 'New',
+      password: 'a long enough passphrase',
+      roleIds: [7],
+      cinemaIds: [100],
+    };
+    const change = { email: 'ravi@a.test', name: 'Ravi K', mobile: null, rowVersion: row.rowVersion };
+    const caller = (actions, fn) =>
+      withPrincipal(
+        HR_A,
+        { permissions: { ...HR_A.permissions, Users: actions, Roles: actions, Bookings: actions } },
+        fn,
+      );
+    await caller(grids.keeper, async () => {
+      expect((await as(HR_A, request(app).post(U)).send(newUser)).status).toBe(403);
+      expect(
+        (await as(HR_A, request(app).post(R)).send({ name: 'door_staff', permissions: {} })).status,
+      ).toBe(403);
+      expect((await as(HR_A, request(app).get(`${U}/assignable-roles`))).status).toBe(200);
+      // box_office holds Bookings:create, which this caller lacks: can't assign it, change a user
+      // who has it, set that user's password, or write it into a role.
+      const beyond = await put(HR_A, 6, 'roles', { rowVersion: row.rowVersion, roleIds: [4] });
+      expect(beyond.status).toBe(403);
+      const takeover = await as(HR_A, request(app).put(`${U}/7`)).send(change);
+      expect(takeover.status).toBe(403);
+      expect(takeover.body.error.message).toMatch('Bookings:create');
+      expect(
+        (
+          await as(HR_A, request(app).post(`${U}/7/reset-password`)).send({
+            rowVersion: row.rowVersion,
+            newPassword: 'attacker passphrase',
+          })
+        ).status,
+      ).toBe(403);
+      const usher = (await as(ADMIN_A, request(app).get(`${R}/7`))).body;
+      const grant = await as(HR_A, request(app).put(`${R}/7`)).send({
+        name: 'usher',
+        permissions: { Bookings: ['create', 'read'] },
+        rowVersion: usher.rowVersion,
+      });
+      expect(grant.status).toBe(403);
+      expect(grant.body.error.message).toMatch('Bookings:create');
+    });
+    await caller(grids.adder, async () => {
+      expect((await as(HR_A, request(app).post(U)).send(newUser)).status).toBe(201);
+      expect((await as(HR_A, request(app).get(`${U}/assignable-roles`))).status).toBe(200);
+      expect((await as(HR_A, request(app).put(`${U}/7`)).send(change)).status).toBe(403);
+      expect(
+        (await as(HR_A, request(app).post(`${U}/7/deactivate`)).send({ rowVersion: row.rowVersion })).status,
+      ).toBe(403);
+    });
+  });
+
+  test('create: only permissions you hold; create needs read; unknown module → 400; duplicate name → 409', async () => {
     // Roles apply to every cinema: a cinema-restricted user can't create or change them.
     const restricted = await as(SITE_A, request(app).post(R)).send({ name: 'door_staff', permissions: grid });
     expect(restricted.status).toBe(403);
     expect(restricted.body.error.message).toMatch('tenant-wide');
     const ok = await as(HR_A, request(app).post(R)).send({ name: 'door_staff', permissions: grid });
     expect(ok.status).toBe(201);
-    expect(ok.body.permissions).toEqual({ Bookings: ['edit', 'read'], Users: ['read'] });
+    expect(ok.body.permissions).toEqual({ Bookings: ['create', 'edit', 'read'], Users: ['read'] });
     const beyond = await as(HR_A, request(app).post(R)).send({
       name: 'boss',
       permissions: { Settings: ['read'] },
@@ -707,7 +767,7 @@ describe('roles', () => {
     expect(beyond.body.error.message).toMatch('Settings:read');
     const noRead = await as(ADMIN_A, request(app).post(R)).send({
       name: 'x_role',
-      permissions: { Users: ['edit'] },
+      permissions: { Users: ['create'] },
     });
     expect(noRead.body.error.details[0].path).toBe('body.permissions.Users');
     const unknown = await as(ADMIN_A, request(app).post(R)).send({
@@ -735,6 +795,16 @@ describe('roles', () => {
     const del = await as(ADMIN_B, request(app).delete(`${R}/7`).query({ rowVersion: usher.rowVersion }));
     expect(del.status).toBe(404);
     expect(M.RolePermission.rows.filter((p) => p.RoleId === 7)).toHaveLength(1);
+  });
+
+  test('update without a grid → 400, and the role keeps its permissions', async () => {
+    const before = (await as(ADMIN_A, request(app).get(`${R}/7`))).body;
+    const res = await as(ADMIN_A, request(app).put(`${R}/7`)).send({
+      name: 'usher',
+      rowVersion: before.rowVersion,
+    });
+    expect(res.status).toBe(400);
+    expect((await as(ADMIN_A, request(app).get(`${R}/7`))).body.permissions).toEqual(before.permissions);
   });
 
   test('update: system roles and roles you hold → 403; stale → 409; replaces the grid', async () => {
@@ -765,7 +835,7 @@ describe('roles', () => {
       permissions: grid,
       rowVersion: usher.rowVersion,
     });
-    expect(ok.body.permissions).toEqual({ Bookings: ['edit', 'read'], Users: ['read'] });
+    expect(ok.body.permissions).toEqual({ Bookings: ['create', 'edit', 'read'], Users: ['read'] });
     expect(M.RolePermission.rows.filter((p) => p.RoleId === 7)).toHaveLength(2);
     const stale = await as(ADMIN_A, request(app).put(`${R}/7`)).send({
       name: 'usher',

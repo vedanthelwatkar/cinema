@@ -292,6 +292,7 @@ module.exports = function generatedOpenApi() {
         basePath: `${MASTERS_BASE}/${config.key}`,
         tag: config.module === 'Movies' ? 'Movies' : 'Masters',
         readNote: [config.module, ...(config.readableWith || [])].map((m) => `${m}:read`).join(' or '),
+        createNote: `${config.module}:create`,
         editNote: `${config.module}:edit`,
       }),
     );
@@ -313,6 +314,7 @@ module.exports = function generatedOpenApi() {
         tag: 'Platform',
         opPrefix: 'platform',
         readNote: 'platform admin only',
+        createNote: 'platform admin only, audited',
         editNote: 'platform admin only, audited',
       }),
     );
@@ -325,7 +327,8 @@ module.exports = function generatedOpenApi() {
       basePath: '/api/admin/cinemas',
       tag: 'Cinemas',
       readNote: 'Cinemas:read; cinema-restricted staff see only their cinemas',
-      editNote: 'Cinemas:edit; create is tenant-wide users only',
+      createNote: 'Cinemas:create; tenant-wide users only',
+      editNote: 'Cinemas:edit',
     }),
   );
   Object.assign(schemas, masterSchemas(CINEMA));
@@ -354,6 +357,7 @@ module.exports = function generatedOpenApi() {
       basePath: '/api/admin/screens',
       tag: 'Screens',
       readNote: 'Screens:read; cinema-restricted staff see only screens of their cinemas',
+      createNote: 'Screens:create; capacity is set by publishing a layout',
       editNote: 'Screens:edit; capacity is set by publishing a layout',
     }),
   );
@@ -371,6 +375,7 @@ module.exports = function generatedOpenApi() {
       basePath: '/api/admin/movies',
       tag: 'Movies',
       readNote: 'Movies:read',
+      createNote: 'Movies:create; the trailer URL is set on the media tab',
       editNote: 'Movies:edit; the trailer URL is set on the media tab',
     }),
   );

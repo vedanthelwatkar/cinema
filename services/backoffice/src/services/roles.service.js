@@ -8,7 +8,7 @@ const tenantWide = require('./tenantWide');
 //   - nobody edits or deletes a role they hold (that would change their own permissions);
 //   - delete only when no user holds it: CAS the role first (X lock; assignments read roles
 //     with LOCK.HOLD, so they wait), then look for holders with LOCK.COMMITTED (D40).
-// Permissions are returned as { Module: ['delete', 'edit', 'read'] } (same shape as /auth/me).
+// Permissions are returned as { Module: ['create', 'delete', 'edit', 'read'] } (same shape as /auth/me).
 const { withTransaction, withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
 const { staleWrite, NotFoundError, ForbiddenError, ConflictError, CODES } = require('@cbp/common/errors');
 const { escapeLike } = require('@cbp/common/pagination');
@@ -18,13 +18,14 @@ const { ACTIONS } = require('@cbp/common/constants');
 const { rowVersionOf, rowVersionB64 } = require('../masters/createMasterService');
 
 const ROLE_ATTRS = ['Id', 'Name', 'IsSystem', 'RowVersion', 'CreatedAtUtc', 'UpdatedAtUtc'];
-const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'];
+const PERM_ATTRS = ['RoleId', 'Module', 'CanRead', 'CanCreate', 'CanEdit', 'CanDelete'];
 const { ROLE_SORT: SORT } = require('../validators/users.validators');
 
 function permsFromRows(rows) {
   const out = {};
   for (const p of rows) {
     const actions = [
+      p.CanCreate && ACTIONS.create,
       p.CanDelete && ACTIONS.delete,
       p.CanEdit && ACTIONS.edit,
       p.CanRead && ACTIONS.read,
@@ -155,6 +156,7 @@ function createRolesService() {
         RoleId: roleId,
         Module,
         CanRead: actions.includes(ACTIONS.read),
+        CanCreate: actions.includes(ACTIONS.create),
         CanEdit: actions.includes(ACTIONS.edit),
         CanDelete: actions.includes(ACTIONS.delete),
       }));
@@ -247,4 +249,4 @@ function createRolesService() {
   return { list, get, create, update, remove };
 }
 
-module.exports = { createRolesService, permsFromRows, beyondCaller };
+module.exports = { createRolesService, permsFromRows, beyondCaller, PERM_ATTRS };

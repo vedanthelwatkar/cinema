@@ -28,12 +28,12 @@ type Missing = Exclude<keyof CreateRoleBodyPermissions, (typeof MODULES)[number]
 // Fails to compile when the server has a module this list lacks.
 export const MODULES_COMPLETE: [Missing] extends [never] ? true : Missing = true;
 
-export const ACTIONS: RolePermissionsItem[] = ['read', 'edit', 'delete'];
+export const ACTIONS: RolePermissionsItem[] = ['read', 'create', 'edit', 'delete'];
 
 export type Grid = Record<string, RolePermissionsItem[]>;
 
 /**
- * Toggle one cell. UX only (the server enforces the same): edit/delete pull in read, and
+ * Toggle one cell. UX only (the server enforces the same): create/edit/delete pull in read, and
  * clearing read clears the module.
  */
 export function toggle(grid: Grid, module: string, action: RolePermissionsItem, on: boolean): Grid {

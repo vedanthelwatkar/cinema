@@ -58,9 +58,18 @@ function masterSchemas(config) {
  * @param {string} o.tag
  * @param {string} [o.opPrefix] operationId prefix, e.g. 'platform'
  * @param {boolean} [o.editable] include write operations
- * @param {string} [o.readNote] / [o.editNote] permission notes in summaries
+ * @param {string} [o.readNote] / [o.createNote] / [o.editNote] permission notes in summaries
  */
-function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, readNote, editNote }) {
+function masterPaths({
+  config,
+  basePath,
+  tag,
+  opPrefix = '',
+  editable = true,
+  readNote,
+  createNote,
+  editNote,
+}) {
   const E = config.entity;
   const op = (verb, noun) => {
     const id = `${verb}${noun}`;
@@ -70,6 +79,7 @@ function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, re
     { in: 'path', name: 'id', required: true, schema: { type: 'integer', minimum: 1, maximum: 2147483647 } },
   ];
   const rNote = readNote ? ` (${readNote})` : '';
+  const cNote = createNote ? ` (${createNote})` : '';
   const eNote = editNote ? ` (${editNote})` : '';
   const paths = {
     [basePath]: {
@@ -123,7 +133,7 @@ function masterPaths({ config, basePath, tag, opPrefix = '', editable = true, re
   paths[basePath].post = {
     tags: [tag],
     operationId: op('create', E),
-    summary: `Create ${E}${eNote}.`,
+    summary: `Create ${E}${cNote}.`,
     requestBody: { required: true, ...json(ref(`${E}Input`)) },
     responses: writeResponses(201, 'create'),
   };

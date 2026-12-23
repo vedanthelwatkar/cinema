@@ -67,7 +67,7 @@ function makeEnv(extra = {}) {
   );
 }
 
-const all = ['delete', 'edit', 'read'];
+const all = ['create', 'delete', 'edit', 'read'];
 const principals = {
   1: {
     userId: 1,
@@ -86,7 +86,7 @@ const principals = {
     name: 'Box A',
     isPlatformAdmin: false,
     roles: ['box_office'],
-    permissions: { Bookings: ['edit', 'read'], Dashboard: ['read'] },
+    permissions: { Bookings: ['create', 'edit', 'read'], Dashboard: ['read'] },
     cinemaIds: [],
   },
   3: {
@@ -117,7 +117,7 @@ const principals = {
     name: 'Manager A',
     isPlatformAdmin: false,
     roles: ['cinema_manager'],
-    permissions: { Cinemas: ['edit', 'read'], Masters: ['read'], Dashboard: ['read'] },
+    permissions: { Cinemas: ['create', 'edit', 'read'], Masters: ['read'], Dashboard: ['read'] },
     cinemaIds: [],
   },
   // Cinema-restricted staff administrator (custom role): manages users, roles and screens of
@@ -130,11 +130,11 @@ const principals = {
     isPlatformAdmin: false,
     roles: ['site_admin'],
     permissions: {
-      Users: ['edit', 'read'],
-      Roles: ['delete', 'edit', 'read'],
+      Users: ['create', 'edit', 'read'],
+      Roles: ['create', 'delete', 'edit', 'read'],
       Cinemas: ['read'],
-      Screens: ['delete', 'edit', 'read'],
-      Bookings: ['edit', 'read'],
+      Screens: ['create', 'delete', 'edit', 'read'],
+      Bookings: ['create', 'edit', 'read'],
       Dashboard: ['read'],
     },
     cinemaIds: [100],
@@ -149,11 +149,11 @@ const principals = {
     isPlatformAdmin: false,
     roles: ['accountant', 'site_admin'],
     permissions: {
-      Users: ['edit', 'read'],
-      Roles: ['delete', 'edit', 'read'],
+      Users: ['create', 'edit', 'read'],
+      Roles: ['create', 'delete', 'edit', 'read'],
       Cinemas: ['read'],
-      Screens: ['delete', 'edit', 'read'],
-      Bookings: ['edit', 'read'],
+      Screens: ['create', 'delete', 'edit', 'read'],
+      Bookings: ['create', 'edit', 'read'],
       Dashboard: ['read'],
     },
     cinemaIds: null,

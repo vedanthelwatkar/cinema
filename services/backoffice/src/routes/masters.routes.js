@@ -1,6 +1,6 @@
 'use strict';
 // Generic-pattern master routes. Their OpenAPI is generated from the configs (src/openapi.js).
-//   /api/admin/masters/<key>           tenant masters (Masters:read / Masters:edit)
+//   /api/admin/masters/<key>           tenant masters (Masters:read / create / edit)
 //   /api/admin/global-masters/<key>    global masters, read-only, any signed-in staff user
 //   /api/admin/platform/masters/<key>  global masters, platform admins only (Bypass, audited)
 const { validate } = require('@cbp/common/validate');
@@ -53,6 +53,7 @@ function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {}
     services[config.key] = service;
     const readers = [config.module, ...(config.readableWith || [])];
     const readGuard = [authenticate, tenantContext, authorize.any(readers, ACTIONS.read)];
+    const createGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.create)];
     const editGuard = [authenticate, tenantContext, authorize(config.module, ACTIONS.edit)];
     let extend;
     if (config.key === 'film-territories') {
@@ -106,7 +107,7 @@ function mountTenantMasters(app, { authenticate, tenantContext, env, limits = {}
       extend = companyRoutes(service, { readGuard, editGuard, roots: uploadRoots(env) });
     app.use(
       `/api/admin/masters/${config.key}`,
-      createMasterRouter({ service, readGuard, editGuard, extend }),
+      createMasterRouter({ service, readGuard, createGuard, editGuard, extend }),
     );
   }
   return services;
@@ -123,7 +124,7 @@ function mountGlobalMasters(app, { authenticate, tenantContext }) {
     const platform = [authenticate, tenantContext, requirePlatformAdmin()];
     app.use(
       `/api/admin/platform/masters/${config.key}`,
-      createMasterRouter({ service, readGuard: platform, editGuard: platform }),
+      createMasterRouter({ service, readGuard: platform, createGuard: platform, editGuard: platform }),
     );
   }
 }

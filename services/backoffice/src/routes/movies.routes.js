@@ -25,7 +25,7 @@ const { err } = require('../masters/openapi');
 const v = require('../validators/movies.validators');
 
 const M = MODULES.Movies;
-const { read, edit } = ACTIONS;
+const { read, create, edit } = ACTIONS;
 const BASE = '/api/admin/movies';
 
 const TABS = [
@@ -217,6 +217,7 @@ SCHEMAS.MovieMedia.properties = { trailerUrl: nstr, ...SCHEMAS.MovieMedia.proper
 function mountMovies(app, { authenticate, tenantContext, roots, procedures }) {
   const service = createMasterService(MOVIE);
   const readGuard = [authenticate, tenantContext, authorize(MOVIE.module, read)];
+  const createGuard = [authenticate, tenantContext, authorize(MOVIE.module, create)];
   const editGuard = [authenticate, tenantContext, authorize(MOVIE.module, edit)];
   const certificate = createMovieCertificate(service, { roots });
   const rebates = createMovieRebates(service, { procedures });
@@ -231,7 +232,7 @@ function mountMovies(app, { authenticate, tenantContext, roots, procedures }) {
     await sendPdf(res, abs, fileName);
   });
   app.use(BASE, files);
-  app.use(BASE, createMasterRouter({ service, readGuard, editGuard }));
+  app.use(BASE, createMasterRouter({ service, readGuard, createGuard, editGuard }));
   return service;
 }
 
