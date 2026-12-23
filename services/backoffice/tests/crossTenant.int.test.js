@@ -36,13 +36,8 @@ const get = async (path, auth = A.auth) => as(auth, request(app).get(`${API}${pa
 
 const MASTERS = {
   areas: (geo) => ({ code: 'AR1', name: 'Area', cityId: geo.CityId }),
-  regions: () => ({ code: 'RG1', name: 'Region' }),
   territories: (geo) => ({ code: 'TR1', name: 'Territory', stateId: geo.StateId }),
-  'film-territories': () => ({ code: 'FT1', name: 'Film territory' }),
   'cinema-types': () => ({ code: 'CT1', name: 'Type' }),
-  'cinema-tiers': () => ({ code: 'TI1', name: 'Tier' }),
-  'cinema-ratings': () => ({ code: 'CR1', name: 'Rating' }),
-  'payment-modes': () => ({ code: 'PM1', name: 'Mode', modeType: 'ONLINE' }),
   'seat-categories': () => ({ code: 'SC1', name: 'Gold', colorHex: '#FFAA00' }),
   'sales-channels': () => ({ code: 'KIOSK', name: 'Kiosk', channelType: 'OFFLINE' }),
   distributors: () => ({ code: 'D1', name: 'Distributor' }),
@@ -98,6 +93,9 @@ beforeAll(async () => {
   );
   for (const [key, body] of Object.entries(MASTERS))
     ids[`masters/${key}`] = (await post(`/masters/${key}`, body(geo))).id;
+  [{ Id: ids['masters/film-territories'] }] = await sql(
+    "SELECT FilmTerritoryId AS Id FROM Master.FilmTerritory WHERE FilmTerritoryCode = 'MUM'",
+  );
   const company = await post('/masters/companies', {
     name: 'Cross Co',
     shortName: 'XC',
@@ -196,6 +194,8 @@ const SKIPPED = {
   '/masters/companies/{id}/documents/{documentId}/download': 'company.int.test.js (needs an uploaded PDF)',
   '/uploads/{entity}': 'not a resource id; upload.routes.test.js',
   '/masters/seat-categories/{id}/icon': 'seatCategoryIcon.int.test.js (multipart + If-Match)',
+  '/masters/film-territories/{id}/states':
+    'a shared territory, each company its own mapping: masters.int.test.js (D101)',
   '/movies/{id}/certificate/download': 'movies.int.test.js (needs an uploaded PDF)',
 };
 const isMatrixPath = (p) =>
@@ -478,6 +478,7 @@ describe('G11: every write is audited', () => {
     });
     const rest = MATRIX.map(([, p, m]) => [m, p]).filter(([m, p]) => !done.has(`${m.toUpperCase()} ${p}`));
     for (const [m, p] of rest) if (m === 'put') await put(p);
+    await put('/masters/film-territories/{id}/states'); // not in MATRIX: the territory is shared
     const first = ['/movies', '/screens', '/cinemas', '/masters/brands', '/masters/companies'];
     const rank = (p) =>
       (first.findIndex((f) => p.startsWith(`${f}/`)) + first.length + 1) % (first.length + 1);
@@ -541,6 +542,8 @@ describe('G11: every write is audited', () => {
       await taken(`${M}/languages`, 'code'),
     );
     const zone = free(Intl.supportedValuesOf('timeZone'), await taken(`${M}/time-zones`, 'ianaName'));
+    const orders = Array.from({ length: 5000 }, (_, i) => i + 100);
+    const displayOrder = free(orders, await taken(`${M}/cinema-grades`, 'displayOrder'));
     const name = `Audit ${tag}`;
     const named = { code: tag, name };
     const made = {};
@@ -573,6 +576,11 @@ describe('G11: every write is audited', () => {
       'payment-gateways': () => named,
       'projection-types': () => named,
       'sound-formats': () => named,
+      'cinema-tiers': () => named,
+      'cinema-grades': () => ({ ...named, displayOrder }),
+      'cinema-territories': () => named,
+      'film-territories': () => named,
+      'payment-modes': () => ({ ...named, allowOffline: true }),
     };
     for (const [key, body] of Object.entries(bodies)) {
       const made1 = await create(`${M}/${key}`, body(), platform);

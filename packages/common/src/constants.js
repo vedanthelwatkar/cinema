@@ -51,7 +51,7 @@ const REFRESH_REVOKED_REASONS = Object.freeze({
   ADMIN: 'ADMIN',
 });
 
-// PaymentMode.ModeType and SalesChannel.ChannelType (same CHECK list).
+// SalesChannel.ChannelType.
 const CHANNEL_TYPES = Object.freeze({ ONLINE: 'ONLINE', OFFLINE: 'OFFLINE' });
 
 // Seeded for every tenant at creation with IsSystem = 1: can't be renamed or deactivated.
@@ -63,22 +63,7 @@ const SYSTEM_SALES_CHANNELS = Object.freeze([
   Object.freeze({ code: 'DISTRICT', name: 'District', channelType: 'ONLINE' }),
 ]);
 
-// Default rows seeded for every tenant at creation (and for existing tenants by migration
-// 202612220900, which repeats these values in static SQL). Ordinary rows: editable and deactivatable.
-const TENANT_DEFAULT_MASTERS = Object.freeze({
-  CinemaTier: Object.freeze([
-    Object.freeze({ code: 'TIER_1', name: 'Tier 1', sortOrder: 1 }),
-    Object.freeze({ code: 'TIER_2', name: 'Tier 2', sortOrder: 2 }),
-    Object.freeze({ code: 'TIER_3', name: 'Tier 3', sortOrder: 3 }),
-    Object.freeze({ code: 'TIER_4', name: 'Tier 4', sortOrder: 4 }),
-  ]),
-  CinemaRating: Object.freeze([
-    Object.freeze({ code: 'A_PLUS', name: 'A+', sortOrder: 1 }),
-    Object.freeze({ code: 'B_PLUS', name: 'B+', sortOrder: 2 }),
-    Object.freeze({ code: 'C_PLUS', name: 'C+', sortOrder: 3 }),
-    Object.freeze({ code: 'C', name: 'C', sortOrder: 4 }),
-  ]),
-});
+const FILM_TERRITORY_TYPES = Object.freeze({ CIRCUIT: 'CIRCUIT', NATIONAL: 'NATIONAL' });
 
 const PRINCIPAL_TYPES = Object.freeze({
   STAFF: 'staff',
@@ -289,7 +274,7 @@ module.exports = {
   REFRESH_REVOKED_REASONS,
   CHANNEL_TYPES,
   SYSTEM_SALES_CHANNELS,
-  TENANT_DEFAULT_MASTERS,
+  FILM_TERRITORY_TYPES,
   COMPANY_TYPES,
   GST_REGISTRATION_TYPES,
   COMPANY_DOCUMENT_TYPES,

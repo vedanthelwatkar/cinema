@@ -34,6 +34,52 @@ const VALIDITY: FieldGroup = {
   ],
 };
 
+/** A list with a name, a code and a description, as in the client's cinema opening masters (D101). */
+function named(
+  key: string,
+  title: string,
+  noun: string,
+  resourceApi: MasterResource['api'],
+  extra: Partial<Pick<MasterResource, 'columns' | 'filters'>> & { fields?: FieldDef[] } = {},
+): MasterResource {
+  return {
+    key,
+    title,
+    noun,
+    platformOnly: true,
+    api: resourceApi,
+    columns: [
+      { key: 'name', title: `${noun} name` },
+      { key: 'code', title: 'Code' },
+      ...(extra.columns ?? []),
+      { key: 'description', title: 'Description' },
+    ],
+    groups: [
+      {
+        fields: [
+          { name: 'name', label: `${noun} name`, kind: 'text', required: true },
+          {
+            name: 'code',
+            label: 'Code',
+            kind: 'text',
+            required: true,
+            help: 'Capital letters, digits and _',
+          },
+          ...(extra.fields ?? []),
+          { name: 'description', label: 'Description', kind: 'textarea', span: 24 },
+        ],
+      },
+    ],
+    filters: extra.filters ?? [],
+  };
+}
+const yesNo = (name: string, label: string): FieldDef => ({
+  name,
+  label,
+  kind: 'switch',
+  defaultValue: false,
+});
+
 export const SHARED_LISTS: MasterResource[] = [
   {
     key: 'countries',
@@ -266,4 +312,106 @@ export const SHARED_LISTS: MasterResource[] = [
     ],
     filters: [],
   },
+  named(
+    'cinema-tiers',
+    'Cinema tiers',
+    'Cinema tier',
+    crud({
+      list: api.platformListCinemaTiers,
+      get: api.platformGetCinemaTier,
+      create: api.platformCreateCinemaTier,
+      update: api.platformUpdateCinemaTier,
+      activate: api.platformActivateCinemaTier,
+      deactivate: api.platformDeactivateCinemaTier,
+    }),
+  ),
+  named(
+    'cinema-grades',
+    'Cinema grades',
+    'Cinema grade',
+    crud({
+      list: api.platformListCinemaGrades,
+      get: api.platformGetCinemaGrade,
+      create: api.platformCreateCinemaGrade,
+      update: api.platformUpdateCinemaGrade,
+      activate: api.platformActivateCinemaGrade,
+      deactivate: api.platformDeactivateCinemaGrade,
+    }),
+    {
+      columns: [{ key: 'displayOrder', title: 'Order' }],
+      fields: [
+        {
+          name: 'displayOrder',
+          label: 'Order',
+          kind: 'number',
+          required: true,
+          min: 1,
+          help: 'Each grade has its own',
+        },
+      ],
+    },
+  ),
+  named(
+    'cinema-territories',
+    'Cinema territories',
+    'Cinema territory',
+    crud({
+      list: api.platformListCinemaTerritories,
+      get: api.platformGetCinemaTerritory,
+      create: api.platformCreateCinemaTerritory,
+      update: api.platformUpdateCinemaTerritory,
+      activate: api.platformActivateCinemaTerritory,
+      deactivate: api.platformDeactivateCinemaTerritory,
+    }),
+  ),
+  named(
+    'film-territories',
+    'Film territories',
+    'Film territory',
+    crud({
+      list: api.platformListFilmTerritories,
+      get: api.platformGetFilmTerritory,
+      create: api.platformCreateFilmTerritory,
+      update: api.platformUpdateFilmTerritory,
+      activate: api.platformActivateFilmTerritory,
+      deactivate: api.platformDeactivateFilmTerritory,
+    }),
+    {
+      columns: [{ key: 'territoryType', title: 'Type' }],
+      fields: [
+        {
+          name: 'territoryType',
+          label: 'Type',
+          kind: 'select',
+          options: enumOptions(api.FilmTerritoryInputTerritoryType),
+          defaultValue: 'CIRCUIT',
+        },
+      ],
+    },
+  ),
+  named(
+    'payment-modes',
+    'Payment modes',
+    'Payment mode',
+    crud({
+      list: api.platformListPaymentModes,
+      get: api.platformGetPaymentMode,
+      create: api.platformCreatePaymentMode,
+      update: api.platformUpdatePaymentMode,
+      activate: api.platformActivatePaymentMode,
+      deactivate: api.platformDeactivatePaymentMode,
+    }),
+    {
+      columns: [
+        { key: 'allowOnline', title: 'Online', bool: true },
+        { key: 'allowOffline', title: 'Offline', bool: true },
+      ],
+      fields: [
+        yesNo('allowOnline', 'Allowed online'),
+        yesNo('allowOffline', 'Allowed offline'),
+        yesNo('requiresReferenceNumber', 'Needs a reference number'),
+        yesNo('requiresGateway', 'Needs a payment gateway'),
+      ],
+    },
+  ),
 ];

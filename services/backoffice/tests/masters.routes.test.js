@@ -18,6 +18,7 @@ jest.mock('@cbp/db', () => {
     ...specs,
     City: {},
     State: {},
+    FilmTerritory: {},
     FilmTerritoryState: { UQ_FilmTerritoryState: ['TenantId', 'FilmTerritoryId', 'StateId'] },
   });
 });
@@ -32,7 +33,6 @@ const { makeApp, bearer, ADMIN_A, BOX_A, MGR_A, SITE_A, ADMIN_B, PLATFORM } = re
 const SAMPLE = {
   areas: { cityId: 1, pincode: '400053' },
   territories: { stateId: 1 },
-  'payment-modes': { modeType: 'ONLINE' },
   'seat-categories': { colorHex: '#e10600', sortOrder: 2 },
   'sales-channels': { channelType: 'OFFLINE' },
 };
@@ -171,18 +171,6 @@ describe('master-specific rules', () => {
     }
   });
 
-  test('payment modes: requiresGateway defaults to false; modeType must be ONLINE/OFFLINE', async () => {
-    const res = await as(ADMIN_A, request(app).post('/api/admin/masters/payment-modes')).send(
-      body('payment-modes'),
-    );
-    expect(res.body.requiresGateway).toBe(false);
-    const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/payment-modes')).send({
-      ...body('payment-modes', 2),
-      modeType: 'CASH',
-    });
-    expect(bad.body.error.details[0].path).toBe('body.modeType');
-  });
-
   describe('sales channels', () => {
     const BASE = '/api/admin/masters/sales-channels';
     let sys;
@@ -282,10 +270,12 @@ describe('master-specific rules', () => {
     const BASE = '/api/admin/masters/film-territories';
     let ft;
     beforeEach(async () => {
-      ft = (await as(ADMIN_A, request(app).post(BASE)).send(body('film-territories'))).body;
+      db.__models.FilmTerritory.rows.push({ Id: 7, Name: 'Mumbai', Code: 'MUM', IsActive: true });
+      ft = { id: 7, ...(await as(ADMIN_A, request(app).get(`${BASE}/7/states`))).body };
+      expect(ft.stateIds).toEqual([]);
     });
 
-    test('PUT replaces the mapping, bumps the territory rowVersion, audits; GET returns it', async () => {
+    test('PUT replaces the mapping, changes its rowVersion, audits; GET returns it', async () => {
       const put = await as(ADMIN_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
         rowVersion: ft.rowVersion,
         stateIds: [2, 1],
@@ -335,13 +325,19 @@ describe('master-specific rules', () => {
       expect(db.__models.FilmTerritoryState.rows.map((r) => r.StateId)).toEqual([1]);
     });
 
-    test('tenant B → 404 on GET and PUT; Masters:read users can GET but not PUT; no Masters → 403', async () => {
-      expect((await as(ADMIN_B, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(404);
-      const put = await as(ADMIN_B, request(app).put(`${BASE}/${ft.id}/states`)).send({
-        rowVersion: ft.rowVersion,
-        stateIds: [1],
-      });
-      expect(put.status).toBe(404);
+    test('each company has its own mapping; unknown territory → 404; Masters:read users can GET but not PUT; no Masters → 403', async () => {
+      const put = (p, stateIds) =>
+        as(p, request(app).put(`${BASE}/${ft.id}/states`)).send({ rowVersion: ft.rowVersion, stateIds });
+      expect((await put(ADMIN_A, [1])).status).toBe(200);
+      // B still sees its own, empty, mapping, and saving it leaves A's alone.
+      const b = await as(ADMIN_B, request(app).get(`${BASE}/${ft.id}/states`));
+      expect(b.body.stateIds).toEqual([]);
+      expect((await put(ADMIN_B, [2])).status).toBe(200);
+      expect(db.__models.FilmTerritoryState.rows.map((r) => [r.TenantId, r.StateId])).toEqual([
+        [10, 1],
+        [20, 2],
+      ]);
+      expect((await as(ADMIN_A, request(app).get(`${BASE}/99/states`))).status).toBe(404);
       // A69: MGR_A holds Masters:read only.
       const read = await as(MGR_A, request(app).get(`${BASE}/${ft.id}/states`));
       expect(read.status).toBe(200);

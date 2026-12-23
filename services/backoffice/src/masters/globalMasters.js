@@ -4,7 +4,13 @@
 // (/api/admin/platform/masters/<key>, under withSystemContext, audited). Field lists follow the
 // global-masters migration and D19.
 const Joi = require('joi');
-const { TIME_FORMATS, STATE_TYPES, UOM_DIMENSIONS, IANA_ZONE } = require('@cbp/common/constants');
+const {
+  FILM_TERRITORY_TYPES,
+  TIME_FORMATS,
+  STATE_TYPES,
+  UOM_DIMENSIONS,
+  IANA_ZONE,
+} = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES, fieldError } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
@@ -61,6 +67,39 @@ async function cityRules(ctx, input, { op, existing }) {
   if (moved && state && state.AllowNewCityCreation === false)
     throw fieldError('body.stateId', 'does not accept new cities', 'ref.closed');
 }
+
+/** Paid somewhere: a mode that is neither online nor offline could never be used (CK_PaymentMode_Allowed). */
+function paymentModeRules(ctx, input, { op, existing }) {
+  if (op === 'activate' && !existing.AllowOnline && !existing.AllowOffline)
+    throw new ConflictError(CODES.CONFLICT, 'Allow this payment mode online or offline first.');
+  if ((op === 'create' || op === 'update') && !input.allowOnline && !input.allowOffline)
+    throw fieldError('body.allowOnline', 'or allowOffline must be on', 'any.required');
+}
+
+/** A list with the client's shape (D101): name, code, description, unique on both. */
+const sharedList = ({ key, model, plural, fields = {}, nameLength = 100, codeLength = 20, ...rest }) =>
+  defineMaster({
+    key,
+    model,
+    entity: model,
+    plural,
+    scope: 'global',
+    defaultSort: 'name',
+    fields: {
+      name: nm(nameLength),
+      code: {
+        column: 'Code',
+        schema: upper(/^[A-Z0-9_]+$/, 'letters, digits and _', codeLength),
+        required: true,
+        search: true,
+        sort: true,
+      },
+      ...fields,
+      description: { column: 'Description', schema: f.text(500) },
+    },
+    ...rest,
+    unique: { [`UQ_${model}_Code`]: 'code', [`UQ_${model}_Name`]: 'name', ...rest.unique },
+  });
 
 const cityInUse = () =>
   fieldError('body.stateId', 'cannot change while a cinema or company uses this city', 'any.locked');
@@ -436,6 +475,51 @@ const GLOBAL_MASTERS = [
       sortOrder,
     },
     unique: { UQ_SoundFormat_Code: 'code' },
+  }),
+  sharedList({ key: 'cinema-tiers', model: 'CinemaTier', plural: 'CinemaTiers' }),
+  sharedList({
+    key: 'cinema-grades',
+    model: 'CinemaGrade',
+    plural: 'CinemaGrades',
+    nameLength: 50,
+    codeLength: 10,
+    defaultSort: 'displayOrder',
+    fields: {
+      displayOrder: {
+        column: 'DisplayOrder',
+        schema: Joi.number().integer().min(1).max(32767),
+        required: true,
+        sort: true,
+      },
+    },
+    unique: { UQ_CinemaGrade_DisplayOrder: 'displayOrder' },
+  }),
+  sharedList({ key: 'cinema-territories', model: 'CinemaTerritory', plural: 'CinemaTerritories' }),
+  sharedList({
+    key: 'film-territories',
+    model: 'FilmTerritory',
+    plural: 'FilmTerritories',
+    fields: {
+      territoryType: {
+        column: 'FilmTerritoryType',
+        schema: Joi.string().valid(...Object.values(FILM_TERRITORY_TYPES)),
+        default: FILM_TERRITORY_TYPES.CIRCUIT,
+        filter: true,
+        sort: true,
+      },
+    },
+  }),
+  sharedList({
+    key: 'payment-modes',
+    model: 'PaymentMode',
+    plural: 'PaymentModes',
+    fields: {
+      allowOnline: { ...flag('AllowOnline', false), filter: true },
+      allowOffline: { ...flag('AllowOffline', false), filter: true },
+      requiresReferenceNumber: flag('RequiresReferenceNumber', false),
+      requiresGateway: flag('RequiresGateway', false),
+    },
+    beforeWrite: paymentModeRules,
   }),
   defineMaster({
     key: 'projection-types',

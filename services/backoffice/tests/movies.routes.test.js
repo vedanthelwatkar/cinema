@@ -96,9 +96,7 @@ beforeEach(() => {
     );
     const link = sql.includes('MovieCredit')
       ? models.MovieCredit.rows.filter((r) => r.PersonId === p.id)
-      : sql.includes('FilmTerritoryId = :id')
-        ? models.MovieDistributor.rows.filter((r) => r.FilmTerritoryId === p.id)
-        : models.MovieDistributor.rows.filter((r) => r.DistributorId === p.id);
+      : models.MovieDistributor.rows.filter((r) => r.DistributorId === p.id);
     return link
       .filter((r) => r.TenantId === p.tenantId && active.has(r.MovieId))
       .map((r) => ({ Id: r.MovieId }));
@@ -115,9 +113,9 @@ beforeEach(() => {
   M.MovieFormat.rows.push(seed({ Id: 1, Code: '2D' }));
   M.SoundFormat.rows.push(seed({ Id: 1, Code: 'DOLBY' }));
   M.FilmTerritory.rows.push(
-    seed({ Id: 1, TenantId: 10, Name: 'Mumbai' }),
-    seed({ Id: 2, TenantId: 10, Name: 'Delhi' }),
-    seed({ Id: 3, TenantId: 20, Name: 'B territory' }),
+    seed({ Id: 1, Name: 'Mumbai' }),
+    seed({ Id: 2, Name: 'Delhi' }),
+    seed({ Id: 3, Name: 'Retired', IsActive: false }),
   );
   M.SalesChannel.rows.push(
     seed({ Id: 1, TenantId: 10, Code: 'WEB', Name: 'Web', ChannelType: 'ONLINE' }),
@@ -298,7 +296,7 @@ describe('movie master', () => {
     const ops = db.__log.map((l) => `${l.model}.${l.op}${l.hint ? `:${l.hint}` : ''}`);
     const cas = ops.indexOf('Movie.update');
     expect(cas).toBeGreaterThan(-1);
-    for (const model of ['Distributor', 'FilmTerritory', 'Person']) {
+    for (const model of ['Distributor', 'Person']) {
       const read = ops.findIndex((o) => o.startsWith(`${model}.`) && o.endsWith(':HOLDLOCK'));
       expect({ model, readBeforeCas: read > -1 && read < cas }).toEqual({ model, readBeforeCas: true });
       // and nothing reads it again after the CAS
@@ -409,14 +407,6 @@ describe('distributors and people', () => {
     });
     expect(deact.status).toBe(409);
     expect(deact.body.error.details).toMatchObject({ reason: 'IN_USE', usedBy: 'movie' });
-    const terr = await as(ADMIN_A, request(app).get('/api/admin/masters/film-territories/1'));
-    const tDeact = await as(
-      ADMIN_A,
-      request(app).post('/api/admin/masters/film-territories/1/deactivate'),
-    ).send({
-      rowVersion: terr.body.rowVersion,
-    });
-    expect(tDeact.status).toBe(409);
   });
 
   test('person: photo must be this tenant’s person image; deactivation refused while credited on an active movie', async () => {

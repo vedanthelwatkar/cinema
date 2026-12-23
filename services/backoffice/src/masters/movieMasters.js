@@ -30,13 +30,10 @@ function usedByActiveMovie(table, column, label) {
     MovieDistributor: `SELECT TOP 1 m.Id FROM dbo.MovieDistributor x WITH (READCOMMITTEDLOCK)
         JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
        WHERE x.TenantId = :tenantId AND x.DistributorId = :id AND m.IsActive = 1`,
-    MovieDistributorTerritory: `SELECT TOP 1 m.Id FROM dbo.MovieDistributor x WITH (READCOMMITTEDLOCK)
-        JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
-       WHERE x.TenantId = :tenantId AND x.FilmTerritoryId = :id AND m.IsActive = 1`,
     MovieCredit: `SELECT TOP 1 m.Id FROM dbo.MovieCredit x WITH (READCOMMITTEDLOCK)
         JOIN dbo.Movie m WITH (READCOMMITTEDLOCK) ON m.TenantId = x.TenantId AND m.Id = x.MovieId
        WHERE x.TenantId = :tenantId AND x.PersonId = :id AND m.IsActive = 1`,
-  }[`${table}${column === 'FilmTerritoryId' ? 'Territory' : ''}`];
+  }[table];
   if (!sql) throw new Error(`usedByActiveMovie: ${table}.${column}`);
   return async function movieInUse(ctx, input, { op, existing }) {
     if (op !== 'deactivate') return;
@@ -119,8 +116,8 @@ const PERSON = defineMaster({
 });
 
 /**
- * Reactivating a movie (L5): its distributors, film territories and credited people must still
- * be active, the same "an active movie uses only active masters" rule that blocks deactivating
+ * Reactivating a movie (L5): its distributors and credited people must still be active (film
+ * territories are a shared list, and retiring a shared value never strands a movie, D39c, D101), the same "an active movie uses only active masters" rule that blocks deactivating
  * them. Runs BEFORE the movie's CAS (beforeActivate) and reads them with HOLDLOCK, the order a
  * master's own deactivation uses (CAS on the master, then read movies), so the two never wait on
  * each other in a cycle (A4.19, no 1205): a deactivation that committed first is seen here; one
@@ -132,7 +129,7 @@ async function movieRefsActive(ctx, input, { op, existing }) {
   const m = getModels();
   const where = withTenant(ctx, { MovieId: existing.Id });
   // Sequential: a transaction owns one connection, which runs one query at a time (A32).
-  const links = await m.MovieDistributor.findAll({ where, attributes: ['DistributorId', 'FilmTerritoryId'] });
+  const links = await m.MovieDistributor.findAll({ where, attributes: ['DistributorId'] });
   const credits = await m.MovieCredit.findAll({ where, attributes: ['PersonId'] });
   // Every referenced row is read (and share-locked to commit), active or not.
   const inactive = async (model, ids) => {
@@ -157,13 +154,6 @@ async function movieRefsActive(ctx, input, { op, existing }) {
     )
   )
     throw refuse('distributors', 'distributor');
-  if (
-    await inactive(
-      'FilmTerritory',
-      links.map((l) => l.FilmTerritoryId),
-    )
-  )
-    throw refuse('distributors', 'film territory');
   if (
     await inactive(
       'Person',
@@ -258,6 +248,4 @@ async function movieRules(ctx, input, { op, existing }) {
   if (details.length) throw new ValidationError('Request validation failed.', details);
 }
 
-const territoryInUse = usedByActiveMovie('MovieDistributor', 'FilmTerritoryId', 'film territory');
-
-module.exports = { assertMovieTenantWide, DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie, territoryInUse };
+module.exports = { assertMovieTenantWide, DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie };

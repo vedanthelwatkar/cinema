@@ -82,20 +82,15 @@ test('distributors: share terms land on the right period; distributor on an acti
     code: 'D1',
     name: 'Dist One',
   });
-  const t1 = await as(A.auth, request(app).post('/api/admin/masters/film-territories')).send({
-    code: 'MUM',
-    name: 'Mumbai',
-  });
-  const t2 = await as(A.auth, request(app).post('/api/admin/masters/film-territories')).send({
-    code: 'DEL',
-    name: 'Delhi',
-  });
+  const [t1, t2] = await sql(
+    "SELECT FilmTerritoryId AS id FROM Master.FilmTerritory WHERE FilmTerritoryCode IN ('MUM', 'TN') ORDER BY FilmTerritoryId",
+  );
   const r = await put(A.auth, 'distributors', {
     rowVersion: movie.rowVersion,
     items: [
       {
         distributorId: d.body.id,
-        filmTerritoryId: t1.body.id,
+        filmTerritoryId: t1.id,
         fromDate: '2026-12-25',
         toDate: '2027-01-31',
         shares: [
@@ -105,7 +100,7 @@ test('distributors: share terms land on the right period; distributor on an acti
       },
       {
         distributorId: d.body.id,
-        filmTerritoryId: t2.body.id,
+        filmTerritoryId: t2.id,
         fromDate: '2026-12-25',
         shares: [{ weekNo: 0, shareBp: 4500 }],
       },
@@ -118,7 +113,7 @@ test('distributors: share terms land on the right period; distributor on an acti
       { weekNo: 1, shareBp: 5000 },
       { weekNo: 2, shareBp: 4000 },
     ],
-    Delhi: [{ weekNo: 0, shareBp: 4500 }],
+    'Tamil Nadu': [{ weekNo: 0, shareBp: 4500 }],
   });
   movie.rowVersion = r.body.rowVersion;
   const deact = await as(

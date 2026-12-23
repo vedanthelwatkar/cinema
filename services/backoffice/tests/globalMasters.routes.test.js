@@ -19,6 +19,13 @@ jest.mock('@cbp/db', () => {
     UQ_City_StateId_CityCode: ['StateId', 'Code'],
     UQ_City_LGDLocalBodyCode: ['LgdLocalBodyCode'],
     UQ_Genre_Name: ['Name'],
+    ...Object.fromEntries(
+      ['CinemaTier', 'CinemaGrade', 'CinemaTerritory', 'FilmTerritory', 'PaymentMode'].flatMap((t) => [
+        [`UQ_${t}_Code`, ['Code']],
+        [`UQ_${t}_Name`, ['Name']],
+      ]),
+    ),
+    UQ_CinemaGrade_DisplayOrder: ['DisplayOrder'],
     UQ_CensorRating_CountryId_Code: ['CountryId', 'Code'],
     UQ_MovieFormat_Code: ['Code'],
     UQ_SoundFormat_Code: ['Code'],
@@ -280,6 +287,68 @@ describe('platform edits (/api/admin/platform/masters)', () => {
       rowVersion: tz.rowVersion,
     });
     expect(stale.body.error.code).toBe('STALE_WRITE');
+  });
+});
+
+describe('D101: the lists that used to belong to each company', () => {
+  const BASE = '/api/admin/platform/masters';
+  const add = (key, body, p = PLATFORM) =>
+    request(app).post(`${BASE}/${key}`).set('Authorization', bearer(p)).send(body);
+
+  test.each([
+    ['cinema-tiers', {}],
+    ['cinema-grades', { displayOrder: 9 }],
+    ['cinema-territories', {}],
+    ['film-territories', {}],
+    ['payment-modes', { allowOnline: true }],
+  ])('%s: a platform admin adds, a company only reads; code and name are unique', async (key, extra) => {
+    const made = await add(key, { code: 'new_1', name: 'New', ...extra });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ code: 'NEW_1', name: 'New', isActive: true });
+    const read = await request(app)
+      .get(`/api/admin/global-masters/${key}`)
+      .set('Authorization', bearer(ADMIN_A));
+    expect(read.body.items.map((r) => r.code)).toEqual(['NEW_1']);
+    expect((await add(key, { code: 'X', name: 'X', ...extra }, ADMIN_A)).status).toBe(403);
+    // The company's own copy of the list is gone.
+    const old = await request(app).get(`/api/admin/masters/${key}`).set('Authorization', bearer(ADMIN_A));
+    expect(old.status).toBe(404);
+    const twin = await add(key, { code: 'NEW_1', name: 'Other', ...extra });
+    expect(twin.body.error).toMatchObject({ code: 'DUPLICATE', details: { field: 'code' } });
+    expect((await add(key, { code: 'A-B', name: 'Dash', ...extra })).status).toBe(400);
+  });
+
+  test('grades need a place in the order, each its own', async () => {
+    expect((await add('cinema-grades', { code: 'A', name: 'A' })).status).toBe(400);
+    expect((await add('cinema-grades', { code: 'A', name: 'A', displayOrder: 0 })).status).toBe(400);
+    expect((await add('cinema-grades', { code: 'A', name: 'A', displayOrder: 1 })).status).toBe(201);
+    const same = await add('cinema-grades', { code: 'B', name: 'B', displayOrder: 1 });
+    expect(same.body.error.details).toEqual({ field: 'displayOrder' });
+  });
+
+  test('film territories are circuits unless marked national', async () => {
+    expect((await add('film-territories', { code: 'A', name: 'A' })).body.territoryType).toBe('CIRCUIT');
+    const national = await add('film-territories', { code: 'B', name: 'B', territoryType: 'NATIONAL' });
+    expect(national.body.territoryType).toBe('NATIONAL');
+    expect((await add('film-territories', { code: 'C', name: 'C', territoryType: 'STATE' })).status).toBe(
+      400,
+    );
+  });
+
+  test('a payment mode must be allowed online or offline', async () => {
+    const none = await add('payment-modes', { code: 'A', name: 'A' });
+    expect(none.status).toBe(400);
+    expect(none.body.error.details[0].path).toBe('body.allowOnline');
+    // Only a row loaded straight into the database can be retired with both off.
+    db.__models.PaymentMode.rows.push(
+      row({ Id: 50, Code: 'OLD', Name: 'Old', IsActive: false, AllowOnline: false, AllowOffline: false }),
+    );
+    const on = await request(app)
+      .post(`${BASE}/payment-modes/50/activate`)
+      .set('Authorization', bearer(PLATFORM))
+      .send({ rowVersion: Buffer.alloc(8, 1).toString('base64') });
+    expect(on.status).toBe(409);
+    expect(on.body.error.message).toMatch(/online or offline first/);
   });
 });
 

@@ -103,24 +103,29 @@ test('tenant creation seeds the five system sales channels; they cannot be deact
   expect(off.status).toBe(409);
 });
 
-test('film territory states: replace in one transaction under RLS; tenant B 404', async () => {
-  const ft = (
-    await as(A, request(app).post('/api/admin/masters/film-territories')).send({
-      name: 'Mumbai',
-      code: 'MUM',
-    })
-  ).body;
+test('film territory states (D101): each company its own mapping of the shared territory, under RLS', async () => {
+  const [ft] = await sql(
+    "SELECT FilmTerritoryId AS id FROM Master.FilmTerritory WHERE FilmTerritoryCode = 'MUM'",
+  );
+  const url = `/api/admin/masters/film-territories/${ft.id}/states`;
+  const empty = (await as(A, request(app).get(url))).body;
+  expect(empty.stateIds).toEqual([]);
   const states = await sql(
     'SELECT TOP 2 StateId AS Id FROM Master.State WHERE IsActive = 1 ORDER BY StateId',
   );
-  const put = await as(A, request(app).put(`/api/admin/masters/film-territories/${ft.id}/states`)).send({
-    rowVersion: ft.rowVersion,
-    stateIds: states.map((s) => s.Id),
-  });
+  const save = (stateIds) => as(A, request(app).put(url)).send({ rowVersion: empty.rowVersion, stateIds });
+  const put = await save(states.map((s) => s.Id));
   expect(put.status).toBe(200);
   expect(put.body.stateIds).toEqual(states.map((s) => s.Id).sort((x, y) => x - y));
-  const asB = await as(B, request(app).get(`/api/admin/masters/film-territories/${ft.id}/states`));
-  expect(asB.status).toBe(404);
+  expect((await as(B, request(app).get(url))).body.stateIds).toEqual([]);
+  // Two saves from the same starting point: one wins, the other is told to reload.
+  const now = (await as(A, request(app).get(url))).body.rowVersion;
+  const race = await Promise.all(
+    states.map((s) => as(A, request(app).put(url)).send({ rowVersion: now, stateIds: [s.Id] })),
+  );
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  const won = race.find((r) => r.status === 200).body.stateIds;
+  expect((await as(A, request(app).get(url))).body.stateIds).toEqual(won);
 });
 
 // A70: the platform admin from the one setup() above (a second setup() opened a second pool).

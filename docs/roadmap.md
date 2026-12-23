@@ -15,7 +15,7 @@ queue with a daily review (D78); the sections below are in build order.
 - **Next:** show creation & schedule (needs the go-ahead), then the booking engine once the pricing approach
   (Q33) and the tax procedure contract (Q31) are agreed.
 - **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q31 tax procedure, Q32 rebate, Q33 pricing approach,
-  Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q37 cinema rating, Q38 show states,
+  Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
   Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q42 online seat rule, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
 
 ## Week plan (provisional)

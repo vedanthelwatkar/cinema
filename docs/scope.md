@@ -25,7 +25,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 
 ### Masters (drop-downs)
 - Country, state, city, area, territory, film territory, currency, time zone
-- Cinema type, cinema tier (Tier 1–4), cinema rating (A+, B+, C+, C), payment mode, payment gateway,
+- Cinema type, cinema tier (Tier 1–4), cinema grade (A+, A, B+, B, C; D101), payment mode, payment gateway,
   bank, sales channel
 - Company (parent of cinemas, with state-wise GST), brand, cinema operating hours
 - Film masters: movie format (2D, 3D, IMAX, 4DX), sound format, projection type (DCI / non-DCI), film

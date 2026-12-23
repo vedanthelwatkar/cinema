@@ -202,7 +202,13 @@ describe('constants mirror CHECK constraints', () => {
   test('Country.TimeFormat', () => {
     expect(checkValues('CK_Country_TimeFormat').sort()).toEqual(Object.values(TIME_FORMATS).sort());
   });
-  test.each([['CK_PaymentMode_ModeType'], ['CK_SalesChannel_ChannelType']])('%s = CHANNEL_TYPES', (name) => {
+  test('FilmTerritory.FilmTerritoryType', () => {
+    const { FILM_TERRITORY_TYPES } = require('@cbp/common/constants');
+    expect(checkValues('CK_FilmTerritory_FilmTerritoryType').sort()).toEqual(
+      Object.values(FILM_TERRITORY_TYPES).sort(),
+    );
+  });
+  test.each([['CK_SalesChannel_ChannelType']])('%s = CHANNEL_TYPES', (name) => {
     expect(checkValues(name).sort()).toEqual(Object.values(CHANNEL_TYPES).sort());
   });
   test.each([

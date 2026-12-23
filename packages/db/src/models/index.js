@@ -197,6 +197,40 @@ function defineModels(sequelize) {
     ...master,
   });
 
+  // Lists shared by every company, with the client's names (D101).
+  const sharedList = (name, attrs, nameLength = 100, codeLength = 20) =>
+    defineModel(
+      sequelize,
+      name,
+      {
+        ...id(`${name}Id`),
+        Name: { type: STRING(nameLength), allowNull: false, field: `${name}Name` },
+        Code: { type: STRING(codeLength), allowNull: false, field: `${name}Code` },
+        ...attrs,
+        Description: { type: STRING(500) },
+        ...clientMaster,
+      },
+      MASTER,
+    );
+  const yesNo = { type: BOOLEAN, allowNull: false, defaultValue: false };
+  const CinemaTier = sharedList('CinemaTier', {});
+  const CinemaGrade = sharedList(
+    'CinemaGrade',
+    { DisplayOrder: { type: SMALLINT, allowNull: false } },
+    50,
+    10,
+  );
+  const CinemaTerritory = sharedList('CinemaTerritory', {});
+  const FilmTerritory = sharedList('FilmTerritory', {
+    FilmTerritoryType: { type: STRING(20), allowNull: false },
+  });
+  const PaymentMode = sharedList('PaymentMode', {
+    AllowOnline: { ...yesNo },
+    AllowOffline: { ...yesNo },
+    RequiresReferenceNumber: { ...yesNo },
+    RequiresGateway: { ...yesNo },
+  });
+
   // ---- tenant masters (generic master pattern) -------------------------------------------------
   const tenantMaster = (name, attrs) => {
     const m = defineModel(sequelize, name, {
@@ -212,16 +246,8 @@ function defineModels(sequelize) {
     return m;
   };
   const Area = tenantMaster('Area', { CityId: { type: INTEGER }, Pincode: { type: STRING(6) } });
-  const Region = tenantMaster('Region', {});
   const Territory = tenantMaster('Territory', { StateId: { type: INTEGER } });
-  const FilmTerritory = tenantMaster('FilmTerritory', {});
   const CinemaType = tenantMaster('CinemaType', {});
-  const CinemaTier = tenantMaster('CinemaTier', {});
-  const CinemaRating = tenantMaster('CinemaRating', { ...sortable });
-  const PaymentMode = tenantMaster('PaymentMode', {
-    ModeType: { type: STRING(10), allowNull: false },
-    RequiresGateway: { type: BOOLEAN, allowNull: false, defaultValue: false },
-  });
   const SeatCategory = tenantMaster('SeatCategory', {
     Name: { type: STRING(50), allowNull: false },
     SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 },
@@ -1003,13 +1029,13 @@ function defineModels(sequelize) {
     PaymentGateway,
     UnitOfMeasure,
     Area,
-    Region,
+    CinemaTerritory,
     Territory,
     FilmTerritory,
     FilmTerritoryState,
     CinemaType,
     CinemaTier,
-    CinemaRating,
+    CinemaGrade,
     PaymentMode,
     SeatCategory,
     SalesChannel,

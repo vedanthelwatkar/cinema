@@ -208,7 +208,7 @@ function createMovieTabs(movies) {
       attributes: ['Id', 'Name'],
     });
     const territories = await m().FilmTerritory.findAll({
-      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r.FilmTerritoryId))] } }),
+      where: { Id: { [Op.in]: [...new Set(rows.map((r) => r.FilmTerritoryId))] } },
       attributes: ['Id', 'Name'],
     });
     const name = (list) => new Map(list.map((x) => [x.Id, x.Name]));
@@ -253,7 +253,6 @@ function createMovieTabs(movies) {
           'filmTerritoryId',
           before.map((d) => d.filmTerritoryId),
           (i) => `body.items.${i}.filmTerritoryId`,
-          { tenant: true },
         )),
       ];
       if (details.length) throw invalid(details);
