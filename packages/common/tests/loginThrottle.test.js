@@ -26,6 +26,25 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     expect(t.check(k).allowed).toBe(true);
   });
 
+  test('N4: refund on a refused attempt gives nothing back; twice on a counted one gives back once', () => {
+    const k = t.keyOf('x@y.z', 'a');
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.fail(k);
+    const refused = t.begin(k);
+    expect(refused.allowed).toBe(false);
+    refused.refund();
+    refused.release();
+    expect(t.check(k)).toEqual({ allowed: false, retryAfterMs: 1000 });
+
+    clock += 1000;
+    const counted = t.begin(k);
+    counted.refund();
+    counted.refund();
+    counted.release();
+    expect(t.check(k).allowed).toBe(true); // as before this attempt: its 1 s wait is over
+    t.fail(k);
+    expect(t.check(k).retryAfterMs).toBe(2000); // the earlier failures are all still there
+  });
+
   test('memory is bounded', () => {
     for (const ip of ['a', 'b', 'c', 'd', 'e']) t.fail(t.keyOf('x@y.z', ip));
     expect(t.size()).toBe(3);

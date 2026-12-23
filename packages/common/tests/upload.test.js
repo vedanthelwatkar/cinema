@@ -49,6 +49,13 @@ describe('detectType', () => {
 });
 
 describe('stored paths', () => {
+  test('N8: images go to the public folder, PDFs to the private one', () => {
+    expect(u.uploadRoots({ UPLOAD_ROOT: '/pub', UPLOAD_PRIVATE_ROOT: '/priv' })).toEqual({
+      images: '/pub',
+      documents: '/priv',
+    });
+  });
+
   test.each([
     [`7/brand/${HEX}-md.webp`, { tenantId: 7, entity: 'brand', name: HEX, variant: 'md', ext: 'webp' }],
     [
