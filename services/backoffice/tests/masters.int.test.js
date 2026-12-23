@@ -20,7 +20,7 @@ beforeAll(async () => {
     platform,
     tenants: [A, B],
   } = await setup(2));
-  [city] = await sql('SELECT TOP 1 Id FROM dbo.City WHERE IsActive = 1 ORDER BY Id');
+  [city] = await sql('SELECT TOP 1 CityId AS Id FROM Master.City WHERE IsActive = 1 ORDER BY CityId');
 });
 afterAll(() => closeDb());
 
@@ -110,7 +110,9 @@ test('film territory states: replace in one transaction under RLS; tenant B 404'
       code: 'MUM',
     })
   ).body;
-  const states = await sql('SELECT TOP 2 Id FROM dbo.State WHERE IsActive = 1 ORDER BY Id');
+  const states = await sql(
+    'SELECT TOP 2 StateId AS Id FROM Master.State WHERE IsActive = 1 ORDER BY StateId',
+  );
   const put = await as(A, request(app).put(`/api/admin/masters/film-territories/${ft.id}/states`)).send({
     rowVersion: ft.rowVersion,
     stateIds: states.map((s) => s.Id),
@@ -124,7 +126,7 @@ test('film territory states: replace in one transaction under RLS; tenant B 404'
 // A70: the platform admin from the one setup() above (a second setup() opened a second pool).
 describe('global masters', () => {
   test('tenant staff read cities filtered by state; platform edits under Bypass are audited with no tenant', async () => {
-    const [mh] = await sql("SELECT Id FROM dbo.State WHERE Code = 'MH'");
+    const [mh] = await sql("SELECT StateId AS Id FROM Master.State WHERE StateCode = 'MH'");
     const cities = await as(
       A,
       request(app).get(`/api/admin/global-masters/cities?stateId=${mh.Id}&pageSize=100`),

@@ -27,23 +27,48 @@ const master = {
   ...audited,
 };
 
+// D100: tables that carry the client's names (schema Master, CurrencyCode, CreatedAt ...). The
+// attribute names stay ours, so services read `Code` and `Name` as for every other master.
+const id = (field) => ({ Id: { type: INTEGER, primaryKey: true, autoIncrement: true, field } });
+const clientMaster = {
+  IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+  RowVersion: { type: BLOB },
+  CreatedAtUtc: { type: DATETIME2(), allowNull: false, field: 'CreatedAt' },
+  UpdatedAtUtc: { type: DATETIME2(), field: 'UpdatedAt' },
+  CreatedBy: { type: INTEGER },
+  UpdatedBy: { type: INTEGER },
+};
+const MASTER = { schema: 'Master' };
+
 function defineModels(sequelize) {
   // ---- global masters (no TenantId, no RLS) ----------------------------------------------------
-  const Currency = defineModel(sequelize, 'Currency', {
-    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
-    Code: { type: STRING(3), allowNull: false },
-    Name: { type: STRING(60), allowNull: false },
-    Symbol: { type: STRING(5), allowNull: false },
-    MinorUnits: { type: TINYINT, allowNull: false },
-    ...master,
-  });
-  const TimeZone = defineModel(sequelize, 'TimeZone', {
-    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
-    IanaName: { type: STRING(64), allowNull: false },
-    DisplayName: { type: STRING(100), allowNull: false },
-    UtcOffsetMinutes: { type: SMALLINT, allowNull: false },
-    ...master,
-  });
+  const Currency = defineModel(
+    sequelize,
+    'Currency',
+    {
+      ...id('CurrencyId'),
+      Code: { type: STRING(3), allowNull: false, field: 'CurrencyCode' },
+      Name: { type: STRING(100), allowNull: false, field: 'CurrencyName' },
+      Symbol: { type: STRING(10), allowNull: false, field: 'CurrencySymbol' },
+      MinorUnits: { type: TINYINT, allowNull: false, field: 'DecimalPlaces' },
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  const TimeZone = defineModel(
+    sequelize,
+    'TimeZone',
+    {
+      ...id('TimeZoneId'),
+      IanaName: { type: STRING(100), allowNull: false, field: 'TimeZoneCode' },
+      DisplayName: { type: STRING(150), allowNull: false, field: 'TimeZoneName' },
+      Abbreviation: { type: STRING(10), allowNull: false, field: 'TimeZoneAbbreviation' },
+      UtcOffsetMinutes: { type: SMALLINT, allowNull: false, field: 'UTCOffsetMinutes' },
+      WindowsZoneId: { type: STRING(100), allowNull: false, field: 'WindowsTimeZoneId' },
+      ...clientMaster,
+    },
+    MASTER,
+  );
   const Language = defineModel(sequelize, 'Language', {
     Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
     Code: { type: STRING(10), allowNull: false },
@@ -56,48 +81,67 @@ function defineModels(sequelize) {
     EffectiveFrom: { type: DATEONLY },
     EffectiveTo: { type: DATEONLY },
   };
-  const Country = defineModel(sequelize, 'Country', {
-    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
-    Name: { type: STRING(100), allowNull: false },
-    Iso2: { type: STRING(2), allowNull: false },
-    Iso3: { type: STRING(3), allowNull: false },
-    PhoneCode: { type: STRING(6), allowNull: false },
-    Nationality: { type: STRING(60) },
-    CurrencyId: { type: INTEGER },
-    TimeZoneId: { type: INTEGER },
-    LanguageId: { type: INTEGER },
-    DateFormat: { type: STRING(20), allowNull: false },
-    TimeFormat: { type: STRING(10), allowNull: false },
-    ...effective,
-    ...master,
-  });
-  const State = defineModel(sequelize, 'State', {
-    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
-    CountryId: { type: INTEGER, allowNull: false },
-    Name: { type: STRING(100), allowNull: false },
-    Code: { type: STRING(10), allowNull: false },
-    GstStateCode: { type: STRING(2) },
-    IsUnionTerritory: { type: BOOLEAN, allowNull: false },
-    TimeZoneId: { type: INTEGER },
-    CurrencyId: { type: INTEGER },
-    LanguageId: { type: INTEGER },
-    GstApplicable: { type: BOOLEAN, allowNull: false },
-    AllowNewCityCreation: { type: BOOLEAN, allowNull: false },
-    ...effective,
-    ...master,
-  });
-  const City = defineModel(sequelize, 'City', {
-    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
-    StateId: { type: INTEGER, allowNull: false },
-    Name: { type: STRING(100), allowNull: false },
-    Code: { type: STRING(10) },
-    Pincode: { type: STRING(10) },
-    TimeZoneId: { type: INTEGER },
-    IsMajorCity: { type: BOOLEAN, allowNull: false },
-    AllowNewCinemaCreation: { type: BOOLEAN, allowNull: false },
-    ...effective,
-    ...master,
-  });
+  const Country = defineModel(
+    sequelize,
+    'Country',
+    {
+      ...id('CountryId'),
+      Name: { type: STRING(100), allowNull: false, field: 'CountryName' },
+      Iso2: { type: STRING(2), allowNull: false, field: 'ISOAlpha2Code' },
+      Iso3: { type: STRING(3), allowNull: false, field: 'ISOAlpha3Code' },
+      PhoneCode: { type: STRING(10), allowNull: false },
+      Nationality: { type: STRING(60) },
+      CurrencyId: { type: INTEGER, allowNull: false },
+      TimeZoneId: { type: INTEGER, allowNull: false },
+      LanguageId: { type: INTEGER },
+      DateFormat: { type: STRING(20), allowNull: false },
+      TimeFormat: { type: STRING(10), allowNull: false },
+      ...effective,
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  const State = defineModel(
+    sequelize,
+    'State',
+    {
+      ...id('StateId'),
+      CountryId: { type: INTEGER, allowNull: false },
+      Name: { type: STRING(100), allowNull: false, field: 'StateName' },
+      Code: { type: STRING(10), allowNull: false, field: 'StateCode' },
+      LgdStateCode: { type: INTEGER, field: 'LGDStateCode' },
+      GstStateCode: { type: STRING(2), field: 'GSTStateCode' },
+      StateType: { type: STRING(30), allowNull: false },
+      TimeZoneId: { type: INTEGER },
+      CurrencyId: { type: INTEGER },
+      LanguageId: { type: INTEGER },
+      GstApplicable: { type: BOOLEAN, allowNull: false },
+      AllowNewCityCreation: { type: BOOLEAN, allowNull: false },
+      ...effective,
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  const City = defineModel(
+    sequelize,
+    'City',
+    {
+      ...id('CityId'),
+      StateId: { type: INTEGER, allowNull: false },
+      Name: { type: STRING(150), allowNull: false, field: 'CityName' },
+      Code: { type: STRING(20), field: 'CityCode' },
+      LgdLocalBodyCode: { type: INTEGER, field: 'LGDLocalBodyCode' },
+      LgdLocalBodyTypeCode: { type: INTEGER, field: 'LGDLocalBodyTypeCode' },
+      Census2011Code: { type: STRING(20) },
+      Pincode: { type: STRING(10) },
+      TimeZoneId: { type: INTEGER },
+      IsMajorCity: { type: BOOLEAN, allowNull: false },
+      AllowNewCinemaCreation: { type: BOOLEAN, allowNull: false },
+      ...effective,
+      ...clientMaster,
+    },
+    MASTER,
+  );
   const sortable = { SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 } };
   const Genre = defineModel(sequelize, 'Genre', {
     Id: { type: INTEGER, primaryKey: true, autoIncrement: true },

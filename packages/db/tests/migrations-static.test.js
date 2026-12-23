@@ -57,6 +57,9 @@ function checkValues(name) {
   return values;
 }
 
+/** 'dbo.[User]' → a pattern for dbo.User. */
+const tableRe = (name) => name.replace(/[[\]]/g, '').replace('.', '\\.');
+
 /** Files not on master that sort at or before master's newest migration. */
 function newerThanMaster(local, master) {
   const top = [...master].sort().at(-1) || '';
@@ -114,12 +117,12 @@ describe('migrations: conventions', () => {
   (onMaster ? test : test.skip)('new migrations create tenant tables with createTenantTable', () => {
     for (const f of files.filter((x) => !onMaster.includes(x))) {
       const sql = fs.readFileSync(path.join(dir, f), 'utf8');
-      for (const [, table, body] of sql.matchAll(/CREATE TABLE dbo\.\[?(\w+)\]? \(([\s\S]*?)\);`/g))
+      for (const [, table, body] of sql.matchAll(/CREATE TABLE (\[?\w+\]?\.\[?\w+\]?) \(([\s\S]*?)\);/g))
         if (/\bTenantId INT\b/.test(body))
           expect({
             f,
             table,
-            ok: new RegExp(`createTenantTable\\(\\s*qi,\\s*'dbo\\.${table}'`).test(sql),
+            ok: new RegExp(`createTenantTable\\(\\s*qi,\\s*'${tableRe(table)}'`).test(sql),
           }).toEqual({
             f,
             table,
@@ -136,11 +139,11 @@ describe('migrations: conventions', () => {
   test('every CREATE TABLE with TenantId is added to the RLS policy in the same file', () => {
     for (const f of files) {
       const sql = fs.readFileSync(path.join(dir, f), 'utf8');
-      const tables = [...sql.matchAll(/CREATE TABLE dbo\.\[?(\w+)\]? \(([\s\S]*?)\);`/g)];
+      const tables = [...sql.matchAll(/CREATE TABLE (\[?\w+\]?\.\[?\w+\]?) \(([\s\S]*?)\);/g)];
       for (const [, table, body] of tables) {
         if (/\bTenantId INT\b/.test(body))
           expect(sql).toMatch(
-            new RegExp(`(addTenantRls\\(qi, |createTenantTable\\(\\s*qi,\\s*)'dbo\\.${table}'`),
+            new RegExp(`(addTenantRls\\(qi, |createTenantTable\\(\\s*qi,\\s*)'${tableRe(table)}'`),
           );
       }
     }
@@ -191,6 +194,10 @@ describe('constants mirror CHECK constraints', () => {
   });
   test('EmailOutbox.Status', () => {
     expect(checkValues('CK_EmailOutbox_Status').sort()).toEqual(Object.values(EMAIL_OUTBOX_STATUS).sort());
+  });
+  test('State.StateType', () => {
+    const { STATE_TYPES } = require('@cbp/common/constants');
+    expect(checkValues('CK_State_StateType').sort()).toEqual(Object.values(STATE_TYPES).sort());
   });
   test('Country.TimeFormat', () => {
     expect(checkValues('CK_Country_TimeFormat').sort()).toEqual(Object.values(TIME_FORMATS).sort());

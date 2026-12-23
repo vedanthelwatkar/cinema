@@ -92,9 +92,9 @@ beforeAll(async () => {
     tenants: [A, B],
   } = await setup(2));
   [geo] = await sql(
-    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 CountryId FROM dbo.State s WHERE s.Id = c.StateId) AS CountryId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId,
+    `SELECT TOP 1 c.CityId, c.StateId, (SELECT TOP 1 CountryId FROM Master.State s WHERE s.StateId = c.StateId) AS CountryId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId,
             (SELECT TOP 1 Id FROM dbo.CensorRating WHERE IsActive = 1 ORDER BY Id) AS CensorRatingId
-       FROM dbo.City c WHERE c.IsActive = 1 ORDER BY c.Id`,
+       FROM Master.City c WHERE c.IsActive = 1 ORDER BY c.CityId`,
   );
   for (const [key, body] of Object.entries(MASTERS))
     ids[`masters/${key}`] = (await post(`/masters/${key}`, body(geo))).id;
@@ -545,14 +545,27 @@ describe('G11: every write is audited', () => {
     const named = { code: tag, name };
     const made = {};
     const bodies = {
-      countries: () => ({ name, iso2, iso3, phoneCode: '+999' }),
+      currencies: () => ({ code: currency, name, symbol: 'Q' }),
+      'time-zones': () => ({
+        ianaName: zone,
+        displayName: name,
+        abbreviation: 'TST',
+        windowsZoneId: name,
+        utcOffsetMinutes: 0,
+      }),
+      countries: () => ({
+        name,
+        iso2,
+        iso3,
+        phoneCode: '+999',
+        currencyId: made.currencies,
+        timeZoneId: made['time-zones'],
+      }),
       states: () => ({ countryId: made.countries, name, code: tag }),
       cities: () => ({ stateId: made.states, name }),
       'censor-ratings': () => ({ countryId: made.countries, ...named }),
-      currencies: () => ({ code: currency, name, symbol: 'Q' }),
       genres: () => ({ name }),
       languages: () => ({ code: language, name }),
-      'time-zones': () => ({ ianaName: zone, displayName: name, utcOffsetMinutes: 0 }),
       'units-of-measure': () => ({ ...named, dimension: 'COUNT' }),
       banks: () => named,
       'film-industries': () => named,

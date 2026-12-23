@@ -12,18 +12,18 @@ const { migratorSequelize } = require('../../../scripts/integration/migrator');
 const GLOBAL = [
   'Bank',
   'CensorRating',
-  'City',
-  'Country',
-  'Currency',
   'FilmIndustry',
   'Genre',
   'Language',
+  'Master.City',
+  'Master.Country',
+  'Master.Currency',
+  'Master.State',
+  'Master.TimeZone',
   'MovieFormat',
   'PaymentGateway',
   'ProjectionType',
   'SoundFormat',
-  'State',
-  'TimeZone',
   'UnitOfMeasure',
 ];
 /** Only where sequelize-cli ran (CI, npm run pipe): its own bookkeeping. */

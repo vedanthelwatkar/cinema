@@ -33,12 +33,12 @@ let columns;
 beforeAll(async () => {
   db = migratorSequelize();
   const rows = await db.query(
-    `SELECT t.name AS tbl, c.name AS col, ty.name AS type, c.max_length AS len, c.is_nullable AS nullable,
+    `SELECT CASE WHEN SCHEMA_NAME(t.schema_id) = N'dbo' THEN t.name ELSE SCHEMA_NAME(t.schema_id) + N'.' + t.name END AS tbl, c.name AS col, ty.name AS type, c.max_length AS len, c.is_nullable AS nullable,
             c.is_computed AS computed
        FROM sys.columns c
        JOIN sys.tables t ON t.object_id = c.object_id
        JOIN sys.types ty ON ty.user_type_id = c.user_type_id
-      WHERE SCHEMA_NAME(t.schema_id) = N'dbo'`,
+      WHERE t.is_ms_shipped = 0`,
     { type: QueryTypes.SELECT },
   );
   columns = new Map();
@@ -49,11 +49,17 @@ beforeAll(async () => {
 });
 afterAll(() => db && db.close());
 
+/** 'Currency' in dbo, 'Master.Currency' elsewhere, as in the query above. */
+const tableOf = (model) => {
+  const t = model.getTableName();
+  return typeof t === 'string' ? t : `${t.schema}.${t.tableName}`;
+};
+
 const models = defineModels(new Sequelize('db', 'u', 'p', { dialect: 'mssql', logging: false }));
 
 test.each(Object.keys(models))('%s matches its table', (name) => {
   const model = models[name];
-  const table = columns.get(model.getTableName());
+  const table = columns.get(tableOf(model));
   expect(table).toBeDefined();
   const problems = [];
   for (const [attr, def] of Object.entries(model.rawAttributes)) {
@@ -80,8 +86,8 @@ test.each(Object.keys(models))('%s matches its table', (name) => {
   expect(problems).toEqual([]);
 });
 
-test('every dbo table has a model (or is listed as model-less)', () => {
-  const modelTables = new Set(Object.values(models).map((m) => m.getTableName()));
+test('every table has a model (or is listed as model-less)', () => {
+  const modelTables = new Set(Object.values(models).map(tableOf));
   const without = [...columns.keys()].filter((t) => !modelTables.has(t) && t !== 'SequelizeMeta');
   expect(without).toEqual([]);
 });

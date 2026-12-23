@@ -140,6 +140,14 @@ Prevents two admins silently overwriting each other.
 
 ## Global vs tenant tables
 
+**Client-named tables (D100).** `Currency`, `TimeZone`, `Country`, `State` and `City` live in the
+client's `Master` schema with the client's column names (`Master.City.CityName`). Models map them to
+our attribute names, so services read `Code` and `Name` as everywhere; raw SQL uses the real columns.
+On a database first created with D100, client rows have the client's ids; ours start at 1,000,000. A
+database seeded earlier keeps the ids it had, so never join it to the client's by id: rebuild it.
+`Master` is created by `create-logins.sql`, owned by `dbo` (a migration run without that script
+creates it owned by the migration login, which works but gives that login more rights than it needs).
+
 **Global (no TenantId, platform-admin managed, seeded):** `Country`, `State`,
 `City`, `Currency`, `TimeZone`, `Language`, `Genre`, `CensorRating`,
 `MovieFormat` (2D/3D/IMAX/4DX…), `SoundFormat`, `UnitOfMeasure` (base set),
@@ -343,7 +351,10 @@ files with it. CI fails if they drift from the migrations.
 - Helpers: `packages/db/src/migrationHelpers.js` (`createTable`, `createIndex`,
   `addConstraint`, `addTenantRls`, `dropTablesIfEmpty`). DDL is static SQL in the
   migration file; existence checks take names as replacements.
-- Use `sp_rename` for renames (keeps data, indexes, FKs).
+- Use `sp_rename` for renames (keeps data, indexes, FKs). Moving a table to another schema is not
+  possible with the migration login (it needs CONTROL on the table): create the new table, copy the
+  rows with their ids, point the foreign keys at it under their old names and drop the old one, in one
+  transaction (`202612251000-client-geography`).
   A guarded rename must also handle both names existing: an earlier migration re-run after the
   rename recreates the old name (its guard checks the old name), so drop the old copy instead of
   keeping a duplicate (see `renameIndex` in `202612091010-movies-tax-hardening.js`).
@@ -358,6 +369,11 @@ CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch 
 
 ### Audit migrations that need a maintenance window
 
+- `202612251000-client-geography` (D100): stop the services and take a backup first, since `down()`
+  refuses. Re-run `create-logins.sql` (it adds the `Master` schema), migrate, seed, start the new
+  version. It stops without changing anything when a
+  country has no currency or time zone, or a row breaks one of the client's rules (SQL Server names the
+  rule): fix the row and re-run.
 - `202612241000-create-permission` (D99): stop the services, migrate, start the new version. The new code
   can't read roles without the column, and a role saved by the old code meanwhile would lose create.
 - `202612091210-rls-bypass-users` drops and re-creates the security policy in one transaction

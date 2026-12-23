@@ -105,7 +105,8 @@ function defineMaster(config) {
     dto.isActive = Boolean(r.IsActive);
     dto.rowVersion = r.RowVersion ? Buffer.from(r.RowVersion).toString('base64') : null;
     dto.createdAtUtc = new Date(r.CreatedAtUtc).toISOString();
-    dto.updatedAtUtc = new Date(r.UpdatedAtUtc).toISOString();
+    // The client's rows have no update time until somebody changes them (D100).
+    dto.updatedAtUtc = new Date(r.UpdatedAtUtc || r.CreatedAtUtc).toISOString();
     return dto;
   }
 

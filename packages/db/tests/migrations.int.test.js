@@ -19,13 +19,13 @@ test.each(list('migrations').map((m) => [m.name, m.mod]))('%s runs twice cleanly
 
 test('seeders run twice without duplicating rows', async () => {
   const qi = sequelize.getQueryInterface();
-  const before = await count('SELECT COUNT(*) AS n FROM dbo.City');
+  const before = await count('SELECT COUNT(*) AS n FROM Master.City');
   for (const s of list('seeders')) await s.mod.up(qi, Sequelize);
   for (const s of list('seeders')) await s.mod.up(qi, Sequelize);
-  expect(await count('SELECT COUNT(*) AS n FROM dbo.City')).toBe(before);
+  expect(await count('SELECT COUNT(*) AS n FROM Master.City')).toBe(before);
   expect(
     await count(
-      "SELECT COUNT(*) AS n FROM dbo.State s JOIN dbo.Country c ON c.Id = s.CountryId WHERE c.Iso2 = 'IN'",
+      "SELECT COUNT(*) AS n FROM Master.State s JOIN Master.Country c ON c.CountryId = s.CountryId WHERE c.ISOAlpha2Code = 'IN'",
     ),
   ).toBe(36);
 });
@@ -41,13 +41,13 @@ test('RCSI and snapshot isolation are on', async () => {
 
 test('every table with a TenantId column (plus Tenant) has filter + 2 block predicates', async () => {
   const rows = await sequelize.query(
-    `SELECT t.name AS tableName,
+    `SELECT SCHEMA_NAME(t.schema_id) + N'.' + t.name AS tableName,
             SUM(CASE WHEN sp.predicate_type_desc = 'FILTER' THEN 1 ELSE 0 END) AS filters,
             SUM(CASE WHEN sp.operation_desc IN ('AFTER INSERT', 'AFTER UPDATE') THEN 1 ELSE 0 END) AS blocks
        FROM sys.tables t
        LEFT JOIN sys.security_predicates sp ON sp.target_object_id = t.object_id
       WHERE t.name = 'Tenant' OR EXISTS (SELECT 1 FROM sys.columns c WHERE c.object_id = t.object_id AND c.name = 'TenantId')
-      GROUP BY t.name`,
+      GROUP BY t.schema_id, t.name`,
     { type: QueryTypes.SELECT },
   );
   expect(rows.length).toBeGreaterThanOrEqual(12);
@@ -229,6 +229,83 @@ describe('D99: the create permission', () => {
         await mig.up(qi); // guarded: only when the column is missing
       }
     }
+  });
+});
+
+describe('D100: the client’s geography tables', () => {
+  const mig = list('migrations').find((m) => m.name.includes('client-geography')).mod;
+  const first = list('migrations').find((m) => m.name.includes('040902-global-masters')).mod;
+  const NAMES = ['Currency', 'TimeZone', 'Country', 'State', 'City'];
+  const h = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+  const one = async (sql) => (await db.query(sql, { type: QueryTypes.SELECT }))[0];
+  const oldTables = async () => {
+    const there = await Promise.all(NAMES.map((n) => h.tableExists(db.getQueryInterface(), `dbo.${n}`)));
+    return NAMES.filter((_, i) => there[i]);
+  };
+  // Drops what a failed assertion left, so later test files see the finished schema.
+  afterEach(async () => {
+    const qi = db.getQueryInterface();
+    if (await h.tableExists(qi, 'dbo.Currency')) await h.run(qi, 'DELETE FROM dbo.Currency;');
+    await mig.up(qi);
+  });
+
+  test('a re-run of the first migration leaves empty old tables; this one removes them', async () => {
+    const qi = db.getQueryInterface();
+    await first.up(qi);
+    expect(await oldTables()).toEqual(NAMES);
+    await mig.up(qi);
+    expect(await oldTables()).toEqual([]);
+  });
+
+  test('a re-run that stopped half-way is cleaned up too', async () => {
+    const qi = db.getQueryInterface();
+    await first.up(qi);
+    await h.run(qi, 'DROP TABLE dbo.City;');
+    await mig.up(qi);
+    expect(await oldTables()).toEqual([]);
+  });
+
+  test('a new row is numbered from 1,000,000, clear of the client’s ids', async () => {
+    const [row] = await db.query(
+      "INSERT INTO Master.Currency (CurrencyCode, CurrencyName, CurrencySymbol) OUTPUT INSERTED.CurrencyId AS id VALUES ('ZZY', N'Numbering test', N'Z');",
+      { type: QueryTypes.SELECT },
+    );
+    await h.run(db.getQueryInterface(), "DELETE FROM Master.Currency WHERE CurrencyCode = 'ZZY';");
+    expect(row.id).toBeGreaterThanOrEqual(1000000);
+  });
+
+  test('it refuses, dropping nothing, when an old table holds a row', async () => {
+    const qi = db.getQueryInterface();
+    await first.up(qi);
+    await h.run(qi, "INSERT INTO dbo.Currency (Code, Name, Symbol) VALUES ('ZZZ', N'Stray', N'Z');");
+    await expect(mig.up(qi)).rejects.toThrow(/dbo\.Currency holds rows, but Master\.Currency replaced it/);
+    expect(await oldTables()).toEqual(NAMES);
+  });
+
+  test('every key to the five tables points at Master, under its old name, and is trusted', async () => {
+    const KEYS = `SELECT COUNT(*) AS n, SUM(CAST(is_not_trusted AS INT)) AS untrusted FROM sys.foreign_keys
+      WHERE OBJECT_SCHEMA_NAME(referenced_object_id) = N'Master' AND OBJECT_SCHEMA_NAME(parent_object_id) = N'dbo'`;
+    const keysBefore = await one(KEYS);
+    expect(keysBefore.n).toBeGreaterThanOrEqual(21);
+    expect(keysBefore.untrusted).toBe(0);
+    const names = (
+      await db.query(
+        "SELECT name FROM sys.foreign_keys WHERE OBJECT_SCHEMA_NAME(referenced_object_id) = N'Master' AND OBJECT_SCHEMA_NAME(parent_object_id) = N'dbo'",
+        { type: QueryTypes.SELECT },
+      )
+    ).map((r) => r.name);
+    expect(names).toEqual(
+      expect.arrayContaining(['FK_Cinema_StateCity', 'FK_Company_RegStateCity', 'FK_CensorRating_Country']),
+    );
+  });
+
+  test('down() refuses', async () => {
+    await expect(mig.down(db.getQueryInterface())).rejects.toThrow(/Refusing to undo client-geography/);
   });
 });
 

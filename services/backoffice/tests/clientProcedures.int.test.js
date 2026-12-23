@@ -38,9 +38,9 @@ beforeAll(async () => {
     tenants: [A, B],
   } = await setup(2, { TAX_PROCEDURE: TAX, REBATE_PROCEDURE: REBATE }));
   [geo] = await sql(
-    `SELECT TOP 1 c.Id AS CityId, c.StateId, (SELECT TOP 1 Id FROM dbo.TimeZone WHERE IanaName = 'Asia/Kolkata') AS TimeZoneId,
+    `SELECT TOP 1 c.CityId, c.StateId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId,
             (SELECT TOP 1 Id FROM dbo.CensorRating WHERE IsActive = 1 ORDER BY Id) AS CensorRatingId
-       FROM dbo.City c JOIN dbo.State s ON s.Id = c.StateId WHERE c.IsActive = 1 AND s.IsActive = 1 ORDER BY c.Id`,
+       FROM Master.City c JOIN Master.State s ON s.StateId = c.StateId WHERE c.IsActive = 1 AND s.IsActive = 1 ORDER BY c.CityId`,
   );
   movie = await newMovie(A);
   const co = await as(A.auth, request(app).post('/api/admin/masters/companies')).send({

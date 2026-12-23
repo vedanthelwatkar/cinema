@@ -4,8 +4,8 @@
 // (/api/admin/platform/masters/<key>, under withSystemContext, audited). Field lists follow the
 // global-masters migration and D19.
 const Joi = require('joi');
-const { TIME_FORMATS, UOM_DIMENSIONS, IANA_ZONE } = require('@cbp/common/constants');
-const { ValidationError } = require('@cbp/common/errors');
+const { TIME_FORMATS, STATE_TYPES, UOM_DIMENSIONS, IANA_ZONE } = require('@cbp/common/constants');
+const { ValidationError, ConflictError, CODES, fieldError } = require('@cbp/common/errors');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
@@ -22,20 +22,73 @@ const effective = {
   effectiveTo: { column: 'EffectiveTo', schema: f.isoDate(), type: 'date' },
 };
 
-/** A city can't be added to (or moved into) a state closed to new cities (allowNewCityCreation). */
+const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/** One city per name in a state, and a city can't be added to (or moved into) a state closed to new
+ * cities (allowNewCityCreation). */
 async function cityRules(ctx, input, { op, existing }) {
   effectiveRange(ctx, input);
-  if ((op !== 'create' && op !== 'update') || (existing && existing.StateId === input.stateId)) return;
+  if (op !== 'create' && op !== 'update') return;
+  const moved = !existing || existing.StateId !== input.stateId;
+  if (!moved && sameName(existing.Name, input.name)) return;
   // Here, not at the top: reading the master definitions must not load the database package.
-  const { getModels } = require('@cbp/db');
+  const { getModels, Op, LOCK } = require('@cbp/db');
+  // Update lock on the state, held to commit: two saves of the same new name run one after the other.
   const state = await getModels().State.findOne({
     where: { Id: input.stateId },
     attributes: ['Id', 'AllowNewCityCreation'],
+    ...LOCK.UPDATE,
   });
-  if (state && state.AllowNewCityCreation === false)
-    throw new ValidationError('Request validation failed.', [
-      { path: 'body.stateId', message: 'does not accept new cities', type: 'ref.closed' },
-    ]);
+  // The client's official list repeats 28 names within a state, so the database allows it; a person
+  // adding a city twice is still a mistake. Rows already sharing a name can be edited.
+  const twin = await getModels().City.findOne({
+    where: {
+      StateId: input.stateId,
+      Name: input.name,
+      ...(existing ? { Id: { [Op.ne]: existing.Id } } : {}),
+    },
+    attributes: ['Id', 'IsActive'],
+    ...LOCK.COMMITTED,
+  });
+  if (twin)
+    throw new ConflictError(
+      CODES.DUPLICATE,
+      twin.IsActive
+        ? 'This name is already in use in this state.'
+        : 'An inactive city in this state has this name. Activate that one instead.',
+      { field: 'name' },
+    );
+  if (moved && state && state.AllowNewCityCreation === false)
+    throw fieldError('body.stateId', 'does not accept new cities', 'ref.closed');
+}
+
+const cityInUse = () =>
+  fieldError('body.stateId', 'cannot change while a cinema or company uses this city', 'any.locked');
+
+/**
+ * Every GSTIN starts with its state's GST code and is checked again on each save, so changing the
+ * code under existing GSTINs would leave records of every company that nobody can save. Runs after
+ * the compare-and-set; platform admins only, so it looks across companies.
+ */
+async function stateLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || !existing.GstStateCode || existing.GstStateCode === input.gstStateCode) return;
+  const { getModels, Op, LOCK } = require('@cbp/db');
+  const M = getModels();
+  const uses = [
+    [M.CompanyGst, {}],
+    [M.Cinema, { GstinOverride: { [Op.ne]: null } }],
+    [M.Distributor, { Gstin: { [Op.ne]: null } }],
+  ];
+  for (const [model, where] of uses) {
+    const hit = await model.findOne({
+      where: { StateId: existing.Id, ...where },
+      attributes: ['Id'],
+      // tenancy-check: allow shared state row: is any company's GSTIN built on this code? Nothing of it is returned
+      skipTenantCheck: 'platform:masters:states:gst-code-in-use',
+      ...LOCK.COMMITTED,
+    });
+    if (hit) throw fieldError('body.gstStateCode', 'cannot change while a GSTIN uses it', 'any.locked');
+  }
 }
 
 /** effectiveTo ≥ effectiveFrom (mirrors CK_<T>_EffectiveRange, but as a 400 on the field). */
@@ -134,11 +187,11 @@ const GLOBAL_MASTERS = [
         search: true,
         sort: true,
       },
-      name: nm(60),
-      symbol: { column: 'Symbol', schema: Joi.string().trim().min(1).max(5), required: true },
+      name: nm(100),
+      symbol: { column: 'Symbol', schema: f.name(10), required: true },
       minorUnits: { column: 'MinorUnits', schema: Joi.number().integer().min(0).max(4), default: 2 },
     },
-    unique: { UQ_Currency_Code: 'code' },
+    unique: { UQ_Currency_Code: 'code', UQ_Currency_Name: 'name' },
   }),
   defineMaster({
     key: 'time-zones',
@@ -155,15 +208,25 @@ const GLOBAL_MASTERS = [
         search: true,
         sort: true,
       },
-      displayName: { column: 'DisplayName', schema: f.name(100), required: true, search: true },
+      displayName: { column: 'DisplayName', schema: f.name(150), required: true, search: true },
+      abbreviation: {
+        column: 'Abbreviation',
+        schema: Joi.string()
+          .trim()
+          .min(1)
+          .max(10)
+          .pattern(/^[A-Za-z0-9+:-]+$/, 'zone abbreviation'),
+        required: true,
+      },
+      windowsZoneId: { column: 'WindowsZoneId', schema: f.name(100), required: true },
       utcOffsetMinutes: {
         column: 'UtcOffsetMinutes',
-        schema: Joi.number().integer().min(-840).max(840),
+        schema: Joi.number().integer().min(-720).max(840),
         required: true,
         sort: true,
       },
     },
-    unique: { UQ_TimeZone_IanaName: 'ianaName' },
+    unique: { UQ_TimeZone_IanaName: 'ianaName', UQ_TimeZone_Name: 'displayName' },
     beforeWrite: ianaImmutable,
   }),
   defineMaster({
@@ -210,12 +273,12 @@ const GLOBAL_MASTERS = [
       },
       phoneCode: {
         column: 'PhoneCode',
-        schema: pattern(/^\+[1-9][0-9]{0,3}$/, '+<digits>', 6),
+        schema: pattern(/^\+[1-9][0-9]{0,2}$/, '+<digits>', 10),
         required: true,
       },
       nationality: { column: 'Nationality', schema: f.text(60) },
-      currencyId: ref('CurrencyId', 'Currency'),
-      timeZoneId: ref('TimeZoneId', 'TimeZone'),
+      currencyId: ref('CurrencyId', 'Currency', { required: true }),
+      timeZoneId: ref('TimeZoneId', 'TimeZone', { required: true }),
       languageId: ref('LanguageId', 'Language'),
       dateFormat: {
         column: 'DateFormat',
@@ -251,10 +314,16 @@ const GLOBAL_MASTERS = [
       },
       gstStateCode: {
         column: 'GstStateCode',
-        schema: pattern(/^[0-9]{2}$/, 'two-digit GST state code', 2),
+        schema: pattern(/^(0[1-9]|[12][0-9]|3[0-8]|9[79])$/, 'GST state code (01-38, 97 or 99)', 2),
         filter: true,
       },
-      isUnionTerritory: flag('IsUnionTerritory', false),
+      lgdStateCode: { column: 'LgdStateCode', schema: Joi.number().integer().min(1).max(2147483647) },
+      stateType: {
+        column: 'StateType',
+        schema: Joi.string().valid(...Object.values(STATE_TYPES)),
+        default: STATE_TYPES.STATE,
+        filter: true,
+      },
       timeZoneId: ref('TimeZoneId', 'TimeZone'),
       currencyId: ref('CurrencyId', 'Currency'),
       languageId: ref('LanguageId', 'Language'),
@@ -262,8 +331,14 @@ const GLOBAL_MASTERS = [
       allowNewCityCreation: flag('AllowNewCityCreation', true),
       ...effective,
     },
-    unique: { UQ_State_CountryId_Code: 'code', UQ_State_CountryId_Name: 'name' },
+    unique: {
+      UQ_State_CountryId_Code: 'code',
+      UQ_State_CountryId_Name: 'name',
+      UQ_State_CountryId_GSTStateCode: 'gstStateCode',
+      UQ_State_CountryId_LGDStateCode: 'lgdStateCode',
+    },
     beforeWrite: effectiveRange,
+    lockedChecks: stateLocks,
   }),
   defineMaster({
     key: 'cities',
@@ -274,16 +349,31 @@ const GLOBAL_MASTERS = [
     defaultSort: 'name',
     fields: {
       stateId: ref('StateId', 'State', { required: true, filter: true }),
-      name: nm(100),
-      code: { column: 'Code', schema: upper(/^[A-Z0-9]{1,10}$/, 'city code', 10), search: true, sort: true },
+      name: nm(150),
+      code: { column: 'Code', schema: upper(/^[A-Z0-9]{1,20}$/, 'city code', 20), search: true, sort: true },
+      lgdLocalBodyCode: {
+        column: 'LgdLocalBodyCode',
+        schema: Joi.number().integer().min(1).max(2147483647),
+      },
+      lgdLocalBodyTypeCode: {
+        column: 'LgdLocalBodyTypeCode',
+        schema: Joi.number().integer().min(1).max(2147483647),
+      },
+      census2011Code: { column: 'Census2011Code', schema: pattern(/^[0-9]+$/, 'digits', 20) },
       pincode: { column: 'Pincode', schema: f.pincode(), search: true },
       timeZoneId: ref('TimeZoneId', 'TimeZone'),
       isMajorCity: flag('IsMajorCity', false),
       allowNewCinemaCreation: flag('AllowNewCinemaCreation', true),
       ...effective,
     },
-    unique: { UQ_City_StateId_Name: 'name' },
+    unique: { UQ_City_StateId_CityCode: 'code', UQ_City_LGDLocalBodyCode: 'lgdLocalBodyCode' },
     beforeWrite: cityRules,
+    // the composite keys (state, city) of the rows that use it
+    foreignKeys: {
+      FK_Cinema_StateCity: cityInUse,
+      FK_Company_RegStateCity: cityInUse,
+      FK_Company_CommStateCity: cityInUse,
+    },
   }),
   defineMaster({
     key: 'genres',

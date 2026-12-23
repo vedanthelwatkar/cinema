@@ -1449,9 +1449,15 @@ export interface City {
   /** @nullable */
   allowNewCinemaCreation: boolean | null;
   /**
-     * @maxLength 10
+     * @maxLength 20
      * @nullable
-     * @pattern ^[A-Z0-9]{1,10}$
+     * @pattern ^[0-9]+$
+     */
+  census2011Code: string | null;
+  /**
+     * @maxLength 20
+     * @nullable
+     * @pattern ^[A-Z0-9]{1,20}$
      */
   code: string | null;
   createdAtUtc: string;
@@ -1470,8 +1476,20 @@ export interface City {
   /** @nullable */
   isMajorCity: boolean | null;
   /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyCode: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyTypeCode: number | null;
+  /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -1505,9 +1523,15 @@ export interface City {
 export interface CityInput {
   allowNewCinemaCreation?: boolean;
   /**
-     * @maxLength 10
+     * @maxLength 20
      * @nullable
-     * @pattern ^[A-Z0-9]{1,10}$
+     * @pattern ^[0-9]+$
+     */
+  census2011Code?: string | null;
+  /**
+     * @maxLength 20
+     * @nullable
+     * @pattern ^[A-Z0-9]{1,20}$
      */
   code?: string | null;
   /**
@@ -1522,8 +1546,20 @@ export interface CityInput {
   effectiveTo?: string | null;
   isMajorCity?: boolean;
   /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyCode?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyTypeCode?: number | null;
+  /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -1561,9 +1597,15 @@ export interface CityPage {
 export interface CityUpdate {
   allowNewCinemaCreation?: boolean;
   /**
-     * @maxLength 10
+     * @maxLength 20
      * @nullable
-     * @pattern ^[A-Z0-9]{1,10}$
+     * @pattern ^[0-9]+$
+     */
+  census2011Code?: string | null;
+  /**
+     * @maxLength 20
+     * @nullable
+     * @pattern ^[A-Z0-9]{1,20}$
      */
   code?: string | null;
   /**
@@ -1578,8 +1620,20 @@ export interface CityUpdate {
   effectiveTo?: string | null;
   isMajorCity?: boolean;
   /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyCode?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdLocalBodyTypeCode?: number | null;
+  /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -2396,9 +2450,8 @@ export interface Country {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  currencyId: number | null;
+  currencyId: number;
   /** @nullable */
   dateFormat: CountryDateFormat;
   /**
@@ -2442,8 +2495,8 @@ export interface Country {
      */
   nationality: string | null;
   /**
-     * @maxLength 6
-     * @pattern ^\+[1-9][0-9]{0,3}$
+     * @maxLength 10
+     * @pattern ^\+[1-9][0-9]{0,2}$
      */
   phoneCode: string;
   /**
@@ -2459,9 +2512,8 @@ export interface Country {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  timeZoneId: number | null;
+  timeZoneId: number;
   updatedAtUtc: string;
 }
 
@@ -2486,9 +2538,8 @@ export interface CountryInput {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  currencyId?: number | null;
+  currencyId: number;
   dateFormat?: CountryInputDateFormat;
   /**
      * @nullable
@@ -2529,8 +2580,8 @@ export interface CountryInput {
      */
   nationality?: string | null;
   /**
-     * @maxLength 6
-     * @pattern ^\+[1-9][0-9]{0,3}$
+     * @maxLength 10
+     * @pattern ^\+[1-9][0-9]{0,2}$
      */
   phoneCode: string;
   /**
@@ -2543,9 +2594,8 @@ export interface CountryInput {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  timeZoneId?: number | null;
+  timeZoneId: number;
 }
 
 export interface CountryPage {
@@ -2576,9 +2626,8 @@ export interface CountryUpdate {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  currencyId?: number | null;
+  currencyId: number;
   dateFormat?: CountryUpdateDateFormat;
   /**
      * @nullable
@@ -2619,8 +2668,8 @@ export interface CountryUpdate {
      */
   nationality?: string | null;
   /**
-     * @maxLength 6
-     * @pattern ^\+[1-9][0-9]{0,3}$
+     * @maxLength 10
+     * @pattern ^\+[1-9][0-9]{0,2}$
      */
   phoneCode: string;
   /**
@@ -2635,9 +2684,8 @@ export interface CountryUpdate {
   /**
      * @minimum 1
      * @maximum 2147483647
-     * @nullable
      */
-  timeZoneId?: number | null;
+  timeZoneId: number;
 }
 
 /**
@@ -2700,7 +2748,7 @@ export interface Currency {
   minorUnits: number | null;
   /**
      * @minLength 1
-     * @maxLength 60
+     * @maxLength 100
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -2708,7 +2756,8 @@ export interface Currency {
   rowVersion: string;
   /**
      * @minLength 1
-     * @maxLength 5
+     * @maxLength 10
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   symbol: string;
   updatedAtUtc: string;
@@ -2727,13 +2776,14 @@ export interface CurrencyInput {
   minorUnits?: number;
   /**
      * @minLength 1
-     * @maxLength 60
+     * @maxLength 100
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
   /**
      * @minLength 1
-     * @maxLength 5
+     * @maxLength 10
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   symbol: string;
 }
@@ -2758,7 +2808,7 @@ export interface CurrencyUpdate {
   minorUnits?: number;
   /**
      * @minLength 1
-     * @maxLength 60
+     * @maxLength 100
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   name: string;
@@ -2766,7 +2816,8 @@ export interface CurrencyUpdate {
   rowVersion: string;
   /**
      * @minLength 1
-     * @maxLength 5
+     * @maxLength 10
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   symbol: string;
 }
@@ -3355,6 +3406,7 @@ export type MePermissionsItem = typeof MePermissionsItem[keyof typeof MePermissi
 
 export const MePermissionsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -5063,6 +5115,22 @@ export interface SoundFormatUpdate {
   sortOrder?: number;
 }
 
+/**
+ * @nullable
+ */
+export type StateStateType = typeof StateStateType[keyof typeof StateStateType] | null;
+
+
+export const StateStateType = {
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
+} as const;
+
 export interface State {
   /** @nullable */
   allowNewCityCreation: boolean | null;
@@ -5098,19 +5166,23 @@ export interface State {
   /**
      * @maxLength 2
      * @nullable
-     * @pattern ^[0-9]{2}$
+     * @pattern ^(0[1-9]|[12][0-9]|3[0-8]|9[79])$
      */
   gstStateCode: string | null;
   id: number;
   isActive: boolean;
-  /** @nullable */
-  isUnionTerritory: boolean | null;
   /**
      * @minimum 1
      * @maximum 2147483647
      * @nullable
      */
   languageId: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdStateCode: number | null;
   /**
      * @minLength 1
      * @maxLength 100
@@ -5125,6 +5197,8 @@ export interface State {
   remarks: string | null;
   /** send back unchanged on update (optimistic concurrency) */
   rowVersion: string;
+  /** @nullable */
+  stateType: StateStateType;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -5133,6 +5207,19 @@ export interface State {
   timeZoneId: number | null;
   updatedAtUtc: string;
 }
+
+export type StateInputStateType = typeof StateInputStateType[keyof typeof StateInputStateType];
+
+
+export const StateInputStateType = {
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
+} as const;
 
 export interface StateInput {
   allowNewCityCreation?: boolean;
@@ -5166,16 +5253,21 @@ export interface StateInput {
   /**
      * @maxLength 2
      * @nullable
-     * @pattern ^[0-9]{2}$
+     * @pattern ^(0[1-9]|[12][0-9]|3[0-8]|9[79])$
      */
   gstStateCode?: string | null;
-  isUnionTerritory?: boolean;
   /**
      * @minimum 1
      * @maximum 2147483647
      * @nullable
      */
   languageId?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdStateCode?: number | null;
   /**
      * @minLength 1
      * @maxLength 100
@@ -5188,6 +5280,7 @@ export interface StateInput {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
      */
   remarks?: string | null;
+  stateType?: StateInputStateType;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -5202,6 +5295,19 @@ export interface StatePage {
   pageSize: number;
   total: number;
 }
+
+export type StateUpdateStateType = typeof StateUpdateStateType[keyof typeof StateUpdateStateType];
+
+
+export const StateUpdateStateType = {
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
+} as const;
 
 export interface StateUpdate {
   allowNewCityCreation?: boolean;
@@ -5235,16 +5341,21 @@ export interface StateUpdate {
   /**
      * @maxLength 2
      * @nullable
-     * @pattern ^[0-9]{2}$
+     * @pattern ^(0[1-9]|[12][0-9]|3[0-8]|9[79])$
      */
   gstStateCode?: string | null;
-  isUnionTerritory?: boolean;
   /**
      * @minimum 1
      * @maximum 2147483647
      * @nullable
      */
   languageId?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  lgdStateCode?: number | null;
   /**
      * @minLength 1
      * @maxLength 100
@@ -5259,6 +5370,7 @@ export interface StateUpdate {
   remarks?: string | null;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
+  stateType?: StateUpdateStateType;
   /**
      * @minimum 1
      * @maximum 2147483647
@@ -5725,10 +5837,16 @@ export interface TerritoryUpdate {
 }
 
 export interface TimeZone {
+  /**
+     * @minLength 1
+     * @maxLength 10
+     * @pattern ^[A-Za-z0-9+:-]+$
+     */
+  abbreviation: string;
   createdAtUtc: string;
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
@@ -5743,16 +5861,28 @@ export interface TimeZone {
   rowVersion: string;
   updatedAtUtc: string;
   /**
-     * @minimum -840
+     * @minimum -720
      * @maximum 840
      */
   utcOffsetMinutes: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  windowsZoneId: string;
 }
 
 export interface TimeZoneInput {
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 10
+     * @pattern ^[A-Za-z0-9+:-]+$
+     */
+  abbreviation: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
@@ -5762,10 +5892,16 @@ export interface TimeZoneInput {
      */
   ianaName: string;
   /**
-     * @minimum -840
+     * @minimum -720
      * @maximum 840
      */
   utcOffsetMinutes: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  windowsZoneId: string;
 }
 
 export interface TimeZonePage {
@@ -5778,7 +5914,13 @@ export interface TimeZonePage {
 export interface TimeZoneUpdate {
   /**
      * @minLength 1
-     * @maxLength 100
+     * @maxLength 10
+     * @pattern ^[A-Za-z0-9+:-]+$
+     */
+  abbreviation: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   displayName: string;
@@ -5790,10 +5932,16 @@ export interface TimeZoneUpdate {
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
   /**
-     * @minimum -840
+     * @minimum -720
      * @maximum 840
      */
   utcOffsetMinutes: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  windowsZoneId: string;
 }
 
 export type UnitOfMeasureDimension = typeof UnitOfMeasureDimension[keyof typeof UnitOfMeasureDimension];
@@ -6553,9 +6701,10 @@ export type ListStatesParams = {
   countryId?: number;
   /**
    * @maxLength 2
-   * @pattern ^[0-9]{2}$
+   * @pattern ^(0[1-9]|[12][0-9]|3[0-8]|9[79])$
    */
   gstStateCode?: string;
+  stateType?: ListStatesStateType;
 };
 
 export type ListStatesSort = typeof ListStatesSort[keyof typeof ListStatesSort];
@@ -6570,6 +6719,19 @@ export const ListStatesSort = {
   '-name': '-name',
   code: 'code',
   '-code': '-code',
+} as const;
+
+export type ListStatesStateType = typeof ListStatesStateType[keyof typeof ListStatesStateType];
+
+
+export const ListStatesStateType = {
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
 } as const;
 
 export type ListTimeZonesParams = {
@@ -7804,9 +7966,10 @@ export type PlatformListStatesParams = {
   countryId?: number;
   /**
    * @maxLength 2
-   * @pattern ^[0-9]{2}$
+   * @pattern ^(0[1-9]|[12][0-9]|3[0-8]|9[79])$
    */
   gstStateCode?: string;
+  stateType?: PlatformListStatesStateType;
 };
 
 export type PlatformListStatesSort = typeof PlatformListStatesSort[keyof typeof PlatformListStatesSort];
@@ -7821,6 +7984,19 @@ export const PlatformListStatesSort = {
   '-name': '-name',
   code: 'code',
   '-code': '-code',
+} as const;
+
+export type PlatformListStatesStateType = typeof PlatformListStatesStateType[keyof typeof PlatformListStatesStateType];
+
+
+export const PlatformListStatesStateType = {
+  STATE: 'STATE',
+  UNION_TERRITORY: 'UNION TERRITORY',
+  PROVINCE: 'PROVINCE',
+  REGION: 'REGION',
+  EMIRATE: 'EMIRATE',
+  TERRITORY: 'TERRITORY',
+  OTHER: 'OTHER',
 } as const;
 
 export type PlatformListTimeZonesParams = {

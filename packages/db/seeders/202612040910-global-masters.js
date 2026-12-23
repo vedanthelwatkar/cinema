@@ -20,6 +20,28 @@ async function insertMissing(qi, table, rows, existingSql, keyOf) {
   return missing.length;
 }
 
+/**
+ * Insert the rows of Master.<table> that are missing: admins can correct codes and names, and each is
+ * unique, so a row is missing only when none of its keys is taken. A row keeps the client's id when
+ * that id is free; otherwise, and for our own rows, the database numbers it (from 1,000,000).
+ * `was` (a city's earlier name) is a key only, not a column.
+ */
+async function insertClientRows(qi, table, rows, existingSql, keysOf) {
+  const id = `${table}Id`;
+  const existing = await keys(qi, existingSql);
+  const have = new Set(existing.flatMap(keysOf).map(norm));
+  const ids = new Set(existing.map((r) => r[id]));
+  const missing = rows
+    .filter((r) => !keysOf(r).some((k) => have.has(norm(k))))
+    .map(({ was: _was, ...r }) => r);
+  const target = { tableName: table, schema: 'Master' };
+  const withId = missing.filter((r) => r[id] && !ids.has(r[id]));
+  const numbered = missing.filter((r) => !withId.includes(r)).map(({ [id]: _taken, ...r }) => r);
+  // autoIncrement tells Sequelize to switch IDENTITY_INSERT on around the statement.
+  if (withId.length) await qi.bulkInsert(target, withId, {}, { [id]: { autoIncrement: true } });
+  if (numbered.length) await qi.bulkInsert(target, numbered);
+}
+
 class CaseInsensitiveMap extends Map {
   get(k) {
     return super.get(norm(k));
@@ -35,72 +57,94 @@ const idMap = async (qi, sql, keyCol) =>
 module.exports = {
   async up(queryInterface) {
     const qi = queryInterface;
-    await insertMissing(qi, 'Currency', data.currencies, 'SELECT Code FROM dbo.Currency', (r) => r.Code);
-    await insertMissing(
+    await insertMissing(qi, 'Language', data.languages, 'SELECT Code FROM dbo.Language', (r) => r.Code);
+    await insertClientRows(
+      qi,
+      'Currency',
+      data.currencies,
+      'SELECT CurrencyId, CurrencyCode, CurrencyName FROM Master.Currency',
+      (r) => [`c:${r.CurrencyCode}`, `n:${r.CurrencyName}`],
+    );
+    await insertClientRows(
       qi,
       'TimeZone',
       data.timeZones,
-      'SELECT IanaName FROM dbo.TimeZone',
-      (r) => r.IanaName,
+      'SELECT TimeZoneId, TimeZoneCode, TimeZoneName FROM Master.TimeZone',
+      (r) => [`c:${r.TimeZoneCode}`, `n:${r.TimeZoneName}`],
     );
-    await insertMissing(qi, 'Language', data.languages, 'SELECT Code FROM dbo.Language', (r) => r.Code);
 
-    const currency = await idMap(qi, 'SELECT Id, Code FROM dbo.Currency', 'Code');
-    const tz = await idMap(qi, 'SELECT Id, IanaName FROM dbo.TimeZone', 'IanaName');
+    const currency = await idMap(
+      qi,
+      'SELECT CurrencyId AS Id, CurrencyCode FROM Master.Currency',
+      'CurrencyCode',
+    );
+    const tz = await idMap(qi, 'SELECT TimeZoneId AS Id, TimeZoneCode FROM Master.TimeZone', 'TimeZoneCode');
     const lang = await idMap(qi, 'SELECT Id, Code FROM dbo.Language', 'Code');
 
-    const countries = data.countries.map(({ currency: c, timeZone: t, language: l, ...rest }) => ({
-      ...rest,
-      CurrencyId: currency.get(c),
-      TimeZoneId: tz.get(t),
-      LanguageId: lang.get(l),
-    }));
-    // Admins can correct codes and names, and every one of them is unique: a row is missing only
-    // when none of its unique values is taken.
-    const taken = async (table, sql, keysOf, rows) => {
-      const have = new Set((await keys(qi, sql)).flatMap(keysOf).map(norm));
-      const missing = rows.filter((r) => !keysOf(r).some((k) => have.has(norm(k))));
-      if (missing.length) await qi.bulkInsert(table, missing);
-    };
-    await taken(
+    await insertClientRows(
+      qi,
       'Country',
-      'SELECT Iso2, Iso3, Name FROM dbo.Country',
-      (r) => [`2:${r.Iso2}`, `3:${r.Iso3}`, `n:${r.Name}`],
-      countries,
+      data.countries.map(({ currency: c, timeZone: t, language: l, ...rest }) => ({
+        ...rest,
+        CurrencyId: currency.get(c),
+        TimeZoneId: tz.get(t),
+        LanguageId: lang.get(l),
+      })),
+      'SELECT CountryId, ISOAlpha2Code, ISOAlpha3Code, CountryName FROM Master.Country',
+      (r) => [`2:${r.ISOAlpha2Code}`, `3:${r.ISOAlpha3Code}`, `n:${r.CountryName}`],
     );
-    const country = await idMap(qi, 'SELECT Id, Iso2 FROM dbo.Country', 'Iso2');
+    const country = await idMap(
+      qi,
+      'SELECT CountryId AS Id, ISOAlpha2Code FROM Master.Country',
+      'ISOAlpha2Code',
+    );
     const india = country.get('IN');
 
-    const states = data.states.map((s) => ({
-      ...s,
-      CountryId: india,
-      TimeZoneId: tz.get('Asia/Kolkata'),
-      CurrencyId: currency.get('INR'),
-    }));
-    await taken(
+    await insertClientRows(
+      qi,
       'State',
-      'SELECT CountryId, Code, Name FROM dbo.State',
-      (r) => [`${r.CountryId}:c:${r.Code}`, `${r.CountryId}:n:${r.Name}`],
-      states,
+      data.states.map((s) => ({
+        ...s,
+        CountryId: india,
+        TimeZoneId: tz.get('Asia/Kolkata'),
+        CurrencyId: currency.get('INR'),
+      })),
+      'SELECT StateId, CountryId, StateCode, StateName, GSTStateCode, LGDStateCode FROM Master.State',
+      (r) => [
+        `${r.CountryId}:c:${r.StateCode}`,
+        `${r.CountryId}:n:${r.StateName}`,
+        ...(r.GSTStateCode ? [`${r.CountryId}:g:${r.GSTStateCode}`] : []),
+        ...(r.LGDStateCode ? [`${r.CountryId}:l:${r.LGDStateCode}`] : []),
+      ],
     );
-    // A seeded city's state: by its code, else by its name (an admin corrected the code).
-    const stateRows = (await keys(qi, 'SELECT Id, CountryId, Code, Name FROM dbo.State')).filter(
-      (r) => r.CountryId === india,
+    // A seeded city's state: by its name, else its code or GST code (an admin corrected them).
+    const stateRows = (
+      await keys(qi, 'SELECT StateId AS Id, CountryId, StateCode, StateName, GSTStateCode FROM Master.State')
+    ).filter((r) => r.CountryId === india);
+    const byCode = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.StateCode), r.Id]));
+    const byName = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.StateName), r.Id]));
+    const byGst = new Map(stateRows.map((r) => [r.GSTStateCode, r.Id]));
+    const stateId = new Map(
+      data.states.map((s) => [
+        s.StateCode,
+        byName.get(s.StateName) ?? byCode.get(s.StateCode) ?? byGst.get(s.GSTStateCode),
+      ]),
     );
-    const byCode = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.Code), r.Id]));
-    const byName = new CaseInsensitiveMap(stateRows.map((r) => [norm(r.Name), r.Id]));
-    const stateId = new Map(data.states.map((s) => [s.Code, byCode.get(s.Code) ?? byName.get(s.Name)]));
-
-    const cities = data.cities.map(({ state, ...c }) => ({
-      ...c,
-      StateId: stateId.get(state),
-      TimeZoneId: tz.get('Asia/Kolkata'),
-    }));
-    await taken(
+    await insertClientRows(
+      qi,
       'City',
-      'SELECT StateId, Code, Name FROM dbo.City',
-      (r) => [...(r.Code ? [`${r.StateId}:c:${r.Code}`] : []), `${r.StateId}:n:${r.Name}`],
-      cities,
+      [...data.cities, ...data.ownCities].map(({ state, ...c }) => ({
+        ...c,
+        StateId: stateId.get(state),
+        TimeZoneId: tz.get('Asia/Kolkata'),
+      })),
+      'SELECT CityId, StateId, CityCode, CityName, LGDLocalBodyCode FROM Master.City',
+      (r) => [
+        `${r.StateId}:n:${r.CityName}`,
+        ...(r.was ? [`${r.StateId}:n:${r.was}`] : []),
+        ...(r.CityCode ? [`${r.StateId}:c:${r.CityCode}`] : []),
+        ...(r.LGDLocalBodyCode ? [`l:${r.LGDLocalBodyCode}`] : []),
+      ],
     );
 
     await insertMissing(qi, 'Genre', data.genres, 'SELECT Name FROM dbo.Genre', (r) => r.Name);
