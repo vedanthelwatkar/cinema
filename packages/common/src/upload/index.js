@@ -74,16 +74,20 @@ function createGate(max, waitMs) {
 }
 const encodeGate = createGate(MAX_ENCODES, ENCODE_WAIT_MS);
 
+// These are part of the record's own form, new or existing, so either right will do. The rest are
+// attached on a tab of a saved record, which needs edit.
+const SAVE = Object.freeze([ACTIONS.create, ACTIONS.edit]);
+
 /** Entity → kind + permission. Only entities with a permission are enabled. */
 const ENTITY_CONFIG = Object.freeze({
   // A6.7: disabled until the tenant branding API that stores it ships (roadmap, Week 5).
   'tenant-logo': { kind: 'image', permission: null },
-  'company-logo': { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
-  brand: { kind: 'image', permission: [MODULES.Masters, ACTIONS.edit] },
+  'company-logo': { kind: 'image', permission: [MODULES.Masters, SAVE] },
+  brand: { kind: 'image', permission: [MODULES.Masters, SAVE] },
   cinema: { kind: 'image', permission: null },
   'movie-poster': { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
   'movie-still': { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
-  person: { kind: 'image', permission: [MODULES.Movies, ACTIONS.edit] },
+  person: { kind: 'image', permission: [MODULES.Movies, SAVE] },
   product: { kind: 'image', permission: null },
   // Never public: served only by the authenticated, tenant-checked download endpoint.
   'company-document': { kind: 'pdf', permission: [MODULES.Masters, ACTIONS.edit] },

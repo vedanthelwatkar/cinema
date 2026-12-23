@@ -463,6 +463,22 @@ describe('show tax rules', () => {
     expect((await as(ADMIN_B, request(app).get(`${BASE}/show-tax-rules`))).body.items).toEqual([]);
   });
 
+  test('D99: create alone adds the first amount; replacing the one in force needs edit too', async () => {
+    const next = { cinemaId: 100, amountPaise: 0, effectiveFromUtc: future(1) };
+    const holding = (Tax, fn) => withPrincipal(ADMIN_A, { permissions: { Tax } }, fn);
+    await holding(['create', 'read'], async () => {
+      const first = await add(ADMIN_A, { cinemaId: 100, amountPaise: 10000, effectiveFromUtc: V1_FROM });
+      expect(first.status).toBe(201);
+      expect(refused(await add(ADMIN_A, next), 403).message).toMatch('Replacing');
+      const { items } = (await as(ADMIN_A, request(app).get(`${BASE}/show-tax-rules`))).body;
+      expect(items.map((r) => [r.amountPaise, r.effectiveToUtc])).toEqual([[10000, null]]);
+    });
+    await holding(['edit', 'read'], async () => expect((await add(ADMIN_A, next)).status).toBe(403));
+    await holding(['create', 'edit', 'read'], async () =>
+      expect((await add(ADMIN_A, next)).status).toBe(201),
+    );
+  });
+
   test('cinema-restricted staff see and add only their cinemas', async () => {
     await add(ADMIN_A, { cinemaId: 200, amountPaise: 7500, effectiveFromUtc: V1_FROM });
     await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {

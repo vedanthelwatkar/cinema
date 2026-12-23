@@ -38,7 +38,7 @@ const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { TENANT_WIDE_ROLES, USER_STATUS } = require('@cbp/common/constants');
 const { hashNewPassword, newPasswordValues, assertCurrentPassword } = require('./passwords');
-const { beyondCaller, permsFromRows } = require('./roles.service');
+const { beyondCaller, permsFromRows, PERM_ATTRS } = require('./roles.service');
 
 // A53: the assignment list loads at most this many roles (and their permissions).
 const MAX_ASSIGNABLE_ROLES = 200;
@@ -303,7 +303,7 @@ function createUsersService({ env }) {
     if (!roles.length) return null;
     const perms = await m().RolePermission.findAll({
       where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.id) } }),
-      attributes: ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'],
+      attributes: PERM_ATTRS,
     });
     for (const p of perms) {
       const [gap] = beyondCaller(ctx, permsFromRows([p]));
@@ -651,7 +651,7 @@ function createUsersService({ env }) {
       });
       const perms = await m().RolePermission.findAll({
         where: withTenant(ctx, { RoleId: { [Op.in]: roles.map((r) => r.Id).concat(-1) } }),
-        attributes: ['RoleId', 'Module', 'CanRead', 'CanEdit', 'CanDelete'],
+        attributes: PERM_ATTRS,
       });
       const denied = new Set(
         perms.filter((p) => beyondCaller(ctx, permsFromRows([p])).length).map((p) => p.RoleId),

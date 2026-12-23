@@ -196,7 +196,7 @@ describe('company master', () => {
 describe('F10: a company belongs to every cinema it operates', () => {
   // A custom role with Masters:edit held by somebody limited to one cinema.
   const restricted = (fn) =>
-    withPrincipal(MGR_A, { cinemaIds: [100], permissions: { Masters: ['read', 'edit'] } }, fn);
+    withPrincipal(MGR_A, { cinemaIds: [100], permissions: { Masters: ['read', 'create', 'edit'] } }, fn);
 
   test('staff limited to some cinemas read it but every write is 403 and changes nothing', async () => {
     const c = await createCompany();

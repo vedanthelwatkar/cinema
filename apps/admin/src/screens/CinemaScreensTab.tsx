@@ -6,18 +6,23 @@ import { useNavigate } from 'react-router';
 import { listScreens } from '../api/generated/backoffice';
 import type { Screen, ScreenPage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
+import { SCREENS } from '../masters/resources';
+import { useCanCreateResource } from '../masters/useCanEditResource';
 
 export function CinemaScreensTab({ cinemaId }: { cinemaId: number }) {
   const navigate = useNavigate();
+  const canCreate = useCanCreateResource(SCREENS);
   const list = useQuery({
     queryKey: ['screens', 'list', { cinemaId }],
     queryFn: async () => (await listScreens({ cinemaId, pageSize: 100, sort: 'code' })).data as ScreenPage,
   });
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <Button type="primary" onClick={() => void navigate(`/screens/new?cinemaId=${cinemaId}`)}>
-        New screen
-      </Button>
+      {canCreate && (
+        <Button type="primary" onClick={() => void navigate(`/screens/new?cinemaId=${cinemaId}`)}>
+          New screen
+        </Button>
+      )}
       {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
       <Table<Screen>
         rowKey="id"

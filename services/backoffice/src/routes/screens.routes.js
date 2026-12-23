@@ -15,7 +15,7 @@ const { createScreenSettings } = require('../services/screenSettings.service');
 const v = require('../validators/screens.validators');
 
 const S = MODULES.Screens;
-const { read, edit } = ACTIONS;
+const { read, create, edit } = ACTIONS;
 const BASE = '/api/admin/screens';
 
 function subTable({ layouts, blocks, settings }) {
@@ -128,7 +128,7 @@ function subTable({ layouts, blocks, settings }) {
         method: 'post',
         path: '/:id/seat-blocks',
         created: true,
-        perm: [S, edit],
+        perm: [S, create],
         schema: v.blocks.create,
         operationId: 'createSeatBlocks',
         summary:
@@ -293,6 +293,7 @@ const SCHEMAS = {
 function mountScreens(app, { authenticate, tenantContext }) {
   const service = createMasterService(SCREEN);
   const readGuard = [authenticate, tenantContext, authorize(SCREEN.module, read)];
+  const createGuard = [authenticate, tenantContext, authorize(SCREEN.module, create)];
   const editGuard = [authenticate, tenantContext, authorize(SCREEN.module, edit)];
   const layouts = createScreenLayouts(service);
   subTable({
@@ -300,7 +301,7 @@ function mountScreens(app, { authenticate, tenantContext }) {
     blocks: createSeatBlocks(service, layouts),
     settings: createScreenSettings(service),
   }).mount(app, { authenticate, tenantContext });
-  app.use(BASE, createMasterRouter({ service, readGuard, editGuard }));
+  app.use(BASE, createMasterRouter({ service, readGuard, createGuard, editGuard }));
   return service;
 }
 

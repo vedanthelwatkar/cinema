@@ -150,6 +150,7 @@ async function createTenant(ctx, input, { env }) {
           RoleId: role.Id,
           Module,
           CanRead: actions.includes(ACTIONS.read),
+          CanCreate: actions.includes(ACTIONS.create),
           CanEdit: actions.includes(ACTIONS.edit),
           CanDelete: actions.includes(ACTIONS.delete),
           CreatedBy: by,

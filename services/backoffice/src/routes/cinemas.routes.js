@@ -101,6 +101,7 @@ const SCHEMAS = {
 function mountCinemas(app, { authenticate, tenantContext }) {
   const service = createMasterService(CINEMA);
   const readGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.read)];
+  const createGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.create)];
   const editGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.edit)];
   const hours = createCinemaHours(service);
   seatRulesTable(createCinemaSeatRules(service)).mount(app, { authenticate, tenantContext });
@@ -117,7 +118,7 @@ function mountCinemas(app, { authenticate, tenantContext }) {
       res.status(200).json(await hours.replace(req.ctx, req.params.id, req.body));
     });
   };
-  app.use(BASE, createMasterRouter({ service, readGuard, editGuard, extend }));
+  app.use(BASE, createMasterRouter({ service, readGuard, createGuard, editGuard, extend }));
   return service;
 }
 

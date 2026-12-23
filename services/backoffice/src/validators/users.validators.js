@@ -59,7 +59,7 @@ const users = {
   cinemas: { params: idParam, body: { rowVersion: f.rowVersion(), cinemaIds: ids(MAX_CINEMAS).required() } },
 };
 
-/** { Module: ['read','edit','delete'] }: known modules, unique actions; edit/delete need read. */
+/** { Module: ['read','create','edit','delete'] }: known modules, unique actions; the others need read. */
 const permissions = Joi.object(
   Object.fromEntries(
     Object.values(MODULES).map((mod) => [
@@ -67,10 +67,10 @@ const permissions = Joi.object(
       Joi.array()
         .items(Joi.string().valid(...Object.values(ACTIONS)))
         .unique()
-        .max(3)
+        .max(Object.keys(ACTIONS).length)
         .custom((v, h) => (v.length && !v.includes(ACTIONS.read) ? h.error('permissions.readRequired') : v))
         .messages({
-          'permissions.readRequired': '{{#label}} must include read when edit or delete is granted',
+          'permissions.readRequired': '{{#label}} must include read when create, edit or delete is granted',
         }),
     ]),
   ),
@@ -97,7 +97,11 @@ const roles = {
   },
   get: { params: idParam },
   create: { body: { name: roleName, permissions } },
-  update: { params: idParam, body: { name: roleName, permissions, rowVersion: f.rowVersion() } },
+  // Required: the grid replaces the old one, so leaving it out must not clear it.
+  update: {
+    params: idParam,
+    body: { name: roleName, permissions: permissions.required(), rowVersion: f.rowVersion() },
+  },
   remove: { params: idParam, query: { rowVersion: f.rowVersion() } },
 };
 

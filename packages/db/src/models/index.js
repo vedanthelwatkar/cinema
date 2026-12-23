@@ -284,6 +284,7 @@ function defineModels(sequelize) {
     RoleId: { type: INTEGER, allowNull: false },
     Module: { type: STRING(30), allowNull: false },
     CanRead: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    CanCreate: { type: BOOLEAN, allowNull: false, defaultValue: false },
     CanEdit: { type: BOOLEAN, allowNull: false, defaultValue: false },
     CanDelete: { type: BOOLEAN, allowNull: false, defaultValue: false },
     ...timestamps,

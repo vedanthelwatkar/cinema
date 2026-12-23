@@ -23,7 +23,7 @@ import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { useAuth } from '../auth/store';
-import { useCan } from '../auth/useCan';
+import { useCanTenantWide } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import type { Grid } from './permissions';
@@ -70,8 +70,9 @@ export function RolesPage() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const mine = useAuth((s) => s.me?.permissions) as Record<string, string[]> | undefined;
-  const canEdit = useCan('Roles', 'edit');
-  const canDelete = useCan('Roles', 'delete');
+  const canEdit = useCanTenantWide('Roles', 'edit');
+  const canCreate = useCanTenantWide('Roles', 'create');
+  const canDelete = useCanTenantWide('Roles', 'delete');
   const unsaved = useUnsaved();
   const [page, setPage] = useState(1);
   const list = useQuery({
@@ -94,7 +95,7 @@ export function RolesPage() {
   };
   const refresh = () => qc.invalidateQueries({ queryKey: ['roles'] });
   const isSystem = editing !== null && editing !== 'new' && editing.isSystem;
-  const readOnly = isSystem || !canEdit;
+  const readOnly = isSystem || !(editing === 'new' ? canCreate : canEdit);
   const close = () => {
     unsaved.clear();
     setEditing(null);
@@ -110,7 +111,7 @@ export function RolesPage() {
     setSaving(true);
     setProblem(null);
     try {
-      const permissions = grid as api.CreateRoleBody['permissions'];
+      const permissions = grid as api.UpdateRoleBody['permissions'];
       if (editing === 'new') await api.createRole({ name, permissions });
       else if (editing)
         await api.updateRole(editing.id, { name, permissions, rowVersion: editing.rowVersion });
@@ -141,7 +142,7 @@ export function RolesPage() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           Roles
         </Typography.Title>
-        {canEdit && (
+        {canCreate && (
           <Button type="primary" onClick={() => open('new')}>
             New role
           </Button>

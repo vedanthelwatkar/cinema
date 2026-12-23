@@ -18,10 +18,11 @@ const { validate } = require('@cbp/common/validate');
  * @param {object} o
  * @param {ReturnType<import('./createMasterService').createMasterService>} o.service
  * @param {Array<Function>} o.readGuard  middleware chain for reads (authenticate, tenantContext, authorize)
- * @param {Array<Function>} [o.editGuard] middleware chain for writes; omit for read-only routers
+ * @param {Array<Function>} [o.createGuard] middleware chain for POST /; required with editGuard
+ * @param {Array<Function>} [o.editGuard] middleware chain for changes; omit for read-only routers
  * @param {(router: import('express').Router) => void} [o.extend] extra (sub-resource) routes, mounted first
  */
-function createMasterRouter({ service, readGuard, editGuard, extend }) {
+function createMasterRouter({ service, readGuard, createGuard, editGuard, extend }) {
   const { schemas } = service.config;
   const router = createRouter();
   if (extend) extend(router);
@@ -33,8 +34,9 @@ function createMasterRouter({ service, readGuard, editGuard, extend }) {
     res.status(200).json(await service.get(req.ctx, req.params.id));
   });
   if (!editGuard) return router;
+  if (!createGuard) throw new Error('createMasterRouter: createGuard is required with editGuard');
 
-  router.post('/', ...editGuard, validate(schemas.create), async (req, res) => {
+  router.post('/', ...createGuard, validate(schemas.create), async (req, res) => {
     res.status(201).json(await service.create(req.ctx, req.body));
   });
   router.put('/:id', ...editGuard, validate(schemas.update), async (req, res) => {

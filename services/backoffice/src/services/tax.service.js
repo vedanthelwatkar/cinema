@@ -21,14 +21,18 @@ const {
   invalid,
   staleWrite,
   NotFoundError,
+  ForbiddenError,
   ConflictError,
   UnprocessableError,
   CODES,
 } = require('@cbp/common/errors');
+const { holds } = require('@cbp/common/auth/middleware');
 const { isoOrNull } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const {
+  MODULES,
+  ACTIONS,
   TAX_SCOPES,
   TAX_POLICY_STATUS,
   TAX_DISPLAY_STATUS,
@@ -671,6 +675,11 @@ function createTaxService() {
         ...LOCK.HOLD,
       });
       if (prev) {
+        // D99: the first amount is a new record; the next one ends the amount in force, so it needs edit too.
+        if (!holds(ctx, MODULES.Tax, ACTIONS.edit))
+          throw new ForbiddenError(
+            'This cinema already has a show tax amount. Replacing it needs permission to edit tax.',
+          );
         if (from <= new Date(prev.EffectiveFromUtc))
           throw new ConflictError(
             CODES.CONFLICT,

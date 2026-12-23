@@ -6754,6 +6754,7 @@
               "items": {
                 "enum": [
                   "read",
+                  "create",
                   "edit",
                   "delete"
                 ],
@@ -10436,7 +10437,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Cinema (Cinemas:edit; create is tenant-wide users only).",
+        "summary": "Create Cinema (Cinemas:create; tenant-wide users only).",
         "tags": [
           "Cinemas"
         ]
@@ -10544,7 +10545,7 @@
             "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit; create is tenant-wide users only).",
+        "summary": "Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit).",
         "tags": [
           "Cinemas"
         ]
@@ -10609,7 +10610,7 @@
             "description": "DUPLICATE (details.field), STALE_WRITE or CONFLICT (REF_INACTIVE: it references an inactive row)"
           }
         },
-        "summary": "Activate Cinema (Cinemas:edit; create is tenant-wide users only).",
+        "summary": "Activate Cinema (Cinemas:edit).",
         "tags": [
           "Cinemas"
         ]
@@ -10674,7 +10675,7 @@
             "description": "STALE_WRITE or CONFLICT (IN_USE: an active row uses it; SYSTEM_ROW: a seeded system row)"
           }
         },
-        "summary": "Deactivate Cinema (Cinemas:edit; create is tenant-wide users only).",
+        "summary": "Deactivate Cinema (Cinemas:edit).",
         "tags": [
           "Cinemas"
         ]
@@ -13261,7 +13262,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Area (Masters:edit).",
+        "summary": "Create Area (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -13640,7 +13641,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Brand (Masters:edit).",
+        "summary": "Create Brand (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -14012,7 +14013,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create CinemaRating (Masters:edit).",
+        "summary": "Create CinemaRating (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -14382,7 +14383,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create CinemaTier (Masters:edit).",
+        "summary": "Create CinemaTier (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -14752,7 +14753,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create CinemaType (Masters:edit).",
+        "summary": "Create CinemaType (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -15135,7 +15136,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Company (Masters:edit).",
+        "summary": "Create Company (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -15894,7 +15895,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Distributor (Movies:edit).",
+        "summary": "Create Distributor (Movies:create).",
         "tags": [
           "Movies"
         ]
@@ -16264,7 +16265,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create FilmTerritory (Masters:edit).",
+        "summary": "Create FilmTerritory (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -16755,7 +16756,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create PaymentMode (Masters:edit).",
+        "summary": "Create PaymentMode (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -17125,7 +17126,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Person (Movies:edit).",
+        "summary": "Create Person (Movies:create).",
         "tags": [
           "Movies"
         ]
@@ -17495,7 +17496,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Region (Masters:edit).",
+        "summary": "Create Region (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -17878,7 +17879,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create SalesChannel (Masters:edit).",
+        "summary": "Create SalesChannel (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -18257,7 +18258,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create SeatCategory (Masters:edit).",
+        "summary": "Create SeatCategory (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -18853,7 +18854,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Territory (Masters:edit).",
+        "summary": "Create Territory (Masters:create).",
         "tags": [
           "Masters"
         ]
@@ -19259,7 +19260,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Movie (Movies:edit; the trailer URL is set on the media tab).",
+        "summary": "Create Movie (Movies:create; the trailer URL is set on the media tab).",
         "tags": [
           "Movies"
         ]
@@ -26771,12 +26772,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26784,12 +26786,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26797,12 +26800,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26810,12 +26814,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26823,12 +26828,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26836,12 +26842,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26849,12 +26856,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26862,12 +26870,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26875,12 +26884,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26888,12 +26898,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26901,12 +26912,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26914,12 +26926,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26927,12 +26940,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26940,12 +26954,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26953,12 +26968,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26966,12 +26982,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26979,12 +26996,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -26992,12 +27010,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27005,12 +27024,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       }
@@ -27061,7 +27081,7 @@
             "description": "DUPLICATE (name)"
           }
         },
-        "summary": "Create a custom role; only permissions you hold (Roles:edit)",
+        "summary": "Create a custom role; only permissions you hold (Roles:create)",
         "tags": [
           "Roles"
         ]
@@ -27198,12 +27218,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27211,12 +27232,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27224,12 +27246,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27237,12 +27260,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27250,12 +27274,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27263,12 +27288,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27276,12 +27302,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27289,12 +27316,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27302,12 +27330,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27315,12 +27344,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27328,12 +27358,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27341,12 +27372,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27354,12 +27386,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27367,12 +27400,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27380,12 +27414,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27393,12 +27428,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27406,12 +27442,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27419,12 +27456,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       },
@@ -27432,12 +27470,13 @@
                         "items": {
                           "enum": [
                             "read",
+                            "create",
                             "edit",
                             "delete"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "type": "array",
                         "uniqueItems": true
                       }
@@ -27451,6 +27490,7 @@
                 },
                 "required": [
                   "name",
+                  "permissions",
                   "rowVersion"
                 ],
                 "type": "object"
@@ -27660,7 +27700,7 @@
             "description": "DUPLICATE (details.field) or CONFLICT (REF_INACTIVE: a referenced row is inactive)"
           }
         },
-        "summary": "Create Screen (Screens:edit; capacity is set by publishing a layout).",
+        "summary": "Create Screen (Screens:create; capacity is set by publishing a layout).",
         "tags": [
           "Screens"
         ]
@@ -28903,7 +28943,7 @@
             "description": "CONFLICT (NO_LAYOUT or OVERLAP)"
           }
         },
-        "summary": "Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)",
+        "summary": "Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)",
         "tags": [
           "Screens"
         ]
@@ -29597,7 +29637,7 @@
             "description": "CONFLICT (DRAFT_EXISTS)"
           }
         },
-        "summary": "Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit)",
+        "summary": "Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:create)",
         "tags": [
           "Tax"
         ]
@@ -30045,7 +30085,7 @@
             "description": "CONFLICT (DRAFT_EXISTS)"
           }
         },
-        "summary": "Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit)",
+        "summary": "Copy any version as the next draft of its scope (the way to change a published policy) (Tax:create)",
         "tags": [
           "Tax"
         ]
@@ -30281,7 +30321,7 @@
             "description": "STALE_WRITE or CONFLICT (OVERLAP, BACKDATED)"
           }
         },
-        "summary": "Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit)",
+        "summary": "Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts. Replacing an existing amount also needs Tax:edit (Tax:create)",
         "tags": [
           "Tax"
         ]
@@ -30464,7 +30504,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit.",
         "tags": [
           "Uploads"
         ]
@@ -30689,7 +30729,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit)",
+        "summary": "Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:create)",
         "tags": [
           "Users"
         ]
@@ -30723,7 +30763,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Roles the caller may grant (they hold every permission of the role) (Users:edit)",
+        "summary": "Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit)",
         "tags": [
           "Users"
         ]

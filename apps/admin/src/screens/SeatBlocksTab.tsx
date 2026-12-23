@@ -46,11 +46,15 @@ export function SeatBlocksTab({
   screenId,
   timeZone,
   categories,
+  canCreate,
   canEdit,
 }: {
   screenId: number;
   timeZone: string;
   categories: Category[];
+  /** Block seats. */
+  canCreate: boolean;
+  /** Release blocked seats. */
   canEdit: boolean;
 }) {
   const { message } = AntApp.useApp();
@@ -252,7 +256,7 @@ export function SeatBlocksTab({
           )}
         </Space>
       )}
-      {canEdit && (
+      {canCreate && (
         <Space wrap style={{ marginBottom: 12 }}>
           <Select
             aria-label="Reason"
@@ -296,7 +300,7 @@ export function SeatBlocksTab({
             mode="select"
             selected={selected}
             blocked={blocked}
-            onCells={canEdit && !saving ? onCells : undefined}
+            onCells={canCreate && !saving ? onCells : undefined}
             onHover={setHover}
           />
         </div>

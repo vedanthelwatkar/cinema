@@ -115,6 +115,8 @@ function UserDrawer({
   const [loading, setLoading] = useState(id !== 'new');
   const self = id !== 'new' && me?.id === id;
   const canEdit = useCan('Users', 'edit');
+  const canCreate = useCan('Users', 'create');
+  const canSave = id === 'new' ? canCreate : canEdit;
   const unsaved = { details: useUnsaved(), roles: useUnsaved(), cinemas: useUnsaved() };
   type Part = keyof typeof unsaved;
 
@@ -211,7 +213,7 @@ function UserDrawer({
       form={form}
       unsaved={unsaved.details}
       style={{ maxWidth: 480 }}
-      disabled={loading || busy || !canEdit || (id !== 'new' && !user)}
+      disabled={loading || busy || !canSave || (id !== 'new' && !user)}
     >
       <Form.Item name="name" label="Name" rules={[{ required: true, message: 'Name is required' }]}>
         <Input />
@@ -257,7 +259,7 @@ function UserDrawer({
           </Form.Item>
         </>
       )}
-      {canEdit && (
+      {canSave && (
         <Button type="primary" loading={busy} onClick={() => void saveDetails()}>
           {id === 'new' ? 'Create user' : 'Save'}
         </Button>
@@ -405,6 +407,7 @@ function UserDrawer({
 export function UsersPage() {
   const { sp, setParam, pagination } = useListParams();
   const canEdit = useCan('Users', 'edit');
+  const canCreate = useCan('Users', 'create');
   const canReadRoles = useCan('Roles', 'read');
   const qc = useQueryClient();
   const params = userListParams(sp);
@@ -419,7 +422,7 @@ export function UsersPage() {
     queryFn: async () => ((await api.listRoles({ pageSize: 100 })).data as RolePage).items,
     staleTime: 60_000,
   });
-  const assignable = useAssignable(!canReadRoles && canEdit);
+  const assignable = useAssignable(!canReadRoles && (canEdit || canCreate));
   const roles: { id: number; name: string }[] = (canReadRoles ? allRoles.data : assignable.data) ?? [];
   const [open, setOpen] = useState<number | 'new' | null>(null);
 
@@ -429,7 +432,7 @@ export function UsersPage() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           Users
         </Typography.Title>
-        {canEdit && (
+        {canCreate && (
           <Button type="primary" onClick={() => setOpen('new')}>
             New user
           </Button>

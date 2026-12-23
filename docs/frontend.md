@@ -162,7 +162,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Cinemas tabs, activate/deactivate and a "Set password" dialog (not on your own record). New user
   asks for a password. "Change password" for your own is in the header of every page (D95). Each part saves on its own and
   the answer resets only that part. Your own record is locked in the UI (the server refuses self changes). Roles (`/roles`): permission grid
-  (module × read/edit/delete); system roles read-only; cells the caller lacks are greyed.
+  (module × read/create/edit/delete, D99); system roles read-only; cells the caller lacks are greyed.
   The module list is type-checked against the generated request type.
 - Movies (built, `src/movies/`): `/movies` list (search, censor / film type filters),
   `/movies/:id` tabs — Details, Languages & formats, Cast & crew, Distributors & share,

@@ -8,7 +8,7 @@ import { App as AntApp, Button } from 'antd';
 import type { FormInstance } from 'antd';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { isStale, STALE_MESSAGE } from '../api/errors';
-import { useCanEditResource } from './useCanEditResource';
+import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
 import { hasUnsaved, useUnsaved } from '../lib/unsaved';
@@ -22,6 +22,9 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   const navigate = useNavigate();
   const unsaved = useUnsaved();
   const canEdit = useCanEditResource(resource);
+  const canCreate = useCanCreateResource(resource);
+  // The main form saves with the create right for a new record, the edit right for an existing one.
+  const canSave = id === null ? canCreate : canEdit;
   const [row, setRow] = useState<Row | null>(null);
   const [loading, setLoading] = useState(id !== null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -107,11 +110,11 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     <GuardedForm
       form={form}
       unsaved={unsaved}
-      disabled={saving || !canEdit}
+      disabled={saving || !canSave}
       initialValues={{ ...newRecordValues(fields), ...initialValues }}
     >
       <FieldsGrid groups={resource.groups} />
-      {canEdit && (
+      {canSave && (
         <Button type="primary" loading={saving} onClick={() => void save()}>
           Save
         </Button>

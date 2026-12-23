@@ -81,7 +81,7 @@ SeatCategory, Distributor.
 
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`, `regions`,
 `territories`, `film-territories`, `cinema-types`, `cinema-tiers`, `payment-modes`,
-`seat-categories`, `sales-channels`) with `Masters:read` / `Masters:edit`. Configs:
+`seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:
 - `film-territories/:id/states`: `GET` and `PUT { rowVersion, stateIds[] }`. The PUT
   replaces the mapping in one transaction and compare-and-sets the territory's RowVersion.

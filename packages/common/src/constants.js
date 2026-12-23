@@ -25,7 +25,7 @@ const MODULES = Object.freeze({
   Settings: 'Settings',
 });
 
-const ACTIONS = Object.freeze({ read: 'read', edit: 'edit', delete: 'delete' });
+const ACTIONS = Object.freeze({ read: 'read', create: 'create', edit: 'edit', delete: 'delete' });
 
 const TENANT_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED' });
 const USER_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', INACTIVE: 'INACTIVE' });
@@ -82,8 +82,8 @@ const TENANT_WIDE_ROLES = Object.freeze(['tenant_admin', 'accountant', 'report_v
 
 // System roles created for every tenant (tenancy-and-security.md → Authorization).
 // Value: module → actions granted. tenant_admin gets everything.
-const ALL = [ACTIONS.read, ACTIONS.edit, ACTIONS.delete];
-const RE = [ACTIONS.read, ACTIONS.edit];
+const ALL = [ACTIONS.read, ACTIONS.create, ACTIONS.edit, ACTIONS.delete];
+const RCE = [ACTIONS.read, ACTIONS.create, ACTIONS.edit];
 const R = [ACTIONS.read];
 const SYSTEM_ROLES = Object.freeze({
   tenant_admin: Object.fromEntries(Object.values(MODULES).map((m) => [m, ALL])),
@@ -91,15 +91,15 @@ const SYSTEM_ROLES = Object.freeze({
     Dashboard: R,
     Users: R,
     Masters: R,
-    Cinemas: RE,
+    Cinemas: RCE,
     Screens: ALL,
-    Movies: RE,
+    Movies: RCE,
     Schedules: ALL,
-    Pricing: RE,
+    Pricing: RCE,
     Tax: R,
     Vouchers: R,
-    Bookings: RE,
-    Refunds: RE,
+    Bookings: RCE,
+    Refunds: RCE,
     Customers: R,
     Inventory: R,
     Reports: R,
@@ -112,7 +112,7 @@ const SYSTEM_ROLES = Object.freeze({
     Schedules: R,
     Pricing: R,
     Vouchers: R,
-    Bookings: RE,
+    Bookings: RCE,
     Customers: R,
   },
   inventory_manager: {
@@ -129,7 +129,7 @@ const SYSTEM_ROLES = Object.freeze({
     Tax: R,
     Pricing: R,
     Bookings: R,
-    Refunds: RE,
+    Refunds: RCE,
     Purchasing: R,
     Reports: R,
   },

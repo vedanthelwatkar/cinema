@@ -1,8 +1,9 @@
 'use strict';
 // /api/admin/tax — tax policies (versioned drafts → published), show tax rules (append-only per
 // cinema) and the simulator (docs/tax-engine.md → Admin API). Permission module Tax:
-// read for lists, details and the simulator (it changes nothing); edit for every write
-// including publish (approval workflows are out of scope).
+// read for lists, details and the simulator (it changes nothing); create for a new
+// draft or show tax rule; edit for every other write including publish (D99; approval workflows are
+// out of scope).
 const {
   MODULES,
   ACTIONS,
@@ -19,7 +20,7 @@ const { toOpenApi } = require('../masters/fields');
 const Joi = require('joi');
 
 const T = MODULES.Tax;
-const { read, edit } = ACTIONS;
+const { read, create, edit } = ACTIONS;
 const BASE = '/api/admin/tax';
 
 function table(s) {
@@ -41,7 +42,7 @@ function table(s) {
         method: 'post',
         path: '/policies',
         created: true,
-        perm: [T, edit],
+        perm: [T, create],
         schema: v.policies.create,
         operationId: 'createTaxPolicy',
         summary:
@@ -76,7 +77,7 @@ function table(s) {
         method: 'post',
         path: '/policies/:id/copy',
         created: true,
-        perm: [T, edit],
+        perm: [T, create],
         schema: v.policies.copy,
         operationId: 'copyTaxPolicy',
         summary: 'Copy any version as the next draft of its scope (the way to change a published policy)',
@@ -123,11 +124,11 @@ function table(s) {
         method: 'post',
         path: '/show-tax-rules',
         created: true,
-        perm: [T, edit],
+        perm: [T, create],
         schema: v.showTaxRules.create,
         operationId: 'createShowTaxRule',
         summary:
-          'Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts',
+          'Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts. Replacing an existing amount also needs Tax:edit',
         response: 'ShowTaxRule',
         conflict: 'STALE_WRITE or CONFLICT (OVERLAP, BACKDATED)',
         handler: (req) => s.createShowTaxRule(req.ctx, req.body),

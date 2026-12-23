@@ -4300,6 +4300,7 @@ export type RolePermissionsItem = typeof RolePermissionsItem[keyof typeof RolePe
 
 export const RolePermissionsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -7958,6 +7959,7 @@ export type CreateRoleBodyPermissionsBookingsItem = typeof CreateRoleBodyPermiss
 
 export const CreateRoleBodyPermissionsBookingsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -7967,6 +7969,7 @@ export type CreateRoleBodyPermissionsCinemasItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsCinemasItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -7976,6 +7979,7 @@ export type CreateRoleBodyPermissionsCustomersItem = typeof CreateRoleBodyPermis
 
 export const CreateRoleBodyPermissionsCustomersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -7985,6 +7989,7 @@ export type CreateRoleBodyPermissionsDashboardItem = typeof CreateRoleBodyPermis
 
 export const CreateRoleBodyPermissionsDashboardItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -7994,6 +7999,7 @@ export type CreateRoleBodyPermissionsInventoryItem = typeof CreateRoleBodyPermis
 
 export const CreateRoleBodyPermissionsInventoryItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8003,6 +8009,7 @@ export type CreateRoleBodyPermissionsMastersItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsMastersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8012,6 +8019,7 @@ export type CreateRoleBodyPermissionsMoviesItem = typeof CreateRoleBodyPermissio
 
 export const CreateRoleBodyPermissionsMoviesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8021,6 +8029,7 @@ export type CreateRoleBodyPermissionsPartnersItem = typeof CreateRoleBodyPermiss
 
 export const CreateRoleBodyPermissionsPartnersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8030,6 +8039,7 @@ export type CreateRoleBodyPermissionsPricingItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsPricingItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8039,6 +8049,7 @@ export type CreateRoleBodyPermissionsPurchasingItem = typeof CreateRoleBodyPermi
 
 export const CreateRoleBodyPermissionsPurchasingItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8048,6 +8059,7 @@ export type CreateRoleBodyPermissionsRefundsItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsRefundsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8057,6 +8069,7 @@ export type CreateRoleBodyPermissionsReportsItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsReportsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8066,6 +8079,7 @@ export type CreateRoleBodyPermissionsRolesItem = typeof CreateRoleBodyPermission
 
 export const CreateRoleBodyPermissionsRolesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8075,6 +8089,7 @@ export type CreateRoleBodyPermissionsSchedulesItem = typeof CreateRoleBodyPermis
 
 export const CreateRoleBodyPermissionsSchedulesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8084,6 +8099,7 @@ export type CreateRoleBodyPermissionsScreensItem = typeof CreateRoleBodyPermissi
 
 export const CreateRoleBodyPermissionsScreensItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8093,6 +8109,7 @@ export type CreateRoleBodyPermissionsSettingsItem = typeof CreateRoleBodyPermiss
 
 export const CreateRoleBodyPermissionsSettingsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8102,6 +8119,7 @@ export type CreateRoleBodyPermissionsTaxItem = typeof CreateRoleBodyPermissionsT
 
 export const CreateRoleBodyPermissionsTaxItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8111,6 +8129,7 @@ export type CreateRoleBodyPermissionsUsersItem = typeof CreateRoleBodyPermission
 
 export const CreateRoleBodyPermissionsUsersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8120,48 +8139,49 @@ export type CreateRoleBodyPermissionsVouchersItem = typeof CreateRoleBodyPermiss
 
 export const CreateRoleBodyPermissionsVouchersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
 
 export type CreateRoleBodyPermissions = {
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Bookings?: CreateRoleBodyPermissionsBookingsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Cinemas?: CreateRoleBodyPermissionsCinemasItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Customers?: CreateRoleBodyPermissionsCustomersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Dashboard?: CreateRoleBodyPermissionsDashboardItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Inventory?: CreateRoleBodyPermissionsInventoryItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Masters?: CreateRoleBodyPermissionsMastersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Movies?: CreateRoleBodyPermissionsMoviesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Partners?: CreateRoleBodyPermissionsPartnersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Pricing?: CreateRoleBodyPermissionsPricingItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Purchasing?: CreateRoleBodyPermissionsPurchasingItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Refunds?: CreateRoleBodyPermissionsRefundsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Reports?: CreateRoleBodyPermissionsReportsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Roles?: CreateRoleBodyPermissionsRolesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Schedules?: CreateRoleBodyPermissionsSchedulesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Screens?: CreateRoleBodyPermissionsScreensItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Settings?: CreateRoleBodyPermissionsSettingsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Tax?: CreateRoleBodyPermissionsTaxItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Users?: CreateRoleBodyPermissionsUsersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Vouchers?: CreateRoleBodyPermissionsVouchersItem[];
 };
 
@@ -8185,6 +8205,7 @@ export type UpdateRoleBodyPermissionsBookingsItem = typeof UpdateRoleBodyPermiss
 
 export const UpdateRoleBodyPermissionsBookingsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8194,6 +8215,7 @@ export type UpdateRoleBodyPermissionsCinemasItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsCinemasItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8203,6 +8225,7 @@ export type UpdateRoleBodyPermissionsCustomersItem = typeof UpdateRoleBodyPermis
 
 export const UpdateRoleBodyPermissionsCustomersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8212,6 +8235,7 @@ export type UpdateRoleBodyPermissionsDashboardItem = typeof UpdateRoleBodyPermis
 
 export const UpdateRoleBodyPermissionsDashboardItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8221,6 +8245,7 @@ export type UpdateRoleBodyPermissionsInventoryItem = typeof UpdateRoleBodyPermis
 
 export const UpdateRoleBodyPermissionsInventoryItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8230,6 +8255,7 @@ export type UpdateRoleBodyPermissionsMastersItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsMastersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8239,6 +8265,7 @@ export type UpdateRoleBodyPermissionsMoviesItem = typeof UpdateRoleBodyPermissio
 
 export const UpdateRoleBodyPermissionsMoviesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8248,6 +8275,7 @@ export type UpdateRoleBodyPermissionsPartnersItem = typeof UpdateRoleBodyPermiss
 
 export const UpdateRoleBodyPermissionsPartnersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8257,6 +8285,7 @@ export type UpdateRoleBodyPermissionsPricingItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsPricingItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8266,6 +8295,7 @@ export type UpdateRoleBodyPermissionsPurchasingItem = typeof UpdateRoleBodyPermi
 
 export const UpdateRoleBodyPermissionsPurchasingItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8275,6 +8305,7 @@ export type UpdateRoleBodyPermissionsRefundsItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsRefundsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8284,6 +8315,7 @@ export type UpdateRoleBodyPermissionsReportsItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsReportsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8293,6 +8325,7 @@ export type UpdateRoleBodyPermissionsRolesItem = typeof UpdateRoleBodyPermission
 
 export const UpdateRoleBodyPermissionsRolesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8302,6 +8335,7 @@ export type UpdateRoleBodyPermissionsSchedulesItem = typeof UpdateRoleBodyPermis
 
 export const UpdateRoleBodyPermissionsSchedulesItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8311,6 +8345,7 @@ export type UpdateRoleBodyPermissionsScreensItem = typeof UpdateRoleBodyPermissi
 
 export const UpdateRoleBodyPermissionsScreensItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8320,6 +8355,7 @@ export type UpdateRoleBodyPermissionsSettingsItem = typeof UpdateRoleBodyPermiss
 
 export const UpdateRoleBodyPermissionsSettingsItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8329,6 +8365,7 @@ export type UpdateRoleBodyPermissionsTaxItem = typeof UpdateRoleBodyPermissionsT
 
 export const UpdateRoleBodyPermissionsTaxItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8338,6 +8375,7 @@ export type UpdateRoleBodyPermissionsUsersItem = typeof UpdateRoleBodyPermission
 
 export const UpdateRoleBodyPermissionsUsersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
@@ -8347,48 +8385,49 @@ export type UpdateRoleBodyPermissionsVouchersItem = typeof UpdateRoleBodyPermiss
 
 export const UpdateRoleBodyPermissionsVouchersItem = {
   read: 'read',
+  create: 'create',
   edit: 'edit',
   delete: 'delete',
 } as const;
 
 export type UpdateRoleBodyPermissions = {
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Bookings?: UpdateRoleBodyPermissionsBookingsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Cinemas?: UpdateRoleBodyPermissionsCinemasItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Customers?: UpdateRoleBodyPermissionsCustomersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Dashboard?: UpdateRoleBodyPermissionsDashboardItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Inventory?: UpdateRoleBodyPermissionsInventoryItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Masters?: UpdateRoleBodyPermissionsMastersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Movies?: UpdateRoleBodyPermissionsMoviesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Partners?: UpdateRoleBodyPermissionsPartnersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Pricing?: UpdateRoleBodyPermissionsPricingItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Purchasing?: UpdateRoleBodyPermissionsPurchasingItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Refunds?: UpdateRoleBodyPermissionsRefundsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Reports?: UpdateRoleBodyPermissionsReportsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Roles?: UpdateRoleBodyPermissionsRolesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Schedules?: UpdateRoleBodyPermissionsSchedulesItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Screens?: UpdateRoleBodyPermissionsScreensItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Settings?: UpdateRoleBodyPermissionsSettingsItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Tax?: UpdateRoleBodyPermissionsTaxItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Users?: UpdateRoleBodyPermissionsUsersItem[];
-  /** @maxItems 3 */
+  /** @maxItems 4 */
   Vouchers?: UpdateRoleBodyPermissionsVouchersItem[];
 };
 
@@ -8399,7 +8438,7 @@ export type UpdateRoleBody = {
      * @pattern ^[a-z][a-z0-9_]*$
      */
   name: string;
-  permissions?: UpdateRoleBodyPermissions;
+  permissions: UpdateRoleBodyPermissions;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
 };
@@ -10142,7 +10181,7 @@ export const getCreateCinemaUrl = () => {
 }
 
 /**
- * @summary Create Cinema (Cinemas:edit; create is tenant-wide users only).
+ * @summary Create Cinema (Cinemas:create; tenant-wide users only).
  */
 export const createCinema = async (cinemaInput: CinemaInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCinemaResponse> => {
 
@@ -10193,7 +10232,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCinemaMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateCinemaMutationVariables = {data: CinemaInput}
 
-    /** @summary Create Cinema (Cinemas:edit; create is tenant-wide users only). */
+    /** @summary Create Cinema (Cinemas:create; tenant-wide users only). */
 export const useCreateCinema = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinema>>, TError,CreateCinemaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -10388,7 +10427,7 @@ export const getUpdateCinemaUrl = (id: number,) => {
 }
 
 /**
- * @summary Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit; create is tenant-wide users only).
+ * @summary Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit).
  */
 export const updateCinema = async (id: number,
     cinemaUpdate: CinemaUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<updateCinemaResponse> => {
@@ -10440,7 +10479,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateCinemaMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type UpdateCinemaMutationVariables = {id: number;data: CinemaUpdate}
 
-    /** @summary Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit; create is tenant-wide users only). */
+    /** @summary Replace Cinema (send rowVersion; 409 STALE_WRITE if it changed) (Cinemas:edit). */
 export const useUpdateCinema = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCinema>>, TError,UpdateCinemaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -10500,7 +10539,7 @@ export const getActivateCinemaUrl = (id: number,) => {
 }
 
 /**
- * @summary Activate Cinema (Cinemas:edit; create is tenant-wide users only).
+ * @summary Activate Cinema (Cinemas:edit).
  */
 export const activateCinema = async (id: number,
     rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<activateCinemaResponse> => {
@@ -10552,7 +10591,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ActivateCinemaMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type ActivateCinemaMutationVariables = {id: number;data: RowVersionInput}
 
-    /** @summary Activate Cinema (Cinemas:edit; create is tenant-wide users only). */
+    /** @summary Activate Cinema (Cinemas:edit). */
 export const useActivateCinema = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateCinema>>, TError,ActivateCinemaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -10612,7 +10651,7 @@ export const getDeactivateCinemaUrl = (id: number,) => {
 }
 
 /**
- * @summary Deactivate Cinema (Cinemas:edit; create is tenant-wide users only).
+ * @summary Deactivate Cinema (Cinemas:edit).
  */
 export const deactivateCinema = async (id: number,
     rowVersionInput: RowVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<deactivateCinemaResponse> => {
@@ -10664,7 +10703,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeactivateCinemaMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type DeactivateCinemaMutationVariables = {id: number;data: RowVersionInput}
 
-    /** @summary Deactivate Cinema (Cinemas:edit; create is tenant-wide users only). */
+    /** @summary Deactivate Cinema (Cinemas:edit). */
 export const useDeactivateCinema = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateCinema>>, TError,DeactivateCinemaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -15677,7 +15716,7 @@ export const getCreateAreaUrl = () => {
 }
 
 /**
- * @summary Create Area (Masters:edit).
+ * @summary Create Area (Masters:create).
  */
 export const createArea = async (areaInput: AreaInput, options?: Parameters<typeof apiFetch>[1]): Promise<createAreaResponse> => {
 
@@ -15728,7 +15767,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateAreaMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateAreaMutationVariables = {data: AreaInput}
 
-    /** @summary Create Area (Masters:edit). */
+    /** @summary Create Area (Masters:create). */
 export const useCreateArea = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createArea>>, TError,CreateAreaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -16391,7 +16430,7 @@ export const getCreateBrandUrl = () => {
 }
 
 /**
- * @summary Create Brand (Masters:edit).
+ * @summary Create Brand (Masters:create).
  */
 export const createBrand = async (brandInput: BrandInput, options?: Parameters<typeof apiFetch>[1]): Promise<createBrandResponse> => {
 
@@ -16442,7 +16481,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateBrandMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateBrandMutationVariables = {data: BrandInput}
 
-    /** @summary Create Brand (Masters:edit). */
+    /** @summary Create Brand (Masters:create). */
 export const useCreateBrand = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBrand>>, TError,CreateBrandMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -17105,7 +17144,7 @@ export const getCreateCinemaRatingUrl = () => {
 }
 
 /**
- * @summary Create CinemaRating (Masters:edit).
+ * @summary Create CinemaRating (Masters:create).
  */
 export const createCinemaRating = async (cinemaRatingInput: CinemaRatingInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCinemaRatingResponse> => {
 
@@ -17156,7 +17195,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCinemaRatingMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateCinemaRatingMutationVariables = {data: CinemaRatingInput}
 
-    /** @summary Create CinemaRating (Masters:edit). */
+    /** @summary Create CinemaRating (Masters:create). */
 export const useCreateCinemaRating = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinemaRating>>, TError,CreateCinemaRatingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -17819,7 +17858,7 @@ export const getCreateCinemaTierUrl = () => {
 }
 
 /**
- * @summary Create CinemaTier (Masters:edit).
+ * @summary Create CinemaTier (Masters:create).
  */
 export const createCinemaTier = async (cinemaTierInput: CinemaTierInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCinemaTierResponse> => {
 
@@ -17870,7 +17909,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCinemaTierMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateCinemaTierMutationVariables = {data: CinemaTierInput}
 
-    /** @summary Create CinemaTier (Masters:edit). */
+    /** @summary Create CinemaTier (Masters:create). */
 export const useCreateCinemaTier = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinemaTier>>, TError,CreateCinemaTierMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -18533,7 +18572,7 @@ export const getCreateCinemaTypeUrl = () => {
 }
 
 /**
- * @summary Create CinemaType (Masters:edit).
+ * @summary Create CinemaType (Masters:create).
  */
 export const createCinemaType = async (cinemaTypeInput: CinemaTypeInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCinemaTypeResponse> => {
 
@@ -18584,7 +18623,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCinemaTypeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateCinemaTypeMutationVariables = {data: CinemaTypeInput}
 
-    /** @summary Create CinemaType (Masters:edit). */
+    /** @summary Create CinemaType (Masters:create). */
 export const useCreateCinemaType = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCinemaType>>, TError,CreateCinemaTypeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -19247,7 +19286,7 @@ export const getCreateCompanyUrl = () => {
 }
 
 /**
- * @summary Create Company (Masters:edit).
+ * @summary Create Company (Masters:create).
  */
 export const createCompany = async (companyInput: CompanyInput, options?: Parameters<typeof apiFetch>[1]): Promise<createCompanyResponse> => {
 
@@ -19298,7 +19337,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCompanyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateCompanyMutationVariables = {data: CompanyInput}
 
-    /** @summary Create Company (Masters:edit). */
+    /** @summary Create Company (Masters:create). */
 export const useCreateCompany = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCompany>>, TError,CreateCompanyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -20845,7 +20884,7 @@ export const getCreateDistributorUrl = () => {
 }
 
 /**
- * @summary Create Distributor (Movies:edit).
+ * @summary Create Distributor (Movies:create).
  */
 export const createDistributor = async (distributorInput: DistributorInput, options?: Parameters<typeof apiFetch>[1]): Promise<createDistributorResponse> => {
 
@@ -20896,7 +20935,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateDistributorMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateDistributorMutationVariables = {data: DistributorInput}
 
-    /** @summary Create Distributor (Movies:edit). */
+    /** @summary Create Distributor (Movies:create). */
 export const useCreateDistributor = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDistributor>>, TError,CreateDistributorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -21559,7 +21598,7 @@ export const getCreateFilmTerritoryUrl = () => {
 }
 
 /**
- * @summary Create FilmTerritory (Masters:edit).
+ * @summary Create FilmTerritory (Masters:create).
  */
 export const createFilmTerritory = async (filmTerritoryInput: FilmTerritoryInput, options?: Parameters<typeof apiFetch>[1]): Promise<createFilmTerritoryResponse> => {
 
@@ -21610,7 +21649,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateFilmTerritoryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateFilmTerritoryMutationVariables = {data: FilmTerritoryInput}
 
-    /** @summary Create FilmTerritory (Masters:edit). */
+    /** @summary Create FilmTerritory (Masters:create). */
 export const useCreateFilmTerritory = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFilmTerritory>>, TError,CreateFilmTerritoryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -22520,7 +22559,7 @@ export const getCreatePaymentModeUrl = () => {
 }
 
 /**
- * @summary Create PaymentMode (Masters:edit).
+ * @summary Create PaymentMode (Masters:create).
  */
 export const createPaymentMode = async (paymentModeInput: PaymentModeInput, options?: Parameters<typeof apiFetch>[1]): Promise<createPaymentModeResponse> => {
 
@@ -22571,7 +22610,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreatePaymentModeMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreatePaymentModeMutationVariables = {data: PaymentModeInput}
 
-    /** @summary Create PaymentMode (Masters:edit). */
+    /** @summary Create PaymentMode (Masters:create). */
 export const useCreatePaymentMode = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaymentMode>>, TError,CreatePaymentModeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -23234,7 +23273,7 @@ export const getCreatePersonUrl = () => {
 }
 
 /**
- * @summary Create Person (Movies:edit).
+ * @summary Create Person (Movies:create).
  */
 export const createPerson = async (personInput: PersonInput, options?: Parameters<typeof apiFetch>[1]): Promise<createPersonResponse> => {
 
@@ -23285,7 +23324,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreatePersonMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreatePersonMutationVariables = {data: PersonInput}
 
-    /** @summary Create Person (Movies:edit). */
+    /** @summary Create Person (Movies:create). */
 export const useCreatePerson = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPerson>>, TError,CreatePersonMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -23948,7 +23987,7 @@ export const getCreateRegionUrl = () => {
 }
 
 /**
- * @summary Create Region (Masters:edit).
+ * @summary Create Region (Masters:create).
  */
 export const createRegion = async (regionInput: RegionInput, options?: Parameters<typeof apiFetch>[1]): Promise<createRegionResponse> => {
 
@@ -23999,7 +24038,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRegionMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateRegionMutationVariables = {data: RegionInput}
 
-    /** @summary Create Region (Masters:edit). */
+    /** @summary Create Region (Masters:create). */
 export const useCreateRegion = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRegion>>, TError,CreateRegionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -24662,7 +24701,7 @@ export const getCreateSalesChannelUrl = () => {
 }
 
 /**
- * @summary Create SalesChannel (Masters:edit).
+ * @summary Create SalesChannel (Masters:create).
  */
 export const createSalesChannel = async (salesChannelInput: SalesChannelInput, options?: Parameters<typeof apiFetch>[1]): Promise<createSalesChannelResponse> => {
 
@@ -24713,7 +24752,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSalesChannelMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateSalesChannelMutationVariables = {data: SalesChannelInput}
 
-    /** @summary Create SalesChannel (Masters:edit). */
+    /** @summary Create SalesChannel (Masters:create). */
 export const useCreateSalesChannel = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSalesChannel>>, TError,CreateSalesChannelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -25376,7 +25415,7 @@ export const getCreateSeatCategoryUrl = () => {
 }
 
 /**
- * @summary Create SeatCategory (Masters:edit).
+ * @summary Create SeatCategory (Masters:create).
  */
 export const createSeatCategory = async (seatCategoryInput: SeatCategoryInput, options?: Parameters<typeof apiFetch>[1]): Promise<createSeatCategoryResponse> => {
 
@@ -25427,7 +25466,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSeatCategoryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateSeatCategoryMutationVariables = {data: SeatCategoryInput}
 
-    /** @summary Create SeatCategory (Masters:edit). */
+    /** @summary Create SeatCategory (Masters:create). */
 export const useCreateSeatCategory = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatCategory>>, TError,CreateSeatCategoryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -26465,7 +26504,7 @@ export const getCreateTerritoryUrl = () => {
 }
 
 /**
- * @summary Create Territory (Masters:edit).
+ * @summary Create Territory (Masters:create).
  */
 export const createTerritory = async (territoryInput: TerritoryInput, options?: Parameters<typeof apiFetch>[1]): Promise<createTerritoryResponse> => {
 
@@ -26516,7 +26555,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTerritoryMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateTerritoryMutationVariables = {data: TerritoryInput}
 
-    /** @summary Create Territory (Masters:edit). */
+    /** @summary Create Territory (Masters:create). */
 export const useCreateTerritory = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTerritory>>, TError,CreateTerritoryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -27179,7 +27218,7 @@ export const getCreateMovieUrl = () => {
 }
 
 /**
- * @summary Create Movie (Movies:edit; the trailer URL is set on the media tab).
+ * @summary Create Movie (Movies:create; the trailer URL is set on the media tab).
  */
 export const createMovie = async (movieInput: MovieInput, options?: Parameters<typeof apiFetch>[1]): Promise<createMovieResponse> => {
 
@@ -27230,7 +27269,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateMovieMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateMovieMutationVariables = {data: MovieInput}
 
-    /** @summary Create Movie (Movies:edit; the trailer URL is set on the media tab). */
+    /** @summary Create Movie (Movies:create; the trailer URL is set on the media tab). */
 export const useCreateMovie = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMovie>>, TError,CreateMovieMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -41214,7 +41253,7 @@ export const getCreateRoleUrl = () => {
 }
 
 /**
- * @summary Create a custom role; only permissions you hold (Roles:edit)
+ * @summary Create a custom role; only permissions you hold (Roles:create)
  */
 export const createRole = async (createRoleBody: CreateRoleBody, options?: Parameters<typeof apiFetch>[1]): Promise<createRoleResponse> => {
 
@@ -41265,7 +41304,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRoleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateRoleMutationVariables = {data: CreateRoleBody}
 
-    /** @summary Create a custom role; only permissions you hold (Roles:edit) */
+    /** @summary Create a custom role; only permissions you hold (Roles:create) */
 export const useCreateRole = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRole>>, TError,CreateRoleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -41824,7 +41863,7 @@ export const getCreateScreenUrl = () => {
 }
 
 /**
- * @summary Create Screen (Screens:edit; capacity is set by publishing a layout).
+ * @summary Create Screen (Screens:create; capacity is set by publishing a layout).
  */
 export const createScreen = async (screenInput: ScreenInput, options?: Parameters<typeof apiFetch>[1]): Promise<createScreenResponse> => {
 
@@ -41875,7 +41914,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateScreenMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody
     export type CreateScreenMutationVariables = {data: ScreenInput}
 
-    /** @summary Create Screen (Screens:edit; capacity is set by publishing a layout). */
+    /** @summary Create Screen (Screens:create; capacity is set by publishing a layout). */
 export const useCreateScreen = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createScreen>>, TError,CreateScreenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -43801,7 +43840,7 @@ export const getCreateSeatBlocksUrl = (id: number,) => {
 }
 
 /**
- * @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit)
+ * @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)
  */
 export const createSeatBlocks = async (id: number,
     createSeatBlocksBody: CreateSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<createSeatBlocksResponse> => {
@@ -43853,7 +43892,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateSeatBlocksMutationVariables = {id: number;data: CreateSeatBlocksBody}
 
-    /** @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:edit) */
+    /** @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create) */
 export const useCreateSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -44549,7 +44588,7 @@ export const getCreateTaxPolicyUrl = () => {
 }
 
 /**
- * @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit)
+ * @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:create)
  */
 export const createTaxPolicy = async (createTaxPolicyBody: CreateTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<createTaxPolicyResponse> => {
 
@@ -44600,7 +44639,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateTaxPolicyMutationVariables = {data: CreateTaxPolicyBody}
 
-    /** @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:edit) */
+    /** @summary Start a draft version for a scope (INDIA: GST slabs; STATE: components and LBET). One draft per scope (409 DRAFT_EXISTS) (Tax:create) */
 export const useCreateTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaxPolicy>>, TError,CreateTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -45027,7 +45066,7 @@ export const getCopyTaxPolicyUrl = (id: number,) => {
 }
 
 /**
- * @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit)
+ * @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:create)
  */
 export const copyTaxPolicy = async (id: number,
     copyTaxPolicyBody: CopyTaxPolicyBody, options?: Parameters<typeof apiFetch>[1]): Promise<copyTaxPolicyResponse> => {
@@ -45079,7 +45118,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CopyTaxPolicyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CopyTaxPolicyMutationVariables = {id: number;data: CopyTaxPolicyBody}
 
-    /** @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:edit) */
+    /** @summary Copy any version as the next draft of its scope (the way to change a published policy) (Tax:create) */
 export const useCopyTaxPolicy = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyTaxPolicy>>, TError,CopyTaxPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -45393,7 +45432,7 @@ export const getCreateShowTaxRuleUrl = () => {
 }
 
 /**
- * @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit)
+ * @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts. Replacing an existing amount also needs Tax:edit (Tax:create)
  */
 export const createShowTaxRule = async (createShowTaxRuleBody: CreateShowTaxRuleBody, options?: Parameters<typeof apiFetch>[1]): Promise<createShowTaxRuleResponse> => {
 
@@ -45444,7 +45483,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateShowTaxRuleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateShowTaxRuleMutationVariables = {data: CreateShowTaxRuleBody}
 
-    /** @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts (Tax:edit) */
+    /** @summary Add the next show tax rule for a cinema (append-only): it must start after the latest rule and not in the past; the latest rule ends where it starts. Replacing an existing amount also needs Tax:edit (Tax:create) */
 export const useCreateShowTaxRule = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShowTaxRule>>, TError,CreateShowTaxRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -45620,7 +45659,7 @@ export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand'
 }
 
 /**
- * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit.
+ * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit.
  */
 export const postApiAdminUploadsEntity = async (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate',
     postApiAdminUploadsEntityBody: PostApiAdminUploadsEntityBody, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminUploadsEntityResponse> => {
@@ -45674,7 +45713,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminUploadsEntityMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse
     export type PostApiAdminUploadsEntityMutationVariables = {entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate';data: PostApiAdminUploadsEntityBody}
 
-    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand, company-document Masters:edit; movie-poster, movie-still, person, movie-certificate Movies:edit. */
+    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. */
 export const usePostApiAdminUploadsEntity = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>, TError,PostApiAdminUploadsEntityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -45881,7 +45920,7 @@ export const getCreateUserUrl = () => {
 }
 
 /**
- * @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit)
+ * @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:create)
  */
 export const createUser = async (createUserBody: CreateUserBody, options?: Parameters<typeof apiFetch>[1]): Promise<createUserResponse> => {
 
@@ -45932,7 +45971,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateUserMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse
     export type CreateUserMutationVariables = {data: CreateUserBody}
 
-    /** @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:edit) */
+    /** @summary Create a user with a password, roles and cinemas; they can sign in at once. Email is unique platform-wide (Users:create) */
 export const useCreateUser = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createUser>>, TError,CreateUserMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -45987,7 +46026,7 @@ export const getListAssignableRolesUrl = () => {
 }
 
 /**
- * @summary Roles the caller may grant (they hold every permission of the role) (Users:edit)
+ * @summary Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit)
  */
 export const listAssignableRoles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listAssignableRolesResponse> => {
 
@@ -46033,7 +46072,7 @@ export type ListAssignableRolesQueryResult = NonNullable<Awaited<ReturnType<type
 export type ListAssignableRolesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit) */
 export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -46044,7 +46083,7 @@ export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAss
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit) */
 export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -46055,12 +46094,12 @@ export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAss
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit) */
 export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Roles the caller may grant (they hold every permission of the role) (Users:edit) */
+/** @summary Roles the caller may grant (they hold every permission of the role) (Users:create or Users:edit) */
 export function useListAssignableRoles<TData = Awaited<ReturnType<typeof listAssignableRoles>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssignableRoles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
