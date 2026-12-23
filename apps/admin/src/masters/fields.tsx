@@ -21,6 +21,7 @@ import {
 import { UploadOutlined } from '@ant-design/icons';
 import { postApiAdminUploadsEntity } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
+import { PincodeInput } from './PincodeInput';
 import { useAuth } from '../auth/store';
 
 export interface Option {
@@ -56,11 +57,15 @@ export interface FieldDef {
     | 'ref'
     /** several rows of a reference list (the value is an array) */
     | 'refs'
+    /** a PIN code that fills the state and city of the same form (`fills`) */
+    | 'pincode'
     | 'image';
   required?: boolean;
   options?: Option[];
   ref?: RefSource;
   entity?: UploadEntity;
+  /** pincode only: the form's state field, and the name of its city field */
+  fills?: { state: FieldDef; city: string };
   placeholder?: string;
   min?: number;
   max?: number;
@@ -297,6 +302,52 @@ export function RefMultiSelect<V extends string | number>({
   );
 }
 
+/** One value of a long list, searched on the server (list filters; RefSelect is the form field). */
+export function RefSearchSelect({
+  source,
+  value,
+  onChange,
+  label,
+}: {
+  source: RefSource;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  label: string;
+}) {
+  const [q, setQ] = useState('');
+  const { options, loading, ready, failed } = useRefOptions(source, q, NO_FILTER);
+  const chosen = useMissingOptions(source, value === null ? [] : [value], options, ready && q === '');
+  return (
+    <Select
+      allowClear
+      aria-label={label}
+      style={{ minWidth: 180 }}
+      placeholder={label}
+      showSearch={{ filterOption: false, onSearch: setQ }}
+      loading={loading}
+      options={[...options, ...chosen]}
+      value={value ?? undefined}
+      onChange={(v) => onChange((v as number | undefined) ?? null)}
+      status={failed ? 'error' : undefined}
+    />
+  );
+}
+
+function PincodeField({
+  field,
+  ...rest
+}: {
+  field: FieldDef;
+  id?: string;
+  value?: string;
+  disabled?: boolean;
+}) {
+  const { state, city } = field.fills!;
+  return (
+    <PincodeInput {...rest} stateField={state.name} cityField={city} fillState={useFieldEditable(state)} />
+  );
+}
+
 function RefsField({
   field,
   value,
@@ -406,6 +457,8 @@ function control(field: FieldDef, readOnly: boolean) {
       return <RefSelect field={field} readOnly={readOnly} />;
     case 'refs':
       return <RefsField field={field} disabled={disabled} />;
+    case 'pincode':
+      return <PincodeField field={field} disabled={disabled} />;
     case 'image':
       return <ImageField entity={field.entity!} />;
     default:

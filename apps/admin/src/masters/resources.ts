@@ -201,8 +201,12 @@ export const refs = {
   salesModule,
   businessHours: refFrom(api.listCinemaBusinessHoursList, api.getCinemaBusinessHours),
   state: refFrom(api.listStates, api.getState),
-  /** any city; `city` / `regCity` / `commCity` follow the state chosen on the same form */
-  anyCity: refFrom(api.listCities, api.getCity),
+  /**
+   * Any city. No `all`: the client's list has about 5,000, so cells and filters name only the ones
+   * they show (D103).
+   */
+  anyCity: { ...refFrom(api.listCities, api.getCity), all: undefined },
+  /** `city` / `regCity` / `commCity` follow the state chosen on the same form */
   city: cityOf('stateId'),
   regCity: cityOf('regStateId'),
   commCity: cityOf('commStateId'),
@@ -408,12 +412,21 @@ export const SIMPLE_MASTERS: MasterResource[] = [
 
 // ---- company & brand --------------------------------------------------------------------------
 
+/** The PIN box and the state and city it fills (D103). */
+const place = (state: FieldDef, city: FieldDef, pincode: string): FieldDef[] => [
+  { name: pincode, label: 'Pincode', kind: 'pincode', span: 8, fills: { state, city: city.name } },
+  state,
+  city,
+];
+
 const address = (prefix: 'reg' | 'comm', cityRef: RefSource): FieldDef[] => [
   { name: `${prefix}AddressLine1`, label: 'Address line 1', kind: 'text', span: 24 },
   { name: `${prefix}AddressLine2`, label: 'Address line 2', kind: 'text', span: 24 },
-  { name: `${prefix}StateId`, label: 'State', kind: 'ref', ref: refs.state, span: 8 },
-  { name: `${prefix}CityId`, label: 'City', kind: 'ref', ref: cityRef, span: 8 },
-  { name: `${prefix}Pincode`, label: 'Pincode', kind: 'text', span: 8 },
+  ...place(
+    { name: `${prefix}StateId`, label: 'State', kind: 'ref', ref: refs.state, span: 8 },
+    { name: `${prefix}CityId`, label: 'City', kind: 'ref', ref: cityRef, span: 8 },
+    `${prefix}Pincode`,
+  ),
 ];
 
 export const COMPANY_GROUPS: FieldGroup[] = [
@@ -560,17 +573,19 @@ export const CINEMA_GROUPS: FieldGroup[] = [
   {
     title: 'Location',
     fields: [
-      {
-        name: 'stateId',
-        label: 'State',
-        kind: 'ref',
-        ref: refs.state,
-        required: true,
-        span: 8,
-        tenantWideOnly: true,
-      },
-      { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
-      { name: 'pincode', label: 'Pincode', kind: 'text', span: 8 },
+      ...place(
+        {
+          name: 'stateId',
+          label: 'State',
+          kind: 'ref',
+          ref: refs.state,
+          required: true,
+          span: 8,
+          tenantWideOnly: true,
+        },
+        { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
+        'pincode',
+      ),
       { name: 'addressLine1', label: 'Address line 1', kind: 'text', required: true, span: 24 },
       { name: 'addressLine2', label: 'Address line 2', kind: 'text', span: 24 },
       { name: 'landmark', label: 'Landmark', kind: 'text' },

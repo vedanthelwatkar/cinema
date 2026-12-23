@@ -8,6 +8,7 @@
 //   /api/admin/users, /api/admin/roles — staff users and roles
 //   /api/admin/screens             — screens, seat layouts, seat blocks, online seat rules
 //   /api/admin/movies              — movies and their tabs (classification, credits, distributors, media, …)
+//   /api/admin/address             — PIN code lookup (shared address lists)
 //   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
@@ -26,6 +27,7 @@ const { mountUsersAndRoles } = require('./routes/users.routes');
 const { mountScreens } = require('./routes/screens.routes');
 const { mountMovies } = require('./routes/movies.routes');
 const { mountTax } = require('./routes/tax.routes');
+const { mountAddress } = require('./routes/address.routes');
 const { createClientProcedures } = require('@cbp/db');
 const { configureFiles } = require('./files');
 const { uploadRoots } = require('@cbp/common/upload');
@@ -93,6 +95,7 @@ function createApp(env, deps = {}) {
       mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx, roots: uploadRoots(env), procedures });
+      mountAddress(app, { authenticate: auth, tenantContext: ctx });
       mountTax(app, { authenticate: auth, tenantContext: ctx, env, procedures });
     },
   });

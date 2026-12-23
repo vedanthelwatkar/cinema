@@ -8,7 +8,7 @@
 //     { method: 'get', path: '/:id', perm: [MODULES.Users, ACTIONS.read], schema: { params },
 //       operationId: 'getUser', summary: '…', response: 'UserDetail', handler: (req) => … },
 //   ]})
-// perm's action may be a list: any one of them is enough.
+// perm's action may be a list: any one of them is enough. perm: 'self' = any signed-in staff user.
 // response: a components/schemas name, an inline schema object, or null with status 204.
 // conflict / unprocessable: the 409 / 422 description (codes and reasons the handler can return).
 const Joi = require('joi');
@@ -45,7 +45,7 @@ function routeTable({ base, tag, routes }) {
         r.path,
         authenticate,
         tenantContext,
-        authorize(r.perm[0], r.perm[1]),
+        r.perm === 'self' ? authorize.self() : authorize(r.perm[0], r.perm[1]),
         r.limit && limiter ? limiter : pass,
         validate(r.schema || {}),
         async (req, res) => {
@@ -81,10 +81,14 @@ function routeTable({ base, tag, routes }) {
       const op = {
         tags: [tag],
         operationId: r.operationId,
-        summary: `${r.summary} (${[]
-          .concat(r.perm[1])
-          .map((a) => `${r.perm[0]}:${a}`)
-          .join(' or ')})`,
+        summary: `${r.summary} (${
+          r.perm === 'self'
+            ? 'any signed-in staff user'
+            : []
+                .concat(r.perm[1])
+                .map((a) => `${r.perm[0]}:${a}`)
+                .join(' or ')
+        })`,
         parameters: parameters(r.schema),
         responses,
       };

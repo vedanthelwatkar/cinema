@@ -91,6 +91,14 @@ Also shared (D102):
 - `modules`: what a sales channel can sell (`isSalesModule`), today `TICKETING` and `FNB`. The code can't change
   (400 `any.immutable`), because channels list modules by code.
 
+### PIN code lookup (D103)
+
+`GET /api/admin/address/pincodes/:pin?page&pageSize`, any signed-in staff user: the areas of a PIN code by name, each with
+its state, district, and city and village where known. Only rows the client has reviewed (active all the way) are
+returned; an unknown or unreviewed PIN is an empty page, not a 404, and a PIN that isn't six digits is 400. It is a help
+for filling forms: saving an address does not check the PIN against it. Today about 11,900 PINs have a reviewed area
+and only 3,100 of them a city, and some large cities are still missing (Q48).
+
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:

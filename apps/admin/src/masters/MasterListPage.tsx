@@ -23,9 +23,9 @@ import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
-import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
+import { FieldsGrid, RefSearchSelect, newRecordValues, toBody, toFormValues } from './fields';
 import type { FieldDef, RefSource } from './fields';
-import { useAllOptions, useRefLabel } from './refLabels';
+import { useAllOptions, useRefLabel, useRowLabels } from './refLabels';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import { SearchBox } from './SearchBox';
@@ -52,6 +52,12 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
   return p;
 }
 
+/** A source too long to load whole (no `all`): only the values shown are read. */
+function LongRefCell({ source, value }: { source: RefSource; value: unknown }) {
+  const ids = ([] as unknown[]).concat(value ?? []) as (string | number)[];
+  return <>{useRowLabels(source, ids).join(', ')}</>;
+}
+
 function RefCell({ source, value }: { source: RefSource; value: unknown }) {
   const label = useRefLabel(source);
   return <>{Array.isArray(value) ? value.map(label).join(', ') : label(value)}</>;
@@ -67,6 +73,15 @@ function FilterSelect({
   onChange: (v: string | null) => void;
 }) {
   const { data } = useAllOptions(field.ref);
+  if (field.ref && !field.ref.all)
+    return (
+      <RefSearchSelect
+        source={field.ref}
+        value={value === null ? null : positiveInt(value)}
+        onChange={(v) => onChange(v === null ? null : String(v))}
+        label={field.label}
+      />
+    );
   return (
     <Select
       allowClear
@@ -177,7 +192,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       dataIndex: c.key,
       title: c.title,
       render: (v: unknown) => {
-        if (c.ref) return <RefCell source={c.ref} value={v} />;
+        if (c.ref)
+          return c.ref.all ? <RefCell source={c.ref} value={v} /> : <LongRefCell source={c.ref} value={v} />;
         if (c.color && typeof v === 'string') return <Tag color={v}>{v}</Tag>;
         if (c.bool) return v ? <Tag>Yes</Tag> : null;
         return v == null ? '' : String(v);

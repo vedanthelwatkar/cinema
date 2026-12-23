@@ -141,9 +141,9 @@ Prevents two admins silently overwriting each other.
 
 ## Global vs tenant tables
 
-**Client-named tables (D100, D101, D102).** `Currency`, `TimeZone`, `Country`, `State`, `City`, `CinemaTier`,
-`CinemaGrade`, `CinemaTerritory`, `FilmTerritory`, `PaymentMode`, `CinemaBusinessHours`, `SalesChannelCategory`, and per
-company `CinemaType` and `SalesChannel`, live in the client's `Master` schema, and `Module` in `System`, with the client's
+**Client-named tables (D100–D103).** `Currency`, `TimeZone`, `Country`, `State`, `City`, `CinemaTier`,
+`CinemaGrade`, `CinemaTerritory`, `FilmTerritory`, `PaymentMode`, `CinemaBusinessHours`, `SalesChannelCategory`, the
+address tables (below), and per company `CinemaType` and `SalesChannel`, live in the client's `Master` schema, and `Module` in `System`, with the client's
 column names (`Master.City.CityName`). Models map them to
 our attribute names, so services read `Code` and `Name` as everywhere; raw SQL uses the real columns.
 On a database first created with D100, client rows have the client's ids; ours start at 1,000,000. A
@@ -193,6 +193,11 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
   `Cinema.RegionId` keep their names (earlier migrations look for them) and point at the grade and the territory.
 - `SeatCategory` (+ `SortOrder`, `ColorHex` `#RRGGBB`, `ShowOnline` (default 1), `IconImage` VARBINARY ≤ 64 KB +
   `IconSha256` (both or neither; the seat icon in the database, D80; never in list/detail attributes))
+- Addresses (D103), shared, in schema `Master`, empty until the client's data is loaded (next section): `District` (StateId),
+  `CityDistrictMapping`, `PostalCode` (`PINCode`, unique per country), `PostalArea` (a named area of a PIN), `Village`
+  (DistrictId), `PostalAreaMapping` (area → district and a city and/or village; one active row per area),
+  `VillagePostalCodeMapping`. A row the client has not reviewed is inactive, and CHECKs keep it so. Our per-company `Area`
+  (cinema areas) is separate and has no link to `PostalArea`.
 - Shared since D102: `Master.CinemaBusinessHours` (+ `BusinessDayStartTime`, whole hours by CHECK, `DefaultIntervalMinutes`),
   `System.Module` (+ `DisplayOrder` unique, `IsSalesModule`), `Master.SalesChannelCategory` (two fixed rows, no model)
 - `Master.SalesChannel` (per company, RLS; + `ChannelType` ONLINE/OFFLINE, `SalesChannelCategoryId` (one FK over both keeps
@@ -378,6 +383,23 @@ files with it. CI fails if they drift from the migrations.
 
 CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch database
 (`scripts/db/scratch-db.js check-restore <name>`), so the backup is known to run (D87).
+
+### Loading the client's address data (D103)
+
+`packages/db/scripts/load-client-masters.sql` copies the full city list, districts, PIN codes, areas and villages (about
+1.6 million rows, 1–2 minutes) from the client's database. The DBA runs it once per environment, after `db:migrate` and
+`db:seed`, with a Windows login, both databases on the same instance:
+
+```
+sqlcmd -S <server> -E -b -d cbp -v Source="CinemaERP" -i packages/db/scripts/load-client-masters.sql
+```
+
+It only reads the source and only adds rows here, keeping the client's ids. Run again, it adds what is missing; it does
+not update rows we already have, so a later review of a PIN on their side needs a new step (Q48). It stops before writing
+anything when our states or countries have other ids (a database seeded before D100: rebuild it) or when we hold a
+different row under one of their ids. The application works without this data: the PIN lookup then finds nothing and
+addresses are filled by hand. The integration tests run the same script over a small made-up source
+(`scripts/integration/clientMasters.js`); no client rows are in git beyond the seeded sample.
 
 ### Audit migrations that need a maintenance window
 

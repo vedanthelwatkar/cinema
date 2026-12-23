@@ -24,7 +24,8 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 ## Phase 1A — admin application
 
 ### Masters (drop-downs)
-- Country, state, city, area, territory, film territory, currency, time zone
+- Country, state, city, area, territory, film territory, currency, time zone; PIN code lookup over the client's districts,
+  PIN codes and villages (D103)
 - Cinema type, cinema tier (Tier 1–4), cinema grade (A+, A, B+, B, C; D101), payment mode, payment gateway,
   bank, sales channel and the modules it sells, business hours (D102)
 - Company (parent of cinemas, with state-wise GST), brand, cinema operating hours
