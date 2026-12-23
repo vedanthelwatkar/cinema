@@ -16,8 +16,19 @@ const TAX_SQL =
   '@GrossAmount = $grossAmount, @RebateApplicable = $rebateApplicable;';
 const REBATE_SQL = 'EXEC $procedure @TenantId = $tenantId, @MovieId = $movieId, @RequestedBy = $requestedBy;';
 
-/** dbo.Language.Code → the procedure's language; every other language is OT. */
-const TAX_LANGUAGES = Object.freeze({ en: 'EN', ta: 'TM', mr: 'MR' });
+/**
+ * Primary part of dbo.Language.Code (two or three letters: en, en-IN, eng) → the procedure's language;
+ * every other language is OT. A Map, so a code like 'constructor' finds nothing.
+ */
+const MARATHI = 'MR';
+const TAX_LANGUAGES = new Map([
+  ['en', 'EN'],
+  ['eng', 'EN'],
+  ['ta', 'TM'],
+  ['tam', 'TM'],
+  ['mr', MARATHI],
+  ['mar', MARATHI],
+]);
 const OTHER_LANGUAGE = 'OT';
 /** The procedure knows a Marathi rate for this state only; elsewhere MR would drop LBET (Q53). */
 const MAHARASHTRA = '27';
@@ -65,8 +76,9 @@ function toPaise(value) {
 
 /** The procedure's language code for a language (dbo.Language.Code) in a state (GST code). */
 function taxLanguage(languageCode, gstStateCode) {
-  const code = TAX_LANGUAGES[String(languageCode).toLowerCase()] ?? OTHER_LANGUAGE;
-  return code === TAX_LANGUAGES.mr && gstStateCode !== MAHARASHTRA ? OTHER_LANGUAGE : code;
+  const primary = String(languageCode).trim().toLowerCase().split(/[-_]/)[0];
+  const code = TAX_LANGUAGES.get(primary) ?? OTHER_LANGUAGE;
+  return code === MARATHI && gstStateCode !== MAHARASHTRA ? OTHER_LANGUAGE : code;
 }
 
 /** @param {{ TAX_PROCEDURE?: string, REBATE_PROCEDURE?: string }} env validated config */

@@ -71,6 +71,15 @@ test.each([
   ['mr', '27', 'MR'],
   ['mr', '30', 'OT'], // only Maharashtra has a Marathi rate
   ['te', '36', 'OT'],
+  ['en-IN', '33', 'EN'],
+  ['ENG', '33', 'EN'],
+  ['tam', '33', 'TM'],
+  ['ta_IN', '33', 'TM'],
+  ['mar', '27', 'MR'],
+  ['mr-IN', '27', 'MR'],
+  ['mar', '33', 'OT'],
+  ['enm', '33', 'OT'], // only whole codes count
+  ['constructor', '33', 'OT'],
 ])('tax language: %s in state %s → %s', async (languageCode, gstStateCode, want) => {
   query.mockResolvedValue([row()]);
   await createClientProcedures(env).taxBreakup(ctx, { ...ticket, languageCode, gstStateCode });

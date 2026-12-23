@@ -15,8 +15,10 @@ const CODE = /^[A-Z][A-Z0-9_]{0,29}$/;
 
 /**
  * The procedure rounds every part on its own, so the parts can miss the price by a paisa or two. Each
- * part above zero is off by at most half a paisa: n of them by at most n / 2, whole paise. That much
- * goes on NET (`roundingPaise`); more means the parts are wrong, and the ticket is refused.
+ * part is off by at most half a paisa, so n parts by at most n / 2, whole paise. Only parts above zero are
+ * counted: a tax that isn't charged adds no error. One rounded down to zero does add a little, so a ticket
+ * of a few paise can be refused though its parts are right, which is harmless. The difference goes on NET
+ * (`roundingPaise`); more than allowed means the parts are wrong, and the ticket is refused.
  */
 function fromProcedure(result, sellingPricePaise) {
   const bad = (message) => new TaxError('BAD_TAX_RESULT', `The tax procedure ${message}`);

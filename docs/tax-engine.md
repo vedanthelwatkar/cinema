@@ -27,7 +27,7 @@ rates are loaded. Rates and procedure are the same for every company (no `Tenant
 | Parameter | What we send |
 | --- | --- |
 | `@StateCode` | GST code of the cinema's state (`Master.State.GSTStateCode`); none → 422 `TAX_STATE_CODE_MISSING` |
-| `@MovieLanguage` | English `EN`, Tamil `TM`, Marathi `MR` (Maharashtra only, Q53), any other `OT` |
+| `@MovieLanguage` | English `EN`, Tamil `TM`, Marathi `MR` (Maharashtra only, Q53), any other `OT`; by the first part of the language's code (`en`, `en-IN`, `eng`) |
 | `@GrossAmount` | the selling price in rupees, as decimal text made from paise |
 | `@RebateApplicable` | `Y` when the film has a `MovieRebate` row for that state on the show's business date, of either kind (Q54), else `N` |
 
@@ -48,10 +48,19 @@ It answers with one row in rupees, each amount rounded on its own. We read, in p
 
 **Loading the rates.** The migration creates the table empty, so every ticket is refused until the DBA runs
 `packages/db/scripts/load-client-tax-rates.sql`, which copies the rows from the client's database on the same
-server (command at the top of the file). It can be run again: it adds missing rows, never changes one, and
-stops without changes when a row here differs from the source. It ends with the states that have no rate
-(Andhra Pradesh and Ladakh with the client's rows: Q50, Q51). Later changes are made in the table by the DBA; there is no
-screen. The rows are the client's data and stay out of git.
+server (command at the top of the file). It can be run again: it adds missing rows and never changes one. It
+stops without changes when a row here differs from the source, when a source amount has a type other than `P`
+or `F` (the procedure would read it as rupees), or when two rates of a state start at the same price and date
+(the procedure could take either). It ends by warning about every rate now here: unknown types, overlapping
+rates, and states without a rate in force today (Andhra Pradesh and Ladakh with the client's rows: Q50, Q51).
+The rows are the client's data and stay out of git.
+
+**Changing a rate.** The DBA edits the table; there is no screen. Close the old row (`Effective_DateTo` = its last
+day) when adding the new one: of two rates that both cover a price, the procedure takes the one with the higher
+`Price_From`, even when it is the older. Then run the script again and read its warnings. Once rates here were
+changed by hand it reports that they differ from the source and exits with an error, but still makes the
+checks. Nothing in the database stops the app logins from writing this table, as with the other shared lists; no
+code does.
 
 ### Rebate correction (our proposal until Q32 is answered)
 
@@ -67,8 +76,9 @@ changes nothing.
 `packages/tax/src/provider.js`: the tax procedure when connected (`PROCEDURE`); otherwise the in-house engine
 in development and tests (`IN_HOUSE`, no rebate: those two amounts are null); otherwise, in production, none:
 422 `TAX_NOT_CONFIGURED`, so a real ticket is never taxed by the stand-in. `POST /api/admin/tax/breakup`
-(`Tax:read`) returns the active provider's breakup, to check a connected procedure; without a `languageId` it uses the
-film's language when it has only one. Show pricing and booking will use the same provider. The in-house
+(`Tax:read`) returns the active provider's breakup, to check a connected procedure; a given
+`languageId` must be one of the film's languages (else 400), and without one the film's only language is used
+(none or several: 400). `BAD_TAX_RESULT` is also logged as a warning, since it points at a wrong rate row. Show pricing and booking will use the same provider. The in-house
 screens stay visible until Q36 is answered.
 
 ## Components
@@ -249,7 +259,7 @@ state policy with `selectPolicy` (or a draft in place of its scope, to test befo
 returns the breakup, the policies used (`{ id, name, version, status }`) and the show tax rule
 effective at show start (listed per show, not added to the ticket). `draftPolicyId` must be
 one of the tenant's DRAFT policies, and `cinemaId` / `movieId` must be the tenant's (and in the
-caller's cinema scope); anything else is 400 `ref.invalid` on that field, so another tenant's
+caller's cinema scope), here and in `POST /breakup`; anything else is 400 `ref.invalid` on that field, so another tenant's
 id gets the same answer as an id never used. No slab for the price,
 missing policy or a price that can't carry its charges → 422 `UNPROCESSABLE` with `reason`.
 

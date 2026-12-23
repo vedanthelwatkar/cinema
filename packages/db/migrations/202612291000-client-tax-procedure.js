@@ -6,7 +6,14 @@
 //
 // Both are created only when missing, so a procedure the client has since replaced is never overwritten.
 // Shared by every company: no TenantId, no RLS. The services may run it: EXECUTE on dbo (create-logins.sql).
-const { tableExists, objectExists, createTable, dropTablesIfEmpty, run } = require('../src/migrationHelpers');
+const {
+  tableExists,
+  objectExists,
+  createTable,
+  dropTablesIfEmpty,
+  run,
+  scalar,
+} = require('../src/migrationHelpers');
 
 const TABLE = 'dbo.State_Tax_Master';
 const PROCEDURE = 'dbo.Calculate_Movie_Tax';
@@ -400,6 +407,9 @@ BEGIN
 
 END;`;
 
+/** Line endings and spacing don't count: the client's own copy differs from ours in those only. */
+const sameText = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
 module.exports = {
   async up(queryInterface) {
     await createTable(queryInterface, TABLE, TABLE_SQL);
@@ -407,9 +417,16 @@ module.exports = {
   },
 
   async down(queryInterface) {
+    const hasProcedure = await objectExists(queryInterface, PROCEDURE);
+    if (hasProcedure) {
+      const text = await scalar(queryInterface, 'SELECT OBJECT_DEFINITION(OBJECT_ID(:name)) AS d', {
+        name: PROCEDURE,
+      });
+      if (!text || !sameText(text, PROCEDURE_SQL))
+        throw new Error(`Refusing to drop ${PROCEDURE}: it is not the version this migration created.`);
+    }
     // The table first: it refuses while it holds rates, and then the procedure stays too.
     if (await tableExists(queryInterface, TABLE)) await dropTablesIfEmpty(queryInterface, [TABLE]);
-    if (await objectExists(queryInterface, PROCEDURE))
-      await run(queryInterface, 'DROP PROCEDURE dbo.Calculate_Movie_Tax;');
+    if (hasProcedure) await run(queryInterface, 'DROP PROCEDURE dbo.Calculate_Movie_Tax;');
   },
 };

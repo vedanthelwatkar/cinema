@@ -10,7 +10,7 @@ const { createTaxProvider, TaxError } = require('@cbp/tax');
 
 const missing = (key) => ({ path: `body.${key}`, message: 'does not exist', type: 'ref.invalid' });
 
-/** Which language the ticket is taxed in: the one given, else the film's only one. */
+/** Which language the ticket is taxed in: the one given (already checked), else the film's only one. */
 async function languageCode(ctx, input) {
   const m = getModels();
   let id = input.languageId;
@@ -88,11 +88,14 @@ function createTaxBreakup({ env, procedures, simulate }) {
       if (!cinema) details.push(missing('cinemaId'));
       if (!(await m.Movie.findOne({ where: withTenant(ctx, { Id: input.movieId }), attributes: ['Id'] })))
         details.push(missing('movieId'));
-      if (
+      else if (
         input.languageId &&
-        !(await m.Language.findOne({ where: { Id: input.languageId }, attributes: ['Id'] }))
+        !(await m.MovieLanguage.findOne({
+          where: withTenant(ctx, { MovieId: input.movieId, LanguageId: input.languageId }),
+          attributes: ['LanguageId'],
+        }))
       )
-        details.push(missing('languageId'));
+        details.push({ ...missing('languageId'), message: 'is not a language of this film' });
       if (details.length) throw invalid(details);
       try {
         const facts = procedures.hasTax ? await procedureFacts(ctx, input, cinema) : {};
@@ -107,6 +110,15 @@ function createTaxBreakup({ env, procedures, simulate }) {
           });
         return out;
       } catch (err) {
+        // A wrong rate row would otherwise show only as a refused request.
+        if (err instanceof TaxError && err.code === 'BAD_TAX_RESULT')
+          logger.warn('tax procedure result refused', {
+            requestId: ctx.requestId,
+            tenantId: ctx.tenantId,
+            cinemaId: input.cinemaId,
+            sellingPricePaise: input.sellingPricePaise,
+            reason: err.message,
+          });
         if (err instanceof TaxError)
           throw new UnprocessableError(CODES.UNPROCESSABLE, err.message, { reason: err.code });
         throw err;

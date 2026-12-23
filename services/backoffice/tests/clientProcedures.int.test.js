@@ -20,6 +20,8 @@ let B;
 let geo;
 let movie;
 let cinemas;
+let cinemaB;
+let links;
 let languages;
 
 // Made-up rates, not the client's. 27: a Marathi service charge. 33: LBET per language, TMC and CESS.
@@ -51,22 +53,24 @@ beforeAll(async () => {
             (SELECT TOP 1 Id FROM dbo.CensorRating WHERE IsActive = 1 ORDER BY Id) AS CensorRatingId`,
   );
   await migrator.query(TEST_RATES);
-  movie = await newMovie(A);
-  const co = await as(A.auth, request(app).post('/api/admin/masters/companies')).send({
-    name: 'Proc Co',
-    shortName: 'Proc',
-    companyType: 'PRIVATE_LIMITED',
-    pan: 'PROCO1234P',
-  });
   const states = await sql(
     `SELECT s.GSTStateCode AS gst, s.StateId, MIN(c.CityId) AS CityId
        FROM Master.State s JOIN Master.City c ON c.StateId = s.StateId AND c.IsActive = 1
       WHERE s.GSTStateCode IN ('27', '33', '37') GROUP BY s.GSTStateCode, s.StateId`,
   );
-  cinemas = {};
-  for (const s of states) {
-    const cinema = await as(A.auth, request(app).post('/api/admin/cinemas')).send({
-      companyId: co.body.id,
+  const newCompany = async (tenant) => {
+    const co = await as(tenant.auth, request(app).post('/api/admin/masters/companies')).send({
+      name: 'Proc Co',
+      shortName: 'Proc',
+      companyType: 'PRIVATE_LIMITED',
+      pan: 'PROCO1234P',
+    });
+    expect(co.status).toBe(201);
+    return co.body.id;
+  };
+  const newCinema = async (tenant, companyId, s) => {
+    const cinema = await as(tenant.auth, request(app).post('/api/admin/cinemas')).send({
+      companyId,
       code: `PROC${s.gst}`,
       name: `Proc Cinema ${s.gst}`,
       stateId: s.StateId,
@@ -75,14 +79,27 @@ beforeAll(async () => {
       timeZoneId: geo.TimeZoneId,
     });
     expect(cinema.status).toBe(201);
-    cinemas[s.gst] = cinema.body.id;
-  }
+    return cinema.body.id;
+  };
+  const companyA = await newCompany(A);
+  cinemas = {};
+  for (const s of states) cinemas[s.gst] = await newCinema(A, companyA, s);
+  cinemaB = await newCinema(
+    B,
+    await newCompany(B),
+    states.find((s) => s.gst === '27'),
+  );
   languages = Object.fromEntries(
     (await sql("SELECT Id, Code FROM dbo.Language WHERE Code IN ('en', 'ta', 'mr', 'hi')")).map((l) => [
       l.Code,
       l.Id,
     ]),
   );
+  [links] = await sql(
+    `SELECT (SELECT TOP 1 Id FROM dbo.Genre WHERE IsActive = 1 ORDER BY Id) AS genreId,
+            (SELECT TOP 1 Id FROM dbo.MovieFormat WHERE IsActive = 1 ORDER BY Id) AS movieFormatId`,
+  );
+  movie = await newMovie(A);
 });
 afterAll(async () => {
   await migrator.query('DROP PROCEDURE IF EXISTS dbo.FakeRebateForTests;');
@@ -91,6 +108,7 @@ afterAll(async () => {
   await closeDb();
 });
 
+/** A film in all the test's languages. */
 async function newMovie(tenant, code = 'PROC1') {
   const res = await as(tenant.auth, request(app).post('/api/admin/movies')).send({
     code,
@@ -101,7 +119,17 @@ async function newMovie(tenant, code = 'PROC1') {
     filmType: 'OTHERS',
   });
   expect(res.status).toBe(201);
-  return res.body;
+  const tab = await as(tenant.auth, request(app).put(`/api/admin/movies/${res.body.id}/classification`)).send(
+    {
+      rowVersion: res.body.rowVersion,
+      languageIds: Object.values(languages),
+      genreIds: [links.genreId],
+      movieFormatIds: [links.movieFormatId],
+      soundFormatIds: [],
+    },
+  );
+  expect(tab.status).toBe(200);
+  return { ...res.body, rowVersion: tab.body.rowVersion };
 }
 const rebates = (tenant, mv, rowVersion, items, correctPastBookings = true) =>
   as(tenant.auth, request(app).put(`/api/admin/movies/${mv.id}/rebates`)).send({
@@ -184,6 +212,15 @@ describe("tax breakup from the client's procedure (D104)", () => {
     // Maharashtra is taxed as any other language
     expect(lbet).toEqual({ hi: 1190, en: 2182, ta: 624, mr: 1190 });
     expect((await breakup('27', {}, B)).status).toBe(400);
+    const theirs = await breakup('27', { cinemaId: cinemaB }, B); // B's own cinema, A's film
+    expect(theirs.status).toBe(400);
+    expect(theirs.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.movieId', type: 'ref.invalid' }),
+    ]);
+    const [telugu] = await sql("SELECT Id FROM dbo.Language WHERE Code = 'te'");
+    const wrong = await breakup('27', { languageId: telugu.Id });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.details[0]).toMatchObject({ path: 'body.languageId', type: 'ref.invalid' });
   });
 
   test("the procedure's own rounding lands on the net price", async () => {
