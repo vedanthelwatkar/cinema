@@ -311,8 +311,8 @@ when the show's format is 3D, backoffice.md → Prices). The tax breakup comes f
 (tax-engine.md, D75): in production that is the client's procedure, and the in-house engine is for
 development and tests only. The hold stores the price and the breakup exactly as returned, and confirm
 copies them to the booking. All in paise; nothing in booking-core rounds or splits tax itself.
-Whether the procedure is called when the price is saved, at the hold, or both is settled with
-Q31 before the engine is built. Voucher discounts are parked (D79).
+The procedure uses the rates of the day it is called, not of the show (Q52), so whether it is called when the
+price is saved, at the hold, or both is settled with Q31 before the engine is built. Voucher discounts are parked (D79).
 
 ## Tests that must exist
 - 200 concurrent holds on the same seat → exactly 1 succeeds (integration, real SQL Server).

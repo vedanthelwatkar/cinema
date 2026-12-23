@@ -15,8 +15,11 @@ jest.mock('@cbp/db', () =>
     },
     State: {},
     Language: {},
+    TimeZone: {},
     Cinema: {},
     Movie: {},
+    MovieLanguage: {},
+    MovieRebate: {},
   }),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
@@ -679,26 +682,45 @@ describe('unique refusals on policy writes are told apart by constraint (A37, A4
   });
 });
 
-describe('breakup from the active provider (D86)', () => {
-  const body = { cinemaId: 100, movieId: 7, sellingPricePaise: 15000, showAtUtc: SHOW_AT };
+describe('breakup from the active provider (D86, D104)', () => {
+  const body = { cinemaId: 100, movieId: 7, languageId: 1, sellingPricePaise: 15000, showAtUtc: SHOW_AT };
   const post = (on, b = body, p = ADMIN_A) => as(p, request(on).post(`${BASE}/breakup`)).send(b);
-  const rows = [
+  const parts = [
     { code: 'CGST', amountPaise: 1000 },
     { code: 'NET', amountPaise: 14000 },
   ];
+  const answer = { grossPaise: 15000, parts, rebatePaise: 0, receivablePaise: 15000 };
   const withProcedure = (taxBreakup, env) =>
     makeApp(env, {}, { procedures: { hasTax: true, hasRebate: false, taxBreakup } });
+  const row = (model, id) => M[model].rows.find((r) => r.Id === id);
+  beforeEach(() => {
+    row('State', 18).GstStateCode = '32';
+    M.TimeZone.rows.push(seed({ Id: 3, IanaName: 'Asia/Kolkata' }));
+    Object.assign(row('Cinema', 100), { TimeZoneId: 3, BusinessDayStartHour: 6 });
+    row('Language', 1).Code = 'en';
+    row('Language', 2).Code = 'mr';
+    M.MovieLanguage.rows.push(seed({ Id: 1, TenantId: 10, MovieId: 7, LanguageId: 1 }));
+  });
 
   test('procedure connected: its parts; a bad total → 422 BAD_TAX_RESULT', async () => {
-    const taxBreakup = jest.fn(async () => rows);
+    const taxBreakup = jest.fn(async () => answer);
     const res = await post(withProcedure(taxBreakup));
     expect(res.body).toEqual({
       provider: 'PROCEDURE',
       sellingPricePaise: 15000,
-      components: [rows[0]],
+      components: [parts[0]],
       netTicketPaise: 14000,
+      roundingPaise: 0,
+      rebatePaise: 0,
+      receivablePaise: 15000,
     });
-    const bad = await post(withProcedure(async () => rows.slice(1)));
+    expect(taxBreakup.mock.calls[0][1]).toMatchObject({
+      gstStateCode: '32',
+      languageCode: 'en',
+      sellingPricePaise: 15000,
+      rebateApplicable: false,
+    });
+    const bad = await post(withProcedure(async () => ({ ...answer, parts: parts.slice(1) })));
     expect(bad.status).toBe(422);
     expect(bad.body.error.details.reason).toBe('BAD_TAX_RESULT');
     const strange = await post(withProcedure(taxBreakup), { ...body, languageId: 999 });
@@ -711,7 +733,109 @@ describe('breakup from the active provider (D86)', () => {
     await withPrincipal(ADMIN_A, { cinemaIds: [200] }, async () =>
       expect((await post(on, body)).status).toBe(400),
     );
+    // a state without a GST code has no tax rate to ask for
+    row('State', 18).GstStateCode = null;
+    const noCode = await post(on);
+    expect(noCode.status).toBe(422);
+    expect(noCode.body.error.details.reason).toBe('TAX_STATE_CODE_MISSING');
     expect(taxBreakup).not.toHaveBeenCalled();
+  });
+
+  test("another company's film with one's own cinema → 400 on movieId, procedure not called", async () => {
+    const taxBreakup = jest.fn(async () => answer);
+    const res = await post(withProcedure(taxBreakup), { ...body, cinemaId: 300 }, ADMIN_B);
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.movieId', type: 'ref.invalid' }),
+    ]);
+    expect(taxBreakup).not.toHaveBeenCalled();
+  });
+
+  test('a result that breaks the contract is logged with where it happened; other refusals are not', async () => {
+    const { logger } = require('@cbp/common/logger');
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    try {
+      const noRate = Object.assign(new Error('no rate'), { taxRefusal: 'TAX_RATE_NOT_FOUND' });
+      const none = await post(withProcedure(jest.fn().mockRejectedValue(noRate)));
+      expect(none.body.error.details.reason).toBe('TAX_RATE_NOT_FOUND');
+      expect(warn).not.toHaveBeenCalledWith('tax procedure result refused', expect.anything());
+      await post(withProcedure(async () => ({ ...answer, rebatePaise: null })));
+      expect(warn).toHaveBeenCalledWith(
+        'tax procedure result refused',
+        expect.objectContaining({
+          tenantId: 10,
+          cinemaId: 100,
+          sellingPricePaise: 15000,
+          reason: expect.stringContaining('the rebate'),
+        }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('a rounding difference goes on the net price and is logged', async () => {
+    const { logger } = require('@cbp/common/logger');
+    const info = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    const short = [parts[0], { code: 'NET', amountPaise: 13999 }];
+    const res = await post(withProcedure(async () => ({ ...answer, parts: short })));
+    expect(res.body).toMatchObject({ netTicketPaise: 14000, roundingPaise: 1 });
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining('rounded'),
+      expect.objectContaining({ tenantId: 10, sellingPricePaise: 15000, roundingPaise: 1 }),
+    );
+    info.mockRestore();
+  });
+
+  test("language: one of the film's, by default its only one; else 400", async () => {
+    const taxBreakup = jest.fn(async () => answer);
+    const on = withProcedure(taxBreakup);
+    const { languageId, ...open } = body;
+    const refuse = async (b, type) => {
+      taxBreakup.mockClear();
+      const res = await post(on, b);
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([expect.objectContaining({ path: 'body.languageId', type })]);
+      expect(taxBreakup).not.toHaveBeenCalled();
+    };
+    expect((await post(on, open)).status).toBe(200);
+    expect(taxBreakup.mock.calls[0][1].languageCode).toBe('en');
+    await refuse({ ...open, languageId: 2 }, 'ref.invalid'); // exists, but not a language of the film
+    M.MovieLanguage.rows.push(seed({ Id: 2, TenantId: 10, MovieId: 7, LanguageId: 2 }));
+    await refuse(open, 'any.required');
+    expect((await post(on, { ...open, languageId: 2 })).status).toBe(200);
+    // no languages recorded; another company's row for the same ids doesn't count
+    M.MovieLanguage.rows.length = 0;
+    M.MovieLanguage.rows.push(seed({ Id: 3, TenantId: 20, MovieId: 7, LanguageId: languageId }));
+    await refuse(open, 'any.required');
+    await refuse(body, 'ref.invalid');
+  });
+
+  test("rebate: the film's row for the cinema's state on the business date of the show", async () => {
+    const taxBreakup = jest.fn(async () => answer);
+    const on = withProcedure(taxBreakup);
+    const asked = async (showAtUtc) => {
+      taxBreakup.mockClear();
+      expect((await post(on, { ...body, showAtUtc })).status).toBe(200);
+      return taxBreakup.mock.calls[0][1].rebateApplicable;
+    };
+    const rebate = seed({
+      Id: 1,
+      TenantId: 10,
+      MovieId: 7,
+      StateId: 18,
+      FromDate: '2027-01-15',
+      ToDate: null,
+    });
+    M.MovieRebate.rows.push(rebate);
+    expect(await asked('2027-01-14T18:30:00+05:30')).toBe(false);
+    expect(await asked('2027-01-15T01:30:00+05:30')).toBe(false); // still the 14th's business
+    expect(await asked('2027-01-15T06:00:00+05:30')).toBe(true);
+    rebate.ToDate = '2027-01-31';
+    expect(await asked('2027-02-01T01:30:00+05:30')).toBe(true);
+    expect(await asked('2027-02-01T06:00:00+05:30')).toBe(false);
+    rebate.StateId = 33;
+    expect(await asked('2027-01-20T18:30:00+05:30')).toBe(false);
   });
 
   test('not connected: the in-house engine answers outside production', async () => {

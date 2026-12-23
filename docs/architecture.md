@@ -133,7 +133,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
-| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name`; empty = not connected (tax-engine.md → Client procedures) |
+| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded); empty = not connected (tax-engine.md → Client procedures) |
 | `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |

@@ -38,6 +38,7 @@ const GLOBAL = [
   'PaymentGateway',
   'ProjectionType',
   'SoundFormat',
+  'State_Tax_Master',
   'System.Module',
   'UnitOfMeasure',
 ];

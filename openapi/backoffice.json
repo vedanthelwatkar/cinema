@@ -9145,6 +9145,17 @@
             ],
             "type": "string"
           },
+          "rebatePaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "receivablePaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "roundingPaise": {
+            "type": "integer"
+          },
           "sellingPricePaise": {
             "type": "integer"
           }
@@ -9153,7 +9164,10 @@
           "provider",
           "sellingPricePaise",
           "components",
-          "netTicketPaise"
+          "netTicketPaise",
+          "roundingPaise",
+          "rebatePaise",
+          "receivablePaise"
         ],
         "type": "object"
       },
@@ -31707,7 +31721,7 @@
                 }
               }
             },
-            "description": "UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, BAD_TAX_RESULT or a tax calculator code)"
+            "description": "UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE, BAD_TAX_RESULT or a tax calculator code)"
           }
         },
         "summary": "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read)",

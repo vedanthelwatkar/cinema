@@ -23,7 +23,7 @@ const NOT_IN_MODEL = new Set([
   'SalesChannel.IsAPIEnabled',
 ]);
 // Tables no code reads: SalesChannelCategory is two fixed rows behind a foreign key (D102).
-const NO_MODEL = new Set(['SequelizeMeta', 'Master.SalesChannelCategory']);
+const NO_MODEL = new Set(['SequelizeMeta', 'Master.SalesChannelCategory', 'State_Tax_Master']);
 
 const FAMILY = {
   INTEGER: ['int'],
