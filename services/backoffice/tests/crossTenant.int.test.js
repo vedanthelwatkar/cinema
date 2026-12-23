@@ -196,6 +196,8 @@ const SKIPPED = {
   '/masters/seat-categories/{id}/icon': 'seatCategoryIcon.int.test.js (multipart + If-Match)',
   '/masters/film-territories/{id}/states':
     'a shared territory, each company its own mapping: masters.int.test.js (D101)',
+  '/address/pincodes/{pin}':
+    'a PIN of the shared address list, the same for every company: address.int.test.js (D103)',
   '/movies/{id}/certificate/download': 'movies.int.test.js (needs an uploaded PDF)',
 };
 const isMatrixPath = (p) =>

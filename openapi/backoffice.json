@@ -7040,6 +7040,52 @@
         ],
         "type": "object"
       },
+      "PincodeArea": {
+        "properties": {
+          "cityId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "cityName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "districtId": {
+            "type": "integer"
+          },
+          "districtName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stateId": {
+            "type": "integer"
+          },
+          "stateName": {
+            "type": "string"
+          },
+          "villageName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "villageName",
+          "stateId",
+          "stateName",
+          "districtId",
+          "districtName",
+          "cityId",
+          "cityName"
+        ],
+        "type": "object"
+      },
       "ProjectionType": {
         "properties": {
           "code": {
@@ -10640,6 +10686,94 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/admin/address/pincodes/{pin}": {
+      "get": {
+        "operationId": "listPincodeAreas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pin",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{5}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/PincodeArea"
+                      },
+                      "type": "array"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user)",
+        "tags": [
+          "Address"
+        ]
+      }
+    },
     "/api/admin/auth/change-password": {
       "post": {
         "operationId": "changePassword",
@@ -12535,6 +12669,14 @@
             "name": "isActive",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "pattern": "^[1-9]\\d{0,9}(,[1-9]\\d{0,9}){0,99}$",
+              "type": "string"
             }
           },
           {
@@ -22777,6 +22919,14 @@
             "name": "isActive",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "pattern": "^[1-9]\\d{0,9}(,[1-9]\\d{0,9}){0,99}$",
+              "type": "string"
             }
           },
           {

@@ -4481,6 +4481,21 @@ export interface PersonUpdate {
   rowVersion: string;
 }
 
+export interface PincodeArea {
+  /** @nullable */
+  cityId: number | null;
+  /** @nullable */
+  cityName: string | null;
+  districtId: number;
+  districtName: string;
+  id: number;
+  name: string;
+  stateId: number;
+  stateName: string;
+  /** @nullable */
+  villageName: string | null;
+}
+
 export interface ProjectionType {
   /**
      * @maxLength 20
@@ -6391,6 +6406,23 @@ export type TooManyRequestsResponse = ErrorBody;
  */
 export type UnauthenticatedResponse = ErrorBody;
 
+export type ListPincodeAreasParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+};
+
+export type ListPincodeAreas200 = {
+  items: PincodeArea[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
 export type ListCinemasParams = {
   /** @minimum 1 */
   page?: number;
@@ -6740,6 +6772,8 @@ export type ListCitiesParams = {
   /** @maxLength 100 */
   q?: string;
   isActive?: boolean;
+  /** @pattern ^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,99}$ */
+  ids?: string;
   /**
    * @minimum 1
    * @maximum 2147483647
@@ -8068,6 +8102,8 @@ export type PlatformListCitiesParams = {
   /** @maxLength 100 */
   q?: string;
   isActive?: boolean;
+  /** @pattern ^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,99}$ */
+  ids?: string;
   /**
    * @minimum 1
    * @maximum 2147483647
@@ -10151,6 +10187,156 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type listPincodeAreasResponse200 = {
+  data: ListPincodeAreas200
+  status: 200
+}
+
+export type listPincodeAreasResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listPincodeAreasResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listPincodeAreasResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listPincodeAreasResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listPincodeAreasResponseSuccess = (listPincodeAreasResponse200) & {
+  headers: Headers;
+};
+export type listPincodeAreasResponseError = (listPincodeAreasResponse400 | listPincodeAreasResponse401 | listPincodeAreasResponse403 | listPincodeAreasResponse404) & {
+  headers: Headers;
+};
+
+export type listPincodeAreasResponse = (listPincodeAreasResponseSuccess | listPincodeAreasResponseError)
+
+export const getListPincodeAreasUrl = (pin: string,
+    params?: ListPincodeAreasParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/address/pincodes/${pin}?${stringifiedParams}` : `/api/admin/address/pincodes/${pin}`
+}
+
+/**
+ * @summary Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user)
+ */
+export const listPincodeAreas = async (pin: string,
+    params?: ListPincodeAreasParams, options?: Parameters<typeof apiFetch>[1]): Promise<listPincodeAreasResponse> => {
+
+  return apiFetch<listPincodeAreasResponse>(getListPincodeAreasUrl(pin,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPincodeAreasQueryKey = (pin: string,
+    params?: ListPincodeAreasParams,) => {
+    return [
+    `/api/admin/address/pincodes/${pin}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPincodeAreasQueryOptions = <TData = Awaited<ReturnType<typeof listPincodeAreas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(pin: string,
+    params?: ListPincodeAreasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPincodeAreasQueryKey(pin,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPincodeAreas>>> = ({ signal }) => listPincodeAreas(pin,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pin !== null && pin !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPincodeAreasQueryResult = NonNullable<Awaited<ReturnType<typeof listPincodeAreas>>>
+export type ListPincodeAreasQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user) */
+export function useListPincodeAreas<TData = Awaited<ReturnType<typeof listPincodeAreas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ pin: string,
+    params: undefined |  ListPincodeAreasParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPincodeAreas>>,
+          TError,
+          Awaited<ReturnType<typeof listPincodeAreas>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user) */
+export function useListPincodeAreas<TData = Awaited<ReturnType<typeof listPincodeAreas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ pin: string,
+    params?: ListPincodeAreasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPincodeAreas>>,
+          TError,
+          Awaited<ReturnType<typeof listPincodeAreas>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user) */
+export function useListPincodeAreas<TData = Awaited<ReturnType<typeof listPincodeAreas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ pin: string,
+    params?: ListPincodeAreasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Reviewed areas of a PIN code with their state, district and, where known, city; empty when the PIN is unknown (any signed-in staff user) */
+export function useListPincodeAreas<TData = Awaited<ReturnType<typeof listPincodeAreas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ pin: string,
+    params?: ListPincodeAreasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPincodeAreas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPincodeAreasQueryOptions(pin,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type changePasswordResponse200 = {
   data: TokenResponse

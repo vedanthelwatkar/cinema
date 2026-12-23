@@ -408,6 +408,8 @@ const GLOBAL_MASTERS = [
     entity: 'City',
     plural: 'Cities',
     scope: 'global',
+    // about 5,000 rows: lists of other records ask for the names they show (D103)
+    listByIds: true,
     defaultSort: 'name',
     fields: {
       stateId: ref('StateId', 'State', { required: true, filter: true }),

@@ -142,6 +142,10 @@ describe('global masters', () => {
     );
     expect(cities.status).toBe(200);
     expect(cities.body.items.every((c) => c.stateId === mh.Id)).toBe(true);
+    // the names of one page of another list, in one request (D103)
+    const ids = cities.body.items.slice(0, 3).map((c) => c.id);
+    const named = await as(A, request(app).get(`/api/admin/global-masters/cities?ids=${ids.join(',')}`));
+    expect(named.body.items.map((c) => c.id).sort()).toEqual([...ids].sort());
     const genre = await request(app)
       .post('/api/admin/platform/masters/genres')
       .set('Authorization', platform)

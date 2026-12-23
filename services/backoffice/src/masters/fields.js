@@ -107,6 +107,16 @@ const utc = () =>
     })
     .messages({ 'date.base': '{{#label}} must be a real date from 1900 to 2099' });
 
+/** A comma-separated list of ids in a query (`?ids=3,8`), as an array. At most one page (100). */
+const idList = () =>
+  Joi.string()
+    .trim()
+    .pattern(/^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,99}$/, 'up to 100 ids separated by commas')
+    .custom((v, h) => {
+      const ids = [...new Set(v.split(',').map(Number))];
+      return ids.some((n) => n > MAX_INT) ? h.error('any.invalid') : ids;
+    });
+
 const rowVersion = () =>
   Joi.string()
     .pattern(/^[A-Za-z0-9+/]{11}=$/, 'rowVersion (base64 of 8 bytes)')
@@ -207,6 +217,7 @@ module.exports = {
   newPassword,
   MAX_INT,
   id,
+  idList,
   name,
   code,
   text,

@@ -33,6 +33,7 @@ function presence(field) {
  * @param {string[]} [config.readableWith] other modules whose read permission also opens the reads
  * @param {Record<string, object>} config.fields
  * @param {string} config.defaultSort
+ * @param {boolean} [config.listByIds] the list also takes `?ids=3,8`: names for the rows of another page
  * @param {Record<string, string>} [config.unique] constraint name → field name (409 DUPLICATE details)
  * @param {Function} [config.beforeWrite] async (ctx, input, { op, existing }) → throws to refuse
  * @param {Function} [config.present] (ctx, dto) → what list and get answer this reader (masking)
@@ -81,6 +82,7 @@ function defineMaster(config) {
         ...listQuery(sortMap, config.defaultSort),
         q: Joi.string().trim().max(100).allow(''),
         isActive: Joi.boolean(),
+        ...(config.listByIds ? { ids: f.idList() } : {}),
         ...Object.fromEntries(filters.map(([k, fld]) => [k, fld.schema])),
       },
     },

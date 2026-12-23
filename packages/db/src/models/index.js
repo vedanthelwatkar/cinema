@@ -142,6 +142,109 @@ function defineModels(sequelize) {
     },
     MASTER,
   );
+  // The client's address tables (D103): filled by scripts/load-client-masters.sql, read by the PIN lookup.
+  const District = defineModel(
+    sequelize,
+    'District',
+    {
+      ...id('DistrictId'),
+      StateId: { type: INTEGER, allowNull: false },
+      Name: { type: STRING(150), allowNull: false, field: 'DistrictName' },
+      LgdDistrictCode: { type: INTEGER, field: 'LGDDistrictCode' },
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  const CityDistrictMapping = defineModel(
+    sequelize,
+    'CityDistrictMapping',
+    {
+      ...id('CityDistrictMappingId'),
+      CityId: { type: INTEGER, allowNull: false },
+      DistrictId: { type: INTEGER, allowNull: false },
+      StateId: { type: INTEGER, allowNull: false },
+      MappingSource: { type: STRING(30), allowNull: false },
+      SourceReference: { type: STRING(500) },
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  // Unreviewed rows are inactive: IsActive defaults to off in the tables below that have a review status.
+  const reviewed = (length) => ({
+    VerificationStatus: { type: STRING(length), allowNull: false },
+    ...clientMaster,
+    IsActive: { type: BOOLEAN, allowNull: false, defaultValue: false },
+  });
+  const PostalCode = defineModel(
+    sequelize,
+    'PostalCode',
+    {
+      ...id('PostalCodeId'),
+      CountryId: { type: INTEGER, allowNull: false },
+      Pincode: { type: STRING(6), allowNull: false, field: 'PINCode' },
+      SourceCoverageStatus: { type: STRING(25), allowNull: false },
+      ...reviewed(20),
+    },
+    MASTER,
+  );
+  const PostalArea = defineModel(
+    sequelize,
+    'PostalArea',
+    {
+      ...id('PostalAreaId'),
+      PostalCodeId: { type: INTEGER, allowNull: false },
+      Name: { type: STRING(200), allowNull: false, field: 'AreaName' },
+      NameKey: { type: STRING(200), allowNull: false, field: 'AreaNameKey' },
+      SourceStateName: { type: STRING(100) },
+      SourceDistrictName: { type: STRING(150) },
+      SourceRecordCount: { type: INTEGER, allowNull: false },
+      ...reviewed(30),
+    },
+    MASTER,
+  );
+  const Village = defineModel(
+    sequelize,
+    'Village',
+    {
+      ...id('VillageId'),
+      DistrictId: { type: INTEGER, allowNull: false },
+      LgdVillageCode: { type: INTEGER, allowNull: false, field: 'LGDVillageCode' },
+      Name: { type: STRING(200), allowNull: false, field: 'VillageName' },
+      LgdSubDistrictCode: { type: INTEGER, allowNull: false, field: 'LGDSubDistrictCode' },
+      SubDistrictName: { type: STRING(150), allowNull: false },
+      VillageCategory: { type: STRING(30), allowNull: false },
+      VillageStatus: { type: STRING(50), allowNull: false },
+      ...clientMaster,
+    },
+    MASTER,
+  );
+  const PostalAreaMapping = defineModel(
+    sequelize,
+    'PostalAreaMapping',
+    {
+      ...id('PostalAreaMappingId'),
+      PostalAreaId: { type: INTEGER, allowNull: false },
+      DistrictId: { type: INTEGER, allowNull: false },
+      CityId: { type: INTEGER },
+      VillageId: { type: INTEGER },
+      MappingSource: { type: STRING(30), allowNull: false },
+      ...reviewed(30),
+    },
+    MASTER,
+  );
+  const VillagePostalCodeMapping = defineModel(
+    sequelize,
+    'VillagePostalCodeMapping',
+    {
+      ...id('VillagePostalCodeMappingId'),
+      VillageId: { type: INTEGER, allowNull: false },
+      PostalCodeId: { type: INTEGER, allowNull: false },
+      MappingSource: { type: STRING(30), allowNull: false },
+      SourceSnapshotDate: { type: DATEONLY, allowNull: false },
+      ...reviewed(30),
+    },
+    MASTER,
+  );
   const sortable = { SortOrder: { type: SMALLINT, allowNull: false, defaultValue: 0 } };
   const Genre = defineModel(sequelize, 'Genre', {
     Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
@@ -1078,6 +1181,13 @@ function defineModels(sequelize) {
     Country,
     State,
     City,
+    District,
+    CityDistrictMapping,
+    PostalCode,
+    PostalArea,
+    Village,
+    PostalAreaMapping,
+    VillagePostalCodeMapping,
     Genre,
     CensorRating,
     MovieFormat,

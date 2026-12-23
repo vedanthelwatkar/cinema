@@ -133,6 +133,12 @@ export async function listAll<P>(list: Lister<P>, params: ListParams = {}): Prom
   return rows;
 }
 
+/** A row as an option; an inactive one says so. */
+const rowOption = (r: Row, label = String(r.name)): Option => ({
+  value: r.id,
+  label: r.isActive === false ? `${label} (inactive)` : label,
+});
+
 /**
  * Options from a pair of generated calls: `list` gives active rows, searched by q; `get` names a
  * chosen row the list didn't return (inactive, or past the first page).
@@ -148,10 +154,7 @@ export function refFrom<P>(
   } = {},
 ): RefSource {
   const { label = (r: Row) => String(r.name), dependsOn, filter: fixed } = opts;
-  const marked = (r: Row): Option => ({
-    value: r.id,
-    label: r.isActive === false ? `${label(r)} (inactive)` : label(r),
-  });
+  const marked = (r: Row) => rowOption(r, label(r));
   return {
     dependsOn,
     all: async () => (await listAll(list, fixed)).map(marked),
@@ -165,7 +168,7 @@ export function refFrom<P>(
         ...fixed,
       };
       const res = await list(params as P);
-      return ((res.data as Page).items ?? []).map((r): Option => ({ value: r.id, label: label(r) }));
+      return ((res.data as Page).items ?? []).map(marked);
     },
   };
 }
@@ -173,6 +176,19 @@ export function refFrom<P>(
 const codeAndName = (r: Row) => `${String(r.code)} — ${String(r.name)}`;
 const cityOf = (field: string) =>
   refFrom(api.listCities, api.getCity, { dependsOn: { field, param: 'stateId' } });
+
+/**
+ * Any city. No `all`: the client's list has about 5,000, so cells and filters name only the ones
+ * they show (D103).
+ */
+const longCityList = (filter: ListParams = {}): RefSource => ({
+  ...refFrom(api.listCities, api.getCity, { filter }),
+  all: undefined,
+  getMany: async (ids) => {
+    const { items } = (await api.listCities({ ids: ids.join(','), pageSize: 100 })).data as api.CityPage;
+    return items.map((r) => rowOption(r as unknown as Row));
+  },
+});
 
 /** Sales modules by code: a sales channel stores the codes (D102). */
 const activeModules = { isActive: true, isSalesModule: true };
@@ -201,8 +217,10 @@ export const refs = {
   salesModule,
   businessHours: refFrom(api.listCinemaBusinessHoursList, api.getCinemaBusinessHours),
   state: refFrom(api.listStates, api.getState),
-  /** any city; `city` / `regCity` / `commCity` follow the state chosen on the same form */
-  anyCity: refFrom(api.listCities, api.getCity),
+  anyCity: longCityList(),
+  /** the inactive ones too: records of a closed city can still be looked for */
+  everyCity: longCityList({ isActive: undefined }),
+  /** `city` / `regCity` / `commCity` follow the state chosen on the same form */
   city: cityOf('stateId'),
   regCity: cityOf('regStateId'),
   commCity: cityOf('commStateId'),
@@ -299,7 +317,7 @@ export const SIMPLE_MASTERS: MasterResource[] = [
     }),
     [cityField, { name: 'pincode', label: 'Pincode', kind: 'text' }],
     [{ key: 'pincode', title: 'Pincode' }],
-    [cityField],
+    [{ ...cityField, ref: refs.everyCity }],
   ),
   simple(
     'territories',
@@ -408,12 +426,21 @@ export const SIMPLE_MASTERS: MasterResource[] = [
 
 // ---- company & brand --------------------------------------------------------------------------
 
+/** The PIN box and the state and city it fills (D103). */
+const place = (state: FieldDef, city: FieldDef, pincode: string): FieldDef[] => [
+  { name: pincode, label: 'Pincode', kind: 'pincode', span: 8, fills: { state, city: city.name } },
+  state,
+  city,
+];
+
 const address = (prefix: 'reg' | 'comm', cityRef: RefSource): FieldDef[] => [
   { name: `${prefix}AddressLine1`, label: 'Address line 1', kind: 'text', span: 24 },
   { name: `${prefix}AddressLine2`, label: 'Address line 2', kind: 'text', span: 24 },
-  { name: `${prefix}StateId`, label: 'State', kind: 'ref', ref: refs.state, span: 8 },
-  { name: `${prefix}CityId`, label: 'City', kind: 'ref', ref: cityRef, span: 8 },
-  { name: `${prefix}Pincode`, label: 'Pincode', kind: 'text', span: 8 },
+  ...place(
+    { name: `${prefix}StateId`, label: 'State', kind: 'ref', ref: refs.state, span: 8 },
+    { name: `${prefix}CityId`, label: 'City', kind: 'ref', ref: cityRef, span: 8 },
+    `${prefix}Pincode`,
+  ),
 ];
 
 export const COMPANY_GROUPS: FieldGroup[] = [
@@ -560,17 +587,19 @@ export const CINEMA_GROUPS: FieldGroup[] = [
   {
     title: 'Location',
     fields: [
-      {
-        name: 'stateId',
-        label: 'State',
-        kind: 'ref',
-        ref: refs.state,
-        required: true,
-        span: 8,
-        tenantWideOnly: true,
-      },
-      { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
-      { name: 'pincode', label: 'Pincode', kind: 'text', span: 8 },
+      ...place(
+        {
+          name: 'stateId',
+          label: 'State',
+          kind: 'ref',
+          ref: refs.state,
+          required: true,
+          span: 8,
+          tenantWideOnly: true,
+        },
+        { name: 'cityId', label: 'City', kind: 'ref', ref: refs.city, required: true, span: 8 },
+        'pincode',
+      ),
       { name: 'addressLine1', label: 'Address line 1', kind: 'text', required: true, span: 24 },
       { name: 'addressLine2', label: 'Address line 2', kind: 'text', span: 24 },
       { name: 'landmark', label: 'Landmark', kind: 'text' },

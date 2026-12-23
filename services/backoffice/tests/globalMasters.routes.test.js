@@ -102,6 +102,16 @@ describe('tenant reads (/api/admin/global-masters)', () => {
     },
   );
 
+  test('cities by ids: names for the rows of another list (D103)', async () => {
+    const list = (q) => as(ADMIN_A, request(app).get(`/api/admin/global-masters/cities?${q}`));
+    const res = await list('ids=3,1,3,99&pageSize=100');
+    expect(res.status).toBe(200);
+    expect(res.body.items.map((c) => c.id).sort()).toEqual([1, 3]);
+    const tooMany = Array.from({ length: 101 }, (_, i) => i + 1).join(',');
+    for (const bad of ['', '0', '1,', 'x', '1;2', '3000000000', tooMany])
+      expect((await list(`ids=${bad}`)).status).toBe(400);
+  });
+
   test('cities filter by stateId; paginated; get by id; unknown id → 404', async () => {
     const res = await as(ADMIN_A, request(app).get('/api/admin/global-masters/cities?stateId=1&pageSize=1'));
     expect(res.body).toMatchObject({ total: 2, pageSize: 1 });
