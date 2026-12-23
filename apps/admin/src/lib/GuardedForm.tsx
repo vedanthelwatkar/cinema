@@ -8,6 +8,14 @@ import type { Unsaved } from './unsaved';
 
 const UploadTracker = createContext<(upload: Promise<unknown>) => void>(() => {});
 
+const MarkUnsaved = createContext<() => void>(() => {});
+
+/**
+ * For a control that changes other fields itself: antd reports only what the user typed, so the form
+ * would not know about those changes.
+ */
+export const useMarkUnsaved = () => useContext(MarkUnsaved);
+
 /** Upload controls report each upload, so the form around them locks until it is done. */
 export const useUploadTracker = () => useContext(UploadTracker);
 
@@ -40,17 +48,19 @@ export function GuardedForm<V extends object>({
   );
   return (
     <UploadTracker.Provider value={track}>
-      <Form<V>
-        layout="vertical"
-        {...rest}
-        disabled={disabled || uploads > 0}
-        onValuesChange={(changed, all) => {
-          unsaved.mark();
-          onValuesChange?.(changed, all);
-        }}
-      >
-        {children}
-      </Form>
+      <MarkUnsaved.Provider value={unsaved.mark}>
+        <Form<V>
+          layout="vertical"
+          {...rest}
+          disabled={disabled || uploads > 0}
+          onValuesChange={(changed, all) => {
+            unsaved.mark();
+            onValuesChange?.(changed, all);
+          }}
+        >
+          {children}
+        </Form>
+      </MarkUnsaved.Provider>
     </UploadTracker.Provider>
   );
 }

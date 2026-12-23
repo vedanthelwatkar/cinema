@@ -6772,6 +6772,8 @@ export type ListCitiesParams = {
   /** @maxLength 100 */
   q?: string;
   isActive?: boolean;
+  /** @pattern ^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,99}$ */
+  ids?: string;
   /**
    * @minimum 1
    * @maximum 2147483647
@@ -8100,6 +8102,8 @@ export type PlatformListCitiesParams = {
   /** @maxLength 100 */
   q?: string;
   isActive?: boolean;
+  /** @pattern ^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,99}$ */
+  ids?: string;
   /**
    * @minimum 1
    * @maximum 2147483647

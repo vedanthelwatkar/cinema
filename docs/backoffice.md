@@ -99,6 +99,8 @@ returned; an unknown or unreviewed PIN is an empty page, not a 404, and a PIN th
 for filling forms: saving an address does not check the PIN against it. Today about 11,900 PINs have a reviewed area
 and only 3,100 of them a city, and some large cities are still missing (Q48).
 
+The shared cities list also takes `?ids=3,8` (up to 100): the names for one page of another list, in one request.
+
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:

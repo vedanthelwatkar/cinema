@@ -133,6 +133,12 @@ export async function listAll<P>(list: Lister<P>, params: ListParams = {}): Prom
   return rows;
 }
 
+/** A row as an option; an inactive one says so. */
+const rowOption = (r: Row, label = String(r.name)): Option => ({
+  value: r.id,
+  label: r.isActive === false ? `${label} (inactive)` : label,
+});
+
 /**
  * Options from a pair of generated calls: `list` gives active rows, searched by q; `get` names a
  * chosen row the list didn't return (inactive, or past the first page).
@@ -148,10 +154,7 @@ export function refFrom<P>(
   } = {},
 ): RefSource {
   const { label = (r: Row) => String(r.name), dependsOn, filter: fixed } = opts;
-  const marked = (r: Row): Option => ({
-    value: r.id,
-    label: r.isActive === false ? `${label(r)} (inactive)` : label(r),
-  });
+  const marked = (r: Row) => rowOption(r, label(r));
   return {
     dependsOn,
     all: async () => (await listAll(list, fixed)).map(marked),
@@ -165,7 +168,7 @@ export function refFrom<P>(
         ...fixed,
       };
       const res = await list(params as P);
-      return ((res.data as Page).items ?? []).map((r): Option => ({ value: r.id, label: label(r) }));
+      return ((res.data as Page).items ?? []).map(marked);
     },
   };
 }
@@ -173,6 +176,19 @@ export function refFrom<P>(
 const codeAndName = (r: Row) => `${String(r.code)} — ${String(r.name)}`;
 const cityOf = (field: string) =>
   refFrom(api.listCities, api.getCity, { dependsOn: { field, param: 'stateId' } });
+
+/**
+ * Any city. No `all`: the client's list has about 5,000, so cells and filters name only the ones
+ * they show (D103).
+ */
+const longCityList = (filter: ListParams = {}): RefSource => ({
+  ...refFrom(api.listCities, api.getCity, { filter }),
+  all: undefined,
+  getMany: async (ids) => {
+    const { items } = (await api.listCities({ ids: ids.join(','), pageSize: 100 })).data as api.CityPage;
+    return items.map((r) => rowOption(r as unknown as Row));
+  },
+});
 
 /** Sales modules by code: a sales channel stores the codes (D102). */
 const activeModules = { isActive: true, isSalesModule: true };
@@ -201,11 +217,9 @@ export const refs = {
   salesModule,
   businessHours: refFrom(api.listCinemaBusinessHoursList, api.getCinemaBusinessHours),
   state: refFrom(api.listStates, api.getState),
-  /**
-   * Any city. No `all`: the client's list has about 5,000, so cells and filters name only the ones
-   * they show (D103).
-   */
-  anyCity: { ...refFrom(api.listCities, api.getCity), all: undefined },
+  anyCity: longCityList(),
+  /** the inactive ones too: records of a closed city can still be looked for */
+  everyCity: longCityList({ isActive: undefined }),
   /** `city` / `regCity` / `commCity` follow the state chosen on the same form */
   city: cityOf('stateId'),
   regCity: cityOf('regStateId'),
@@ -303,7 +317,7 @@ export const SIMPLE_MASTERS: MasterResource[] = [
     }),
     [cityField, { name: 'pincode', label: 'Pincode', kind: 'text' }],
     [{ key: 'pincode', title: 'Pincode' }],
-    [cityField],
+    [{ ...cityField, ref: refs.everyCity }],
   ),
   simple(
     'territories',

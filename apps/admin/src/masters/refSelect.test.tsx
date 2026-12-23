@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import type { FormInstance } from 'antd';
 import { FieldItem, RefMultiSelect, RefSearchSelect } from './fields';
 import type { FieldDef, RefSource } from './fields';
-import { useRowLabels } from './refLabels';
+import { usePageLabels } from './refLabels';
 
 const withQuery = (ui: ReactNode) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -159,25 +159,46 @@ describe('a chosen value the list does not have (inactive, or past the first pag
 });
 
 describe('a list too long to load whole (cities, D103)', () => {
-  test('cells read only the rows they show, each once; a refused one is a dash', async () => {
-    const get = vi.fn((id: string | number) =>
-      id === 9 ? Promise.reject(new Error('forbidden')) : Promise.resolve({ value: id, label: `City ${id}` }),
+  const Cells = ({ source, ids }: { source: RefSource; ids: (number | null)[] }) => {
+    const label = usePageLabels(
+      [{ key: 'cityId', ref: source }, { key: 'name' }],
+      ids.map((cityId) => ({ cityId })),
     );
-    const source: RefSource = { load: vi.fn(async () => []), get };
-    const Cell = ({ id }: { id: number }) => <p>{useRowLabels(source, [id]).join()}</p>;
-    render(
-      withQuery(
-        <>
-          <Cell id={4999} />
-          <Cell id={4999} />
-          <Cell id={9} />
-        </>,
-      ),
+    return ids.map((id, i) => <p key={i}>{`[${label(source, id)}]`}</p>);
+  };
+
+  test('the cells of a page are named with one request for the ids shown', async () => {
+    const getMany = vi.fn(async (ids: number[]) =>
+      ids.filter((id) => id !== 9).map((id) => ({ value: id, label: `City ${id}` })),
     );
-    expect(await screen.findAllByText('City 4999')).toHaveLength(2);
-    expect(await screen.findByText('—')).toBeInTheDocument();
-    expect(get).toHaveBeenCalledTimes(2);
+    const source: RefSource = { load: vi.fn(async () => []), getMany };
+    render(withQuery(<Cells source={source} ids={[4999, 7, 4999, 9, null]} />));
+    expect(await screen.findAllByText('[City 4999]')).toHaveLength(2);
+    expect(screen.getByText('[City 7]')).toBeInTheDocument();
+    expect(screen.getByText('[#9]')).toBeInTheDocument();
+    expect(screen.getByText('[]')).toBeInTheDocument();
+    expect(getMany.mock.calls).toEqual([[[7, 9, 4999]]]);
     expect(source.load).not.toHaveBeenCalled();
+  });
+
+  test('a refused request is a dash; a page with no ids asks nothing', async () => {
+    const getMany = vi.fn(() => Promise.reject(new Error('forbidden')));
+    const source: RefSource = { load: async () => [], getMany };
+    render(withQuery(<Cells source={source} ids={[5]} />));
+    expect(await screen.findByText('[—]')).toBeInTheDocument();
+    render(withQuery(<Cells source={source} ids={[null]} />));
+    await settle(50);
+    expect(getMany).toHaveBeenCalledTimes(1);
+  });
+
+  test('after a searched pick, a value set later shows its name', async () => {
+    const load = async (q: string) => (q ? [{ value: 7, label: 'Pune' }] : [{ value: 1, label: 'Agra' }]);
+    const get = async (id: string | number) => ({ value: id, label: 'Kochi' });
+    const form = renderFields([{ name: 'cityId', label: 'City', kind: 'ref', ref: { load, get } }]);
+    await userEvent.type(screen.getByLabelText('City'), 'pun');
+    await userEvent.click(await screen.findByTitle('Pune'));
+    act(() => form().setFieldsValue({ cityId: 4999 }));
+    await waitFor(() => expect(document.querySelector('.ant-select-content')).toHaveTextContent('Kochi'));
   });
 
   test('a filter searches the server and names a chosen value past the first page', async () => {

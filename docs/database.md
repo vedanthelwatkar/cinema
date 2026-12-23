@@ -114,6 +114,9 @@ Known exceptions to the conventions, kept on purpose (renaming would rebuild key
   (`UQ_SalesChannel_Username_Set`, `UQ_SalesChannel_LicenseKeyHash_Set`, D102).
 - Server-generated file paths are `VARCHAR` (ASCII by construction), except
   `MovieMedia.FilePath`, which is `NVARCHAR` (it is in a unique key; values are ASCII).
+- CHECKs with no list in `constants.js`: the source and status columns of the client's address tables
+  (`CityDistrictMapping`, `PostalCode`, `PostalArea`, `PostalAreaMapping`, `Village`,
+  `VillagePostalCodeMapping`, D103). Only the load script writes them, with the client's values.
 - Open sets with no CHECK, validated in code: `EmailOutbox.TemplateKey` (templates are code)
   and `TenantSetting.[Key]` (settings arrive feature by feature). Soft delete only where
 listed (`IsActive BIT`); otherwise rows are never deleted when referenced.
@@ -388,7 +391,8 @@ CI and `npm run pipe` also restore `db/backup/schema.sql` into an empty scratch 
 
 `packages/db/scripts/load-client-masters.sql` copies the full city list, districts, PIN codes, areas and villages (about
 1.6 million rows, 1–2 minutes) from the client's database. The DBA runs it once per environment, after `db:migrate` and
-`db:seed`, with a Windows login, both databases on the same instance:
+`db:seed`, with a Windows login that is `db_owner` of ours (or `db_datareader`, `db_datawriter` and `db_ddladmin`) and
+`db_datareader` of theirs, both databases on the same instance:
 
 ```
 sqlcmd -S <server> -E -b -d cbp -v Source="CinemaERP" -i packages/db/scripts/load-client-masters.sql
@@ -396,8 +400,9 @@ sqlcmd -S <server> -E -b -d cbp -v Source="CinemaERP" -i packages/db/scripts/loa
 
 It only reads the source and only adds rows here, keeping the client's ids. Run again, it adds what is missing; it does
 not update rows we already have, so a later review of a PIN on their side needs a new step (Q48). It stops before writing
-anything when our states or countries have other ids (a database seeded before D100: rebuild it) or when we hold a
-different row under one of their ids. The application works without this data: the PIN lookup then finds nothing and
+anything when our states or countries have other ids (a database seeded before D100: rebuild it) when we hold a
+different row under one of their ids, or when a city added here has the LGD code or city code of one of theirs (clear it on
+ours and run again); a city that only shares a name is printed as a warning. A stopped run is finished from the same backup. The application works without this data: the PIN lookup then finds nothing and
 addresses are filled by hand. The integration tests run the same script over a small made-up source
 (`scripts/integration/clientMasters.js`); no client rows are in git beyond the seeded sample.
 

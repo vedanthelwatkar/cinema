@@ -151,6 +151,7 @@ function createMasterService(config) {
     return read(ctx, async () => {
       const where = {};
       if (query.isActive !== undefined) where.IsActive = query.isActive;
+      if (query.ids) where.Id = { [Op.in]: query.ids };
       for (const [k, fld] of config.filters) if (query[k] !== undefined) where[fld.column] = query[k];
       const searched = config.searchColumns.filter((c) => !config.canSearch || config.canSearch(ctx, c));
       if (query.q && searched.length) {

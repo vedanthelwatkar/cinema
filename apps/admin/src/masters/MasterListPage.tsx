@@ -25,7 +25,7 @@ import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import { FieldsGrid, RefSearchSelect, newRecordValues, toBody, toFormValues } from './fields';
 import type { FieldDef, RefSource } from './fields';
-import { useAllOptions, useRefLabel, useRowLabels } from './refLabels';
+import { useAllOptions, usePageLabels, useRefLabel } from './refLabels';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import { SearchBox } from './SearchBox';
@@ -50,12 +50,6 @@ export function listParams(sp: URLSearchParams, filters: FieldDef[]): Record<str
     else if (positiveInt(v) !== null) p[f.name] = positiveInt(v);
   }
   return p;
-}
-
-/** A source too long to load whole (no `all`): only the values shown are read. */
-function LongRefCell({ source, value }: { source: RefSource; value: unknown }) {
-  const ids = ([] as unknown[]).concat(value ?? []) as (string | number)[];
-  return <>{useRowLabels(source, ids).join(', ')}</>;
 }
 
 function RefCell({ source, value }: { source: RefSource; value: unknown }) {
@@ -108,6 +102,8 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     queryKey,
     queryFn: () => resource.api.list(params),
   });
+
+  const pageLabel = usePageLabels(resource.columns, list.data?.items ?? []);
 
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   // The open form saves with the create right for a new record, the edit right for an existing one.
@@ -192,8 +188,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       dataIndex: c.key,
       title: c.title,
       render: (v: unknown) => {
-        if (c.ref)
-          return c.ref.all ? <RefCell source={c.ref} value={v} /> : <LongRefCell source={c.ref} value={v} />;
+        if (c.ref) return c.ref.getMany ? pageLabel(c.ref, v) : <RefCell source={c.ref} value={v} />;
         if (c.color && typeof v === 'string') return <Tag color={v}>{v}</Tag>;
         if (c.bool) return v ? <Tag>Yes</Tag> : null;
         return v == null ? '' : String(v);

@@ -36,6 +36,8 @@ export interface RefSource {
   dependsOn?: { field: string; param: string };
   /** every row, inactive ones marked (labels for list cells and filters; A7.5) */
   all?: () => Promise<Option[]>;
+  /** the named rows (at most 100) in one request, for the cells of a list too long for `all` */
+  getMany?: (values: number[]) => Promise<Option[]>;
   /** one row, for a chosen value the loaded options don't have */
   get?: (value: string | number) => Promise<Option>;
 }
@@ -234,6 +236,8 @@ function RefSelect({
       options={[...options, ...chosen]}
       value={value ?? undefined}
       onChange={(v) => {
+        // The search is over: a value set later must find its name again.
+        setQ('');
         markUserPick(form, field.name);
         onChange?.((v as number | undefined) ?? null);
       }}
@@ -327,7 +331,10 @@ export function RefSearchSelect({
       loading={loading}
       options={[...options, ...chosen]}
       value={value ?? undefined}
-      onChange={(v) => onChange((v as number | undefined) ?? null)}
+      onChange={(v) => {
+        setQ('');
+        onChange((v as number | undefined) ?? null);
+      }}
       status={failed ? 'error' : undefined}
     />
   );

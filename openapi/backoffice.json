@@ -12673,6 +12673,14 @@
           },
           {
             "in": "query",
+            "name": "ids",
+            "schema": {
+              "pattern": "^[1-9]\\d{0,9}(,[1-9]\\d{0,9}){0,99}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "stateId",
             "schema": {
               "maximum": 2147483647,
@@ -22911,6 +22919,14 @@
             "name": "isActive",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "pattern": "^[1-9]\\d{0,9}(,[1-9]\\d{0,9}){0,99}$",
+              "type": "string"
             }
           },
           {

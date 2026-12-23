@@ -33,15 +33,38 @@ export function useRefLabel(source: RefSource): (value: unknown) => string {
   return (value) => (value == null ? '' : isError ? '—' : (labelMap(data).get(value) ?? `#${String(value)}`));
 }
 
-/** The same for a list too long to load (a source with no `all`): one request per value shown, cached. */
-export function useRowLabels(source: RefSource, values: (string | number)[]): string[] {
+/**
+ * The same for the columns of a list page whose source is too long to load (no `all`): one request
+ * per source for the ids on the page, not one per cell. A page has at most 100 rows.
+ */
+export function usePageLabels(
+  columns: { key: string; ref?: RefSource }[],
+  rows: Record<string, unknown>[],
+): (source: RefSource, value: unknown) => string {
+  const sources = [...new Set(columns.flatMap((c) => (c.ref?.getMany ? [c.ref] : [])))];
+  const idsOf = (source: RefSource) => [
+    ...new Set(
+      columns
+        .filter((c) => c.ref === source)
+        .flatMap((c) => rows.map((r) => r[c.key]))
+        .filter((v): v is number => typeof v === 'number'),
+    ),
+  ];
   const found = useQueries({
-    queries: values.map((v) => ({
-      queryKey: ['ref-label', objectKey(source), v],
-      queryFn: () => source.get!(v),
-      staleTime: 60_000,
-      retry: false,
-    })),
+    queries: sources.map((source) => {
+      const ids = idsOf(source).sort((a, b) => a - b);
+      return {
+        queryKey: ['ref-page-labels', objectKey(source), ids],
+        queryFn: () => source.getMany!(ids),
+        enabled: ids.length > 0,
+        staleTime: 60_000,
+      };
+    }),
   });
-  return found.map((r) => (r.isError ? '—' : (r.data?.label ?? '…')));
+  return (source, value) => {
+    if (value == null) return '';
+    const r = found[sources.indexOf(source)];
+    if (r?.isError) return '—';
+    return r?.data ? (labelMap(r.data).get(value) ?? `#${String(value)}`) : '…';
+  };
 }

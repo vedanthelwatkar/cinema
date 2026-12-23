@@ -2,17 +2,20 @@
   Loads the client's address data (D103) from their database into ours: the full city list, districts,
   PIN codes, postal areas, villages and the mappings between them (about 1.6 million rows).
 
-  Run once per environment by the DBA, after db:migrate and db:seed, with a Windows login that may
-  read the client's database and write to ours. Both databases must be on the same SQL Server
+  Run once per environment by the DBA, after db:migrate and db:seed, with a Windows login that is
+  db_owner of our database (or db_datareader, db_datawriter and db_ddladmin: IDENTITY_INSERT needs
+  ALTER on the tables) and db_datareader of the client's. Both databases must be on the same SQL Server
   instance (restore the client's backup beside ours first).
 
     sqlcmd -S <server> -E -b -d <our database> -v Source="CinemaERP" -i load-client-masters.sql
 
   - Reads the source only; never changes it. Nothing in our database is replaced or deleted.
   - Keeps the client's ids. Rows whose id we already have are skipped, so a run that stopped
-    half-way is finished by running it again. A skipped row is not updated.
+    half-way is finished by running it again. Finish it from the same backup: a newer one may have
+    changed rows that are already here. A skipped row is not updated.
   - Refuses, before writing anything, when our countries or states have other ids than the client's
-    (a database seeded before D100), or when we hold a different row under one of the client's ids.
+    (a database seeded before D100), when we hold a different row under one of the client's ids, or when
+    a city added here has the LGD code or city code of one of theirs.
   - Their times are India time; ours are UTC. Their user ids mean nothing here: CreatedBy is 0.
   - The large tables go in batches of 50,000 ids, each its own transaction, to keep the log small.
 */
@@ -33,11 +36,39 @@ IF EXISTS (SELECT 1 FROM [$(Source)].Master.PostalCode p
   THROW 50011, N'Master.Country has other ids than the source: this database was seeded before D100. Nothing was loaded.', 1;
 IF EXISTS (SELECT 1 FROM [$(Source)].Master.State s
             WHERE NOT EXISTS (SELECT 1 FROM Master.State t WHERE t.StateId = s.StateId AND t.CountryId = s.CountryId
-                                 AND t.StateCode = s.StateCode COLLATE DATABASE_DEFAULT))
+                                 -- by the government's code; by ours only where one side has none
+                                 AND (t.LGDStateCode = s.LGDStateCode
+                                      OR ((t.LGDStateCode IS NULL OR s.LGDStateCode IS NULL)
+                                          AND t.StateCode = s.StateCode COLLATE DATABASE_DEFAULT))))
   THROW 50012, N'Master.State has other ids than the source: this database was seeded before D100. Nothing was loaded.', 1;
 IF EXISTS (SELECT 1 FROM [$(Source)].Master.City s JOIN Master.City t ON t.CityId = s.CityId
             WHERE EXISTS (SELECT s.StateId, s.LGDLocalBodyCode EXCEPT SELECT t.StateId, t.LGDLocalBodyCode))
   THROW 50013, N'Master.City holds different rows under the client''s ids. Nothing was loaded.', 1;
+-- A city added here that is really one of theirs: the insert would fail on a unique index.
+DECLARE @clash NVARCHAR(400) = (
+  SELECT TOP (1) CONCAT(N'City ', c.OurId, N' here has the LGD code or city code of city ', c.TheirId,
+                        N' in the source. Clear that code on our city, then run this again. Nothing was loaded.')
+    FROM (SELECT t.CityId AS OurId, s.CityId AS TheirId
+            FROM [$(Source)].Master.City s
+            JOIN Master.City t ON t.LGDLocalBodyCode = s.LGDLocalBodyCode AND t.CityId <> s.CityId
+          UNION ALL
+          SELECT t.CityId, s.CityId
+            FROM [$(Source)].Master.City s
+            JOIN Master.City t ON t.StateId = s.StateId AND t.CityCode = s.CityCode COLLATE DATABASE_DEFAULT
+                              AND t.CityId <> s.CityId) c
+   WHERE NOT EXISTS (SELECT 1 FROM Master.City have WHERE have.CityId = c.TheirId)
+   ORDER BY c.OurId);
+IF @clash IS NOT NULL
+  THROW 50014, @clash, 1;
+-- Only a warning: the client's own list repeats some names within a state.
+DECLARE @twins NVARCHAR(MAX) = (
+  SELECT STRING_AGG(CAST(CONCAT(t.CityId, N' ', t.CityName) AS NVARCHAR(MAX)), N', ')
+    FROM Master.City t
+   WHERE NOT EXISTS (SELECT 1 FROM [$(Source)].Master.City o WHERE o.CityId = t.CityId)
+     AND EXISTS (SELECT 1 FROM [$(Source)].Master.City s
+                  WHERE s.StateId = t.StateId AND s.CityName = t.CityName COLLATE DATABASE_DEFAULT));
+IF @twins IS NOT NULL
+  PRINT CONCAT(N'Warning: these cities added here share a name and state with one of the client''s: ', @twins);
 IF EXISTS (SELECT 1 FROM [$(Source)].Master.District s JOIN Master.District t ON t.DistrictId = s.DistrictId
             WHERE EXISTS (SELECT s.StateId, s.DistrictName COLLATE DATABASE_DEFAULT EXCEPT SELECT t.StateId, t.DistrictName))
   THROW 50013, N'Master.District holds different rows under the client''s ids. Nothing was loaded.', 1;

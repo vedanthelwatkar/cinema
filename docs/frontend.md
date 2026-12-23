@@ -205,9 +205,10 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 
 PIN box (`src/masters/PincodeInput.tsx`, D103) on the company's two addresses and the cinema's location: a typed PIN is
 looked up and fills the state and, where known, the city; with several places the user picks one. The district is shown,
-not saved. The user can correct both fields, and opening a saved record never looks its PIN up. Staff who may not change
+not saved. The user can correct both fields, and opening a saved record never looks its PIN up. Changing the PIN takes the
+last fill back unless the user has changed it since, and a late answer never replaces what the user picked meanwhile. Staff who may not change
 a cinema's state only get a city of that state. The full city list has about 5,000 rows, so list cells and filters read
-only the cities they show (`useRowLabels`, `RefSearchSelect`); other lists still load whole (`listAll`, at most 1,000).
+only the cities they show (`usePageLabels`: one request per page with `?ids=`; `RefSearchSelect`); other lists still load whole (`listAll`, at most 1,000).
 
 Forms: Ant Design Form with rules mirroring the API's Joi schema (for UX only);
 server 400 `details` mapped back onto fields. Optimistic concurrency: send
