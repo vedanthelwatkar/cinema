@@ -130,6 +130,22 @@ test('D87: staff limited to some cinemas read tax policies but change none (they
 });
 
 describe('tax policies', () => {
+  test('a publish that loses a deadlock (1205) is retried, not answered with 503', async () => {
+    const d = await create(ADMIN_A, india({ slabs: [SPEC_SLABS[0], GAP_SLAB, SPEC_SLABS[1]] }));
+    expect(d.status).toBe(201);
+    const claim = jest
+      .spyOn(M.TaxPolicy, 'update')
+      .mockRejectedValueOnce(Object.assign(new Error('deadlocked'), { number: 1205 }));
+    try {
+      const pub = await publish(ADMIN_A, d.body);
+      expect(pub.status).toBe(200);
+      expect(pub.body.status).toBe('PUBLISHED');
+      expect(claim).toHaveBeenCalledTimes(2);
+    } finally {
+      claim.mockRestore();
+    }
+  });
+
   test('the spec GST table (₹105.01–₹117.99 undecided) is a valid draft but cannot be published (Q3)', async () => {
     const d = await create(ADMIN_A, india());
     expect(d.status).toBe(201);

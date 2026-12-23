@@ -16,6 +16,7 @@ const {
   cinemaScope,
   inCinemaScope,
   UniqueConstraintError,
+  withDeadlockRetry,
 } = require('@cbp/db');
 const {
   invalid,
@@ -544,95 +545,101 @@ function createTaxService() {
     });
   }
 
+  // A scope's first version has no predecessor to queue on, so two publishes of its draft can
+  // deadlock. The victim is rolled back whole and retried: it then sees the published row (409).
   function publishPolicy(ctx, id, { rowVersion }) {
-    return withTransaction(ctx, async () => {
-      assertTenantWide(ctx);
-      const row = await findPolicy(ctx, id);
-      const kids = (await loadChildren(ctx, [id])).get(id);
-      if (row.Status !== TAX_POLICY_STATUS.DRAFT)
-        throw new ConflictError(CODES.CONFLICT, 'This policy is already published.', { reason: 'PUBLISHED' });
-      const problems = publishProblems(row, kids);
-      if (problems.slabs.length || problems.lbet.length)
-        throw new ConflictError(
-          CODES.CONFLICT,
-          'Fix the listed problems before publishing (e.g. a GST range with no rate).',
-          { reason: 'PUBLISH_BLOCKED', problems },
-        );
-      if (row.Scope === TAX_SCOPES.STATE) {
-        // The state must still be active (a global ref: tenants can't retire it, so no lock, D40).
-        const st = await m().State.findOne({
-          where: { Id: row.StateId, IsActive: true },
-          attributes: ['Id'],
-        });
-        if (!st)
-          throw new ConflictError(CODES.CONFLICT, 'The state is inactive.', {
+    return withDeadlockRetry(() =>
+      withTransaction(ctx, async () => {
+        assertTenantWide(ctx);
+        const row = await findPolicy(ctx, id);
+        const kids = (await loadChildren(ctx, [id])).get(id);
+        if (row.Status !== TAX_POLICY_STATUS.DRAFT)
+          throw new ConflictError(CODES.CONFLICT, 'This policy is already published.', {
+            reason: 'PUBLISHED',
+          });
+        const problems = publishProblems(row, kids);
+        if (problems.slabs.length || problems.lbet.length)
+          throw new ConflictError(
+            CODES.CONFLICT,
+            'Fix the listed problems before publishing (e.g. a GST range with no rate).',
+            { reason: 'PUBLISH_BLOCKED', problems },
+          );
+        if (row.Scope === TAX_SCOPES.STATE) {
+          // The state must still be active (a global ref: tenants can't retire it, so no lock, D40).
+          const st = await m().State.findOne({
+            where: { Id: row.StateId, IsActive: true },
+            attributes: ['Id'],
+          });
+          if (!st)
+            throw new ConflictError(CODES.CONFLICT, 'The state is inactive.', {
+              reason: 'REF_INACTIVE',
+              field: 'stateId',
+            });
+        }
+        // A copy (or a draft saved before a language was retired) may still name one.
+        if ((await inactiveLanguages(kids.components)).length)
+          throw new ConflictError(CODES.CONFLICT, 'A component uses a language that is inactive.', {
             reason: 'REF_INACTIVE',
-            field: 'stateId',
+            field: 'components',
           });
-      }
-      // A copy (or a draft saved before a language was retired) may still name one.
-      if ((await inactiveLanguages(kids.components)).length)
-        throw new ConflictError(CODES.CONFLICT, 'A component uses a language that is inactive.', {
-          reason: 'REF_INACTIVE',
-          field: 'components',
+        // The previous version is locked (UPDLOCK, held to commit) and closed BEFORE the draft is
+        // claimed: the database allows one open-ended published version per scope (A36), so the
+        // draft can only become published once its predecessor has an end. Two publishes of one
+        // scope queue on that lock; the second then fails the draft's compare-and-set (stale), and
+        // everything it did rolls back with it.
+        const now = new Date();
+        const from = new Date(row.EffectiveFromUtc);
+        const prev = await m().TaxPolicy.findOne({
+          where: withTenant(ctx, {
+            Scope: row.Scope,
+            StateId: row.StateId,
+            Status: TAX_POLICY_STATUS.PUBLISHED,
+            Id: { [Op.ne]: id },
+          }),
+          attributes: ['Id', 'Version', 'DateBasis', 'EffectiveFromUtc', 'EffectiveToUtc'],
+          order: [['EffectiveFromUtc', 'DESC']],
+          ...LOCK.UPDATE,
         });
-      // The previous version is locked (UPDLOCK, held to commit) and closed BEFORE the draft is
-      // claimed: the database allows one open-ended published version per scope (A36), so the
-      // draft can only become published once its predecessor has an end. Two publishes of one
-      // scope queue on that lock; the second then fails the draft's compare-and-set (stale), and
-      // everything it did rolls back with it.
-      const now = new Date();
-      const from = new Date(row.EffectiveFromUtc);
-      const prev = await m().TaxPolicy.findOne({
-        where: withTenant(ctx, {
-          Scope: row.Scope,
-          StateId: row.StateId,
+        if (prev) {
+          // Show-date → sale-date at the switch leaves advance sales matching neither version
+          // (nothing applies), so the tax date stays fixed per scope until Q5 is settled (D46).
+          if (prev.DateBasis !== row.DateBasis)
+            throw new ConflictError(
+              CODES.CONFLICT,
+              `Version ${prev.Version} uses a different tax date. Changing it between versions is not supported yet.`,
+              { reason: 'BASIS_CHANGE', policyId: prev.Id },
+            );
+          if (from <= new Date(prev.EffectiveFromUtc))
+            throw new ConflictError(
+              CODES.CONFLICT,
+              `Version ${prev.Version} already starts on or after this date. A new version must start later.`,
+              { reason: 'OVERLAP', policyId: prev.Id },
+            );
+          if (from.getTime() < now.getTime() - BACKDATE_GRACE_MS)
+            throw new ConflictError(CODES.CONFLICT, 'A new version cannot take effect in the past.', {
+              reason: 'BACKDATED',
+            });
+          if (prev.EffectiveToUtc === null || new Date(prev.EffectiveToUtc) > from)
+            await m().TaxPolicy.update(
+              { EffectiveToUtc: from, UpdatedBy: ctx.userId, UpdatedAtUtc: now },
+              { where: withTenant(ctx, { Id: prev.Id }) },
+            );
+        }
+        await casDraft(ctx, id, rowVersion, {
           Status: TAX_POLICY_STATUS.PUBLISHED,
-          Id: { [Op.ne]: id },
-        }),
-        attributes: ['Id', 'Version', 'DateBasis', 'EffectiveFromUtc', 'EffectiveToUtc'],
-        order: [['EffectiveFromUtc', 'DESC']],
-        ...LOCK.UPDATE,
-      });
-      if (prev) {
-        // Show-date → sale-date at the switch leaves advance sales matching neither version
-        // (nothing applies), so the tax date stays fixed per scope until Q5 is settled (D46).
-        if (prev.DateBasis !== row.DateBasis)
-          throw new ConflictError(
-            CODES.CONFLICT,
-            `Version ${prev.Version} uses a different tax date. Changing it between versions is not supported yet.`,
-            { reason: 'BASIS_CHANGE', policyId: prev.Id },
-          );
-        if (from <= new Date(prev.EffectiveFromUtc))
-          throw new ConflictError(
-            CODES.CONFLICT,
-            `Version ${prev.Version} already starts on or after this date. A new version must start later.`,
-            { reason: 'OVERLAP', policyId: prev.Id },
-          );
-        if (from.getTime() < now.getTime() - BACKDATE_GRACE_MS)
-          throw new ConflictError(CODES.CONFLICT, 'A new version cannot take effect in the past.', {
-            reason: 'BACKDATED',
-          });
-        if (prev.EffectiveToUtc === null || new Date(prev.EffectiveToUtc) > from)
-          await m().TaxPolicy.update(
-            { EffectiveToUtc: from, UpdatedBy: ctx.userId, UpdatedAtUtc: now },
-            { where: withTenant(ctx, { Id: prev.Id }) },
-          );
-      }
-      await casDraft(ctx, id, rowVersion, {
-        Status: TAX_POLICY_STATUS.PUBLISHED,
-        PublishedAtUtc: now,
-        PublishedBy: ctx.userId,
-      });
-      const out = await detail(ctx, await findPolicy(ctx, id));
-      await audit(ctx, {
-        action: 'TAX_POLICY_PUBLISHED',
-        entity: 'TaxPolicy',
-        entityId: id,
-        after: { ...out, closedPolicyId: prev ? prev.Id : null },
-      });
-      return out;
-    });
+          PublishedAtUtc: now,
+          PublishedBy: ctx.userId,
+        });
+        const out = await detail(ctx, await findPolicy(ctx, id));
+        await audit(ctx, {
+          action: 'TAX_POLICY_PUBLISHED',
+          entity: 'TaxPolicy',
+          entityId: id,
+          after: { ...out, closedPolicyId: prev ? prev.Id : null },
+        });
+        return out;
+      }),
+    );
   }
 
   // ---- show tax rules ---------------------------------------------------------------------------

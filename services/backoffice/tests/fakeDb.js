@@ -352,8 +352,11 @@ function createFakeDb(specs, opts = {}) {
       return als.run(undefined, () => inTxn({ tenantId: ctx.tenantId, system: false }, fn));
     },
     withSystemContext: async (reason, fn) => inTxn({ tenantId: null, system: true }, fn),
-    // Deadlocks don't happen in memory: the retry wrapper just runs the transaction once.
-    withDeadlockRetry: (fn) => fn(),
+    // The real retry helpers: deadlocks don't happen in memory, but a test can throw a 1205.
+    ...(() => {
+      const { withDeadlockRetry, isDeadlock } = require('../../../packages/db/src/retry');
+      return { withDeadlockRetry, isDeadlock };
+    })(),
     afterCommit: async (fn) => {
       if (depth > 0) hooks.push(fn);
       else
