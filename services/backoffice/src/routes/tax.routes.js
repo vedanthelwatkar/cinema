@@ -156,7 +156,7 @@ function table(s) {
           "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production)",
         response: 'TaxBreakup',
         unprocessable:
-          'UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, BAD_TAX_RESULT or a tax calculator code)',
+          'UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE, BAD_TAX_RESULT or a tax calculator code)',
         handler: (req) => s.breakup(req.ctx, req.body),
       },
     ],
@@ -235,6 +235,11 @@ const SCHEMAS = {
     sellingPricePaise: int,
     components: arr(obj({ code: str, amountPaise: int })),
     netTicketPaise: int,
+    // Already inside netTicketPaise: what the procedure's own rounding left over.
+    roundingPaise: int,
+    // null from the in-house engine, which knows no rebates.
+    rebatePaise: nint,
+    receivablePaise: nint,
   }),
   TaxSimulation: obj({
     sellingPricePaise: int,

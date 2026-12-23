@@ -151,8 +151,11 @@ describe('migrations: conventions', () => {
   });
 
   test('times are DATETIME2(3) only', () => {
+    // D104: the client's rate table keeps the two date columns their own procedure reads.
+    const client = /^ +Effective_Date(?:From|To) DATETIME NULL,$/gm;
     for (const f of files) {
-      const sql = fs.readFileSync(path.join(dir, f), 'utf8');
+      const text = fs.readFileSync(path.join(dir, f), 'utf8');
+      const sql = f.endsWith('-client-tax-procedure.js') ? text.replace(client, '') : text;
       expect(sql).not.toMatch(/\bDATETIME\b(?!2)|DATETIMEOFFSET|SMALLDATETIME/);
       for (const m of sql.matchAll(/DATETIME2(\(\d\))?/g)) expect(m[1]).toBe('(3)');
     }

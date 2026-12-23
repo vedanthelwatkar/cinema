@@ -277,6 +277,9 @@ There is no `PriceCard` table (D77).
   `202612091110-lbet-filmtype-width`), RateBp); unique (policy, film type)
 - `ShowTaxRule` (CinemaId (composite FK), Version, AmountPaise, EffectiveFromUtc, EffectiveToUtc,
   Remarks, RowVersion); unique (cinema, version) and (cinema, EffectiveFromUtc)
+- `State_Tax_Master` (D104; the client's name, columns and types, rupees and all; global, no RLS, no model): ticket tax
+  rates per GST state code and price band, read only by the client's procedure `dbo.Calculate_Movie_Tax`
+  (tax-engine.md → Client procedures)
 - `ShowTaxCharge` (ShowId UNIQUE, TicketsSold, AmountPaise, ShowTaxRuleId): Week 4, with Show
 - `MovieTaxExemption`: not built (D45h, Q7 asks which components "tax-free" waives)
 
@@ -408,6 +411,8 @@ addresses are filled by hand. The integration tests run the same script over a s
 
 ### Audit migrations that need a maintenance window
 
+- `202612291000-client-tax-procedure` (D104): no window needed. Afterwards the DBA loads the tax rates
+  (`packages/db/scripts/load-client-tax-rates.sql`), then `TAX_PROCEDURE` is set and backoffice restarted.
 - `202612271000-client-company-lists` (D102): stop the services, take a backup (`down()` refuses), re-run
   `create-logins.sql` (it adds the `System` schema), migrate, start the new version. `-` in cinema type and sales
   channel codes becomes `_`, and the box office channel's code `POS` becomes `BOXOFFICEPOS`. It stops without changing

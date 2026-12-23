@@ -13,8 +13,8 @@ queue with a daily review (D78); the sections below are in build order.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
 - **Next:** show creation & schedule (needs the go-ahead), then the booking engine once the pricing approach
-  (Q33) and the tax procedure contract (Q31) are agreed.
-- **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q31 tax procedure, Q32 rebate, Q33 pricing approach,
+  (Q33) and when the tax procedure is called (Q31) are agreed.
+- **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q31 when tax is calculated, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
   Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
   Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q42 online seat rule, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
 
@@ -69,7 +69,7 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Seat rules (D83): block online only / block POS only per cinema, screen, category or seat; house-seat release rules by minutes, day of week and date range; cinema setting to show broken seats to customers (broken seats are seat blocks with reason BROKEN and from/to dates); every change audited. Applying them to ShowSeat comes with show save
 - [x] Film: censor certificate upload (private document, D84)
 - [x] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
-- [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75)
+- [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75); the client's `Calculate_Movie_Tax` and its rate table connected (D104)
 - [x] Review fixes (D87): session grace and per-IP limits, layout take-back, block and seat rules, bulk release, admin app edit safety, restore check of the schema backup
 - [x] API docs published as a URL per service, with request/response examples and a draft partner guide (D85)
 

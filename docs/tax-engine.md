@@ -2,7 +2,7 @@
 
 > **Scope v2 (D75):** tax now comes from the client's tax stored procedure through a `TaxProvider`
 > seam. The in-house engine described below is **frozen**: no new work; it stays only as the dev/test
-> provider until the procedure contract (Q31) arrives, and its screens are hidden once the procedure is
+> provider, and its screens are hidden once the procedure is
 > live. Show-tax charging (ShowTaxCharge, `closeShows`) is parked with the rest of the post-Phase-1 work.
 
 Source spec: `docs/reference/specs/Taxation.txt` (+ the four tax mockups). This
@@ -10,32 +10,66 @@ doc turns it into a buildable design. **The pure calculator lives in
 `packages/tax` with no DB access**; services load the applicable policy
 snapshot and pass it in.
 
-## Client procedures (D74, D75, D86)
+## Client procedures (D74, D75, D86, D104)
 
 `TAX_PROCEDURE` and `REBATE_PROCEDURE` name the client's procedures (`dbo.Name`; empty = not
 connected). Only the adapter `packages/db/src/clientProcedures.js` calls them, with fixed SQL and
-bound values. **The contracts below are our proposal until Q31 / Q32 are answered**; a different
-answer changes the adapter only.
+bound values, inside our transaction: they must not commit or roll back, they raise an error to refuse
+(everything rolls back), and they finish within `DB_REQUEST_TIMEOUT_MS` (30 s by default). They live in
+`dbo`, where the service login may execute.
 
-| Procedure | Parameters | Result |
-| --- | --- | --- |
-| Tax | `@TenantId, @CinemaId, @MovieId, @LanguageId` (nullable)`, @SellingPricePaise` BIGINT`, @ShowAtUtc, @SaleAtUtc` DATETIME2 | one row per part: `ComponentCode` (`CGST`, `SGST`, …; one row must be `NET`), `AmountPaise` ≥ 0; the parts add up to the selling price exactly |
-| Rebate | `@TenantId, @MovieId, @RequestedBy` (user id); recomputes every past booking of the movie from its current `dbo.MovieRebate` rows (none left = no rebate) | one row: `CorrectedBookings`, how many changed |
+### Tax: `dbo.Calculate_Movie_Tax`
 
-Rules for both: they run inside our transaction, so they must not commit or roll back; filter every
-table by `@TenantId` (Row-Level Security also applies, but only to our tables) and never call
-`sp_set_session_context`; raise an error to refuse, and
-everything rolls back; finish within `DB_REQUEST_TIMEOUT_MS` (30 s by default); live in `dbo`,
-where the service login may execute. The rebate procedure must be **repeat-safe**: it computes from the
-current rows, never as a change on top of the last run, because staff may run it again after a lost
-response; a second run then changes nothing.
+The client's own procedure and its rate table `dbo.State_Tax_Master`, unchanged, created by migration
+`202612291000-client-tax-procedure`. In production set `TAX_PROCEDURE=dbo.Calculate_Movie_Tax` once the
+rates are loaded. Rates and procedure are the same for every company (no `TenantId`).
 
-**Provider** (`packages/tax/src/provider.js`): the tax procedure when connected (`PROCEDURE`);
-otherwise the in-house engine in development and tests (`IN_HOUSE`); otherwise, in production,
-none: 422 `TAX_NOT_CONFIGURED`, so a real ticket is never taxed by the stand-in. A result that
-breaks the contract is 422 `BAD_TAX_RESULT`. `POST /api/admin/tax/breakup` (`Tax:read`) returns
-the active provider's breakup, to check a connected procedure. Show pricing and booking will use
-the same provider. The in-house screens stay visible until Q36 is answered.
+| Parameter | What we send |
+| --- | --- |
+| `@StateCode` | GST code of the cinema's state (`Master.State.GSTStateCode`); none → 422 `TAX_STATE_CODE_MISSING` |
+| `@MovieLanguage` | English `EN`, Tamil `TM`, Marathi `MR` (Maharashtra only, Q53), any other `OT` |
+| `@GrossAmount` | the selling price in rupees, as decimal text made from paise |
+| `@RebateApplicable` | `Y` when the film has a `MovieRebate` row for that state on the show's business date, of either kind (Q54), else `N` |
+
+It answers with one row in rupees, each amount rounded on its own. We read, in paise: `CGST`, `SGST`,
+`SC_Nett` (our `SERVICE_CHARGE`), `TMC`, `CESS`, `LBET` and `NetAmount`, plus `RebateAmount` and
+`ReceivableAmount` (price less rebate). The rebate is not a part of the price.
+
+- **Rounding.** The parts can miss the price by a paisa or two. Up to half the number of parts above zero
+  (rounded down) goes on the net ticket price, is returned as `roundingPaise` and logged; so the parts always
+  add up to the price. A larger difference, a net below zero, a NULL amount, or a receivable that isn't
+  price less rebate is 422 `BAD_TAX_RESULT`.
+- **Refusals.** Never a ticket without tax: no rate for the state and price (their error 50004) is 422
+  `TAX_RATE_NOT_FOUND`; a price that can't carry its taxes (50006, 50008) is 422 `PRICE_BELOW_CHARGES`; a zero
+  price (50001) is 422 `PRICE_NOT_TAXABLE`. Any other error of the procedure is a fault: 500, details in the
+  log only.
+- **Date.** The procedure has no date parameter: it uses the rates of the day it runs, by the server's
+  clock, not those of the show date (Q52).
+
+**Loading the rates.** The migration creates the table empty, so every ticket is refused until the DBA runs
+`packages/db/scripts/load-client-tax-rates.sql`, which copies the rows from the client's database on the same
+server (command at the top of the file). It can be run again: it adds missing rows, never changes one, and
+stops without changes when a row here differs from the source. It ends with the states that have no rate
+(Andhra Pradesh and Ladakh with the client's rows: Q50, Q51). Later changes are made in the table by the DBA; there is no
+screen. The rows are the client's data and stay out of git.
+
+### Rebate correction (our proposal until Q32 is answered)
+
+Parameters `@TenantId, @MovieId, @RequestedBy` (user id); it recomputes every past booking of the movie from
+its current `dbo.MovieRebate` rows (none left = no rebate) and returns one row, `CorrectedBookings`: how many
+changed. It filters every table by `@TenantId` (Row-Level Security also applies, but only to our tables)
+and never calls `sp_set_session_context`. It must be **repeat-safe**: it computes from the current rows, never as
+a change on top of the last run, because staff may run it again after a lost response; a second run then
+changes nothing.
+
+### Provider
+
+`packages/tax/src/provider.js`: the tax procedure when connected (`PROCEDURE`); otherwise the in-house engine
+in development and tests (`IN_HOUSE`, no rebate: those two amounts are null); otherwise, in production, none:
+422 `TAX_NOT_CONFIGURED`, so a real ticket is never taxed by the stand-in. `POST /api/admin/tax/breakup`
+(`Tax:read`) returns the active provider's breakup, to check a connected procedure; without a `languageId` it uses the
+film's language when it has only one. Show pricing and booking will use the same provider. The in-house
+screens stay visible until Q36 is answered.
 
 ## Components
 
@@ -122,7 +156,7 @@ Input from booking-core: `cinemaId, movieId, showId, sellingPricePaise, atUtc`
 see decisions.md). Derived: state from cinema, film type + language from movie/show.
 - India policy: scope INDIA, published, effective at `atUtc`.
 - State policy: scope STATE for the cinema's state, effective at `atUtc` (may be none → no state components).
-- Film rebates (`MovieRebate`, D86) are not applied by this frozen engine; the client's procedure reads them.
+- Film rebates (`MovieRebate`, D86) are not applied by this frozen engine; with the client's procedure they set `@RebateApplicable`.
 
 Load both policies with their child rows in **one** query per policy (or one
 combined query); never per-component queries.

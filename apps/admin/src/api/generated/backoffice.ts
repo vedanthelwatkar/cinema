@@ -5636,6 +5636,11 @@ export interface TaxBreakup {
   components: TaxBreakupComponentsItem[];
   netTicketPaise: number;
   provider: TaxBreakupProvider;
+  /** @nullable */
+  rebatePaise: number | null;
+  /** @nullable */
+  receivablePaise: number | null;
+  roundingPaise: number;
   sellingPricePaise: number;
 }
 
