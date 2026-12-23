@@ -55,9 +55,12 @@ export function useVersionedTab<D extends { rowVersion: string }>(
     };
   }, [load, attempt]);
 
-  /** `onError` returns true when it has shown the error itself (e.g. on the fields). */
+  /** `onError` may show the error itself (on the fields); it returns the text still to show, or null. */
   const save = useCallback(
-    async (call: (rowVersion: string) => Promise<D>, onError?: (err: unknown) => boolean) => {
+    async (
+      call: (rowVersion: string) => Promise<D>,
+      onError: (err: unknown) => string | null = describeError,
+    ) => {
       setSaving(true);
       try {
         const data = await call(latest.current.record.rowVersion);
@@ -67,7 +70,10 @@ export function useVersionedTab<D extends { rowVersion: string }>(
         void message.success('Saved');
       } catch (err) {
         if (isStale(err)) latest.current.record.onStale();
-        else if (!onError?.(err)) void message.error(describeError(err));
+        else {
+          const rest = onError(err);
+          if (rest) void message.error(rest);
+        }
       } finally {
         setSaving(false);
       }

@@ -36,6 +36,8 @@ const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
+  STILL_BLOCKED_SQL,
+  LOCK_BLOCKED_SEATS_SQL,
   RELEASE_BLOCKS_SQL,
   BLOCK_LABELS_SQL,
 } = require('../src/services/seatBlocks.service');
@@ -182,6 +184,13 @@ function sqlHandler(sql, { replacements, bind }, models) {
       .filter((x) => x.TenantId === p.tenantId && seatIds.has(x.Id))
       .map((x) => ({ Label: x.Label }));
   }
+  if (sql === LOCK_BLOCKED_SEATS_SQL) return []; // a lock only; proved in screens.int.test.js
+  if (sql === STILL_BLOCKED_SQL) {
+    const me = models.SeatBlock.rows.find((b) => b.Id === p.blockId);
+    return models.SeatBlock.rows
+      .filter((b) => b.SeatId === me.SeatId && b.Id !== me.Id && b.ReleasedAtUtc === null)
+      .map((b) => ({ Id: b.Id }));
+  }
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
     return models.SeatBlock.rows
@@ -190,6 +199,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
           b.TenantId === p.tenantId &&
           b.ScreenId === p.screenId &&
           b.ReleasedAtUtc === null &&
+          b.Reason === p.reason &&
           ids.has(b.SeatId) &&
           (b.ToUtc === null || new Date(b.ToUtc) > new Date(p.fromUtc)) &&
           (p.toUtc === null || new Date(b.FromUtc) < new Date(p.toUtc)),
@@ -806,7 +816,7 @@ describe('seat blocks and history', () => {
     ]);
     const overlap = await block(ADMIN_A, s.id, {
       seatIds: [a2.id, a3.id],
-      reason: 'HOUSE',
+      reason: 'BROKEN',
       fromUtc: day(4),
       toUtc: null,
     });
@@ -818,6 +828,16 @@ describe('seat blocks and history', () => {
       toUtc: null,
     });
     expect(after.status).toBe(201);
+    // S9: a broken seat can also be under a house block for the same time.
+    const both = await block(ADMIN_A, s.id, { seatIds: [a3.id], reason: 'HOUSE', ...range });
+    const broken = await block(ADMIN_A, s.id, { seatIds: [a3.id], reason: 'BROKEN', ...range });
+    expect([both.status, broken.status]).toEqual([201, 201]);
+    const releaseA3 = (made) =>
+      as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${made.body.items[0].id}/release`));
+    await releaseA3(broken);
+    expect(M.SeatStatusHistory.rows.at(-1)).toMatchObject({ SeatId: a3.id, NewStatus: 'BLOCKED' });
+    await releaseA3(both);
+    expect(M.SeatStatusHistory.rows.at(-1)).toMatchObject({ SeatId: a3.id, NewStatus: 'AVAILABLE' });
 
     const blockId = res.body.items[0].id;
     const rel = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${blockId}/release`));

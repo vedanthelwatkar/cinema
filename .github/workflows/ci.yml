@@ -113,6 +113,8 @@ jobs:
           git fetch --no-tags origin master
           bash .github/scripts/docs-check.sh origin/master HEAD
       - name: Migrations on master are not changed or deleted (F12)
+        env:
+          MIGRATION_HELPERS_OK: ${{ contains(github.event.pull_request.labels.*.name, 'migration-helpers') }}
         run: bash .github/scripts/migrations-check.sh origin/master HEAD
 
   lint:

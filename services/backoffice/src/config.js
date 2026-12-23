@@ -15,6 +15,7 @@ function loadConfig(source) {
       parts.staffSigning,
       parts.sessions,
       parts.upload,
+      parts.privateUpload,
       parts.credentials,
       parts.clientProcedures,
     ],

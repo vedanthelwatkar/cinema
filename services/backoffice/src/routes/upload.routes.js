@@ -6,7 +6,13 @@ const { validate } = require('@cbp/common/validate');
 const { authorize } = require('@cbp/common/auth/middleware');
 const { uploadLimiter } = require('@cbp/common/rateLimiters');
 // ENABLED_ENTITIES is kept in step with the OpenAPI enum below by tests/upload.routes.test.js.
-const { ENTITY_CONFIG, ENABLED_ENTITIES, uploadMiddleware, storeUpload } = require('@cbp/common/upload');
+const {
+  ENTITY_CONFIG,
+  ENABLED_ENTITIES,
+  uploadMiddleware,
+  uploadRoots,
+  storeUpload,
+} = require('@cbp/common/upload');
 const schemas = require('../validators/upload.validators');
 
 /**
@@ -86,7 +92,7 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
     uploadMiddleware(env.MAX_UPLOAD_MB),
     async (req, res) => {
       const paths = await storeUpload({
-        root: env.UPLOAD_ROOT,
+        roots: uploadRoots(env),
         tenantId: req.ctx.tenantId,
         entity: req.params.entity,
         buffer: req.file && req.file.buffer,

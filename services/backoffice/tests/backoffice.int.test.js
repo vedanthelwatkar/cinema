@@ -422,7 +422,7 @@ describe('staff auth', () => {
         .set('X-Forwarded-For', ip)
         .send({ email: lockEmail, password: pw });
     for (let i = 0; i < 5; i += 1) expect((await from('10.9.0.1', 'wrong password!!')).status).toBe(401);
-    expect((await from('10.9.0.1', password)).status).toBe(401); // throttled, even with the right password
+    expect((await from('10.9.0.1', password)).status).toBe(429); // throttled, even with the right password
     expect((await from('10.9.0.2', password)).status).toBe(200); // another IP: fine, and it resets the count
     // A9: every attempt is counted before its password check, so a burst can't overshoot the lock.
     const burst = Array.from({ length: 60 }, (_, i) =>

@@ -20,6 +20,7 @@
                     ┌──────────────────────────┐      ┌───────────────────────┐
                     │ SQL Server (one database)│      │ Shared folder         │
                     │ RLS on TenantId          │      │ /uploads (images)     │
+                    │                          │      │ private (PDFs)        │
                     └──────────────────────────┘      └───────────────────────┘
 ```
 
@@ -77,13 +78,14 @@ even if the client scales out:
 | `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
 | `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
-| `closeShows` | backoffice worker | 5 min | move shows past start+grace to CLOSED; compute show tax |
+| `closeShows` | backoffice worker (**not built**; comes with shows, roadmap) | 5 min | move shows past start+grace to CLOSED; show tax after Phase 1 |
+| `releaseHouseSeats` | backoffice worker (not built) | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats) |
 | `purgeIdempotencyKeys` | booking worker | daily | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
-Run as separate processes: `npm run worker -w services/booking`. The client can
+Run as separate processes: `npm run worker -w services/booking` (the backoffice gets its own entry point with its first job). The client can
 use Windows services / pm2 / NSSM — their call.
 
 How jobs are built (A5.7, A59, A73, D62):
@@ -132,7 +134,8 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
 | `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name`; empty = not connected (tax-engine.md → Client procedures) |
-| `UPLOAD_ROOT` | absolute path of the shared folder; **outside** the code directory |
+| `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
+| `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the customer email worker (not built yet; staff get no emails, D95) |
@@ -178,10 +181,11 @@ settings), running migrations/seeds, key generation, proxy config samples (IIS +
 and process manager setup. Hosting and operations are theirs.
 
 **Must-check for the client's proxy:** it serves only `*.webp` from `UPLOAD_ROOT` (public images)
-and never the `company-document` or `movie-certificate` folders. Those PDFs are private (they are
-downloaded only through authenticated API routes); a proxy that serves the whole folder would
-let anyone who learns a stored path fetch them. The proxy samples (week 8) and `docs/deploy.md`
-state this as a required setting.
+and nothing from `UPLOAD_PRIVATE_ROOT`. The PDFs there are private (they are downloaded only through
+authenticated API routes); since D96 they are no longer under the served folder, so a proxy that serves
+all of `UPLOAD_ROOT` exposes none. An installation from before D96 must move
+`<UPLOAD_ROOT>/<tenant>/company-document` and `…/movie-certificate` to the same place under
+`UPLOAD_PRIVATE_ROOT`. The proxy samples (week 8) and `docs/deploy.md` state this as a required setting.
 
 **Request bodies:** the proxy must buffer them, with a client body timeout. A request takes an
 in-flight slot before its body arrives, so without buffering slow senders hold slots;

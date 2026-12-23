@@ -6,7 +6,7 @@ import * as api from '../api/generated/backoffice';
 import type { TaxSimulation } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
 import { IstInput, MoneyInput, percent, rupees } from './inputs';
@@ -31,7 +31,7 @@ export function TaxSimulatorPage() {
     } catch (err) {
       setResult(null);
       if (err instanceof ApiError && err.status === 422) setError(describeError(err));
-      else if (!placeFieldErrors(form, err)) setError(describeError(err));
+      else setError(placeFieldErrors(form, err));
     } finally {
       setBusy(false);
     }

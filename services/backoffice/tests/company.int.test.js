@@ -3,6 +3,7 @@
 // tab save rolls back the rowVersion bump, the document download, and tenant B → 404.
 const fs = require('fs');
 const path = require('path');
+const { diskPath } = require('./helpers');
 const request = require('supertest');
 const { closeDb, withSystemContext } = require('@cbp/db');
 const { setup, sql } = require('./intSetup');
@@ -63,7 +64,7 @@ test('GST tab: valid GSTIN saved; a refused save rolls back the rowVersion bump;
 test('documents: own PDF attached and downloaded; tenant B → 404 on the download', async () => {
   const c = await company(A, { name: 'Docs Co', pan: 'AAAAA1111A' });
   const rel = `${A.id}/company-document/${'a'.repeat(32)}.pdf`;
-  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  const abs = diskPath(env, rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, '%PDF-1.4 int');
   const put = await as(A, request(app).put(`${C}/${c.id}/documents`)).send({

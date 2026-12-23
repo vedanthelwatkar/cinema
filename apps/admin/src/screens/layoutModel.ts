@@ -17,6 +17,11 @@ export interface Cell {
   pair: number | null;
   /** the seat's number: saved or typed in; null = automatic (a new seat) */
   number: number | null;
+  /**
+   * the label this chair has in the version in use, carried along by every edit (N2); null = a new
+   * chair, undefined = not known (a draft from an earlier session: the server doesn't store it)
+   */
+  was?: string | null;
 }
 
 export interface Layout {
@@ -162,11 +167,30 @@ export function toRequest(l: Layout): { seats: RequestSeat[]; order: string[] } 
   return { seats, order };
 }
 
+/** Cell key → the chair's label in the version in use; null when that isn't known for every seat. */
+export type Origins = Map<string, string | null>;
+export function origins(l: Layout): Origins | null {
+  const out: Origins = new Map();
+  for (const [k, c] of l.cells) {
+    if (c.was === undefined) return null;
+    out.set(k, c.was);
+  }
+  return out;
+}
+
+/** The version in use is where every chair comes from: its own labels. */
+export const ownOrigins = (seats: Placed[]): Origins => new Map(seats.map((s) => [key(s.x, s.y), s.label]));
+
 /** A saved layout's seats → editor state: every seat keeps its number and label, every row its label. */
-export function fromSeats(grid: { rows: number; cols: number }, seats: Seat[]): Layout {
+export function fromSeats(
+  grid: { rows: number; cols: number },
+  seats: Seat[],
+  from: Origins | null = null,
+): Layout {
   const l = emptyLayout(grid.rows, grid.cols);
   for (const s of seats)
     l.cells.set(key(s.x, s.y), {
+      ...(from ? { was: from.get(key(s.x, s.y)) ?? null } : {}),
       seatCategoryId: s.seatCategoryId,
       type: s.type,
       pair: s.type === 'COUPLE' ? s.coupleGroup : null,
@@ -247,13 +271,27 @@ function alignLines(n: number, m: number, same: (i: number, j: number) => number
 
 type Placed = Pick<Seat, 'x' | 'y' | 'label'>;
 
+/** Exact: every chair carries the label it had (N2). Labels that now name another chair. */
+export function labelChangesFrom(from: Origins, before: Placed[], after: Placed[]): LabelChange[] {
+  return listChanges(before, after, (s) => from.get(key(s.x, s.y)) ?? null);
+}
+
+function listChanges(before: Placed[], after: Placed[], was: (s: Placed) => string | null): LabelChange[] {
+  const taken = new Set(before.map((s) => s.label));
+  return after
+    .map((s) => ({ x: s.x, y: s.y, from: was(s), to: s.label }))
+    .filter((c) => (c.from === null ? taken.has(c.to) : c.from !== c.to))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
 /**
- * Labels that name another chair than before (shown before publishing). A chair is followed by its
- * place in the hall: aisles and gap rows inserted between the versions are lined up first, by where
+ * An estimate, only for a draft edited in an earlier session, whose seats' old labels aren't known.
+ * A chair is followed by its place in the hall: aisles and gap rows inserted between the versions are lined up first, by where
  * the seats are and never by label, so an inserted aisle alone changes nothing. When the grids can
- * be lined up two ways, the one with less movement counts: that may list too much, not too little.
+ * be lined up two ways (a full row added to a full hall) it can list too much or miss changes, so
+ * the screen says it is an estimate.
  */
-export function labelChanges(before: Placed[], after: Placed[]): LabelChange[] {
+export function guessLabelChanges(before: Placed[], after: Placed[]): LabelChange[] {
   const lines = (seats: Placed[], line: 'x' | 'y', across: (s: Placed) => number | undefined) => {
     const out: Set<number>[] = [];
     for (const s of seats) {
@@ -283,11 +321,15 @@ export function labelChanges(before: Placed[], after: Placed[]): LabelChange[] {
     const y = rowOf.get(s.y);
     if (x !== undefined && y !== undefined) was.set(key(x, y), s.label);
   }
-  const taken = new Set(before.map((s) => s.label));
-  return after
-    .map((s) => ({ x: s.x, y: s.y, from: was.get(key(s.x, s.y)) ?? null, to: s.label }))
-    .filter((c) => (c.from === null ? taken.has(c.to) : c.from !== c.to))
-    .sort((a, b) => a.y - b.y || a.x - b.x);
+  return listChanges(before, after, (s) => was.get(key(s.x, s.y)) ?? null);
+}
+
+/** A typed whole number from 1 to max; null for an empty field; an error message otherwise. */
+export function parseWhole(text: string, max: number): { value: number | null } | { error: string } {
+  const t = text.trim();
+  if (t === '') return { value: null };
+  const n = /^\d{1,9}$/.test(t) ? Number(t) : 0;
+  return n >= 1 && n <= max ? { value: n } : { error: `Use a whole number from 1 to ${max}.` };
 }
 
 const clone = (l: Layout): Layout => ({ ...l, cells: new Map(l.cells), rowLabels: new Map(l.rowLabels) });
@@ -321,6 +363,7 @@ export function applyTool(l: Layout, tool: Tool, keys: string[], categoryId: num
         type: 'NORMAL',
         pair: null,
         number: null,
+        was: null,
       });
       changed = true;
     } else if (!cur) {

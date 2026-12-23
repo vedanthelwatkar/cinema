@@ -23,14 +23,14 @@ const REFERENCED_BY = Object.freeze({
   'movie-certificate': ['MovieCertificate', 'FilePath'],
 });
 
-let uploadRoot = null;
-/** Called once when the app is built (createApp). */
-function configureFiles({ uploadRoot: root }) {
-  uploadRoot = root;
+let configured = null;
+/** Called once when the app is built (createApp), with uploadRoots(env). */
+function configureFiles({ roots }) {
+  configured = roots;
 }
-const root = () => {
-  if (!uploadRoot) throw new Error('files: configureFiles() was not called');
-  return uploadRoot;
+const roots = () => {
+  if (!configured) throw new Error('files: configureFiles() was not called');
+  return configured;
 };
 
 /**
@@ -48,7 +48,7 @@ async function assertFilesExist(ctx, refs) {
     const p = assertOwnUploadPath(ctx, rel, entity);
     if (p.variant && p.variant !== 'md')
       details.push({ path, message: 'must be the md variant of an upload', type: 'any.invalid' });
-    else if (!(await storedExists(root(), rel)))
+    else if (!(await storedExists(roots(), rel)))
       details.push({ path, message: 'is not an uploaded file', type: 'any.invalid' });
   }
   if (details.length) throw new ValidationError('Request validation failed.', details);
@@ -88,7 +88,7 @@ function dropUnreferencedAfterCommit(ctx, rels) {
         for (const r of rows) stillUsed.add(r[column]);
       }
       for (const rel of gone.filter((g) => !stillUsed.has(g)))
-        await deleteStoredVariants(root(), rel).catch((err) =>
+        await deleteStoredVariants(roots(), rel).catch((err) =>
           logger.warn('stored file delete failed', { err: err.message, path: rel }),
         );
     });
@@ -103,7 +103,7 @@ function dropUnreferencedAfterCommit(ctx, rels) {
 async function assertStillStored(refs) {
   const details = [];
   for (const { path, rel } of refs)
-    if (!(await storedExists(root(), rel)))
+    if (!(await storedExists(roots(), rel)))
       details.push({ path, message: 'is not an uploaded file', type: 'any.invalid' });
   if (details.length) throw new ValidationError('Request validation failed.', details);
 }

@@ -53,11 +53,11 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 401 | no/invalid credentials | `UNAUTHENTICATED` |
 | 403 | authenticated but not permitted (same tenant) | `FORBIDDEN`, `ACCOUNT_INACTIVE` |
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
-| 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
+| 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure); Week 4+: `HOLD_EXPIRED`, `SHOW_NOT_OPEN`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
-| 429 | rate limited | `RATE_LIMITED` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure); Week 4+: `HOLD_EXPIRED`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
+| 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
 | 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 

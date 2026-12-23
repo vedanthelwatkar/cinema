@@ -78,3 +78,36 @@ test('A57: arrays over 100 entries keep the first 100 and the total; dates, buff
   expect(after.few).toEqual([1, 2]);
   expect(after.at).toBe('2026-12-10T00:00:00.000Z');
 });
+
+test('N10: a long list on both sides keeps every row that changed, old and new', async () => {
+  const rows = (minutes) => Array.from({ length: 150 }, (_, i) => ({ cinemaId: i + 1, minutes: minutes(i) }));
+  await audit(
+    { tenantId: 1 },
+    {
+      action: 'a',
+      entity: 'E',
+      before: { items: rows(() => 15) },
+      after: { items: rows((i) => (i >= 120 ? 20 : 15)) },
+    },
+  );
+  const { BeforeJson, AfterJson } = mockCreate.mock.calls[0][0];
+  const [before, after] = [JSON.parse(BeforeJson).items, JSON.parse(AfterJson).items];
+  expect(before.total).toBe(150);
+  expect(before.changed).toHaveLength(30);
+  expect(before.changed[29]).toEqual({ cinemaId: 150, minutes: 15 });
+  expect(after.changed[29]).toEqual({ cinemaId: 150, minutes: 20 });
+
+  // everything changed: all 150 old rows are kept, not the first 100
+  await audit({ tenantId: 1 }, { action: 'a', entity: 'E', before: rows(() => 15), after: rows(() => 20) });
+  expect(JSON.parse(mockCreate.mock.calls[1][0].BeforeJson).changed).toHaveLength(150);
+});
+
+test('N10: lists of up to 100 rows stay whole; secrets inside changed rows are still redacted', async () => {
+  await audit({ tenantId: 1 }, { action: 'a', entity: 'E', before: [1, 2], after: [2] });
+  expect(JSON.parse(mockCreate.mock.calls[0][0].BeforeJson)).toEqual([1, 2]);
+  const many = Array.from({ length: 101 }, (_, i) => ({ i, token: `t${i}` }));
+  await audit({ tenantId: 1 }, { action: 'a', entity: 'E', before: many, after: [] });
+  const saved = mockCreate.mock.calls[1][0].BeforeJson;
+  expect(JSON.parse(saved).changed).toHaveLength(101);
+  expect(saved).not.toContain('"t5"');
+});

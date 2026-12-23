@@ -11,8 +11,8 @@ interface Props {
   id: number;
   iconSha256: string | null | undefined;
   rowVersion: string;
-  /** the saved category (new rowVersion and iconSha256) */
-  onChanged: (row: Row) => void;
+  /** what the save changed (id, rowVersion, iconSha256), not the whole category */
+  onChanged: (changed: Partial<Row>) => void;
   canEdit: boolean;
 }
 
@@ -45,7 +45,7 @@ export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged, canEdi
     try {
       const saved = await call();
       void message.success(done);
-      onChanged(saved.data as Row);
+      onChanged(saved.data as Partial<Row>);
     } catch (err) {
       void message.error(describeError(err));
     } finally {

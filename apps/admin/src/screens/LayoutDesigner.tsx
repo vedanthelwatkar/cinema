@@ -16,7 +16,6 @@ import {
   DatePicker,
   Divider,
   Input,
-  InputNumber,
   Popconfirm,
   Radio,
   Row,
@@ -35,7 +34,7 @@ import { todayIn } from '../lib/time';
 import { useUnsaved } from '../lib/unsaved';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
-import type { Layout, SeatError, Tool } from './layoutModel';
+import type { Layout, Origins, SeatError, Tool } from './layoutModel';
 import {
   applyTool,
   emptyLayout,
@@ -43,7 +42,11 @@ import {
   fromSeats,
   insertColumn,
   insertRow,
-  labelChanges,
+  guessLabelChanges,
+  labelChangesFrom,
+  origins,
+  ownOrigins,
+  parseWhole,
   MAX_GRID,
   MAX_NUMBER,
   MAX_SEATS,
@@ -72,6 +75,9 @@ const TOOLS: { value: EditTool; label: string }[] = [
   { value: 'number', label: 'Seat number' },
 ];
 
+/** Steps the Undo button goes back. */
+const MAX_UNDO = 50;
+
 /** At most this many changed labels are listed before publishing; the rest are counted. */
 const LISTED_CHANGES = 20;
 
@@ -85,7 +91,8 @@ const SCREEN_CHANGED =
 
 /**
  * A number taken when the field is left (or Enter), not at every digit typed: "15" is never "1"
- * first. `onCommit` returns false to refuse; the field then shows the old value again.
+ * first. A text field, not InputNumber: that one quietly turns 1000 into 100 (N3). What isn't a
+ * whole number in range is refused with a message and the old value comes back.
  */
 function CommitNumber(p: {
   label: string;
@@ -93,23 +100,33 @@ function CommitNumber(p: {
   max: number;
   placeholder?: string;
   disabled?: boolean;
+  /** an empty field is a value (automatic); otherwise it is refused */
+  allowEmpty?: boolean;
+  /** returns false to refuse */
   onCommit: (v: number | null) => boolean;
+  onInvalid: (error: string) => void;
 }) {
-  const [text, setText] = useState<number | null>(p.value);
-  useEffect(() => setText(p.value), [p.value]);
+  const shown = p.value === null ? '' : String(p.value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
   const commit = () => {
-    if (text !== p.value && !p.onCommit(text)) setText(p.value);
+    if (text.trim() === shown) return setText(shown);
+    const parsed = parseWhole(text, p.max);
+    if ('error' in parsed || (parsed.value === null && !p.allowEmpty)) {
+      p.onInvalid('error' in parsed ? parsed.error : `Use a whole number from 1 to ${p.max}.`);
+      setText(shown);
+    } else if (parsed.value === p.value || !p.onCommit(parsed.value)) setText(shown);
   };
   return (
-    <InputNumber
+    <Input
       aria-label={p.label}
       size="small"
-      min={1}
-      max={p.max}
+      inputMode="numeric"
+      style={{ width: 90 }}
       placeholder={p.placeholder}
       {...(p.disabled === undefined ? {} : { disabled: p.disabled })}
       value={text}
-      onChange={setText}
+      onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onPressEnter={commit}
     />
@@ -150,6 +167,9 @@ export function LayoutDesigner({
   const [viewing, setViewing] = useState<ScreenLayoutDetail | null>(null);
   // F2: the seats of the version in use, to list label changes before publishing a draft.
   const [inUse, setInUse] = useState<Seat[]>([]);
+  // N2: the saved draft's seats with the label each chair had; null = not known, only estimated.
+  const [draftOrigins, setDraftOrigins] = useState<Origins | null>(null);
+  const [past, setPast] = useState<Layout[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [numberError, setNumberError] = useState<string | null>(null);
 
@@ -178,7 +198,13 @@ export function LayoutDesigner({
       setSelected(null);
       setNumberError(null);
       setDraft(d ? detail : null);
-      setLayout(detail ? fromSeats(detail.grid, detail.seats) : emptyLayout());
+      // Editing the version in use (or nothing): every chair's old label is known. A draft from an
+      // earlier session has lost them, and its list of changes is an estimate (N2).
+      setLayout(
+        detail ? fromSeats(detail.grid, detail.seats, d ? null : ownOrigins(detail.seats)) : emptyLayout(),
+      );
+      setDraftOrigins(null);
+      setPast([]);
       setDirty(false);
       unsaved.clear();
       setErrors(new Map());
@@ -199,9 +225,28 @@ export function LayoutDesigner({
     void load();
   }, [load]);
 
+  /** The server's marks are per cell: keep one only where the very same seat is still there. */
+  const keepErrors = (next: Layout) =>
+    setErrors((old) => new Map([...old].filter(([k]) => next.cells.get(k) === layout.cells.get(k))));
+
   const change = (next: Layout) => {
     if (next === layout) return;
+    keepErrors(next);
+    setPast((p) => [...p.slice(1 - MAX_UNDO), layout]);
     setLayout(next);
+    setDirty(true);
+    unsaved.mark();
+  };
+
+  /** One step back; an erased seat returns with its own number and label (N12). */
+  const undo = () => {
+    const last = past[past.length - 1];
+    if (!last) return;
+    setPast(past.slice(0, -1));
+    keepErrors(last);
+    setLayout(last);
+    if (selected && !last.cells.has(selected)) setSelected(null);
+    setNumberError(null);
     setDirty(true);
     unsaved.mark();
   };
@@ -232,7 +277,11 @@ export function LayoutDesigner({
       const saved = res.data as ScreenLayoutDetail;
       setDraft(saved);
       // The saved labels are now the seats' own (the server may have kept or normalised them).
-      setLayout(fromSeats(saved.grid, saved.seats));
+      // Each chair's old label and the chosen numbering direction stay with the editor.
+      const from = origins(layout);
+      setLayout({ ...fromSeats(saved.grid, saved.seats, from), direction: layout.direction });
+      setDraftOrigins(from);
+      setPast([]);
       setDirty(false);
       unsaved.clear();
       setErrors(new Map());
@@ -334,7 +383,12 @@ export function LayoutDesigner({
         .join('; ') ?? (layout.cells.has(hover) ? labelOf(hover) : emptyCell(hover)))
     : '';
   const errorCells = useMemo(() => new Set(errors.keys()), [errors]);
-  const changed = useMemo(() => (draft ? labelChanges(inUse, draft.seats) : []), [inUse, draft]);
+  const changed = useMemo(() => {
+    if (!draft) return [];
+    return draftOrigins
+      ? labelChangesFrom(draftOrigins, inUse, draft.seats)
+      : guessLabelChanges(inUse, draft.seats);
+  }, [inUse, draft, draftOrigins]);
   const setNumber = (n: number | null) => {
     if (!selected) return false;
     const next = setSeatNumber(layout, selected, n);
@@ -419,6 +473,12 @@ export function LayoutDesigner({
               title="Publish this draft?"
               description={
                 <Space orientation="vertical">
+                  {!draftOrigins && inUse.length > 0 && (
+                    <span role="note">
+                      This draft was edited in an earlier session, so the list of changed labels is an
+                      estimate and can miss some. Check the labels against the chairs.
+                    </span>
+                  )}
                   {changed.length > 0 && (
                     <div role="alert" aria-label="Seat labels that change">
                       <Typography.Text type="warning">
@@ -528,6 +588,9 @@ export function LayoutDesigner({
             >
               <Button size="small">Renumber</Button>
             </Popconfirm>
+            <Button size="small" disabled={!past.length || undefined} onClick={undo}>
+              Undo
+            </Button>
             <Space size={4}>
               Rows
               <CommitNumber
@@ -535,6 +598,7 @@ export function LayoutDesigner({
                 value={layout.rows}
                 max={MAX_GRID}
                 onCommit={(v) => v !== null && resizeTo(v, layout.cols)}
+                onInvalid={(e) => void message.error(`Grid rows: ${e}`)}
               />
               Cols
               <CommitNumber
@@ -542,6 +606,7 @@ export function LayoutDesigner({
                 value={layout.cols}
                 max={MAX_GRID}
                 onCommit={(v) => v !== null && resizeTo(layout.rows, v)}
+                onInvalid={(e) => void message.error(`Grid columns: ${e}`)}
               />
             </Space>
           </Space>
@@ -553,7 +618,7 @@ export function LayoutDesigner({
           type="error"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`The server refused the layout: ${errors.size} seat(s) marked in red.`}
+          title={`The server refused the last save${errors.size ? `: ${errors.size} seat(s) marked in red` : ''}.`}
           description={
             <ul style={{ margin: 0, paddingLeft: 16 }}>
               {otherErrors.map((e) => (
@@ -603,7 +668,9 @@ export function LayoutDesigner({
                       disabled={locked}
                       placeholder="automatic"
                       value={layout.cells.get(selected!)?.number ?? null}
+                      allowEmpty
                       onCommit={setNumber}
+                      onInvalid={setNumberError}
                     />
                     {numberError && (
                       <Typography.Text type="danger" role="alert">

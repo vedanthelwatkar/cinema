@@ -124,8 +124,8 @@ export function CertificateTab({ id, record }: Props) {
                     name={['certificate', 'certificateNumber']}
                     label="Certificate number"
                     rules={[{ required: Boolean(c.filePath), message: 'Certificate number is required' }]}
-                    help={
-                      !c.filePath && c.certificateNumber
+                    extra={
+                      record.canEdit && !c.filePath && c.certificateNumber
                         ? 'Upload the PDF too, or this number is not saved'
                         : undefined
                     }

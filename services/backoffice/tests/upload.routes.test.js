@@ -4,7 +4,13 @@ const path = require('node:path');
 const request = require('supertest');
 const sharp = require('sharp');
 const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
-const { assertOwnUploadPath, resolveStoredPath, parseStoredPath, detectType } = require('@cbp/common/upload');
+const {
+  assertOwnUploadPath,
+  uploadRoots,
+  resolveStoredPath,
+  parseStoredPath,
+  detectType,
+} = require('@cbp/common/upload');
 
 // company-logo: an enabled image entity (Masters:edit); tenant-logo is disabled (A6.7).
 const URL = '/api/admin/uploads/company-logo';
@@ -30,7 +36,7 @@ test('201: PNG is re-encoded to three WebP variants under the caller tenant fold
   expect(Object.keys(res.body.paths).sort()).toEqual(['lg', 'md', 'thumb']);
   for (const rel of Object.values(res.body.paths)) {
     expect(rel).toMatch(/^10\/company-logo\/[0-9a-f]{32}-(thumb|md|lg)\.webp$/);
-    const abs = resolveStoredPath(env.UPLOAD_ROOT, rel);
+    const abs = resolveStoredPath(uploadRoots(env), rel);
     expect(detectType(fs.readFileSync(abs))).toBe('webp');
   }
 });
@@ -64,7 +70,7 @@ test('polyglot: valid PNG header + trailing HTML is accepted only as a re-encode
   // A6.14: no conditional assertions. sharp decodes the PNG and ignores the trailer.
   expect(res.status).toBe(201);
   for (const rel of Object.values(res.body.paths)) {
-    const bytes = fs.readFileSync(resolveStoredPath(env.UPLOAD_ROOT, rel));
+    const bytes = fs.readFileSync(resolveStoredPath(uploadRoots(env), rel));
     expect(bytes.includes(Buffer.from('<script>'))).toBe(false);
   }
 });
@@ -164,12 +170,12 @@ test('assertOwnUploadPath: tenant B naming tenant A’s stored path → 404; wro
     `010/tenant-logo/${'a'.repeat(32)}-md.webp`,
   ]) {
     expect(parseStoredPath(bad)).toBeNull();
-    expect(resolveStoredPath(env.UPLOAD_ROOT, bad)).toBeNull();
+    expect(resolveStoredPath(uploadRoots(env), bad)).toBeNull();
     expect(() => assertOwnUploadPath({ tenantId: 10 }, bad)).toThrow(
       expect.objectContaining({ status: 404 }),
     );
   }
-  expect(path.isAbsolute(resolveStoredPath(env.UPLOAD_ROOT, rel))).toBe(true);
+  expect(path.isAbsolute(resolveStoredPath(uploadRoots(env), rel))).toBe(true);
 });
 
 describe('company and brand uploads (Masters:edit)', () => {
@@ -183,6 +189,11 @@ describe('company and brand uploads (Masters:edit)', () => {
     expect(res.status).toBe(201);
     expect(res.body.paths.document).toMatch(/^10\/company-document\/[0-9a-f]{32}\.pdf$/);
     expect(res.body.urls).toEqual({});
+    // N8: in the private folder, and nowhere under the one the web server serves
+    const parts = res.body.paths.document.split('/');
+    const at = (root) => require('fs').existsSync(require('path').join(root, ...parts));
+    expect(at(env.UPLOAD_PRIVATE_ROOT)).toBe(true);
+    expect(at(env.UPLOAD_ROOT)).toBe(false);
   });
 
   test('company-document refuses images; brand and company-logo refuse PDFs', async () => {

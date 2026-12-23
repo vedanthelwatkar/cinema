@@ -70,20 +70,34 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
    * Start a login attempt. Synchronous on purpose: call it before the first await. When allowed,
    * the attempt is already counted as a failure; call `succeed(key)` if it logs in, and always
    * `release()` when it ends (finally). A refused attempt (throttled, or too many at once) counts
-   * nothing, so retrying while throttled doesn't lengthen the wait.
-   * @returns {{ allowed: boolean, retryAfterMs: number, release: () => void }}
+   * nothing, so retrying while throttled doesn't lengthen the wait. `refund()` takes the count back
+   * for an attempt our own failure ended before the password was judged (N4): an outage must not
+   * keep the right password out afterwards.
+   * @returns {{ allowed: boolean, retryAfterMs: number, release: () => void, refund: () => void }}
    */
   function begin(key) {
     const gate = check(key);
     const running = inFlight.get(key) || 0;
     if (!gate.allowed || running >= MAX_IN_FLIGHT)
-      return { allowed: false, retryAfterMs: gate.retryAfterMs || 1000, release: () => {} };
+      return { allowed: false, retryAfterMs: gate.retryAfterMs || 1000, release: () => {}, refund: () => {} };
+    const lastBefore = live(key)?.last ?? 0;
     fail(key);
+    const counted = entries.get(key);
+    const at = counted.last;
+    let refunded = false;
     inFlight.set(key, running + 1);
     let released = false;
     return {
       allowed: true,
       retryAfterMs: 0,
+      refund() {
+        // the same entry only: a success or an expiry in between already cleared the count
+        if (refunded || entries.get(key) !== counted) return;
+        refunded = true;
+        counted.failures -= 1;
+        if (counted.failures <= 0) entries.delete(key);
+        else if (counted.last === at) counted.last = lastBefore;
+      },
       release() {
         if (released) return;
         released = true;

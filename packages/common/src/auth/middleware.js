@@ -54,6 +54,9 @@ function authorize(module, action) {
   return authorize.any([module], action);
 }
 
+/** Whether the caller holds a permission: for a service that answers readers with less (N8, N9). */
+const holds = (ctx, module, action) => (ctx.permissions?.[module] || []).includes(action);
+
 /** Like authorize(), satisfied by the action on any one of several modules (shared reference data). */
 authorize.any = function authorizeAny(modules, action) {
   if (!modules.length) throw new Error('authorize(): no module');
@@ -89,4 +92,4 @@ function requirePlatformAdmin() {
   };
 }
 
-module.exports = { authenticate, tenantContext, authorize, requirePlatformAdmin };
+module.exports = { authenticate, tenantContext, authorize, holds, requirePlatformAdmin };

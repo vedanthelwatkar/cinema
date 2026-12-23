@@ -22,6 +22,21 @@ const boundedDuration = (min, max) =>
   });
 const absolutePath = () =>
   Joi.string().custom((v, h) => (path.isAbsolute(v) ? v : h.error('any.invalid')), 'absolute path');
+/** The path with links followed; the part that doesn't exist yet stays as written. */
+function realPath(p) {
+  const abs = path.resolve(p);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    const up = path.dirname(abs);
+    return up === abs ? abs : path.join(realPath(up), path.basename(abs));
+  }
+}
+/** `child` is `parent` or lies inside it (path.relative ignores case on Windows). */
+const isInside = (parent, child) => {
+  const rel = path.relative(realPath(parent), realPath(child));
+  return rel === '' || !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
+};
 const procedureName = () =>
   Joi.string()
     .allow('')
@@ -155,9 +170,13 @@ const parts = {
     REFRESH_REUSE_GRACE_SECONDS: Joi.number().integer().min(0).max(60).default(30),
   },
   upload: {
-    UPLOAD_ROOT: absolutePath().required(),
+    UPLOAD_ROOT: absolutePath().required(), // public images, served by the proxy
     UPLOAD_PUBLIC_BASE: Joi.string().default('/uploads'),
     MAX_UPLOAD_MB: Joi.number().integer().min(1).max(50).default(5),
+  },
+  // Services that store private PDFs (N8): their own folder, checked in loadEnv.
+  privateUpload: {
+    UPLOAD_PRIVATE_ROOT: absolutePath().required(),
   },
   credentials: {
     CREDENTIALS_ENCRYPTION_KEY: Joi.string().hex().length(64).concat(isProd(Joi.string().required())),
@@ -210,6 +229,17 @@ function loadEnv(schemaParts, source = process.env, { defaults = {} } = {}) {
     );
     err.code = 'INVALID_ENV';
     throw err;
+  }
+  // N8: whatever the proxy serves, it can't reach a private file by serving the public folder.
+  if (picked.UPLOAD_ROOT && picked.UPLOAD_PRIVATE_ROOT) {
+    const { UPLOAD_ROOT: pub, UPLOAD_PRIVATE_ROOT: priv } = picked;
+    if (isInside(pub, priv) || isInside(priv, pub)) {
+      const err = new Error(
+        'Invalid environment configuration:\n - "UPLOAD_PRIVATE_ROOT" and "UPLOAD_ROOT" must be separate folders, neither inside the other',
+      );
+      err.code = 'INVALID_ENV';
+      throw err;
+    }
   }
   // A45: a request that waits for a pool connection twice (claim + business transaction), runs a
   // statement and calls out must still finish well before its idempotency key counts as

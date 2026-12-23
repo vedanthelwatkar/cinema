@@ -5,6 +5,7 @@
 // active movie can't be deactivated.
 const fs = require('fs');
 const path = require('path');
+const { diskPath } = require('./helpers');
 const request = require('supertest');
 const { closeDb, getSequelize } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
@@ -185,7 +186,7 @@ test('censor certificate: own PDF attached, downloaded, removed; tenant B → 40
   });
   expect(mv.status).toBe(201);
   const rel = `${A.id}/movie-certificate/${'b'.repeat(32)}.pdf`;
-  const abs = path.join(env.UPLOAD_ROOT, ...rel.split('/'));
+  const abs = diskPath(env, rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, '%PDF-1.4 int certificate');
   const url = `${BASE}/${mv.body.id}/certificate`;

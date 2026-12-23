@@ -11,8 +11,10 @@ const u = require('../src/upload');
 
 const HEX = 'a'.repeat(32);
 let root;
+let roots;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-upload-'));
+  roots = { images: path.join(root, 'public'), documents: path.join(root, 'private') };
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -47,6 +49,13 @@ describe('detectType', () => {
 });
 
 describe('stored paths', () => {
+  test('N8: images go to the public folder, PDFs to the private one', () => {
+    expect(u.uploadRoots({ UPLOAD_ROOT: '/pub', UPLOAD_PRIVATE_ROOT: '/priv' })).toEqual({
+      images: '/pub',
+      documents: '/priv',
+    });
+  });
+
   test.each([
     [`7/brand/${HEX}-md.webp`, { tenantId: 7, entity: 'brand', name: HEX, variant: 'md', ext: 'webp' }],
     [
@@ -55,7 +64,9 @@ describe('stored paths', () => {
     ],
   ])('parses %s', (rel, parsed) => {
     expect(u.parseStoredPath(rel)).toEqual(parsed);
-    expect(u.resolveStoredPath(root, rel)).toBe(path.join(root, ...rel.split('/')));
+    expect(u.resolveStoredPath(roots, rel)).toBe(
+      path.join(rel.endsWith('.pdf') ? roots.documents : roots.images, ...rel.split('/')),
+    );
   });
 
   test.each([
@@ -73,7 +84,7 @@ describe('stored paths', () => {
     42,
   ])('refuses %p', (rel) => {
     expect(u.parseStoredPath(rel)).toBeNull();
-    expect(u.resolveStoredPath(root, rel)).toBeNull();
+    expect(u.resolveStoredPath(roots, rel)).toBeNull();
   });
 
   test("another tenant's path, a wrong entity or a malformed path is 404", () => {
@@ -98,11 +109,11 @@ describe('stored paths', () => {
 
 describe('storeUpload', () => {
   test('an image becomes three WebP variants under tenant/entity, metadata stripped', async () => {
-    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png(1600, 900) });
+    const out = await u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: await png(1600, 900) });
     expect(Object.keys(out)).toEqual(Object.keys(u.VARIANTS));
     for (const [variant, rel] of Object.entries(out)) {
       expect(u.parseStoredPath(rel)).toMatchObject({ tenantId: 7, entity: 'brand', variant });
-      const meta = await sharp(path.join(root, rel)).metadata();
+      const meta = await sharp(path.join(roots.images, rel)).metadata();
       expect(meta.format).toBe('webp');
       expect(meta.width).toBe(u.VARIANTS[variant]);
       expect(meta.exif).toBeUndefined();
@@ -110,35 +121,35 @@ describe('storeUpload', () => {
   });
 
   test('small images are not enlarged', async () => {
-    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png(50, 50) });
-    expect((await sharp(path.join(root, out.lg)).metadata()).width).toBe(50);
+    const out = await u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: await png(50, 50) });
+    expect((await sharp(path.join(roots.images, out.lg)).metadata()).width).toBe(50);
   });
 
   test('a PDF is stored as is, only for document entities', async () => {
     const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
-    const out = await u.storeUpload({ root, tenantId: 7, entity: 'company-document', buffer: pdf });
-    expect(fs.readFileSync(path.join(root, out.document))).toEqual(pdf);
-    await expect(u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: pdf })).rejects.toMatchObject({
+    const out = await u.storeUpload({ roots, tenantId: 7, entity: 'company-document', buffer: pdf });
+    expect(fs.readFileSync(path.join(roots.documents, out.document))).toEqual(pdf);
+    await expect(u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: pdf })).rejects.toMatchObject({
       status: 415,
       code: 'UNSUPPORTED_MEDIA_TYPE',
     });
     await expect(
-      u.storeUpload({ root, tenantId: 7, entity: 'company-document', buffer: await png() }),
+      u.storeUpload({ roots, tenantId: 7, entity: 'company-document', buffer: await png() }),
     ).rejects.toMatchObject({ status: 415 });
   });
 
   test('refuses SVG, unknown entities, empty files, bad tenants and corrupt images', async () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
-    await expect(u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: svg })).rejects.toMatchObject({
+    await expect(u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: svg })).rejects.toMatchObject({
       status: 415,
     });
     await expect(
-      u.storeUpload({ root, tenantId: 7, entity: 'nope', buffer: await png() }),
+      u.storeUpload({ roots, tenantId: 7, entity: 'nope', buffer: await png() }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: Buffer.alloc(0) }),
+      u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: Buffer.alloc(0) }),
     ).rejects.toMatchObject({ status: 400 });
-    await expect(u.storeUpload({ root, tenantId: 0, entity: 'brand', buffer: await png() })).rejects.toThrow(
+    await expect(u.storeUpload({ roots, tenantId: 0, entity: 'brand', buffer: await png() })).rejects.toThrow(
       /tenantId/,
     );
     const truncated = (
@@ -147,18 +158,18 @@ describe('storeUpload', () => {
         .toBuffer()
     ).subarray(0, 200);
     await expect(
-      u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: truncated }),
+      u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: truncated }),
     ).rejects.toMatchObject({ status: 415, message: 'The file is not a readable image.' });
     expect(fs.readdirSync(root)).toEqual([]); // nothing written for refused files
   });
 
   test('deleteStored removes only well-formed stored paths', async () => {
-    const out = await u.storeUpload({ root, tenantId: 7, entity: 'brand', buffer: await png() });
-    expect(await u.deleteStored(root, out.md)).toBe(true);
-    expect(fs.existsSync(path.join(root, out.md))).toBe(false);
-    expect(await u.deleteStored(root, '../../etc/passwd')).toBe(false);
+    const out = await u.storeUpload({ roots, tenantId: 7, entity: 'brand', buffer: await png() });
+    expect(await u.deleteStored(roots, out.md)).toBe(true);
+    expect(fs.existsSync(path.join(roots.images, out.md))).toBe(false);
+    expect(await u.deleteStored(roots, '../../etc/passwd')).toBe(false);
     // R14: already gone is not an error (a retried replace may delete twice).
-    expect(await u.deleteStored(root, out.md)).toBe(false);
+    expect(await u.deleteStored(roots, out.md)).toBe(false);
   });
 });
 
@@ -215,7 +226,12 @@ test('A27: an entity name from Object.prototype is an unknown entity, not a cras
   const { storeUpload } = require('../src/upload');
   for (const entity of ['constructor', 'toString'])
     await expect(
-      storeUpload({ root: '/nonexistent', tenantId: 1, entity, buffer: Buffer.from('x') }),
+      storeUpload({
+        roots: { images: '/nonexistent', documents: '/nonexistent' },
+        tenantId: 1,
+        entity,
+        buffer: Buffer.from('x'),
+      }),
     ).rejects.toMatchObject({ status: 400 });
 });
 
@@ -228,11 +244,11 @@ describe('audit: kinds, variants, existence, encode limits (A25, A22, A3.6, A47)
   });
 
   test('A22: deleting an image removes all three variants; a document removes its PDF', async () => {
-    const stored = await u.storeUpload({ root, tenantId: 3, entity: 'brand', buffer: await png() });
-    expect(await u.storedExists(root, stored.md)).toBe(true);
-    expect(await u.deleteStoredVariants(root, stored.md)).toBe(3);
-    for (const rel of Object.values(stored)) expect(await u.storedExists(root, rel)).toBe(false);
-    expect(await u.deleteStoredVariants(root, stored.md)).toBe(0); // already gone: fine
+    const stored = await u.storeUpload({ roots, tenantId: 3, entity: 'brand', buffer: await png() });
+    expect(await u.storedExists(roots, stored.md)).toBe(true);
+    expect(await u.deleteStoredVariants(roots, stored.md)).toBe(3);
+    for (const rel of Object.values(stored)) expect(await u.storedExists(roots, rel)).toBe(false);
+    expect(await u.deleteStoredVariants(roots, stored.md)).toBe(0); // already gone: fine
     expect(u.filesOf('../x')).toEqual([]);
   });
 
@@ -255,7 +271,7 @@ describe('audit: kinds, variants, existence, encode limits (A25, A22, A3.6, A47)
     const big = await sharp({ create: { width: 5000, height: 4000, channels: 3, background: '#000' } })
       .png()
       .toBuffer();
-    await expect(u.storeUpload({ root, tenantId: 3, entity: 'brand', buffer: big })).rejects.toMatchObject({
+    await expect(u.storeUpload({ roots, tenantId: 3, entity: 'brand', buffer: big })).rejects.toMatchObject({
       status: 415,
     });
   });

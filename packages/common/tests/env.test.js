@@ -1,4 +1,7 @@
 'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { loadEnv, parts, durationToSeconds } = require('../src/env');
 
 const base = { NODE_ENV: 'development', PORT: '4002' };
@@ -85,6 +88,41 @@ describe('env', () => {
     ).toBe(4);
   });
 
+  test.each([
+    ['the same folder', '/srv/cbp/uploads'],
+    ['inside the public one', '/srv/cbp/uploads/private'],
+    ['around the public one', '/srv/cbp'],
+    ['the same through ..', '/srv/cbp/x/../uploads/'],
+  ])('N8: the private upload folder may not be %s', (_name, UPLOAD_PRIVATE_ROOT) => {
+    expect(() =>
+      loadEnv([parts.upload, parts.privateUpload], { UPLOAD_ROOT: '/srv/cbp/uploads', UPLOAD_PRIVATE_ROOT }),
+    ).toThrow(/separate folders/);
+  });
+
+  test('N8: a link does not hide that one folder is inside the other', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-env-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'real'));
+      fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'));
+      expect(() =>
+        loadEnv([parts.upload, parts.privateUpload], {
+          UPLOAD_ROOT: path.join(dir, 'link'),
+          UPLOAD_PRIVATE_ROOT: path.join(dir, 'real', 'not-made-yet', 'private'),
+        }),
+      ).toThrow(/separate folders/);
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
+  test('N8: a private folder beside the public one is fine, also with a name that starts like it', () => {
+    for (const UPLOAD_PRIVATE_ROOT of ['/srv/cbp/private', '/srv/cbp/uploads-private', '/srv/cbp/..private'])
+      expect(
+        loadEnv([parts.upload, parts.privateUpload], { UPLOAD_ROOT: '/srv/cbp/uploads', UPLOAD_PRIVATE_ROOT })
+          .UPLOAD_PRIVATE_ROOT,
+      ).toBe(UPLOAD_PRIVATE_ROOT);
+  });
+
   test('UPLOAD_ROOT must be absolute', () => {
     expect(() => loadEnv([parts.upload], { UPLOAD_ROOT: 'uploads' })).toThrow(/UPLOAD_ROOT/);
   });
@@ -119,9 +157,6 @@ describe('env', () => {
   });
 
   test('A14/A2.6: .env is never read in production', () => {
-    const fs = require('node:fs');
-    const os = require('node:os');
-    const path = require('node:path');
     const { loadDotEnv } = require('../src/env');
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-env-')), '.env');
     fs.writeFileSync(file, 'CBP_DOTENV_PROBE=1\n');

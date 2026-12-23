@@ -246,6 +246,9 @@ function companyTabPaths() {
   return paths;
 }
 
+/** Fields a reader without Masters:edit gets as null (N8). */
+const READER_NULL = { documents: ['filePath'] };
+
 function companyTabSchemas() {
   const out = {};
   for (const [tab, name] of Object.entries(TAB_NAMES)) {
@@ -261,7 +264,14 @@ function companyTabSchemas() {
           items: {
             ...item,
             required: ['id', ...(item.required || [])],
-            properties: { id: { type: 'integer' }, ...item.properties },
+            properties: {
+              id: { type: 'integer' },
+              ...item.properties,
+              ...(READER_NULL[tab] || []).reduce(
+                (o, k) => ({ ...o, [k]: { ...item.properties[k], nullable: true } }),
+                {},
+              ),
+            },
           },
         },
         rowVersion: { type: 'string' },

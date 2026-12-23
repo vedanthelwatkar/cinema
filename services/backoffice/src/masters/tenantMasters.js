@@ -81,6 +81,8 @@ const TENANT_MASTERS = [
       pincode: { column: 'Pincode', schema: f.pincode(), search: true },
     },
     usedBy: [{ model: 'Cinema', column: 'AreaId', label: 'cinema' }],
+    // The same area name may exist in several cities, once per city (N12).
+    unique: { UQ_Area_TenantId_Code: 'code', UQ_Area_TenantId_CityId_Name: 'name' },
   }),
   simple({
     key: 'regions',

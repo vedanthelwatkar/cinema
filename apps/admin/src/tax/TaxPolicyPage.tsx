@@ -29,7 +29,7 @@ import { useCan } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { enumLabel, enumOptions } from '../lib/labels';
 import { useUnsaved } from '../lib/unsaved';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
@@ -196,7 +196,10 @@ export function TaxPolicyPage() {
         ).problems;
         const listed = [...(pr?.slabs ?? []), ...(pr?.lbet ?? [])].map(describeProblem);
         setBlocked(listed.length ? listed : [describeError(err)]);
-      } else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      } else {
+        const rest = placeFieldErrors(form, err);
+        if (rest) void message.error(rest);
+      }
     } finally {
       setBusy(false);
     }
@@ -310,7 +313,7 @@ export function TaxPolicyPage() {
             </Form.Item>
           </Col>
           <Col span={6}>
-            <Form.Item name="dateBasis" label="Tax date" help="Which moment picks this policy (Q5)">
+            <Form.Item name="dateBasis" label="Tax date" extra="Which moment picks this policy (Q5)">
               <Select
                 options={[
                   { value: 'SHOW', label: 'Show date' },
@@ -320,7 +323,7 @@ export function TaxPolicyPage() {
             </Form.Item>
           </Col>
           <Col span={6}>
-            <Form.Item name="roundingMode" label="Rounding" help="To the paisa (Q4)">
+            <Form.Item name="roundingMode" label="Rounding" extra="To the paisa (Q4)">
               <Select options={enumOptions(api.CreateTaxPolicyBodyRoundingMode)} />
             </Form.Item>
           </Col>

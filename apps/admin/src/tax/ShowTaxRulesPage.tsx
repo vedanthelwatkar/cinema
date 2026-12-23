@@ -6,7 +6,7 @@ import { Alert, App as AntApp, Button, Card, Form, Input, Space, Table, Typograp
 import * as api from '../api/generated/backoffice';
 import type { ShowTaxRule, ShowTaxRulePage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { useCan } from '../auth/useCan';
 import { useRefLabel } from '../masters/refLabels';
@@ -50,7 +50,8 @@ export function ShowTaxRulesPage() {
       form.resetFields();
       await qc.invalidateQueries({ queryKey: ['show-tax-rules'] });
     } catch (err) {
-      if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      const rest = placeFieldErrors(form, err);
+      if (rest) void message.error(rest);
     } finally {
       setSaving(false);
     }

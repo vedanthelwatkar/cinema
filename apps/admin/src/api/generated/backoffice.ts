@@ -1894,8 +1894,11 @@ export type CompanyDocumentsItemsItem = {
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
      */
   fileName: string;
-  /** @maxLength 200 */
-  filePath: string;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  filePath: string | null;
   id: number;
   isActive?: boolean;
 };
@@ -3371,7 +3374,7 @@ export interface Me {
   roles: string[];
   /** @nullable */
   tenantId: number | null;
-  /** false for staff limited to some cinemas; they cannot change tax policies, roles, film rebates or a cinema's company, GSTIN override, state, time zone and business-day start */
+  /** false for staff limited to some cinemas; they cannot change tax policies, roles, companies, films (except their own cinemas' interval), film rebates or a cinema's company, GSTIN override, state, time zone and business-day start */
   tenantWide: boolean;
 }
 
@@ -3468,7 +3471,8 @@ export interface Movie {
 export type MovieCertificateCertificate = {
   certificateNumber: string;
   fileName: string;
-  filePath: string;
+  /** @nullable */
+  filePath: string | null;
   /** @nullable */
   issuedOn: string | null;
 } | null;
@@ -28875,7 +28879,7 @@ export const getGetMovieDistributorsUrl = (id: number,) => {
 }
 
 /**
- * @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read)
+ * @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:edit)
  */
 export const getMovieDistributors = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieDistributorsResponse> => {
 
@@ -28921,7 +28925,7 @@ export type GetMovieDistributorsQueryResult = NonNullable<Awaited<ReturnType<typ
 export type GetMovieDistributorsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read) */
+/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:edit) */
 export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMovieDistributors>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDistributors>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -28932,7 +28936,7 @@ export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMov
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read) */
+/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:edit) */
 export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMovieDistributors>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDistributors>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -28943,12 +28947,12 @@ export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMov
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read) */
+/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:edit) */
 export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMovieDistributors>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDistributors>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:read) */
+/** @summary Movie distributor per film territory and period, with weekly share terms (basis points); periods of one territory may not overlap, with the movie rowVersion (Movies:edit) */
 export function useGetMovieDistributors<TData = Awaited<ReturnType<typeof getMovieDistributors>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDistributors>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

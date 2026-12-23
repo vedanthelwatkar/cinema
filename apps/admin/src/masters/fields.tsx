@@ -372,7 +372,8 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
     <Form.Item
       name={name ?? f.name}
       label={f.label}
-      help={readOnly ? TENANT_WIDE_ONLY_HELP : f.help}
+      // extra, not help: antd shows `help` instead of the field's errors (N1)
+      extra={readOnly ? TENANT_WIDE_ONLY_HELP : f.help}
       valuePropName={f.kind === 'switch' ? 'checked' : 'value'}
       getValueFromEvent={
         f.kind === 'color' ? (c: { toHexString: () => string }) => c.toHexString().toUpperCase() : undefined

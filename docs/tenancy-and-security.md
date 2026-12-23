@@ -179,8 +179,10 @@ WITH (STATE = ON);
   and cleared when it succeeds, and at most 4 logins per (account, IP) run at once, so a burst
   sent at the same instant gets no more guesses through than a slow stream: ~15 per 15 min,
   and one address can't lock a real user out. A throttled or over-the-cap attempt counts
-  nothing anywhere, does the same dummy bcrypt work and gets the same 401; a 503 from a busy
-  hash pool still costs the attempt); per account in the DB (more
+  nothing anywhere, does no password work and gets **429 with `Retry-After`** (D96), so a person with the right
+  password is told to wait instead of "wrong password"; the answer is the same whether the account
+  exists or not. An attempt that fails before the password was judged, because the database was
+  down or too slow, is given back; a 503 from a busy hash pool still costs it); per account in the DB (more
   than 50 attempts in 15 min → locked 15 min). The DB counts each attempt *before* the password
   is checked, in one UPDATE, so a concurrent burst can't overshoot the lock; a successful login
   resets it. The attempt that locks an account is audited (`ACCOUNT_LOCKED`) and logged as a
@@ -325,9 +327,9 @@ row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
 | --- | --- |
 | Global per IP | `RATE_LIMIT_PER_IP_PER_MIN`: 300 / min (backoffice 3000, booking 1200, partner 6000: an office, POS terminals and channel partners each sit behind a few NAT addresses; one admin screen makes about 13 requests) |
 | In flight per IP | `MAX_IN_FLIGHT_PER_IP`: half of `MAX_IN_FLIGHT_REQUESTS`; more get 503 `SERVICE_BUSY` (D87) |
-| Refused logins per IP | `LOGIN_FAILURES_PER_IP_PER_15MIN`: 100 / 15 min; successful logins and 5xx don't count |
+| Refused logins per IP | `LOGIN_FAILURES_PER_IP_PER_15MIN`: 100 / 15 min; successful logins, 429 and 5xx don't count |
 | Refresh, logout per IP | `SESSION_REQUESTS_PER_IP_PER_15MIN`: 3000 / 15 min |
-| Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting doesn't count (D58) |
+| Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting is 429 with `Retry-After` and doesn't count (D58, D96) |
 | Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
 | Seat hold per customer | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
@@ -371,8 +373,11 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
   16 megapixels are refused (415).
 - Images re-encoded with `sharp` (strips metadata/EXIF, kills polyglots) into
   WebP variants: `thumb` 200px, `md` 600px, `lg` 1200px.
+- **Two folders (D96):** images go to `UPLOAD_ROOT`, which the proxy serves; PDFs go to
+  `UPLOAD_PRIVATE_ROOT`, which nothing serves. A service doesn't start when one is the other or lies inside it. The
+  kind of file decides the folder, so a stored path is the same as before.
 - Path: `{UPLOAD_ROOT}/{tenantId}/{entity}/{random32hex}-{variant}.webp`
-  (documents: `{random32hex}.pdf`, stored as uploaded after the magic-number check),
+  (documents: `{UPLOAD_PRIVATE_ROOT}/{tenantId}/{entity}/{random32hex}.pdf`, stored as uploaded after the magic-number check),
   written with flag `wx`. The DB stores the relative path only. The upload response
   has no public URL for documents.
 - Read paths are parsed with a strict regex before touching the filesystem —
@@ -383,8 +388,9 @@ logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
   `GET /api/admin/masters/companies/:id/documents/:documentId/download` (authenticated,
   `Masters:edit` (D37), tenant- and company-checked, attachment, `no-store`, no `ETag`); film
   censor certificates likewise through `GET /api/admin/movies/:id/certificate/download`
-  (`Movies:edit`, D84). The proxy must serve only `*.webp` from `UPLOAD_ROOT` and never the
-  `company-document` or `movie-certificate` folders.
+  (`Movies:edit`, D84). Each download writes an audit row (`DOCUMENT_DOWNLOADED`), and staff who may not
+  download get `filePath: null` in the lists. The proxy must serve only `*.webp` from `UPLOAD_ROOT` and
+  nothing from `UPLOAD_PRIVATE_ROOT`.
 - A file a save stops referencing (replaced logo or photo, removed poster, still or
   document) is deleted with **all its variants** after the **outermost** DB commit
   (`afterCommit` in `@cbp/db`; never after a rollback), and only if no row names it by
@@ -409,6 +415,23 @@ a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number
 the log message, and an error's message and stack lose `Bearer …` values, JWTs, `token=`/`key=`/
 `code=`/`sig=` query values, 64+-character hex strings and the value SQL Server quotes in a
 truncation error. Dates are kept as ISO strings and buffers (e.g. RowVersion) as base64.
+
+**Long lists** (over 100 rows, D96) keep every row that **changed**, old and new, as `{ changed, total }`, and drop
+the rows that are the same on both sides (at most 1,000 are kept; `changedTotal` then gives the real number).
+
+**Personal data (D96).** Reading it: staff who can read masters but not edit them see a company's PAN and its
+contacts' email and phones shortened, and can't search by PAN (a hidden value that can be searched can be
+guessed letter by letter); a distributor's contact is shortened the same way without `Movies:edit`. A GSTIN contains the PAN and is not shortened, because it is printed on
+every invoice; the mask is there to stop casual reading, not to hide the PAN from someone who looks for it.
+
+**Removing it (design, not built; waits for Q39).** The log refuses UPDATE and DELETE, so a person's name, phone or PAN
+in `BeforeJson`/`AfterJson` can't be blanked today. The plan, built together with the monthly purge:
+- one procedure owned by `dbo`, which only the system login (`cbp_system`) may run; the triggers that refuse
+  changes let through only that procedure and the purge;
+- it takes a tenant, an entity and an id (for example one `CompanyContact`), replaces the values of a fixed list
+  of personal fields in those rows with `[removed]`, and keeps who, when and what kind of change;
+- it writes an audit row of its own (`PERSONAL_DATA_REMOVED`) naming the entity, never the values.
+Which law applies, and from when, is a question for the client's lawyer.
 
 ## Security checklist before each release
 - [ ] Every new route has authenticate + authorize + validate

@@ -60,7 +60,7 @@ const schemas = require('../validators/auth.validators');
  *         isPlatformAdmin: { type: boolean }
  *         tenantWide:
  *           type: boolean
- *           description: false for staff limited to some cinemas; they cannot change tax policies, roles, film rebates or a cinema's company, GSTIN override, state, time zone and business-day start
+ *           description: false for staff limited to some cinemas; they cannot change tax policies, roles, companies, films (except their own cinemas' interval), film rebates or a cinema's company, GSTIN override, state, time zone and business-day start
  *         roles: { type: array, items: { type: string } }
  *         permissions:
  *           type: object

@@ -21,7 +21,7 @@ import * as api from '../api/generated/backoffice';
 import type { Role, RolePage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { useAuth } from '../auth/store';
 import { useCan } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
@@ -119,7 +119,7 @@ export function RolesPage() {
       await refresh();
     } catch (err) {
       if (isStale(err)) setStale(true);
-      else if (!placeFieldErrors(form, err)) setProblem(problemText(err));
+      else setProblem(placeFieldErrors(form, err, problemText));
     } finally {
       setSaving(false);
     }
@@ -224,7 +224,7 @@ export function RolesPage() {
           <Form.Item
             name="name"
             label="Name"
-            help="lower_snake_case, e.g. regional_manager"
+            extra="lower_snake_case, e.g. regional_manager"
             rules={[{ required: true, message: 'Name is required' }]}
           >
             <Input />

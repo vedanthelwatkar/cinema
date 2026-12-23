@@ -6,8 +6,11 @@
 // Movies:edit (like company documents, D37), through the movie's scope check.
 const { withTenant, getModels, Op, LOCK, UniqueConstraintError, withDeadlockRetry } = require('@cbp/db');
 const { invalid, NotFoundError } = require('@cbp/common/errors');
+const { holds } = require('@cbp/common/auth/middleware');
+const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
+const { assertMovieTenantWide } = require('../masters/movieMasters');
 const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const { rowVersionB64 } = require('../masters/createMasterService');
 
@@ -31,9 +34,9 @@ const toDto = (r) =>
 
 /**
  * @param {ReturnType<import('../masters/createMasterService').createMasterService>} movies
- * @param {{ uploadRoot: string }} opts
+ * @param {{ roots: { images: string, documents: string } }} opts
  */
-function createMovieCertificate(movies, { uploadRoot }) {
+function createMovieCertificate(movies, { roots }) {
   const m = () => getModels();
 
   async function load(ctx, movieId) {
@@ -45,8 +48,11 @@ function createMovieCertificate(movies, { uploadRoot }) {
   function getCertificate(ctx, movieId) {
     return movies.read(ctx, async () => {
       const movie = await movies.findById(ctx, movieId, ['Id', 'RowVersion']);
+      const certificate = await load(ctx, movieId);
+      // N8: the stored path only to those who may save and download the file
+      if (certificate && !holds(ctx, MODULES.Movies, ACTIONS.edit)) certificate.filePath = null;
       return {
-        certificate: await load(ctx, movieId),
+        certificate,
         rowVersion: rowVersionB64(movie),
       };
     });
@@ -69,6 +75,7 @@ function createMovieCertificate(movies, { uploadRoot }) {
     return withDeadlockRetry(() =>
       movies.write(ctx, 'certificate', async () => {
         const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
+        assertMovieTenantWide(ctx); // N5; after touch: another tenant's movie stays a 404
         const before = await load(ctx, movieId);
         if (certificate) {
           const taken = await m().MovieCertificate.findOne({
@@ -119,11 +126,20 @@ function createMovieCertificate(movies, { uploadRoot }) {
   async function certificateFile(ctx, movieId) {
     const cert = await movies.read(ctx, async () => {
       await movies.findById(ctx, movieId, ['Id']);
-      return load(ctx, movieId);
+      const found = await load(ctx, movieId);
+      // N9: who opened a private file is on record, like who changed it
+      if (found)
+        await audit(ctx, {
+          action: 'DOCUMENT_DOWNLOADED',
+          entity: 'MovieCertificate',
+          entityId: movieId,
+          after: { fileName: found.fileName },
+        });
+      return found;
     });
     if (!cert) throw new NotFoundError();
     assertOwnUploadPath(ctx, cert.filePath, ENTITY);
-    const abs = resolveStoredPath(uploadRoot, cert.filePath);
+    const abs = resolveStoredPath(roots, cert.filePath);
     if (!abs) throw new NotFoundError();
     return { abs, fileName: cert.fileName };
   }

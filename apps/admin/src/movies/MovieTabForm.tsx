@@ -7,7 +7,7 @@ import { Button, Form } from 'antd';
 import type { FormInstance } from 'antd';
 import { GuardedForm } from '../lib/GuardedForm';
 import { validated } from '../lib/forms';
-import { placeFieldErrors } from '../masters/useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { useVersionedTab } from '../masters/useVersionedTab';
 import type { RecordLink } from '../masters/useVersionedTab';
 

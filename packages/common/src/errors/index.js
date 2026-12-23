@@ -48,8 +48,9 @@ class UnprocessableError extends AppError {
   }
 }
 class RateLimitedError extends AppError {
-  constructor(message = 'Too many requests. Try again later.') {
+  constructor(message = 'Too many requests. Try again later.', retryAfterSeconds) {
     super(429, CODES.RATE_LIMITED, message);
+    if (retryAfterSeconds) this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 

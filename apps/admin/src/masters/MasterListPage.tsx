@@ -19,7 +19,7 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { useCanEditResource } from './useCanEditResource';
+import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
@@ -29,7 +29,7 @@ import { useAllOptions, useRefLabel } from './refLabels';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import { SearchBox } from './SearchBox';
-import { placeFieldErrors } from './useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { validated } from '../lib/forms';
 
 /** URL search params → list query (only known keys pass through). */
@@ -82,6 +82,7 @@ function FilterSelect({
 export function MasterListPage({ resource }: { resource: MasterResource }) {
   const { sp, setParam, pagination } = useListParams();
   const canEdit = useCanEditResource(resource);
+  const canCreate = useCanCreateResource(resource);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
@@ -147,7 +148,10 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
       await refresh();
     } catch (err) {
       if (isStale(err)) setStale(true);
-      else if (!placeFieldErrors(form, err)) void message.error(describeError(err));
+      else {
+        const rest = placeFieldErrors(form, err);
+        if (rest) void message.error(rest);
+      }
     } finally {
       setSaving(false);
     }
@@ -207,7 +211,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {resource.title}
         </Typography.Title>
-        {canEdit && (
+        {canCreate && (
           <Button type="primary" onClick={() => void open('new')}>
             New {resource.noun.toLowerCase()}
           </Button>
@@ -281,8 +285,9 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
           editing !== 'new' &&
           resource.drawerExtra?.(editing, {
             canEdit,
-            onChanged: (row) => {
-              setEditing(row);
+            // merged, never replaced (N7): the answer may hold only the changed fields
+            onChanged: (changed) => {
+              setEditing((cur) => (cur && cur !== 'new' ? { ...cur, ...changed } : cur));
               void refresh();
             },
           })}

@@ -7,7 +7,7 @@ import { Button, Col, Form, Row as GridRow, Space } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { FormInstance } from 'antd';
 import { GuardedForm } from '../lib/GuardedForm';
-import { placeFieldErrors } from './useRecord';
+import { placeFieldErrors } from '../lib/placeFieldErrors';
 import type { FieldDef } from './fields';
 import { FieldItem, toBody } from './fields';
 import { validated } from '../lib/forms';

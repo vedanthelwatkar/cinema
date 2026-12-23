@@ -141,26 +141,37 @@ function createMasterService(config) {
     }
   }
 
+  /** What this reader may see of the row (config.present); writers always get it whole. */
+  const present = (ctx, row) => {
+    const dto = config.toDto(row);
+    return config.present ? config.present(ctx, dto) : dto;
+  };
+
   async function list(ctx, query) {
     return read(ctx, async () => {
       const where = {};
       if (query.isActive !== undefined) where.IsActive = query.isActive;
       for (const [k, fld] of config.filters) if (query[k] !== undefined) where[fld.column] = query[k];
-      if (query.q && config.searchColumns.length) {
+      const searched = config.searchColumns.filter((c) => !config.canSearch || config.canSearch(ctx, c));
+      if (query.q && searched.length) {
         const like = `%${escapeLike(query.q)}%`;
-        where[Op.or] = config.searchColumns.map((c) => ({ [c]: { [Op.like]: like } }));
+        where[Op.or] = searched.map((c) => ({ [c]: { [Op.like]: like } }));
       }
       const { rows, count } = await model().findAndCountAll({
         where: baseWhere(ctx, where),
         attributes: config.attributes,
         ...toFindOptions(query, config.sortMap),
       });
-      return pageResult(rows.map(config.toDto), count, query);
+      return pageResult(
+        rows.map((row) => present(ctx, row)),
+        count,
+        query,
+      );
     });
   }
 
   async function get(ctx, id) {
-    return read(ctx, async () => config.toDto(await findById(ctx, id)));
+    return read(ctx, async () => present(ctx, await findById(ctx, id)));
   }
 
   /** Stored-file fields (config.files: field → entity) this write points somewhere new. */

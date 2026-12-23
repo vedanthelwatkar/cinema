@@ -7,11 +7,14 @@
 // D39d, and would otherwise clear it).
 const Joi = require('joi');
 const { fieldError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { MODULES, FILM_TYPES } = require('@cbp/common/constants');
+const { MODULES, ACTIONS, FILM_TYPES } = require('@cbp/common/constants');
 const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const { assertOwnImage } = require('./companyMasters');
 const f = require('./fields');
+const { assertTenantWide } = require('../services/tenantWide');
+const { maskEmail, maskTail } = require('../services/mask');
+const { holds } = require('@cbp/common/auth/middleware');
 
 const codeField = () => ({ column: 'Code', schema: f.code(20), required: true, search: true, sort: true });
 
@@ -80,6 +83,11 @@ const DISTRIBUTOR = defineMaster({
     stateId: { column: 'StateId', schema: f.id(), filter: true, ref: { model: 'State', scope: 'global' } },
     remarks: { column: 'Remarks', schema: f.text(500) },
   },
+  // N9: like a company's contacts, shortened for staff who only read
+  present: (ctx, dto) =>
+    holds(ctx, MODULES.Movies, ACTIONS.edit)
+      ? dto
+      : { ...dto, contactEmail: maskEmail(dto.contactEmail), contactPhone: maskTail(dto.contactPhone) },
   unique: { UQ_Distributor_TenantId_Code: 'code', UQ_Distributor_TenantId_Name: 'name' },
   beforeWrite: distributorRules,
   lockedChecks: usedByActiveMovie('MovieDistributor', 'DistributorId', 'distributor'),
@@ -214,14 +222,21 @@ const MOVIE = defineMaster({
     trailerUrl: { column: 'TrailerUrl', readOnly: true, openapiType: 'string', nullable: true },
   },
   unique: { UQ_Movie_TenantId_Code: 'code' },
-  beforeWrite: movieTimings,
+  beforeWrite: movieRules,
   beforeActivate: movieRefsActive,
   // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
   // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
 });
 
-/** The interval and the end credits fit inside the film (A26); scheduling adds them up. */
-async function movieTimings(ctx, input, { op, existing }) {
+/**
+ * N5: one film row serves every cinema of the company (length, active state, channels, shares), so
+ * only a tenant-wide user changes it. A cinema's own interval is the exception (movieTabs).
+ */
+const assertMovieTenantWide = (ctx) => assertTenantWide(ctx, 'A film belongs to every cinema');
+
+/** The interval and the end credits fit inside the film (A26); the show's end time is start + trailers + length + interval (D97). */
+async function movieRules(ctx, input, { op, existing }) {
+  assertMovieTenantWide(ctx); // every write, activate and deactivate too; after the 404 lookup
   if (op !== 'create' && op !== 'update') return;
   const details = ['intervalMinutes', 'endCreditMinutes']
     .filter((k) => Number.isInteger(input[k]) && input[k] >= input.durationMinutes)
@@ -245,4 +260,4 @@ async function movieTimings(ctx, input, { op, existing }) {
 
 const territoryInUse = usedByActiveMovie('MovieDistributor', 'FilmTerritoryId', 'film territory');
 
-module.exports = { DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie, territoryInUse };
+module.exports = { assertMovieTenantWide, DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie, territoryInUse };

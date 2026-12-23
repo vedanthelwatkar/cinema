@@ -1,7 +1,13 @@
 'use strict';
 // authenticate → tenantContext → authorize: the tenant and permissions come only from the
 // verified principal (docs/tenancy-and-security.md).
-const { authenticate, tenantContext, authorize, requirePlatformAdmin } = require('../src/auth/middleware');
+const {
+  authenticate,
+  tenantContext,
+  authorize,
+  holds,
+  requirePlatformAdmin,
+} = require('../src/auth/middleware');
 
 const JWT = 'aaa.bbb.ccc';
 const req = (o = {}) => ({
@@ -20,6 +26,14 @@ const run = async (mw, r) => {
   });
   return out;
 };
+
+test('holds: only a permission the caller has; none at all (a customer or partner) is no', () => {
+  const ctx = { permissions: { Masters: ['read'] } };
+  expect(holds(ctx, 'Masters', 'read')).toBe(true);
+  expect(holds(ctx, 'Masters', 'edit')).toBe(false);
+  expect(holds(ctx, 'Movies', 'read')).toBe(false);
+  expect(holds({}, 'Masters', 'read')).toBe(false);
+});
 
 describe('authenticate', () => {
   const principal = { tenantId: 7, userId: 3 };

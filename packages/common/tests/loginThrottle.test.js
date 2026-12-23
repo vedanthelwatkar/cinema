@@ -26,6 +26,25 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     expect(t.check(k).allowed).toBe(true);
   });
 
+  test('N4: refund on a refused attempt gives nothing back; twice on a counted one gives back once', () => {
+    const k = t.keyOf('x@y.z', 'a');
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.fail(k);
+    const refused = t.begin(k);
+    expect(refused.allowed).toBe(false);
+    refused.refund();
+    refused.release();
+    expect(t.check(k)).toEqual({ allowed: false, retryAfterMs: 1000 });
+
+    clock += 1000;
+    const counted = t.begin(k);
+    counted.refund();
+    counted.refund();
+    counted.release();
+    expect(t.check(k).allowed).toBe(true); // as before this attempt: its 1 s wait is over
+    t.fail(k);
+    expect(t.check(k).retryAfterMs).toBe(2000); // the earlier failures are all still there
+  });
+
   test('memory is bounded', () => {
     for (const ip of ['a', 'b', 'c', 'd', 'e']) t.fail(t.keyOf('x@y.z', ip));
     expect(t.size()).toBe(3);
@@ -72,5 +91,31 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     g.release();
     expect(t.inFlight(k)).toBe(0);
     expect(t.check(k).allowed).toBe(true);
+  });
+
+  test('N4: refund takes back exactly this attempt, once, and restores the earlier wait', () => {
+    const k = t.keyOf('x@y.z', 'c');
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.begin(k).release();
+    clock += 1000;
+    const g = t.begin(k);
+    clock += 1;
+    g.refund();
+    g.refund();
+    g.release();
+    expect(t.check(k).allowed).toBe(true); // as before the attempt: its own 1 s wait is over
+    t.begin(k).release();
+    expect(t.check(k).retryAfterMs).toBe(2000);
+    const only = t.begin(t.keyOf('x@y.z', 'd'));
+    only.refund();
+    expect(t.check(t.keyOf('x@y.z', 'd')).allowed).toBe(true);
+  });
+
+  test('N4: a refund after a success does not touch the new count', () => {
+    const k = t.keyOf('x@y.z', 'e');
+    const slow = t.begin(k);
+    t.succeed(k);
+    for (let i = 0; i < FREE_FAILURES; i += 1) t.fail(k);
+    slow.refund();
+    expect(t.check(k).allowed).toBe(false);
   });
 });

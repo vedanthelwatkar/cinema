@@ -19,7 +19,7 @@ function createSequelize(cfg, override = {}) {
       dialect: 'mssql',
       host: cfg.DB_HOST,
       port: cfg.DB_PORT,
-      timezone: '+00:00',
+      timezone: '+00:00', // model dates are written in this zone; DATETIME2 drops the offset
       logging: false,
       pool: {
         max: cfg.DB_POOL_MAX,
