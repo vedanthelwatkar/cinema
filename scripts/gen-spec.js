@@ -21,7 +21,10 @@ const spec = swaggerJsdoc({
     components,
     security: [{ bearerAuth: [] }],
   },
-  apis: [path.join(root, 'packages/common/src/http/buildApp.js'), path.join(dir, 'src/routes/**/*.js')],
+  // Glob patterns, where \ is an escape: Windows paths need / or no route file is found.
+  apis: [path.join(root, 'packages/common/src/http/buildApp.js'), path.join(dir, 'src/routes/**/*.js')].map(
+    (p) => p.split(path.sep).join('/'),
+  ),
 });
 
 // Routes whose OpenAPI is generated from config (e.g. backoffice master routers) export

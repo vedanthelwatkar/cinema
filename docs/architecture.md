@@ -24,7 +24,7 @@
                     └──────────────────────────┘      └───────────────────────┘
 ```
 
-A reverse proxy (IIS/ARR or nginx — client's choice) sits in front and routes:
+The server runs Windows (D98). A reverse proxy (IIS with ARR; nginx for Windows also works) sits in front and routes:
 
 | Public path | Target |
 | --- | --- |
@@ -85,8 +85,8 @@ even if the client scales out:
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
-Run as separate processes: `npm run worker -w services/booking` (the backoffice gets its own entry point with its first job). The client can
-use Windows services / pm2 / NSSM — their call.
+Run as separate processes: `npm run worker -w services/booking` (the backoffice gets its own entry point with its first job). On the
+server each is a Windows service (see Windows services below).
 
 How jobs are built (A5.7, A59, A73, D62):
 - `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
@@ -102,7 +102,7 @@ How jobs are built (A5.7, A59, A73, D62):
 ## Environment variables (validated in `@cbp/common/env`)
 
 In development each service reads `services/<name>/.env` (copied from its `.env.example`; git-ignored)
-through Node's `--env-file-if-exists` in its `dev` script. `make dev` starts all five. In production
+through Node's `--env-file-if-exists` in its `dev` script. `npm run dev` starts all five. In production
 the client sets real environment variables; no `.env` file is read (`loadDotEnv` skips it when
 `NODE_ENV=production`, so set `NODE_ENV` in the real environment, A14).
 
@@ -177,8 +177,8 @@ We deliver: build scripts, `docs/deploy.md` (written in week 8) covering
 DB creation (before `create-logins.sql`, which doesn't create it), the DB logins,
 `ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON` (done by the first migration, which needs
 **no other connections to the database** while it runs; see docs/database.md → Database-level
-settings), running migrations/seeds, key generation, proxy config samples (IIS + nginx),
-and process manager setup. Hosting and operations are theirs.
+settings), running migrations/seeds, key generation, an IIS + ARR config sample,
+the Windows services and folder permissions. Hosting and operations are theirs.
 
 **Must-check for the client's proxy:** it serves only `*.webp` from `UPLOAD_ROOT` (public images)
 and nothing from `UPLOAD_PRIVATE_ROOT`. The PDFs there are private (they are downloaded only through
@@ -191,6 +191,19 @@ all of `UPLOAD_ROOT` exposes none. An installation from before D96 must move
 in-flight slot before its body arrives, so without buffering slow senders hold slots;
 `MAX_IN_FLIGHT_PER_IP` only limits one address. A proxy that writes `X-Forwarded-For` as
 `address:port` (IIS ARR) is fine: the services drop the port (D87).
+
+### Windows services
+- One Windows service per process: the five APIs and the booking worker, through a service wrapper such
+  as NSSM or WinSW (the client's choice). The service runs `node src/server.js` (worker: `node src/worker.js`)
+  in the service's folder, **not** `npm start`: npm puts another process in between, which doesn't pass on
+  the stop signal.
+- **Stopping:** Windows has no `SIGTERM`; ending the process kills it in the middle of requests. The wrapper
+  must stop the service with **Ctrl+C** (Node receives `SIGINT`) and wait more than 15 s before it kills it.
+  A killed process loses no committed data, but its open requests fail and clients retry.
+- **Files:** Unix file modes do nothing on Windows. Run the services under their own account and give only that
+  account (and administrators) access to `.keys`, the `.env` files and `UPLOAD_PRIVATE_ROOT`; IIS gets read
+  access to `UPLOAD_ROOT` only.
+- **Paths** in `.env` files carry the drive letter and forward slashes: `UPLOAD_ROOT=D:/cbp/uploads`.
 
 ### Process lifecycle
 Every service boots through `@cbp/common/http/bootService` (config → logger → database pools → app →

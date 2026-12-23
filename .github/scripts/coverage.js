@@ -37,6 +37,13 @@ for (const group of JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
   }
 }
 
+/** The bin file of an installed test runner, as seen from the workspace. */
+function runnerFile(ws, name) {
+  const manifest = require.resolve(`${name}/package.json`, { paths: [path.join(root, ws)] });
+  const { bin } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  return path.join(path.dirname(manifest), typeof bin === 'string' ? bin : bin[name]);
+}
+
 for (const [ws, min] of Object.entries(thresholds)) {
   if (ws.startsWith('_')) continue;
   if (!fs.existsSync(path.join(root, ws, 'package.json'))) continue;
@@ -63,8 +70,12 @@ for (const [ws, min] of Object.entries(thresholds)) {
         '--coverageReporters=lcov',
         `--coverageDirectory=${out}`,
       ];
-  // --no: never download a runner that is not installed (A99); -- keeps npm from reading the runner's flags.
-  const run = spawnSync('npx', ['--no', '--', ...args], { cwd: path.join(root, ws), stdio: 'inherit' });
+  // The installed runner's own file, run by this Node: nothing is ever downloaded (A99), and it works
+  // on Windows, where npx is a .cmd file that can't be started without a shell.
+  const run = spawnSync(process.execPath, [runnerFile(ws, args[0]), ...args.slice(1)], {
+    cwd: path.join(root, ws),
+    stdio: 'inherit',
+  });
   if (run.status !== 0) {
     failed = true;
     rows.push([ws, 'tests failed', '', '', '']);

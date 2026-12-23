@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { bashPath } = require('../../../scripts/bash');
 
 const SCRIPT = path.resolve(__dirname, '..', '..', '..', '.github', 'scripts', 'migrations-check.sh');
 const M = 'packages/db/migrations';
@@ -23,7 +24,7 @@ const write = (f, text) => {
   fs.writeFileSync(path.join(dir, f), text);
 };
 const check = (env = {}) =>
-  spawnSync('bash', [SCRIPT, 'master', 'HEAD'], {
+  spawnSync(bashPath(), [SCRIPT, 'master', 'HEAD'], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...process.env, MIGRATION_HELPERS_OK: '', ...env },
@@ -71,7 +72,7 @@ test('a migration added on the branch may still be edited before it merges', () 
 });
 
 test('an unknown base fails', () => {
-  expect(spawnSync('bash', [SCRIPT, 'nope', 'HEAD'], { cwd: dir }).status).toBe(1);
+  expect(spawnSync(bashPath(), [SCRIPT, 'nope', 'HEAD'], { cwd: dir }).status).toBe(1);
 });
 
 test('histories with no common base fail; they are never reported as clean', () => {

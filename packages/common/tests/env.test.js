@@ -103,7 +103,8 @@ describe('env', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbp-env-'));
     try {
       fs.mkdirSync(path.join(dir, 'real'));
-      fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'));
+      // junction: the link type Windows allows without admin rights (ignored elsewhere)
+      fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'), 'junction');
       expect(() =>
         loadEnv([parts.upload, parts.privateUpload], {
           UPLOAD_ROOT: path.join(dir, 'link'),

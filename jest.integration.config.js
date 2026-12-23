@@ -4,7 +4,8 @@
 module.exports = {
   testEnvironment: 'node',
   rootDir: __dirname,
-  testMatch: ['<rootDir>/{packages,services}/*/tests/**/*.int.test.js'],
+  // Not <rootDir>/{...}: on Windows that gives "\{", an escaped brace, and no test is found.
+  testMatch: ['**/{packages,services}/*/tests/**/*.int.test.js'],
   globalSetup: '<rootDir>/scripts/integration/globalSetup.js',
   setupFiles: ['<rootDir>/scripts/integration/setupEnv.js'],
   setupFilesAfterEnv: ['<rootDir>/scripts/jest/closeHashPool.js'],

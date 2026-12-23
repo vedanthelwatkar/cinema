@@ -26,7 +26,7 @@ const GLOBAL = [
   'TimeZone',
   'UnitOfMeasure',
 ];
-/** Only where sequelize-cli ran (CI, make pipe): its own bookkeeping. */
+/** Only where sequelize-cli ran (CI, npm run pipe): its own bookkeeping. */
 const OPTIONAL_GLOBAL = ['SequelizeMeta'];
 /** The tenant row itself: RLS on its Id. */
 const TENANT_BY_ID = ['Tenant'];

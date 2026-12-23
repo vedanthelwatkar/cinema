@@ -41,7 +41,8 @@ multiple cinema companies (tenants) from **one deployment and one database**.
 - External channels (BookMyShow, District) and the client's own POS book
   through a partner API.
 - The client builds the **POS** and the **reporting frontend**; we build their APIs.
-- Hosted **on-premise** by the client. They deploy; we hand over build/run docs.
+- Hosted **on-premise** by the client, on **Windows Server** (D98): development and production are both
+  Windows. No Docker, WSL or Linux-only commands in scripts or docs; `.sh` files run in Git Bash. They deploy; we hand over build/run docs.
 - **No caching layer** (no Redis). Correctness and speed come from the database:
   good indexes, atomic SQL, no N+1.
 
@@ -102,9 +103,8 @@ npm run db:seed                  # platform master data (countries, states, stat
 npm run db:export                # regenerate db/schema.dbml + db/backup/schema.sql (commit with the migration)
 npm run dev:booking              # same for dev:backoffice | dev:inventory | dev:reporting | dev:partner
 npm run dev:web | dev:admin
-make dev | make web | make admin # Makefile: all five services together, or one app
-make test | make itest | make lint   # unit tests, integration tests, lint
-make pipe                        # every CI gate locally + summary (SKIP=secrets,sast,integration to skip)
+npm run dev                      # all five services together (scripts/dev.js); Ctrl-C stops them
+npm run pipe                     # every CI gate locally + summary (skip some with the SKIP variable: secrets,sast,integration)
 npm test                         # all workspaces
 npm test -w services/booking     # one workspace
 npm run lint                     # eslint + prettier check
