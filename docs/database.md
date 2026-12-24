@@ -42,13 +42,18 @@ predicate checks them):
   platform routes, jobs). Same rights as `cbp_app`; RLS honours Bypass for it (D51).
 - `cbp_reporting` — used by reporting. SELECT on the `rpt` schema views only.
 
+After restoring a backup from another server, run `create-logins.sql` again with that
+database's name in its `:setvar DbName` line: the restored users still point at
+the old server's logins, and the script links them to this one's.
+
 Migrations run with a separate DDL-capable login (`cbp_migrator`), never at app boot. Its data
 pre-checks run under Bypass through `runBypassed` / `replaceCheck` (migrationHelpers).
 
 ## SQL Server on Windows (development and production, D98)
 
 One-time setup per machine, as a Windows administrator. Any edition works from 2019 on; development uses
-the free Developer edition.
+the free Developer edition. **Production needs Standard edition or higher, not Express** (D105): Express stops at 10 GB per
+database (seats of shows alone can pass that in weeks) and uses about 1.4 GB of memory.
 
 1. **Port:** SQL Server Configuration Manager → Protocols → TCP/IP: enabled, and under IP Addresses → IPAll
    a fixed TCP port (1433). A named instance (`SQLEXPRESS`) gets a random port until you set one; the
@@ -59,9 +64,10 @@ the free Developer edition.
 4. **Database**, in SSMS: `CREATE DATABASE [cbp] COLLATE Latin1_General_100_CI_AS;` For the integration
    tests also create `cbp_test` the same way.
 5. **Logins script:** open `packages/db/scripts/create-logins.sql`, turn on Query → SQLCMD Mode, fill in the
-   passwords (don't save them in the file), run it, then again with `DbName` set to `cbp_test`.
+   passwords (don't save them in the file), run it, then again with `DbName` set to `cbp_test`. It stops before
+   changing anything while a login it must create still has the sample password.
 6. Fill in `packages/db/.env` and each service's `.env` (`DB_HOST=localhost`), close the SSMS query windows,
-   then `npm run db:migrate` and `npm run db:seed`. The integration tests read `.env.integration`.
+   then `npm run db:migrate`, `npm run db:seed` and `npm run db:test-tax-rates` (made-up tax rates, development only). The integration tests read `.env.integration`.
 
 A development instance has a self-signed certificate: set `DB_TRUST_SERVER_CERTIFICATE=true` there, never in
 production.
@@ -245,7 +251,7 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 ### Scheduling & pricing
 Design for Week 4 (D90–D94), not built. All tenant-owned with RLS and composite `(TenantId, …)` FKs.
 There is no `PriceCard` table (D77).
-- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, CancelCutoffMinutesBefore NULL, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, RowVersion)
+- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, CancelCutoffMinutesBefore NULL, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, Remarks NVARCHAR(300) NULL, RowVersion)
   - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR (ScreenLayoutId IS NOT NULL AND OpenedAtUtc IS NOT NULL)`; `Status <> 'DRAFT' OR (ScreenLayoutId IS NULL AND OpenedAtUtc IS NULL AND HouseSeatsReleasedAtUtc IS NULL)`: a show taken off sale keeps nothing from the time it was open (D97)
   - FK (TenantId, CinemaId, ScreenId) → `UQ_Screen_TenantId_CinemaId_Id`, (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout: the database checks that screen, cinema and layout belong together
   - overlap: checked under `sp_getapplock('screen:{TenantId}:{ScreenId}')` on real times, across business dates (D91; backoffice.md → One lock per screen); index `(TenantId, ScreenId, StartsAtUtc) INCLUDE (EndsAtUtc, CleaningMinutes, Status)`
@@ -253,7 +259,8 @@ There is no `PriceCard` table (D77).
 - `ShowPrice` (ShowId, SeatCategoryId, PricePaise NULL = not priced yet, Price3dPaise NULL, RowVersion); unique (TenantId, ShowId, SeatCategoryId); CHECK each price NULL or ≥ 0
 - `PriceHistory` BIGINT, insert-only (ShowId, SeatCategoryId, OldPricePaise, NewPricePaise, OldPrice3dPaise, NewPrice3dPaise, Source MANUAL/COPY, ChangedByUserId, ChangedAtUtc); index (TenantId, ShowId, SeatCategoryId, ChangedAtUtc); written in the transaction of the price change
 - `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen); unique (TenantId, ShowId, SalesChannelId)
-- `ShowSeat` — one row per seat of an opened show; sale state and block state are separate columns (D90); DDL in booking-engine.md
+- `ShowSeat` — one row per seat of an opened show; sale state and block state are separate columns (D90); DDL in booking-engine.md.
+  Built before the booking tables: `HoldId` and `BookingId` get their foreign keys in the booking migration (D105)
 - `ShowOnlineQuota` (ShowId, SalesChannelId, SeatCategoryId, OpensAtUtc NULL, LimitSeats NULL, UsedSeats; CHECK `UsedSeats >= 0 AND (LimitSeats IS NULL OR UsedSeats <= LimitSeats)`, CHECK that OpensAtUtc or LimitSeats is set) — both kinds of `OnlineSeatRule`, fixed when the show opens (D97); unique (TenantId, ShowId, SalesChannelId, SeatCategoryId)
 - `SeatBlock.CarriedFromId` BIGINT NULL → SeatBlock: a block copied to a new layout version, always naming the first original (D92, D97, proposed; Q23); filtered unique index (TenantId, CarriedFromId, SeatId) WHERE CarriedFromId IS NOT NULL
 
@@ -288,7 +295,7 @@ There is no `PriceCard` table (D77).
 - `SeatHold` (PublicId, ShowId, CustomerId/PartnerId, Channel, ExpiresAtUtc, Status ACTIVE/CONVERTED/RELEASED/EXPIRED); filtered index (ExpiresAtUtc) WHERE Status = 'ACTIVE' for the sweeper
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97)
 - `Booking` (PublicId, BookingCode, ShowId, CustomerId, Channel, PartnerId, Status, SubtotalPaise, DiscountPaise, TotalPaise, tax totals, VoucherId, CreatedAtUtc, ConfirmedAtUtc, CancelledAtUtc)
-- `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatCategoryId, PricePaise, tax breakup columns, Status CONFIRMED/CANCELLED)
+- `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatCategoryId, PricePaise, tax breakup columns as in tax-engine.md → Snapshot, Status CONFIRMED/CANCELLED)
 - `Payment` (BookingId, Provider, GatewayOrderId UNIQUE, GatewayPaymentId, AmountPaise, Status, Method, RawStatus, AtUtc)
 - `PaymentWebhookEvent` (Provider, EventId UNIQUE, Payload, SignatureValid, ProcessedAtUtc)
 - `Refund` (PaymentId, AmountPaise, GatewayRefundId, Status, Reason)
@@ -348,7 +355,8 @@ files with it. CI fails if they drift from the migrations.
   strings as NVARCHAR; under a `SQL_*` collation that turns seeks on VARCHAR key columns
   (`Code`, `Pan`, `Gstin`, `FilePath`) into scans. Enforced (A4.3): services check the
   collation at boot (`assertDatabase`, which also checks the logins); a `SQL_*` collation stops a production start and is a
-  warning elsewhere. `npm run pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
+  warning elsewhere. A production service waits until the database answers and doesn't listen before the
+  checks have passed; a refused login stops it after a minute (D105). `npm run pipe` creates its database with `Latin1_General_100_CI_AS`. Hot raw
   lookups also `CAST` their string parameters to the column type (one character wider for
   VARCHAR, so an over-long value finds nothing instead of a truncated match): idempotency keys,
   token hashes, `TenantDomain.Host`.
@@ -359,7 +367,7 @@ files with it. CI fails if they drift from the migrations.
 - **Never edit a merged migration**; add a follow-up. A new stamp sorts after every migration on
   origin/master (static test, A4.2). CI (docs job) and `npm run pipe` (docs gate) fail when a
   migration on master is changed, renamed or deleted (`.github/scripts/migrations-check.sh`, F12).
-  They also fail when `packages/db/src/migrationHelpers.js` changes, because that changes what every
+  They also fail when `migrationHelpers.js` or `migrationRls.js` in `packages/db/src` changes, because that changes what every
   old migration builds on a new database (D96). Add a new helper instead; if the change is meant and
   safe, put the label `migration-helpers` on the PR (locally `MIGRATION_HELPERS_OK=true`, then `npm run pipe`).
 - **Collation:** every database is created `COLLATE Latin1_General_100_CI_AS` (CI, scratch-db.js)

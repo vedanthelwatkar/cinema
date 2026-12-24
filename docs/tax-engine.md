@@ -1,14 +1,14 @@
 # Tax engine
 
 > **Scope v2 (D75):** tax now comes from the client's tax stored procedure through a `TaxProvider`
-> seam. The in-house engine described below is **frozen**: no new work; it stays only as the dev/test
-> provider, and its screens are hidden once the procedure is
-> live. Show-tax charging (ShowTaxCharge, `closeShows`) is parked with the rest of the post-Phase-1 work.
+> seam, in development too (D105). The in-house engine described below is **frozen**: no new work; it answers only the old tax
+> policy screens and their simulator, never a ticket, until Q36 decides whether they go. Show-tax charging (ShowTaxCharge, `closeShows`) is parked with the rest of the post-Phase-1 work.
 
 Source spec: `docs/reference/specs/Taxation.txt` (+ the four tax mockups). This
 doc turns it into a buildable design. **The pure calculator lives in
 `packages/tax` with no DB access**; services load the applicable policy
-snapshot and pass it in.
+snapshot and pass it in. The same package has a second entry that does read the database, `@cbp/tax/ticket`:
+what the client's procedure needs to know about a show (Provider, below).
 
 ## Client procedures (D74, D75, D86, D104)
 
@@ -21,8 +21,8 @@ bound values, inside our transaction: they must not commit or roll back, they ra
 ### Tax: `dbo.Calculate_Movie_Tax`
 
 The client's own procedure and its rate table `dbo.State_Tax_Master`, unchanged, created by migration
-`202612291000-client-tax-procedure`. In production set `TAX_PROCEDURE=dbo.Calculate_Movie_Tax` once the
-rates are loaded. Rates and procedure are the same for every company (no `TenantId`).
+`202612291000-client-tax-procedure`. Set `TAX_PROCEDURE=dbo.Calculate_Movie_Tax` once the
+rates are loaded: the client's in production, made-up ones in development (below). Rates and procedure are the same for every company (no `TenantId`).
 
 | Parameter | What we send |
 | --- | --- |
@@ -55,6 +55,11 @@ or `F` (the procedure would read it as rupees), or when two rates of a state sta
 rates, and states without a rate in force today (Andhra Pradesh and Ladakh with the client's rows: Q50, Q51).
 The rows are the client's data and stay out of git.
 
+**Development rates.** `npm run db:test-tax-rates` adds invented rates for every state (`State_Name = 'MADE UP'`), so the procedure
+answers without the client's data. It refuses production and any database that isn't on this machine, and
+changes nothing when the table has any rate. Never check a real amount with them. To use the client's rates instead, first run
+`DELETE dbo.State_Tax_Master WHERE State_Name = 'MADE UP'`, then their script.
+
 **Changing a rate.** The DBA edits the table; there is no screen. Close the old row (`Effective_DateTo` = its last
 day) when adding the new one: of two rates that both cover a price, the procedure takes the one with the higher
 `Price_From`, even when it is the older. Then run the script again and read its warnings. Once rates here were
@@ -73,13 +78,17 @@ changes nothing.
 
 ### Provider
 
-`packages/tax/src/provider.js`: the tax procedure when connected (`PROCEDURE`); otherwise the in-house engine
-in development and tests (`IN_HOUSE`, no rebate: those two amounts are null); otherwise, in production, none:
-422 `TAX_NOT_CONFIGURED`, so a real ticket is never taxed by the stand-in. `POST /api/admin/tax/breakup`
-(`Tax:read`) returns the active provider's breakup, to check a connected procedure; a given
+`packages/tax/src/provider.js`: the client's procedure, or 422 `TAX_NOT_CONFIGURED` while it isn't connected, in every
+environment (D105): two engines gave different tax for the same ticket.
+
+`@cbp/tax/ticket` (`createTicketTax`) is the one place that knows what the procedure asks beyond the price; the
+check below, show pricing and booking all use it. `showFacts` reads those facts once per show (state code, language,
+rebate on the business date); `breakup(ctx, facts, price)` is then one procedure call per price. Both run in the
+caller's transaction. `POST /api/admin/tax/breakup`
+(`Tax:read`) returns the breakup of one ticket, to check a connected procedure; a given
 `languageId` must be one of the film's languages (else 400), and without one the film's only language is used
-(none or several: 400). `BAD_TAX_RESULT` is also logged as a warning, since it points at a wrong rate row. Show pricing and booking will use the same provider. The in-house
-screens stay visible until Q36 is answered.
+(none or several: 400). `BAD_TAX_RESULT` is also logged as a warning, since it points at a wrong rate row. The in-house
+screens stay visible, marked as not used for tickets, until Q36 is answered.
 
 ## Components
 
@@ -215,10 +224,17 @@ the latest `EffectiveFrom` wins.
 > golden tests (`test.todo` today).
 
 ## Snapshot
-Every `BookingSeat` stores the full breakup columns (`CgstPaise, SgstPaise,
-ServiceChargeNetPaise, ServiceChargeGstPaise, TmcNetPaise, …, LbetPaise,
-LbetBasePaise, LbetRateBp, NetTicketPaise`) plus `TaxPolicyIdIndia`,
-`TaxPolicyIdState`. Reports read the snapshot — never recompute history.
+**When the tax is worked out (D105):** opening a show or changing its price only *checks* that every price can be taxed
+(backoffice.md → Scheduling). The hold *calculates*, before it claims seats, and stores the result; confirm copies it to each
+`BookingSeat`. Nothing is calculated again later, and reports read this copy.
+
+What a booking line keeps, all from the provider's answer and none of it from the frozen engine:
+- the amounts in paise: price, CGST, SGST, service charge, TMC, CESS, LBET, net, `RoundingPaise`, rebate, receivable;
+- `TaxableBasePaise`, the amount GST was charged on (the procedure returns it; our adapter drops it today and has
+  to pass it on before the booking tables are built);
+- what we asked with: state code, language code, rebate yes or no;
+- the provider's name and the date and time it was asked: the procedure uses the rates of that day, so together
+  with the inputs they explain the amounts later.
 
 ## Show tax
 - `ShowTaxRule` per cinema, **append-only** (the spec: "the old record should never be

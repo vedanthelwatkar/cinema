@@ -22,13 +22,15 @@ const {
   UniqueConstraintError,
 } = require('@cbp/db');
 const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { isoOrNull, isoDay, businessDate } = require('@cbp/common/time');
+const { isoOrNull, isoDay } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { LAYOUT_SORT } = require('../validators/screens.validators');
 const { LAYOUT_STATUS } = require('@cbp/common/constants');
 const { rowVersionOf, rowVersionB64 } = require('../masters/createMasterService');
 const { layoutProblems } = require('./layoutRules');
+const { clockOfScreen } = require('./cinemaClock');
+const { versionsInUse } = require('./layoutVersions');
 
 const LAYOUT_ATTRS = [
   'Id',
@@ -82,13 +84,6 @@ const addDays = (iso, days) => {
 const MAX_AHEAD_DAYS = 730;
 // A53: enough to name the seats in a 409; the number of blocks doesn't change the answer.
 const MAX_NAMED_SEATS = 100;
-
-// The screen's cinema-local business date today (cinema time zone and day start, D5/D32).
-const TODAY_SQL = `SELECT tz.TimeZoneCode AS IanaName, c.BusinessDayStartHour
-  FROM dbo.Screen sc
-  JOIN dbo.Cinema c ON c.TenantId = sc.TenantId AND c.Id = sc.CinemaId
-  JOIN Master.TimeZone tz ON tz.TimeZoneId = c.TimeZoneId
- WHERE sc.TenantId = :tenantId AND sc.Id = :screenId;`;
 
 // Any block ever made on a seat of this version (released ones too: history points at the seats).
 const LAYOUT_BLOCKED_SQL = `SELECT TOP 1 b.Id
@@ -158,8 +153,12 @@ function createScreenLayouts(screens) {
         attributes: LAYOUT_ATTRS,
         ...toFindOptions(query, LAYOUT_SORT),
       });
+      // Which ones shows can use is decided here, not in the admin; from all versions, not this page's.
+      const { today } = await clockOfScreen(ctx, screenId);
+      const inUse = await versionsInUse(ctx, [screenId], today());
+      const usage = new Map(inUse.map((v) => [v.id, v.usage]));
       return pageResult(
-        rows.map((r) => layoutDto(plain(r))),
+        rows.map((r) => ({ ...layoutDto(plain(r)), usage: usage.get(r.Id) ?? null })),
         count,
         query,
       );
@@ -268,16 +267,6 @@ function createScreenLayouts(screens) {
     }
   }
 
-  /** UTC instant → business date at the screen's cinema (one query). */
-  async function businessDates(ctx, screenId) {
-    const [row] = await getSequelize().query(TODAY_SQL, {
-      replacements: { tenantId: ctx.tenantId, screenId },
-      type: QueryTypes.SELECT,
-    });
-    if (!row) throw new NotFoundError();
-    return (utc) => businessDate(utc, row.IanaName, row.BusinessDayStartHour);
-  }
-
   /**
    * The new version's first business date (scope v2: versions have start and end dates, so a
    * layout can change in future without touching past shows). Default today; never in the past,
@@ -333,8 +322,8 @@ function createScreenLayouts(screens) {
       const draft = await draftOf(ctx, screenId);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
-      const dateOf = await businessDates(ctx, screenId);
-      const today = dateOf(new Date());
+      const clock = await clockOfScreen(ctx, screenId);
+      const today = clock.today();
       const from = effectiveFrom || today;
       // Update lock: a concurrent publish waits here and then sees this one's version.
       const latest = await m().ScreenLayout.findOne({
@@ -391,7 +380,9 @@ function createScreenLayouts(screens) {
       // reads it with HOLDLOCK, so a block can't slip in meanwhile; a locking read here also sees
       // blocks committed just before.
       const active = await activeBlocks(ctx, { ScreenId: screenId });
-      const reaching = active.filter((b) => !b.ToUtc || dateOf(new Date(b.ToUtc.getTime() - 1)) >= from);
+      const reaching = active.filter(
+        (b) => !b.ToUtc || clock.dateOf(new Date(b.ToUtc.getTime() - 1)) >= from,
+      );
       if (reaching.length)
         throw await activeBlocksError(
           ctx,
@@ -424,7 +415,7 @@ function createScreenLayouts(screens) {
   async function unschedule(ctx, screenId, layoutId, { rowVersion }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
-      const dateOf = await businessDates(ctx, screenId);
+      const { today } = await clockOfScreen(ctx, screenId);
       // The same row first as publish and seat-block create.
       const current = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
@@ -443,7 +434,7 @@ function createScreenLayouts(screens) {
       }
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(current)))) throw staleWrite();
       const from = isoDay(current.EffectiveFromDate);
-      if (from <= dateOf(new Date()))
+      if (from <= today())
         throw new ConflictError(CODES.CONFLICT, 'This version is already in use.', { reason: 'IN_EFFECT' });
       if (await draftOf(ctx, screenId, LOCK.UPDATE))
         throw new ConflictError(CODES.CONFLICT, 'Publish or discard the current draft first.', {
@@ -543,11 +534,10 @@ function createScreenLayouts(screens) {
     });
   }
 
-  return { list, get, saveDraft, publish, unschedule, discard, seatMap, businessDates };
+  return { list, get, saveDraft, publish, unschedule, discard, seatMap };
 }
 
 module.exports = {
-  TODAY_SQL,
   LAYOUT_BLOCKED_SQL,
   createScreenLayouts,
   INSERT_SEATS_SQL,

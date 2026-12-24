@@ -267,6 +267,7 @@ const baseColumns: Column[] = [
   { key: 'name', title: 'Name' },
 ];
 
+/** A company's own list: every cinema shares it, so only tenant-wide staff may change it. */
 function simple(
   key: string,
   title: string,
@@ -284,6 +285,7 @@ function simple(
     columns: [...baseColumns, ...extraColumns],
     groups: [{ fields: [...nameCode, ...extra, description] }],
     filters,
+    tenantWideOnly: true,
   };
 }
 
@@ -476,8 +478,9 @@ export const COMPANY_GROUPS: FieldGroup[] = [
         kind: 'switch',
         span: 24,
         defaultValue: true,
+        help: 'While this is on, saving copies the registered address here. Turn it off to enter another one.',
       },
-      ...address('comm', refs.commCity),
+      ...address('comm', refs.commCity).map((f) => ({ ...f, lockedWhile: 'commSameAsRegistered' })),
     ],
   },
   {
@@ -522,6 +525,7 @@ export const COMPANIES: MasterResource = {
 
 export const BRANDS: MasterResource = {
   key: 'brands',
+  tenantWideOnly: true,
   title: 'Brands',
   noun: 'Brand',
   api: crud({
@@ -836,7 +840,7 @@ export const MOVIES: MasterResource = {
           kind: 'select',
           required: true,
           options: enumOptions(api.MovieInputFilmType),
-          help: 'Used by the entertainment tax (LBET) slabs',
+          help: 'For information: ticket tax depends on the state, the language and the price, not on this',
         },
         { name: 'filmIndustryId', label: 'Film industry', kind: 'ref', ref: refs.filmIndustry },
         { name: 'releaseDate', label: 'Release date', kind: 'date', required: true, span: 8 },

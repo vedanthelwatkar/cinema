@@ -17,6 +17,7 @@ const {
   LOCK,
 } = require('@cbp/db');
 const { MODULES, SCREEN_TYPES, CHANNEL_TYPES } = require('@cbp/common/constants');
+const { CATEGORY_IN_USE_SQL } = require('../services/layoutVersions');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
@@ -75,17 +76,6 @@ const SCREEN = defineMaster({
   beforeWrite: screenRules,
 });
 
-/**
- * Seat category deactivation (lockedChecks: after the CAS, locking reads, D40): refused while the
- * layout of any screen in use, scheduled or in draft uses it (a version ends on a cinema-local
- * date; one day of slack covers every time zone and business-day start). Draft saves read categories with LOCK.HOLD.
- */
-const CATEGORY_IN_USE_SQL = `SELECT TOP 1 l.Id AS layoutId
-  FROM dbo.Seat s WITH (READCOMMITTEDLOCK)
-  JOIN dbo.ScreenLayout l WITH (READCOMMITTEDLOCK) ON l.TenantId = s.TenantId AND l.Id = s.ScreenLayoutId
- WHERE s.TenantId = :tenantId AND s.SeatCategoryId = :categoryId AND (l.IsCurrent = 1 OR l.Status = 'DRAFT'
-        OR l.EffectiveToDate >= CAST(DATEADD(DAY, -1, SYSUTCDATETIME()) AS DATE))`;
-
 /** An online seat rule of any screen uses this category / channel (locking read, D40). */
 async function usedByOnlineRule(ctx, where) {
   return getModels().OnlineSeatRule.findOne({
@@ -101,6 +91,10 @@ const RULE_IN_USE = (what) =>
     { reason: 'IN_USE', usedBy: 'online seat rule' },
   );
 
+/**
+ * Seat category deactivation (lockedChecks: after the CAS, locking reads, D40): refused while the
+ * layout of any screen in use, scheduled or in draft uses it. Draft saves read categories with LOCK.HOLD.
+ */
 async function seatCategoryLocks(ctx, input, { op, existing }) {
   if (op !== 'deactivate') return;
   if (await usedByOnlineRule(ctx, { SeatCategoryId: existing.Id })) throw RULE_IN_USE('seat category');
@@ -130,4 +124,4 @@ async function salesChannelLocks(ctx, input, { op, existing }) {
     throw RULE_IN_USE('sales channel');
 }
 
-module.exports = { SCREEN, screenRules, seatCategoryLocks, salesChannelLocks, CATEGORY_IN_USE_SQL };
+module.exports = { SCREEN, screenRules, seatCategoryLocks, salesChannelLocks };

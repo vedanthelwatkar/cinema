@@ -153,10 +153,10 @@ function table(s) {
         schema: v.breakup,
         operationId: 'getTaxBreakup',
         summary:
-          "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production)",
+          "Tax breakup of one ticket from the client's tax procedure; 422 when it is not connected or cannot tax the ticket",
         response: 'TaxBreakup',
         unprocessable:
-          'UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE, BAD_TAX_RESULT or a tax calculator code)',
+          'UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE or BAD_TAX_RESULT)',
         handler: (req) => s.breakup(req.ctx, req.body),
       },
     ],
@@ -231,15 +231,14 @@ const SCHEMAS = {
   }),
   ShowTaxRulePage: pageOf('ShowTaxRule'),
   TaxBreakup: obj({
-    provider: { type: 'string', enum: [PROVIDERS.PROCEDURE, PROVIDERS.IN_HOUSE] },
+    provider: { type: 'string', enum: [PROVIDERS.PROCEDURE] },
     sellingPricePaise: int,
     components: arr(obj({ code: str, amountPaise: int })),
     netTicketPaise: int,
     // Already inside netTicketPaise: what the procedure's own rounding left over.
     roundingPaise: int,
-    // null from the in-house engine, which knows no rebates.
-    rebatePaise: nint,
-    receivablePaise: nint,
+    rebatePaise: int,
+    receivablePaise: int,
   }),
   TaxSimulation: obj({
     sellingPricePaise: int,
@@ -260,9 +259,9 @@ const SCHEMAS = {
   }),
 };
 
-function mountTax(app, { env, procedures, ...deps }) {
+function mountTax(app, { procedures, ...deps }) {
   const tax = createTaxService();
-  const breakup = createTaxBreakup({ env, procedures, simulate: tax.simulate });
+  const breakup = createTaxBreakup({ procedures });
   table({ ...tax, ...breakup }).mount(app, deps);
 }
 

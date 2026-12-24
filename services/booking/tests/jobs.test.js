@@ -70,7 +70,8 @@ describe('purge (A5.7, A59)', () => {
     expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED'\)/);
     // the links into the batch are cleared before its rows go (self-FK)
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
-    expect(purgeJobs().map((j) => j.intervalMs)).toEqual(Array(4).fill(24 * 60 * 60 * 1000));
+    const HOUR = 60 * 60 * 1000;
+    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, 24 * HOUR, 24 * HOUR, 24 * HOUR]);
     expect(bookingJobs().map((j) => j.name)).toEqual(PURGES.map((p) => p.name));
   });
 

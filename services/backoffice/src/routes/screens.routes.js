@@ -10,6 +10,7 @@ const { createMasterRouter } = require('../masters/createMasterRouter');
 const { SCREEN } = require('../masters/screenMasters');
 const { routeTable, pageOf, cursorPageOf } = require('../http/routeTable');
 const { createScreenLayouts } = require('../services/screenLayouts.service');
+const { LAYOUT_USAGE } = require('../services/layoutVersions');
 const { createSeatBlocks } = require('../services/seatBlocks.service');
 const { createScreenSettings } = require('../services/screenSettings.service');
 const v = require('../validators/screens.validators');
@@ -145,7 +146,7 @@ function subTable({ layouts, blocks, settings }) {
         operationId: 'releaseSeatBlocks',
         summary: 'Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history',
         response: 'SeatBlocksReleased',
-        conflict: 'CONFLICT (RELEASED: details.blockIds were already released or have ended)',
+        conflict: 'CONFLICT (RELEASED or ENDED: details.blockIds were already released, or have ended)',
         handler: (req) => blocks.releaseMany(req.ctx, req.params.id, req.body),
       },
       {
@@ -156,7 +157,7 @@ function subTable({ layouts, blocks, settings }) {
         operationId: 'releaseSeatBlock',
         summary: 'Release (unblock) a seat block now; writes seat status history',
         response: 'SeatBlock',
-        conflict: 'CONFLICT (RELEASED, ENDED)',
+        conflict: 'CONFLICT (RELEASED or ENDED, with details.blockIds as for many)',
         handler: (req) => blocks.release(req.ctx, req.params.id, req.params.blockId),
       },
       {
@@ -257,7 +258,16 @@ const ruleProps = {
 };
 const SCHEMAS = {
   ScreenFormats: obj({ movieFormatIds: { type: 'array', items: int }, rowVersion: str }),
-  ScreenLayout: obj(layoutProps),
+  ScreenLayout: obj({
+    ...layoutProps,
+    usage: {
+      type: 'string',
+      enum: Object.values(LAYOUT_USAGE),
+      nullable: true,
+      description:
+        "on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
+    },
+  }),
   ScreenLayoutPage: pageOf('ScreenLayout'),
   Seat: obj(seatProps),
   ScreenLayoutDetail: obj({
@@ -298,7 +308,7 @@ function mountScreens(app, { authenticate, tenantContext }) {
   const layouts = createScreenLayouts(service);
   subTable({
     layouts,
-    blocks: createSeatBlocks(service, layouts),
+    blocks: createSeatBlocks(service),
     settings: createScreenSettings(service),
   }).mount(app, { authenticate, tenantContext });
   app.use(BASE, createMasterRouter({ service, readGuard, createGuard, editGuard }));

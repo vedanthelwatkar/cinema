@@ -29,7 +29,17 @@ const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { TENANT_MASTERS } = require('../src/masters/tenantMasters');
-const { makeApp, bearer, ADMIN_A, BOX_A, MGR_A, SITE_A, ADMIN_B, PLATFORM } = require('./helpers');
+const {
+  makeApp,
+  bearer,
+  ADMIN_A,
+  BOX_A,
+  MGR_A,
+  SITE_A,
+  ADMIN_B,
+  PLATFORM,
+  withPrincipal,
+} = require('./helpers');
 
 const SAMPLE = {
   areas: { cityId: 1, pincode: '400053' },
@@ -84,6 +94,27 @@ describe.each(TENANT_MASTERS.map((c) => [c.key, c]))('%s', (key) => {
     expect((await as(BOX_A, request(app).get(BASE))).status).toBe(403);
     expect((await as(BOX_A, request(app).post(BASE)).send(body(key))).status).toBe(403);
     expect((await as(PLATFORM, request(app).get(BASE))).status).toBe(403);
+  });
+
+  test('D105: staff limited to some cinemas read it, but every write is 403 and changes nothing', async () => {
+    const a = (await as(ADMIN_A, request(app).post(BASE)).send(body(key))).body;
+    const before = structuredClone(db.__models[TENANT_MASTERS.find((c) => c.key === key).model].rows);
+    // A custom role with Masters:create and edit, held by somebody limited to one cinema.
+    const permissions = { Masters: ['read', 'create', 'edit'] };
+    await withPrincipal(MGR_A, { cinemaIds: [100], permissions }, async () => {
+      expect((await as(MGR_A, request(app).get(`${BASE}/${a.id}`))).status).toBe(200);
+      const { rowVersion } = a;
+      const refused = [
+        await as(MGR_A, request(app).post(BASE)).send(body(key, 2)),
+        await as(MGR_A, request(app).put(`${BASE}/${a.id}`)).send({ ...body(key, 2), rowVersion }),
+        await as(MGR_A, request(app).post(`${BASE}/${a.id}/deactivate`)).send({ rowVersion }),
+        await as(MGR_A, request(app).post(`${BASE}/${a.id}/activate`)).send({ rowVersion }),
+      ];
+      expect(refused.map((r) => r.status)).toEqual([403, 403, 403, 403]);
+      const missing = await as(MGR_A, request(app).put(`${BASE}/9999`)).send({ ...body(key, 2), rowVersion });
+      expect(missing.status).toBe(404);
+    });
+    expect(db.__models[TENANT_MASTERS.find((c) => c.key === key).model].rows).toEqual(before);
   });
 
   test('tenant B gets 404 for tenant A’s row', async () => {
@@ -397,8 +428,36 @@ describe('master-specific rules', () => {
       expect(denied.status).toBe(403);
       expect(denied.body.error.code).toBe('FORBIDDEN');
       expect((await as(BOX_A, request(app).get(`${BASE}/${ft.id}/states`))).status).toBe(403);
+      // D105: with Masters:edit but limited to some cinemas.
+      const limited = await withPrincipal(
+        MGR_A,
+        { cinemaIds: [100], permissions: { Masters: ['read', 'edit'] } },
+        () =>
+          as(MGR_A, request(app).put(`${BASE}/${ft.id}/states`)).send({
+            rowVersion: read.body.rowVersion,
+            stateIds: [2],
+          }),
+      );
+      expect(limited.status).toBe(403);
+      expect(db.__models.FilmTerritoryState.rows).toHaveLength(2);
     });
   });
+});
+
+test('D105: staff limited to some cinemas cannot set or remove a seat category icon', async () => {
+  const BASE = '/api/admin/masters/seat-categories';
+  const cat = (await as(ADMIN_A, request(app).post(BASE)).send(body('seat-categories'))).body;
+  const before = structuredClone(db.__models.SeatCategory.rows);
+  const set = (id) =>
+    as(MGR_A, request(app).put(`${BASE}/${id}/icon`))
+      .set('If-Match', cat.rowVersion)
+      .attach('file', Buffer.from('not looked at'), 'icon.png');
+  const remove = (id) => as(MGR_A, request(app).delete(`${BASE}/${id}/icon`)).set('If-Match', cat.rowVersion);
+  await withPrincipal(MGR_A, { cinemaIds: [100], permissions: { Masters: ['read', 'edit'] } }, async () => {
+    expect([(await set(cat.id)).status, (await remove(cat.id)).status]).toEqual([403, 403]);
+    expect([(await set(9999)).status, (await remove(9999)).status]).toEqual([404, 404]);
+  });
+  expect(db.__models.SeatCategory.rows).toEqual(before);
 });
 
 test('seat categories are readable with Screens:read alone (seat map colours); nothing else is', async () => {

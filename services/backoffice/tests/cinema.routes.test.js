@@ -443,7 +443,15 @@ describe('seat rules (D83)', () => {
       seed({ Id: 61, TenantId: 10, Code: 'GOLD', Name: 'Gold' }),
       seed({ Id: 62, TenantId: 10, Code: 'OLD', Name: 'Old', IsActive: false }),
     );
+    const { CINEMA_CLOCK_SQL } = require('../src/services/cinemaClock');
+    db.__setSql((sql) => {
+      if (sql !== CINEMA_CLOCK_SQL) throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
+      return [{ IanaName: 'Asia/Kolkata', BusinessDayStartHour: 6 }];
+    });
+    const replaced = { TenantId: 10, ScreenId: 51, Status: 'PUBLISHED', EffectiveFromDate: '2099-01-01' };
     M.ScreenLayout.rows.push(
+      seed({ ...replaced, Id: 4, Version: 4, EffectiveToDate: '2099-01-01' }),
+      seed({ ...replaced, Id: 5, Version: 5, EffectiveToDate: null }),
       seed({
         Id: 1,
         TenantId: 10,
@@ -459,6 +467,7 @@ describe('seat rules (D83)', () => {
       { Id: 71, TenantId: 10, ScreenId: 51, ScreenLayoutId: 1, Label: 'A1' },
       { Id: 72, TenantId: 10, ScreenId: 51, ScreenLayoutId: 2, Label: 'B2' },
       { Id: 73, TenantId: 10, ScreenId: 51, ScreenLayoutId: 3, Label: 'C3' },
+      { Id: 74, TenantId: 10, ScreenId: 51, ScreenLayoutId: 4, Label: 'D4' },
     );
   }
 
@@ -510,6 +519,11 @@ describe('seat rules (D83)', () => {
     [
       'seat only in a draft',
       [{ screenId: 51, seatLabel: 'C3', blockFor: 'ONLINE' }],
+      'body.items.0.seatLabel',
+    ],
+    [
+      'seat of a version replaced from its own first day',
+      [{ screenId: 51, seatLabel: 'D4', blockFor: 'ONLINE' }],
       'body.items.0.seatLabel',
     ],
     ['seat without screen', [{ seatLabel: 'A1', blockFor: 'ONLINE' }], 'body.items.0.seatLabel'],

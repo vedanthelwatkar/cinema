@@ -3,7 +3,7 @@
 // the user's input and offers a reload. Server 400 details land on the matching fields.
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   App as AntApp,
@@ -20,6 +20,7 @@ import {
 import type { TableProps } from 'antd';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
+import { useAfterSave } from '../lib/afterSave';
 import { GuardedForm } from '../lib/GuardedForm';
 import { pageParams, positiveInt, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
@@ -94,7 +95,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const canEdit = useCanEditResource(resource);
   const canCreate = useCanCreateResource(resource);
   const navigate = useNavigate();
-  const qc = useQueryClient();
+  const afterSave = useAfterSave();
   const { message } = AntApp.useApp();
   const params = listParams(sp, resource.filters);
   const queryKey = [resource.key, 'list', params];
@@ -115,7 +116,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
   const unsaved = useUnsaved();
   const fields = allFields(resource.groups);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: [resource.key] });
+  const refresh = () => afterSave(resource.key);
 
   const open = async (row: Row | 'new') => {
     if (resource.detailPath) {

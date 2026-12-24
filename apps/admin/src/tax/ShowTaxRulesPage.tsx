@@ -1,7 +1,7 @@
 // Show tax per cinema (spec §12–14): a fixed amount per show charged only when a ticket is sold.
 // Rules are append-only: a new amount starts later and ends the previous one (server rule).
 import { useState } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Card, Form, Input, Space, Table, Typography } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { ShowTaxRule, ShowTaxRulePage } from '../api/generated/backoffice';
@@ -11,14 +11,18 @@ import { FieldItem } from '../masters/fields';
 import { useCan } from '../auth/useCan';
 import { useRefLabel } from '../masters/refLabels';
 import { refs } from '../masters/resources';
-import { IstInput, MoneyInput, istDateTime, rupees } from './inputs';
+import { useAfterSave } from '../lib/afterSave';
+import { DateTimeInput } from '../lib/DateTimeInput';
+import { formatMoney } from '../lib/money';
+import { MoneyInput } from '../lib/MoneyInput';
+import { formatDateTime, STAFF_TZ } from '../lib/time';
 import { validated } from '../lib/forms';
 
 const PAGE_SIZE = 25;
 
 export function ShowTaxRulesPage() {
   const { message } = AntApp.useApp();
-  const qc = useQueryClient();
+  const afterSave = useAfterSave();
   const [form] = Form.useForm();
   const [cinemaId, setCinemaId] = useState<number | undefined>();
   const [page, setPage] = useState(1);
@@ -48,7 +52,7 @@ export function ShowTaxRulesPage() {
       });
       void message.success('Show tax rule added');
       form.resetFields();
-      await qc.invalidateQueries({ queryKey: ['show-tax-rules'] });
+      await afterSave('show-tax-rules');
     } catch (err) {
       const rest = placeFieldErrors(form, err);
       if (rest) void message.error(rest);
@@ -95,7 +99,7 @@ export function ShowTaxRulesPage() {
                 label="From (IST)"
                 rules={[{ required: true, message: 'Required' }]}
               >
-                <IstInput aria-label="Show tax from" />
+                <DateTimeInput timeZone={STAFF_TZ} aria-label="Show tax from" />
               </Form.Item>
               <Form.Item name="remarks" label="Remarks">
                 <Input />
@@ -129,9 +133,9 @@ export function ShowTaxRulesPage() {
             render: (_, r) => cinemaLabel(r.cinemaId),
           },
           { title: 'Version', dataIndex: 'version' },
-          { title: 'Per show', render: (_, r) => rupees(r.amountPaise) },
-          { title: 'From (IST)', render: (_, r) => istDateTime(r.effectiveFromUtc) },
-          { title: 'To (IST)', render: (_, r) => istDateTime(r.effectiveToUtc) || 'open' },
+          { title: 'Per show', render: (_, r) => formatMoney(r.amountPaise) },
+          { title: 'From (IST)', render: (_, r) => formatDateTime(r.effectiveFromUtc, STAFF_TZ) },
+          { title: 'To (IST)', render: (_, r) => formatDateTime(r.effectiveToUtc, STAFF_TZ) || 'open' },
           { title: 'Remarks', dataIndex: 'remarks' },
         ]}
       />

@@ -176,6 +176,7 @@ async function brandHasCinema(ctx, brandId) {
 }
 
 async function brandRules(ctx, input, { op, existing }) {
+  assertTenantWide(ctx, 'A brand belongs to every cinema that uses it'); // D105: every write, as for a company
   if (op !== 'create' && op !== 'update') return;
   if (input.logoPath && (!existing || existing.LogoPath !== input.logoPath))
     assertOwnImage(ctx, input.logoPath, 'brand');

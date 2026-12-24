@@ -39,6 +39,14 @@ describe('env', () => {
     );
   });
 
+  test('D105: production listens on this machine only unless HOST says otherwise', () => {
+    const prod = { ...base, NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: 'https://admin.example.test' };
+    expect(loadEnv([parts.base], base).HOST).toBeUndefined();
+    expect(loadEnv([parts.base], prod).HOST).toBe('127.0.0.1');
+    expect(loadEnv([parts.base], { ...prod, HOST: '0.0.0.0' }).HOST).toBe('0.0.0.0');
+    expect(() => loadEnv([parts.base], { ...prod, HOST: 'my server' })).toThrow(/HOST/);
+  });
+
   test('R11: production requires at least one CORS origin (missing or empty fails the boot)', () => {
     const prod = { ...base, NODE_ENV: 'production' };
     expect(() => loadEnv([parts.base], prod)).toThrow(/CORS_ALLOWED_ORIGINS/);

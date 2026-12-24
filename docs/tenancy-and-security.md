@@ -258,8 +258,9 @@ Race rules (D30):
   removing a role, and creating or editing one, needs every permission involved; nobody
   changes their own roles, cinemas or status, or a role they hold; cinema-restricted
   callers manage only users inside their cinemas and never grant tenant-wide roles; the
-  last active `tenant_admin` is protected with a lock. Roles, tax policies, companies, movies and new
-  cinemas belong to every cinema, so changing them also needs a tenant-wide user: whatever a custom role
+  last active `tenant_admin` is protected with a lock. Roles, tax policies, companies, brands, movies, new
+  cinemas and the company's own lists (areas, territories, cinema types, seat categories with their icons, sales
+  channels, the states of a film territory; D105) belong to every cinema, so changing them also needs a tenant-wide user: whatever a custom role
   grants, staff limited to some cinemas get 403. A role edit re-checks "not a role
   you hold" after its compare-and-set with a locking read, and a user change holds the
   target's roles (`LOCK.HOLD`), so neither check can be raced (A31). Changing your own email

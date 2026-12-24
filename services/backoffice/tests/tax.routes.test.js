@@ -838,19 +838,9 @@ describe('breakup from the active provider (D86, D104)', () => {
     expect(await asked('2027-01-20T18:30:00+05:30')).toBe(false);
   });
 
-  test('not connected: the in-house engine answers outside production', async () => {
-    const res = await post(app); // no policies seeded
+  test('not connected → 422 TAX_NOT_CONFIGURED, outside production too', async () => {
+    const res = await post(app);
     expect(res.status).toBe(422);
-    expect(res.body.error.details.reason).not.toBe('TAX_NOT_CONFIGURED');
-  });
-
-  test('not connected in production → 422 TAX_NOT_CONFIGURED', async () => {
-    const { createTaxBreakup } = require('../src/services/taxBreakup.service');
-    const simulate = jest.fn();
-    const s = createTaxBreakup({ env: { NODE_ENV: 'production' }, procedures: { hasTax: false }, simulate });
-    await expect(s.breakup({ tenantId: 10, userId: 1, cinemaIds: null }, body)).rejects.toMatchObject({
-      details: { reason: 'TAX_NOT_CONFIGURED' },
-    });
-    expect(simulate).not.toHaveBeenCalled();
+    expect(res.body.error.details.reason).toBe('TAX_NOT_CONFIGURED');
   });
 });

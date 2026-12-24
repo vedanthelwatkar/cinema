@@ -59,7 +59,7 @@ packages/
   common/      env loader, logger, errors, auth middleware, tenant context,
                idempotency, rate limiting, validation, upload handling, money/time utils
   booking-core/ hold, confirm, cancel, pricing, vouchers, payment adapter (used by booking + partner)
-  tax/         pure tax calculator, no DB (heavily unit-tested)
+  tax/         pure tax calculator, no DB; @cbp/tax/ticket: ticket tax from the client's procedure
 services/
   booking/     :4001  customer + POS booking: availability, hold, confirm, payment, cancel/refund
   backoffice/  :4002  admin APIs: tenants, users, masters, cinemas, screens, layouts,
@@ -100,6 +100,7 @@ its own model or table.
 npm install                      # all workspaces
 npm run db:migrate               # packages/db: sequelize-cli db:migrate
 npm run db:seed                  # platform master data (countries, states, statuses...)
+npm run db:test-tax-rates        # development only: made-up rates for the client's tax procedure
 npm run db:export                # regenerate db/schema.dbml + db/backup/schema.sql (commit with the migration)
 npm run dev:booking              # same for dev:backoffice | dev:inventory | dev:reporting | dev:partner
 npm run dev:web | dev:admin

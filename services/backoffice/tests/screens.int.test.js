@@ -225,6 +225,9 @@ test('D87: a scheduled version and today’s: block both, release many, take the
   const now = versions.body.items.find((l) => l.isCurrent);
   const today = (await as(A.auth, request(app).get(`${S}/layouts/${now.id}`))).body;
   const seatId = today.seats[0].id;
+  // One block releases like many: the same 409 for one released before.
+  const one = await as(A.auth, request(app).post(`${S}/seat-blocks/${items[0].id}/release`));
+  expect(one.body.error).toEqual({ ...twice.body.error, requestId: one.body.error.requestId });
   // ends before the new version starts: it doesn't stop the publish
   const short = await post('/seat-blocks', {
     seatIds: [seatId],
@@ -246,6 +249,10 @@ test('D87: a scheduled version and today’s: block both, release many, take the
     toUtc: null,
   });
   expect(open.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
+
+  const usages = async () =>
+    (await as(A.auth, request(app).get(`${S}/layouts`))).body.items.map((l) => l.usage);
+  expect((await usages()).slice(0, 2)).toEqual(['SCHEDULED', 'IN_USE']);
 
   const back = await post(`/layouts/${next.body.id}/unschedule`, { rowVersion: next.body.rowVersion });
   expect(back.body).toMatchObject({ status: 'DRAFT', effectiveFrom: null });

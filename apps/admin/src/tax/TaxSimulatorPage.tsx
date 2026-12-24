@@ -9,7 +9,12 @@ import { describeError } from '../api/errors';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
-import { IstInput, MoneyInput, percent, rupees } from './inputs';
+import { DateTimeInput } from '../lib/DateTimeInput';
+import { formatMoney } from '../lib/money';
+import { MoneyInput } from '../lib/MoneyInput';
+import { STAFF_TZ } from '../lib/time';
+import { percent } from './inputs';
+import { OldTaxNotice } from './OldTaxNotice';
 import { validated } from '../lib/forms';
 
 export function TaxSimulatorPage() {
@@ -44,6 +49,7 @@ export function TaxSimulatorPage() {
   return (
     <>
       <Typography.Title level={4}>Tax simulator</Typography.Title>
+      <OldTaxNotice />
       <Row gutter={24}>
         <Col span={10}>
           <Card size="small">
@@ -83,10 +89,10 @@ export function TaxSimulatorPage() {
                 label="Show time (IST)"
                 rules={[{ required: true, message: 'Required' }]}
               >
-                <IstInput aria-label="Show time" />
+                <DateTimeInput timeZone={STAFF_TZ} aria-label="Show time" />
               </Form.Item>
               <Form.Item name="saleAtUtc" label="Sale time (IST, empty = show time)">
-                <IstInput aria-label="Sale time" />
+                <DateTimeInput timeZone={STAFF_TZ} aria-label="Sale time" />
               </Form.Item>
               <Button type="primary" loading={busy} onClick={() => void run()}>
                 Calculate
@@ -99,33 +105,35 @@ export function TaxSimulatorPage() {
           {result && (
             <Descriptions bordered size="small" column={1} title="Breakup">
               <Descriptions.Item label="Ticket selling price">
-                {rupees(result.sellingPricePaise)}
+                {formatMoney(result.sellingPricePaise)}
               </Descriptions.Item>
               <Descriptions.Item label={`CGST (${percent(result.gst.cgstBp)})`}>
-                {rupees(result.gst.cgstPaise)}
+                {formatMoney(result.gst.cgstPaise)}
               </Descriptions.Item>
               <Descriptions.Item label={`SGST (${percent(result.gst.sgstBp)})`}>
-                {rupees(result.gst.sgstPaise)}
+                {formatMoney(result.gst.sgstPaise)}
               </Descriptions.Item>
               {(['SERVICE_CHARGE', 'TMC', 'CESS'] as const).map((t) => (
                 <Descriptions.Item
                   key={t}
                   label={`${t === 'SERVICE_CHARGE' ? 'Service charge' : t} net / gross`}
                 >
-                  {rupees(comp(t)?.netPaise)} / {rupees(comp(t)?.grossPaise)}
+                  {formatMoney(comp(t)?.netPaise)} / {formatMoney(comp(t)?.grossPaise)}
                 </Descriptions.Item>
               ))}
               <Descriptions.Item label={`LBET (${percent(result.lbet.rateBp)})`}>
                 {result.lbet.applied
-                  ? `${rupees(result.lbet.amountPaise)} on base ${rupees(result.lbet.basePaise)}`
+                  ? `${formatMoney(result.lbet.amountPaise)} on base ${formatMoney(result.lbet.basePaise)}`
                   : 'not applicable'}
               </Descriptions.Item>
-              <Descriptions.Item label="Net ticket value">{rupees(result.netTicketPaise)}</Descriptions.Item>
+              <Descriptions.Item label="Net ticket value">
+                {formatMoney(result.netTicketPaise)}
+              </Descriptions.Item>
               <Descriptions.Item label="India policy">{policy(result.policies.india)}</Descriptions.Item>
               <Descriptions.Item label="State policy">{policy(result.policies.state)}</Descriptions.Item>
               <Descriptions.Item label="Show tax (per show, not per ticket)">
                 {result.showTax
-                  ? `${rupees(result.showTax.amountPaise)} — version ${String(result.showTax.version)}`
+                  ? `${formatMoney(result.showTax.amountPaise)} — version ${String(result.showTax.version)}`
                   : 'none'}
               </Descriptions.Item>
               <Descriptions.Item label="Rounding">{result.rounding}</Descriptions.Item>

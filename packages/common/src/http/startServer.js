@@ -12,15 +12,16 @@ const HEADERS_MS = 60000;
 const IDLE_SWEEP_MS = 100;
 
 /**
- * @param {{ app: import('express').Express, env: { PORT: number, HTTP_REQUEST_TIMEOUT_MS: number },
+ * @param {{ app: import('express').Express, env: { PORT: number, HOST?: string, HTTP_REQUEST_TIMEOUT_MS: number },
  *   logger: { info: Function, error: Function }, onShutdown?: () => Promise<void>,
  *   proc?: NodeJS.Process, graceMs?: number }} opts  proc and graceMs: tests only
  */
 function startServer({ app, env, logger, onShutdown = async () => {}, proc = process, graceMs = 15000 }) {
-  const server = app.listen(env.PORT, (err) => {
+  // HOST (env.js): production listens on this machine only, behind the reverse proxy.
+  const server = app.listen({ port: env.PORT, ...(env.HOST ? { host: env.HOST } : {}) }, (err) => {
     // Express 5 also calls this for a listen error, e.g. the port is already in use.
     if (err) {
-      logger.error('could not listen', { port: env.PORT, err });
+      logger.error('could not listen', { port: env.PORT, ...(env.HOST ? { host: env.HOST } : {}), err });
       proc.exit(1);
       return;
     }

@@ -15,6 +15,7 @@ const { withTenant, cinemaScope, inCinemaScope, TenantGuardError } = require('./
 const { LOCK } = require('./locks');
 const { createClientProcedures } = require('./clientProcedures');
 const { withDeadlockRetry, isDeadlock } = require('./retry');
+const { isDbUnavailable } = require('./unavailable');
 const { assertCollation, assertDatabase, collationProblem } = require('./collation');
 const { withRequestSignal, checkRequestSignal, withoutRequestSignal } = require('./requestSignal');
 
@@ -83,6 +84,7 @@ module.exports = {
   withDeadlockRetry,
   createClientProcedures,
   isDeadlock,
+  isDbUnavailable,
   assertCollation,
   assertDatabase,
   collationProblem,

@@ -9,9 +9,10 @@ import { describeError } from '../api/errors';
 import { useCanTenantWide } from '../auth/useCan';
 import { enumOptions } from '../lib/labels';
 import { pageParams, useListParams } from '../lib/listParams';
+import { formatDateTime, STAFF_TZ } from '../lib/time';
 import { useRefLabel } from '../masters/refLabels';
 import { refs } from '../masters/resources';
-import { istDateTime } from './inputs';
+import { OldTaxNotice } from './OldTaxNotice';
 import { PolicyStatus } from './PolicyStatus';
 
 export function TaxPoliciesPage() {
@@ -36,6 +37,7 @@ export function TaxPoliciesPage() {
 
   return (
     <>
+      <OldTaxNotice />
       <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
         <Typography.Title level={4} style={{ margin: 0 }}>
           Tax policies
@@ -84,8 +86,8 @@ export function TaxPoliciesPage() {
           { title: 'Name', render: (_, r) => <Link to={`/tax/policies/${String(r.id)}`}>{r.name}</Link> },
           { title: 'Applies to', render: (_, r) => (r.stateId === null ? 'India' : stateLabel(r.stateId)) },
           { title: 'Version', dataIndex: 'version' },
-          { title: 'From (IST)', render: (_, r) => istDateTime(r.effectiveFromUtc) },
-          { title: 'To (IST)', render: (_, r) => istDateTime(r.effectiveToUtc) || 'open' },
+          { title: 'From (IST)', render: (_, r) => formatDateTime(r.effectiveFromUtc, STAFF_TZ) },
+          { title: 'To (IST)', render: (_, r) => formatDateTime(r.effectiveToUtc, STAFF_TZ) || 'open' },
           {
             title: 'Status',
             render: (_, r) => <PolicyStatus status={r.displayStatus} />,

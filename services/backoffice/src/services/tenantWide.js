@@ -2,7 +2,8 @@
 // One rule for changes that reach beyond the caller's cinemas (D87, F10/D89): only a tenant-wide
 // user (ctx.cinemaIds === null, i.e. not limited to some cinemas) may make them. Tax policies,
 // roles, companies (PAN, GSTINs), films (one row for every cinema, N5/D96), film rebates (every cinema
-// of a state) and a cinema's company, GSTIN
+// of a state), the company's own lists (areas, territories, cinema types, seat categories, sales channels,
+// brands, a film territory's states; D105) and a cinema's company, GSTIN
 // override, state, time zone and business-day start (tax and the business day of every booking).
 const { ForbiddenError } = require('@cbp/common/errors');
 

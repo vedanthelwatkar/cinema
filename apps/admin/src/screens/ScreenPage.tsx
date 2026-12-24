@@ -9,7 +9,6 @@ import * as api from '../api/generated/backoffice';
 import type { Cinema, OnlineSeatRule, TimeZone } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { useCan } from '../auth/useCan';
-import { STAFF_TZ } from '../lib/time';
 import type { FieldDef } from '../masters/fields';
 import { refs, SCREENS } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
@@ -107,7 +106,6 @@ export function ScreenPage() {
             screenId={id}
             categories={categories}
             canEdit={rec.link.canEdit}
-            timeZone={tz.data ?? STAFF_TZ}
             onScreenChanged={rec.changedElsewhere}
           />
         ),

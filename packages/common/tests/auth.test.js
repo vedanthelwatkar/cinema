@@ -60,7 +60,12 @@ describe('password policy', () => {
       const results = await Promise.allSettled(jobs);
       const busy = results.filter((r) => r.status === 'rejected');
       expect(busy.length).toBeGreaterThan(0);
-      expect(busy[0].reason).toMatchObject({ status: 503, code: 'SERVICE_BUSY' });
+      expect(busy[0].reason).toMatchObject({
+        status: 503,
+        code: 'SERVICE_BUSY',
+        details: { reason: 'HASH_QUEUE' },
+        retryAfterSeconds: 1,
+      });
     } finally {
       configureHashPool({ maxQueue: 64 });
     }

@@ -22,9 +22,14 @@ const MAX_BATCHES = 200;
 //    the old ones; the table waits for customer password resets.
 //  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
 //    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
 const PURGES = [
   {
     name: 'purgeIdempotencyKeys',
+    // Every booking and payment call leaves a row: hourly keeps the table and each run small.
+    intervalMs: HOUR_MS,
     sql: `
 DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:IdempotencyKey', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
@@ -98,9 +103,12 @@ async function purge(def, { batchSize = BATCH_SIZE, maxBatches = MAX_BATCHES } =
   return { deleted, batches: maxBatches, skipped: false };
 }
 
-/** The purge jobs for the runner: daily. */
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** The purge jobs for the runner: daily unless the purge says otherwise. */
 const purgeJobs = (opts) =>
-  PURGES.map((def) => ({ name: def.name, intervalMs: DAY_MS, run: () => purge(def, opts) }));
+  PURGES.map((def) => ({
+    name: def.name,
+    intervalMs: def.intervalMs || DAY_MS,
+    run: () => purge(def, opts),
+  }));
 
 module.exports = { purge, purgeJobs, PURGES, BATCH_SIZE, MAX_BATCHES };

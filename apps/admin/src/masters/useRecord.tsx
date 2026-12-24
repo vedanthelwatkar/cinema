@@ -1,13 +1,14 @@
 // One tabbed record page (company, cinema, screen, movie): load, save, the stale banner, and the
 // link its tabs share. Each save returns the record's new rowVersion, so tabs saved one after
 // another never send a stale version, and a concurrent edit by someone else is a 409.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { App as AntApp, Button } from 'antd';
 import type { FormInstance } from 'antd';
+import { useAfterSave } from '../lib/afterSave';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
-import { isStale, STALE_MESSAGE } from '../api/errors';
+import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 import { validated } from '../lib/forms';
 import { GuardedForm } from '../lib/GuardedForm';
@@ -16,6 +17,9 @@ import { FieldsGrid, newRecordValues, toBody, toFormValues } from './fields';
 import { allFields } from './resources';
 import type { MasterResource, Row } from './resources';
 import type { RecordLink } from './useVersionedTab';
+
+/** No record's id: the page is closed. */
+const LEFT = -1;
 
 export function useRecord(resource: MasterResource, id: number | null, form: FormInstance) {
   const { message } = AntApp.useApp();
@@ -33,13 +37,32 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   // Part of every tab's key: a reload starts all of them again from the server.
   const [generation, setGeneration] = useState(0);
   const fields = allFields(resource.groups);
+  const afterSave = useAfterSave();
+  // The page stays mounted from one record to the next: an answer for the record it left must not
+  // fill the one it shows.
+  const shownId = useRef(id);
+  shownId.current = id;
+  useEffect(() => {
+    shownId.current = id;
+    return () => {
+      shownId.current = LEFT;
+    };
+  }, [id]);
+  const loads = useRef(0);
 
   /** The record and every open tab, from the server; unsaved edits on the page are dropped. */
   const reload = useCallback(async () => {
-    if (id === null) return;
+    const mine = ++loads.current;
+    // Another record's tabs go at once, so none of them saves over this one.
+    setRow((r) => (r && r.id === id ? r : null));
+    if (id === null) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const fresh = await resource.api.get(id);
+      if (mine !== loads.current) return;
       setRow(fresh);
       form.setFieldsValue(toFormValues(fresh, fields));
       unsaved.clear();
@@ -47,9 +70,9 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
       setStale(null);
       setGeneration((n) => n + 1);
     } catch (err) {
-      setLoadError(err);
+      if (mine === loads.current) setLoadError(err);
     } finally {
-      setLoading(false);
+      if (mine === loads.current) setLoading(false);
     }
   }, [id, resource, form, unsaved]);
 
@@ -68,13 +91,16 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
         id === null
           ? await resource.api.create(body)
           : await resource.api.update(id, { ...body, rowVersion: row?.rowVersion ?? null });
+      void message.success(`${resource.noun} saved`);
+      void afterSave(resource.key);
+      if (shownId.current !== id) return;
       setRow(saved);
       form.setFieldsValue(toFormValues(saved, fields));
       unsaved.clear();
-      void message.success(`${resource.noun} saved`);
       if (id === null && resource.detailPath) void navigate(resource.detailPath(saved.id), { replace: true });
     } catch (err) {
-      if (isStale(err)) setStale(STALE_MESSAGE);
+      if (shownId.current !== id) void message.error(describeError(err));
+      else if (isStale(err)) setStale(STALE_MESSAGE);
       else {
         const rest = placeFieldErrors(form, err);
         if (rest) void message.error(rest);
@@ -86,8 +112,13 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
 
   const link: RecordLink = {
     rowVersion: row?.rowVersion ?? '',
-    onSaved: (rowVersion) => setRow((r) => r && { ...r, rowVersion }),
-    onStale: (text = STALE_MESSAGE) => setStale(text),
+    onSaved: (rowVersion) => {
+      setRow((r) => (r && r.id === id ? { ...r, rowVersion } : r));
+      void afterSave(resource.key);
+    },
+    onStale: (text = STALE_MESSAGE) => {
+      if (shownId.current === id) setStale(text);
+    },
     canEdit,
   };
 

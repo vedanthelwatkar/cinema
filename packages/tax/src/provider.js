@@ -1,15 +1,14 @@
 'use strict';
 // TaxProvider seam (D75, D86, D104): the one way to get the tax breakup of a ticket. Pure: the caller
-// passes in the two sources. The client's procedure wins when configured. The frozen in-house
-// engine answers in development and tests only; production without a procedure has no provider,
-// so a real ticket is never taxed by the stand-in.
+// passes in the client's procedure. Without it there is no provider, in development too, so a ticket
+// is never taxed by a stand-in; development loads made-up rates (scripts/db/load-test-tax-rates.js).
 //
 // A breakup is { provider, sellingPricePaise, components: [{ code, amountPaise }], netTicketPaise,
 // roundingPaise, rebatePaise, receivablePaise } whose components and net add up to the selling price
-// exactly, whoever computed it.
+// exactly.
 const { TaxError } = require('./errors');
 
-const PROVIDERS = Object.freeze({ PROCEDURE: 'PROCEDURE', IN_HOUSE: 'IN_HOUSE', NONE: 'NONE' });
+const PROVIDERS = Object.freeze({ PROCEDURE: 'PROCEDURE', NONE: 'NONE' });
 const NET = 'NET';
 const CODE = /^[A-Z][A-Z0-9_]{0,29}$/;
 
@@ -55,29 +54,15 @@ function fromProcedure(result, sellingPricePaise) {
   };
 }
 
-/** The in-house calculator's result in the provider's shape. It knows no rebates. */
-function fromInHouse(b) {
-  return {
-    components: [
-      { code: 'CGST', amountPaise: b.gst.cgstPaise },
-      { code: 'SGST', amountPaise: b.gst.sgstPaise },
-      ...b.components.map((c) => ({ code: c.type, amountPaise: c.netPaise })),
-      ...(b.lbet.applied ? [{ code: 'LBET', amountPaise: b.lbet.amountPaise }] : []),
-    ],
-    netTicketPaise: b.netTicketPaise,
-    roundingPaise: 0,
-    rebatePaise: null,
-    receivablePaise: null,
-  };
-}
-
 /**
- * @param {{ procedure?: ((ctx: object, input: object) => Promise<object>) | null,
- *   inHouse?: ((ctx: object, input: object) => Promise<object>) | null }} sources
+ * @param {{ procedure?: ((ctx: object, input: object) => Promise<object>) | null }} source
  *   `procedure` = clientProcedures.taxBreakup (@cbp/db)
  */
-function createTaxProvider({ procedure = null, inHouse = null }) {
-  const kind = procedure ? PROVIDERS.PROCEDURE : inHouse ? PROVIDERS.IN_HOUSE : PROVIDERS.NONE;
+function createTaxProvider({ procedure = null }) {
+  const kind = procedure ? PROVIDERS.PROCEDURE : PROVIDERS.NONE;
+  function assertConnected() {
+    if (!procedure) throw new TaxError('TAX_NOT_CONFIGURED', 'The tax procedure is not connected');
+  }
   /** The procedure's refusal of this ticket (no rate, price too low) as a TaxError; faults pass through. */
   async function callProcedure(ctx, input) {
     try {
@@ -88,14 +73,11 @@ function createTaxProvider({ procedure = null, inHouse = null }) {
     }
   }
   async function breakup(ctx, input) {
-    if (kind === PROVIDERS.NONE)
-      throw new TaxError('TAX_NOT_CONFIGURED', 'The tax procedure is not connected');
-    const parts = procedure
-      ? fromProcedure(await callProcedure(ctx, input), input.sellingPricePaise)
-      : fromInHouse(await inHouse(ctx, input));
+    assertConnected();
+    const parts = fromProcedure(await callProcedure(ctx, input), input.sellingPricePaise);
     return { provider: kind, sellingPricePaise: input.sellingPricePaise, ...parts };
   }
-  return { kind, breakup };
+  return { kind, assertConnected, breakup };
 }
 
 module.exports = { createTaxProvider, PROVIDERS };

@@ -22,7 +22,7 @@ test('any signed-in staff user; 401 without a token', async () => {
   expect(res.status).toBe(200);
   expect(res.body).toEqual({ items: [{ id: 1, name: 'Andheri' }], page: 3, pageSize: 25, total: 51 });
   expect(mockQuery).toHaveBeenCalledTimes(2);
-  expect(mockQuery.mock.calls[1][1].replacements).toEqual({ pin: '400053', offset: 50, limit: 25 });
+  expect(mockQuery.mock.calls[1][1].bind).toEqual({ pin: '400053', offset: 50, limit: 25 });
   expect((await request(app).get('/api/admin/address/pincodes/400053')).status).toBe(401);
 });
 

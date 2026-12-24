@@ -7,6 +7,7 @@ const { getModels, literal } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { NotFoundError, ValidationError } = require('@cbp/common/errors');
 const { encodeIcon } = require('@cbp/common/upload');
+const { assertTenantWide } = require('./tenantWide');
 
 const IF_MATCH = Joi.string()
   .trim()
@@ -22,6 +23,9 @@ function rowVersionFrom(header) {
     ]);
   return value.replace(/"/g, '');
 }
+
+/** The icon shows at every cinema, like the category itself (D105). */
+const assertIconTenantWide = (ctx) => assertTenantWide(ctx, 'Seat categories belong to every cinema');
 
 function createSeatCategoryIcon(master) {
   async function get(ctx, id) {
@@ -43,6 +47,7 @@ function createSeatCategoryIcon(master) {
       ]);
     // Another tenant's or a missing category is a 404 before any image work (no CPU spent on it).
     await master.read(ctx, () => master.findById(ctx, id, ['Id']));
+    assertIconTenantWide(ctx);
     // Decode and re-encode outside the write transaction: no locks are held while sharp works.
     const icon = await encodeIcon(file);
     return master.write(ctx, 'icon', async () => {
@@ -59,6 +64,8 @@ function createSeatCategoryIcon(master) {
 
   async function remove(ctx, id, ifMatch) {
     const rv = rowVersionFrom(ifMatch);
+    await master.read(ctx, () => master.findById(ctx, id, ['Id']));
+    assertIconTenantWide(ctx);
     return master.write(ctx, 'icon', async () => {
       // A bound null would travel as NVARCHAR, which SQL Server won't convert to VARBINARY.
       const rowVersion = await master.touch(ctx, id, rv, { IconImage: literal('NULL'), IconSha256: null });

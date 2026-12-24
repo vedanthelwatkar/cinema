@@ -17,7 +17,8 @@ copies differ. So they always match the migrations on `master`.
 
 ## How the data is organised
 
-**75 tables** (plus `SequelizeMeta`, the list of applied migrations) in two schemas: `dbo` (data) and `sec` (the Row-Level Security function and policy).
+**86 tables** (plus `SequelizeMeta`, the list of applied migrations) in `dbo` (our data), `Master` and `System` (the client's shared
+lists, D100–D103). A fourth schema, `sec`, holds the Row-Level Security function and policy.
 
 | Group | Tables | Notes |
 | --- | --- | --- |
@@ -42,7 +43,7 @@ vouchers, partners and inventory. Each arrives as a migration, and these files u
     The exceptions are the identity tables that also hold platform rows (User, RefreshToken,
     PasswordResetToken, AuditLog, EmailOutbox): `TenantId` is NULL there for platform admins and
     platform events (D15).
-  - On top of that, **every tenant table** (60 tables today) carries SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
+  - On top of that, **every tenant table** (55 tables today) carries SQL Server Row-Level Security (`sec.TenantPolicy`, marked `[RLS]` in
     `schema.dbml`). A filter predicate hides other tenants' rows, and block predicates stop inserting or
     moving a row into another tenant.
   - If the request hasn't set `SESSION_CONTEXT('TenantId')`, RLS returns **nothing** (fail closed).

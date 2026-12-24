@@ -5,7 +5,7 @@
   `/api/partner/v1`.
 - Plural nouns, kebab-case: `/api/admin/seat-categories/:id`.
 - Sub-resources for tabs/children: `/api/admin/movies/:id/credits`.
-- Actions that aren't CRUD: `POST /shows/:id/publish`, `POST /holds/:id/confirm`.
+- Actions that aren't CRUD: `POST /shows/:id/open`, `POST /holds/:id/confirm`.
 - Public ids: UUID `publicId` for bookings, holds, payments, refunds. Integer ids
   are fine for admin masters (tenant-scoped, 404 across tenants).
 
@@ -33,7 +33,8 @@ handler that needs more becomes a service function.
 Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`: `IN_FLIGHT`
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
 `DEADLOCK` (the database rolled this request back to let another one finish), `ENCODING` (all
-image-encoding slots busy) or
+image-encoding slots busy), `HASH_QUEUE` (too many passwords being checked at once),
+`DB_UNAVAILABLE` (no connection to the database could be made: it is down, restarting or refuses our login) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
 transaction). Nothing was written by the step that refused, so the request can be retried with
 the same `Idempotency-Key` (D59).
@@ -58,7 +59,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure); Week 4+: `HOLD_EXPIRED`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
-| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`) |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 
 `CLIENT_CLOSED` is logged when the client hangs up first; it is never sent (A5.2).

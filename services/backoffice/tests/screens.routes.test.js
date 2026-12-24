@@ -29,19 +29,17 @@ const { audit } = require('@cbp/common/audit');
 const {
   INSERT_SEATS_SQL,
   SEAT_MAP_SQL,
-  TODAY_SQL,
   LAYOUT_BLOCKED_SQL,
 } = require('../src/services/screenLayouts.service');
 const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
-  STILL_BLOCKED_SQL,
   LOCK_BLOCKED_SEATS_SQL,
   RELEASE_BLOCKS_SQL,
-  BLOCK_LABELS_SQL,
 } = require('../src/services/seatBlocks.service');
-const { CATEGORY_IN_USE_SQL } = require('../src/masters/screenMasters');
+const { CATEGORY_IN_USE_SQL } = require('../src/services/layoutVersions');
+const { SCREEN_CLOCK_SQL } = require('../src/services/cinemaClock');
 const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
 
 const S = '/api/admin/screens';
@@ -84,7 +82,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
       });
     return [];
   }
-  if (sql === TODAY_SQL) {
+  if (sql === SCREEN_CLOCK_SQL) {
     // every fake cinema is in India with the default 06:00 business-day start
     const sc = models.Screen.rows.find((r) => r.TenantId === p.tenantId && r.Id === p.screenId);
     return sc ? [{ IanaName: 'Asia/Kolkata', BusinessDayStartHour: 6 }] : [];
@@ -104,38 +102,16 @@ function sqlHandler(sql, { replacements, bind }, models) {
   }
   if (sql === BLOCK_SEATS_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
-    const live = new Map(
-      models.ScreenLayout.rows
-        .filter((l) => l.TenantId === p.tenantId && l.Status === 'PUBLISHED')
-        .filter((l) => !l.EffectiveToDate || l.EffectiveToDate >= p.today)
-        .filter(
-          (l) =>
-            l.EffectiveFromDate <= p.today ||
-            !models.ScreenLayout.rows.some(
-              (n) =>
-                n.TenantId === l.TenantId &&
-                n.ScreenId === l.ScreenId &&
-                n.Status === 'PUBLISHED' &&
-                n.Version > l.Version &&
-                n.EffectiveFromDate === l.EffectiveFromDate,
-            ),
-        )
-        .map((l) => [l.Id, l]),
-    );
+    const layouts = new Set(JSON.parse(p.layoutIds));
     return models.Seat.rows
       .filter(
         (s) =>
           s.TenantId === p.tenantId &&
           s.ScreenId === p.screenId &&
-          live.has(s.ScreenLayoutId) &&
+          layouts.has(s.ScreenLayoutId) &&
           ids.has(s.Id),
       )
-      .map((s) => ({
-        Id: s.Id,
-        Label: s.Label,
-        EffectiveFromDate: live.get(s.ScreenLayoutId).EffectiveFromDate,
-        EffectiveToDate: live.get(s.ScreenLayoutId).EffectiveToDate || null,
-      }));
+      .map((s) => ({ Id: s.Id, Label: s.Label, ScreenLayoutId: s.ScreenLayoutId }));
   }
   if (sql === LAYOUT_BLOCKED_SQL) {
     const seatIds = new Set(
@@ -159,8 +135,11 @@ function sqlHandler(sql, { replacements, bind }, models) {
         (b.ToUtc === null || new Date(b.ToUtc) > now) &&
         ids.has(b.Id),
     );
+    for (const b of hit) Object.assign(b, { ReleasedAtUtc: now, ReleasedBy: p.userId });
     for (const b of hit) {
-      Object.assign(b, { ReleasedAtUtc: now, ReleasedBy: p.userId });
+      const still = models.SeatBlock.rows.some(
+        (o) => o.SeatId === b.SeatId && o.Id !== b.Id && o.ReleasedAtUtc === null,
+      );
       models.SeatStatusHistory.rows.push({
         Id: models.SeatStatusHistory.rows.length + 1,
         TenantId: p.tenantId,
@@ -168,29 +147,15 @@ function sqlHandler(sql, { replacements, bind }, models) {
         SeatId: b.SeatId,
         SeatBlockId: b.Id,
         OldStatus: 'BLOCKED',
-        NewStatus: 'AVAILABLE',
+        NewStatus: still ? 'BLOCKED' : 'AVAILABLE',
         Reason: b.Reason,
         AtUtc: now,
       });
     }
-    return hit.map((b) => ({ Id: b.Id }));
-  }
-  if (sql === BLOCK_LABELS_SQL) {
-    const ids = new Set(JSON.parse(p.blockIds));
-    const seatIds = new Set(
-      models.SeatBlock.rows.filter((b) => b.TenantId === p.tenantId && ids.has(b.Id)).map((b) => b.SeatId),
-    );
-    return models.Seat.rows
-      .filter((x) => x.TenantId === p.tenantId && seatIds.has(x.Id))
-      .map((x) => ({ Label: x.Label }));
+    const label = (b) => models.Seat.rows.find((x) => x.Id === b.SeatId).Label;
+    return hit.map((b) => ({ ...b, Label: label(b) })).sort((a, b) => a.Label.localeCompare(b.Label));
   }
   if (sql === LOCK_BLOCKED_SEATS_SQL) return []; // a lock only; proved in screens.int.test.js
-  if (sql === STILL_BLOCKED_SQL) {
-    const me = models.SeatBlock.rows.find((b) => b.Id === p.blockId);
-    return models.SeatBlock.rows
-      .filter((b) => b.SeatId === me.SeatId && b.Id !== me.Id && b.ReleasedAtUtc === null)
-      .map((b) => ({ Id: b.Id }));
-  }
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
     return models.SeatBlock.rows
@@ -591,6 +556,71 @@ describe('seat layouts', () => {
       expect(M.SeatBlock.rows).toHaveLength(0);
     });
 
+    test('the list says which versions are in use or scheduled, also when the version that replaces one is on another page', async () => {
+      const s = await screen();
+      await publishFrom(s.id, today);
+      await publishFrom(s.id, day(10)); // v2, replaced by v3 from its own first day
+      await publishFrom(s.id, day(10));
+      await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(1) });
+      const list = async (query = {}) =>
+        (await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts`).query(query))).body.items.map((l) => [
+          l.version,
+          l.usage,
+        ]);
+      const all = [
+        [4, null],
+        [3, 'SCHEDULED'],
+        [2, null],
+        [1, 'IN_USE'],
+      ];
+      expect(await list()).toEqual(all);
+      expect(await list({ page: 3, pageSize: 1 })).toEqual([all[2]]);
+      const before = db.__calls.n;
+      await list();
+      const few = db.__calls.n - before;
+      await list({ pageSize: 1 });
+      expect(db.__calls.n - before).toBe(2 * few); // the same number of queries, whatever the page
+    });
+
+    test('before 06:00 the cinema is still on the day before: list and blocks go by the business day', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      await publishFrom(s.id, day(1));
+      const usage = async () =>
+        (await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts`))).body.items.map((l) => l.usage);
+      const at = async (iso, fn) => {
+        const spy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(iso));
+        const Real = Date;
+        const Fake = class extends Real {
+          constructor(...a) {
+            super(...(a.length ? a : [Real.parse(iso)]));
+          }
+        };
+        global.Date = Fake;
+        try {
+          return await fn();
+        } finally {
+          global.Date = Real;
+          spy.mockRestore();
+        }
+      };
+      // 05:59 and 06:00 IST on the calendar day v2 starts
+      expect(await at(`${day(1)}T00:29:00.000Z`, usage)).toEqual(['SCHEDULED', 'IN_USE']);
+      expect(await at(`${day(1)}T00:30:00.000Z`, usage)).toEqual(['IN_USE', null]);
+      const tryV1 = () =>
+        block(s.id, {
+          seatIds: [v1.seats[0].id],
+          fromUtc: `${day(1)}T00:00:00.000Z`,
+          toUtc: startOf(1),
+        });
+      const ok = await at(`${day(1)}T00:29:00.000Z`, tryV1);
+      expect(ok.status).toBe(201);
+      const late = await at(`${day(1)}T00:30:00.000Z`, () =>
+        block(s.id, { seatIds: [v1.seats[1].id], fromUtc: startOf(1), toUtc: null }),
+      );
+      expect(late.body.error.details[0]).toMatchObject({ path: 'body.seatIds.0', type: 'ref.invalid' });
+    });
+
     test('with a scheduled version, seats of today’s version can still be blocked, up to its last day', async () => {
       const s = await screen();
       const v1 = (await publishFrom(s.id, today)).body;
@@ -848,7 +878,7 @@ describe('seat blocks and history', () => {
       NewStatus: 'AVAILABLE',
     });
     const twice = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${blockId}/release`));
-    expect(twice.body.error.details).toEqual({ reason: 'RELEASED' });
+    expect(twice.body.error.details).toEqual({ reason: 'RELEASED', blockIds: [blockId] });
 
     const hist = await as(ADMIN_A, request(app).get(`${S}/${s.id}/seats/${a1.id}/history`));
     expect(hist.body.items.map((h) => h.newStatus)).toEqual(['AVAILABLE', 'BLOCKED']);
@@ -889,7 +919,11 @@ describe('seat blocks and history', () => {
       expect.anything(),
       expect.objectContaining({
         action: 'SEATS_UNBLOCKED',
-        before: { blockIds: ids.slice(0, 2), seats: ['A1', 'A2'] },
+        entity: 'Screen',
+        entityId: s.id,
+        before: {
+          blocks: ['A1', 'A2'].map((seat, i) => ({ id: ids[i], seat, reason: 'HOUSE', ...range })),
+        },
       }),
     );
     const mixed = await release(ADMIN_A, ids);
@@ -898,6 +932,50 @@ describe('seat blocks and history', () => {
     expect(M.SeatBlock.rows.filter((b) => b.ReleasedAtUtc === null)).toHaveLength(3); // rolled back
     expect(M.SeatStatusHistory.rows.filter((h) => h.NewStatus === 'AVAILABLE')).toHaveLength(2);
     for (const bad of [[], [ids[2], ids[2]], ['x']]) expect((await release(ADMIN_A, bad)).status).toBe(400);
+  });
+
+  test('one block or many: the same status, reason, history and audit', async () => {
+    const { s, layout } = await published();
+    const ways = {
+      one: (id) => as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${id}/release`)),
+      many: (id) =>
+        as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/release`)).send({ blockIds: [id] }),
+    };
+    const seen = {};
+    for (const [way, release] of Object.entries(ways)) {
+      const make = async (seat) =>
+        (await block(ADMIN_A, s.id, { seatIds: [seat.id], reason: 'HOUSE', ...range })).body.items[0].id;
+      const id = await make(layout.seats[0]);
+      audit.mockClear();
+      const ok = await release(id);
+      const [[, written]] = audit.mock.calls;
+      const history = M.SeatStatusHistory.rows.at(-1);
+      const again = await release(id);
+      const over = await make(layout.seats[1]);
+      M.SeatBlock.rows.find((b) => b.Id === over).ToUtc = new Date(Date.now() - 1000);
+      const ended = await release(over);
+      M.SeatBlock.rows.find((b) => b.Id === over).ReleasedAtUtc = new Date(); // out of the way
+      const unknown = await release(9999);
+      expect(again.body.error.details).toEqual({ reason: 'RELEASED', blockIds: [id] });
+      expect(ended.body.error.details).toEqual({ reason: 'ENDED', blockIds: [over] });
+      seen[way] = {
+        status: [ok, again, ended, unknown].map((r) => r.status),
+        messages: [again, ended].map((r) => r.body.error.message),
+        history: [history.OldStatus, history.NewStatus, history.Reason],
+        audit: {
+          ...written,
+          before: { blocks: written.before.blocks.map((b) => ({ ...b, id: b.id === id })) },
+        },
+      };
+    }
+    expect(seen.one).toEqual(seen.many);
+    expect(seen.one.status).toEqual([200, 409, 409, 404]);
+    expect(seen.one.audit).toEqual({
+      action: 'SEATS_UNBLOCKED',
+      entity: 'Screen',
+      entityId: s.id,
+      before: { blocks: [{ id: true, seat: 'A1', reason: 'HOUSE', ...range }] },
+    });
   });
 
   test('400: a seat of another layout / screen, toUtc before fromUtc; tenant B → 404; 403 without edit', async () => {
@@ -943,10 +1021,10 @@ describe('seat blocks and history', () => {
       ADMIN_A,
       request(app).post(`${S}/${s.id}/seat-blocks/${M.SeatBlock.rows[0].Id}/release`),
     );
-    expect(rel.body.error.details).toEqual({ reason: 'ENDED' });
+    expect(rel.body.error.details).toEqual({ reason: 'ENDED', blockIds: [M.SeatBlock.rows[0].Id] });
   });
 
-  test('A40: a block that ends between the read and the release is not released', async () => {
+  test('A40: a block that ends while the release waits for the seat is not released', async () => {
     const { s, layout } = await published();
     const made = await block(ADMIN_A, s.id, {
       seatIds: [layout.seats[0].id],
@@ -956,15 +1034,13 @@ describe('seat blocks and history', () => {
     });
     expect(made.status).toBe(201);
     const row = M.SeatBlock.rows[0];
-    // the read sees it open; it ends before the compare-and-set runs
-    const update = M.SeatBlock.update;
-    const spy = jest.spyOn(M.SeatBlock, 'update').mockImplementation((...args) => {
-      row.ToUtc = new Date(Date.now() - 1000);
-      return update.apply(M.SeatBlock, args);
+    // open when the seat lock is asked for; over before the compare-and-set runs
+    db.__setSql((sql, ...rest) => {
+      if (sql === LOCK_BLOCKED_SEATS_SQL) row.ToUtc = new Date(Date.now() - 1000);
+      return sqlHandler(sql, ...rest);
     });
     const rel = await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${row.Id}/release`));
-    spy.mockRestore();
-    expect(rel.body.error.details).toEqual({ reason: 'ENDED' });
+    expect(rel.body.error.details).toEqual({ reason: 'ENDED', blockIds: [row.Id] });
     expect(row.ReleasedAtUtc ?? null).toBeNull();
   });
 
@@ -989,8 +1065,12 @@ describe('seat blocks and history', () => {
   });
 
   test.todo('Week 4: a block over a range with bookings is refused, listing the bookings (needs ShowSeat)');
-  test.todo('Week 4: blocking flips affected future ShowSeat rows AVAILABLE → BLOCKED in one UPDATE');
-  test.todo('Week 4: releasing a block flips its future ShowSeat rows BLOCKED → AVAILABLE (needs ShowSeat)');
+  test.todo(
+    'Week 4: blocking sets the block on affected future ShowSeat rows in one UPDATE; their sale status stays (D90)',
+  );
+  test.todo(
+    'Week 4: releasing a block stores the next block covering each future show, or none (D90, needs ShowSeat)',
+  );
   test.todo('Week 4: publishing a layout leaves existing shows on their version; only new shows use it');
 });
 

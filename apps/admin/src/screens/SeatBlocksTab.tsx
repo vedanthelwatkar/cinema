@@ -4,7 +4,7 @@
 // Active blocks are hatched on the map; blocks are released one by one or
 // several at once, and a seat's status
 // history is one click away. The server decides overlaps and which seats are valid.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -32,9 +32,9 @@ import type {
 import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
 import { enumOptions } from '../lib/labels';
-import { formatDateTime, todayIn, tryZonedToUtc } from '../lib/time';
+import { formatDateTime, tryZonedToUtc } from '../lib/time';
 import { listAll } from '../masters/resources';
-import { blockableVersions, blockedCells, dayAllowed } from './seatBlocks';
+import { blockableVersions, blockedCells, dayAllowed, versionToday } from './seatBlocks';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import { fromSeats, key } from './layoutModel';
@@ -73,19 +73,17 @@ export function SeatBlocksTab({
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<{ label: string; data: SeatStatusHistoryPage } | null>(null);
 
-  const today = todayIn(timeZone);
   const versions = useQuery({
     queryKey: ['seat-blocks', screenId, 'versions'],
     queryFn: async () => {
       const list = (await api.listScreenLayouts(screenId, { pageSize: 100 })).data as ScreenLayoutPage;
-      return blockableVersions(list.items, today);
+      return blockableVersions(list.items);
     },
   });
   // The version in use today unless another is chosen; a first layout may start later.
-  const version =
-    versions.data?.find((v) => v.id === versionId) ??
-    versions.data?.find((v) => (v.effectiveFrom ?? '') <= today) ??
-    versions.data?.[0];
+  const version = versions.data?.find((v) => v.id === versionId) ?? versionToday(versions.data ?? []);
+  // Picked seats are places on one version's map; on another version they would be other seats.
+  useEffect(() => setSelected(new Set()), [version?.id]);
   const detail = useQuery({
     queryKey: ['seat-blocks', screenId, 'layout', version?.id],
     enabled: version !== undefined,
@@ -187,6 +185,10 @@ export function SeatBlocksTab({
       void message.success(await call());
       setToRelease([]);
     } catch (err) {
+      // Blocks that can't be released any more leave the selection, or every later try would fail on them.
+      const gone =
+        err instanceof ApiError ? (err.details as { blockIds?: number[] } | undefined)?.blockIds : undefined;
+      if (Array.isArray(gone)) setToRelease((ids) => ids.filter((x) => !gone.includes(x)));
       void message.error(describeError(err));
     }
     await reloadBlocks();

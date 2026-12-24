@@ -81,13 +81,16 @@ test('histories with no common base fail; they are never reported as clean', () 
   expect(check().status).toBe(1);
 });
 
-test('N11: changing migrationHelpers.js fails unless the PR says it is meant', () => {
-  write('packages/db/src/migrationHelpers.js', 'module.exports = {};\n');
-  git('add', '.');
-  git('commit', '-q', '-m', 'helpers');
-  const r = check();
-  expect(r.status).toBe(1);
-  expect(r.stdout).toContain('migrationHelpers.js');
-  expect(check({ MIGRATION_HELPERS_OK: 'false' }).status).toBe(1);
-  expect(check({ MIGRATION_HELPERS_OK: 'true' }).status).toBe(0);
-});
+test.each(['migrationHelpers.js', 'migrationRls.js'])(
+  'N11: changing %s fails unless the PR says so',
+  (file) => {
+    write(`packages/db/src/${file}`, 'module.exports = {};\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'helpers');
+    const r = check();
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(file);
+    expect(check({ MIGRATION_HELPERS_OK: 'false' }).status).toBe(1);
+    expect(check({ MIGRATION_HELPERS_OK: 'true' }).status).toBe(0);
+  },
+);

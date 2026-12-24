@@ -355,7 +355,8 @@ function createFakeDb(specs, opts = {}) {
     // The real retry helpers: deadlocks don't happen in memory, but a test can throw a 1205.
     ...(() => {
       const { withDeadlockRetry, isDeadlock } = require('../../../packages/db/src/retry');
-      return { withDeadlockRetry, isDeadlock };
+      const { isDbUnavailable } = require('../../../packages/db/src/unavailable');
+      return { withDeadlockRetry, isDeadlock, isDbUnavailable };
     })(),
     afterCommit: async (fn) => {
       if (depth > 0) hooks.push(fn);

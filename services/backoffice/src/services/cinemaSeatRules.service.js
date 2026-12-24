@@ -8,8 +8,9 @@ const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { isoDay } = require('@cbp/common/time');
-const { LAYOUT_STATUS } = require('@cbp/common/constants');
 const { rowVersionB64 } = require('../masters/createMasterService');
+const { clockOfCinema } = require('./cinemaClock');
+const { versionsInUse } = require('./layoutVersions');
 
 // ISO weekday 1 (Monday) … 7 (Sunday) ↔ bit 0 … bit 6 of DaysOfWeek.
 const toMask = (days) => days.reduce((m, d) => m | (1 << (d - 1)), 0);
@@ -119,21 +120,11 @@ function createCinemaSeatRules(master) {
         !hadSeat.has(`${it.screenId}|${it.seatLabel}`),
     );
     if (seatItems.length) {
-      const layouts = await m().ScreenLayout.findAll({
-        where: withTenant(ctx, {
-          ScreenId: { [Op.in]: [...new Set(seatItems.map((s) => s.screenId))] },
-          Status: LAYOUT_STATUS.PUBLISHED,
-          // one day of slack: the last date is cinema-local
-          [Op.or]: [
-            { EffectiveToDate: null },
-            { EffectiveToDate: { [Op.gte]: isoDay(new Date(Date.now() - 86400000)) } },
-          ],
-        }),
-        attributes: ['Id'],
-      });
+      const { today } = await clockOfCinema(ctx, cinemaId);
+      const layouts = await versionsInUse(ctx, [...new Set(seatItems.map((s) => s.screenId))], today());
       const seats = await m().Seat.findAll({
         where: withTenant(ctx, {
-          ScreenLayoutId: { [Op.in]: layouts.map((l) => l.Id).concat(-1) },
+          ScreenLayoutId: { [Op.in]: layouts.map((l) => l.id).concat(-1) },
           Label: { [Op.in]: [...new Set(seatItems.map((s) => s.seatLabel))] },
         }),
         attributes: ['ScreenId', 'Label'],

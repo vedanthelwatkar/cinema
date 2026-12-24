@@ -7794,6 +7794,15 @@
             "format": "date-time",
             "type": "string"
           },
+          "usage": {
+            "description": "on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
+            "enum": [
+              "IN_USE",
+              "SCHEDULED"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "version": {
             "type": "integer"
           }
@@ -7811,7 +7820,8 @@
           "effectiveTo",
           "rowVersion",
           "createdAtUtc",
-          "updatedAtUtc"
+          "updatedAtUtc",
+          "usage"
         ],
         "type": "object"
       },
@@ -9140,17 +9150,14 @@
           },
           "provider": {
             "enum": [
-              "PROCEDURE",
-              "IN_HOUSE"
+              "PROCEDURE"
             ],
             "type": "string"
           },
           "rebatePaise": {
-            "nullable": true,
             "type": "integer"
           },
           "receivablePaise": {
-            "nullable": true,
             "type": "integer"
           },
           "roundingPaise": {
@@ -31487,7 +31494,7 @@
                 }
               }
             },
-            "description": "CONFLICT (RELEASED: details.blockIds were already released or have ended)"
+            "description": "CONFLICT (RELEASED or ENDED: details.blockIds were already released, or have ended)"
           }
         },
         "summary": "Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit)",
@@ -31552,7 +31559,7 @@
                 }
               }
             },
-            "description": "CONFLICT (RELEASED, ENDED)"
+            "description": "CONFLICT (RELEASED or ENDED, with details.blockIds as for many)"
           }
         },
         "summary": "Release (unblock) a seat block now; writes seat status history (Screens:edit)",
@@ -31721,10 +31728,10 @@
                 }
               }
             },
-            "description": "UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE, BAD_TAX_RESULT or a tax calculator code)"
+            "description": "UNPROCESSABLE (details.reason: TAX_NOT_CONFIGURED, TAX_STATE_CODE_MISSING, TAX_RATE_NOT_FOUND, PRICE_BELOW_CHARGES, PRICE_NOT_TAXABLE or BAD_TAX_RESULT)"
           }
         },
-        "summary": "Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read)",
+        "summary": "Tax breakup of one ticket from the client's tax procedure; 422 when it is not connected or cannot tax the ticket (Tax:read)",
         "tags": [
           "Tax"
         ]

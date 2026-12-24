@@ -10,6 +10,7 @@ import type { MovieCertificate } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { apiDownload } from '../api/http';
 import { useUploadTracker } from '../lib/GuardedForm';
+import { cleanFileName } from '../lib/fileName';
 import { saveBlob } from '../lib/saveBlob';
 import type { RecordLink } from '../masters/useVersionedTab';
 import { MovieTabForm } from './MovieTabForm';
@@ -38,24 +39,6 @@ export function toCertificateBody(v: CertForm, rowVersion: string) {
   };
 }
 
-/** The browser's file name, cut to what the server keeps (150) and without invisible characters. */
-export function cleanFileName(name: string | undefined): string {
-  const cleaned = [...(name ?? '')]
-    .filter((ch) => {
-      const c = ch.codePointAt(0) ?? 0;
-      return (
-        c >= 0x20 &&
-        !(c >= 0x7f && c <= 0x9f) &&
-        !(c >= 0x200b && c <= 0x200f) &&
-        !(c >= 0x202a && c <= 0x202e) &&
-        !(c >= 0x2066 && c <= 0x2069)
-      );
-    })
-    .join('')
-    .trim();
-  return (cleaned || 'certificate.pdf').slice(0, 150);
-}
-
 /** Every field named: setting {} would leave the old values in the form. */
 const NO_CERTIFICATE = { certificateNumber: null, issuedOn: null, filePath: null, fileName: null };
 
@@ -82,7 +65,7 @@ function UploadPdf(p: { replace: boolean; onUploaded: (filePath: string, fileNam
           .postApiAdminUploadsEntity('movie-certificate', { file: file as Blob })
           .then((res) => {
             const body = res.data as { paths: { document?: string } };
-            p.onUploaded(body.paths.document ?? '', cleanFileName((file as File).name));
+            p.onUploaded(body.paths.document ?? '', cleanFileName((file as File).name, 'certificate.pdf'));
             onSuccess?.(body);
           })
           .catch((e: unknown) => {

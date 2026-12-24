@@ -1,7 +1,12 @@
 'use strict';
 // Safety rules of the high-privilege database scripts (scripts/db/guards.js): scratch-db.js drops
 // databases as an admin login, and the integration suite rewrites its database (A95, A104).
-const { scratchDbProblems, encryptOption, integrationDbProblem } = require('../../../scripts/db/guards');
+const {
+  scratchDbProblems,
+  encryptOption,
+  integrationDbProblem,
+  testTaxRatesProblems,
+} = require('../../../scripts/db/guards');
 
 const ENV = {
   DB_HOST: 'localhost',
@@ -71,4 +76,20 @@ describe('integration database name', () => {
       expect(integrationDbProblem({ DB_NAME, INTEGRATION_ALLOW_ANY_DB: 'true' })).toBeNull();
     },
   );
+});
+
+describe('made-up tax rates', () => {
+  const dev = { NODE_ENV: 'development', DB_HOST: 'localhost' };
+  test('development and test on this machine are allowed', () => {
+    expect(testTaxRatesProblems(dev)).toEqual([]);
+    expect(testTaxRatesProblems({ ...dev, NODE_ENV: 'test', DB_HOST: '127.0.0.1' })).toEqual([]);
+  });
+
+  test.each(['production', '', undefined, 'staging', 'Development'])('refuses NODE_ENV %p', (NODE_ENV) => {
+    expect(testTaxRatesProblems({ ...dev, NODE_ENV }).join()).toMatch(/NODE_ENV/);
+  });
+
+  test.each(['sql-prod', '10.0.0.5', '', undefined])('refuses host %p', (DB_HOST) => {
+    expect(testTaxRatesProblems({ ...dev, DB_HOST }).join()).toMatch(/not this machine/);
+  });
 });

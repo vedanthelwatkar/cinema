@@ -2,7 +2,7 @@
 // published; a published version is read-only and can be copied as the next draft. What blocks
 // publishing (e.g. the GST range with no rate, Q3) comes from the server's `problems` and is
 // shown before anyone presses Publish. Every rule is the server's.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
@@ -33,7 +33,13 @@ import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
-import { IstInput, MoneyInput, PercentInput, rupees } from './inputs';
+import { useAfterSave } from '../lib/afterSave';
+import { DateTimeInput } from '../lib/DateTimeInput';
+import { formatMoney } from '../lib/money';
+import { MoneyInput } from '../lib/MoneyInput';
+import { STAFF_TZ } from '../lib/time';
+import { PercentInput } from './inputs';
+import { OldTaxNotice } from './OldTaxNotice';
 import { PolicyStatus } from './PolicyStatus';
 import { validated } from '../lib/forms';
 
@@ -41,9 +47,9 @@ import { validated } from '../lib/forms';
 export function describeProblem(p: TaxPolicyDetailProblemsSlabsItem): string {
   switch (p.type) {
     case 'GAP':
-      return `No GST rate for ${rupees(p.fromPaise)} – ${rupees(p.toPaise)}`;
+      return `No GST rate for ${formatMoney(p.fromPaise)} – ${formatMoney(p.toPaise)}`;
     case 'NO_OPEN_END':
-      return `No GST rate from ${rupees(p.fromPaise)} upwards (the last slab needs no upper limit)`;
+      return `No GST rate from ${formatMoney(p.fromPaise)} upwards (the last slab needs no upper limit)`;
     case 'OVERLAP':
       return `GST slab ${String((p.index ?? 0) + 1)} overlaps another slab`;
     case 'BAD_RANGE':
@@ -140,7 +146,20 @@ export function TaxPolicyPage() {
   const published = detail !== null && detail.status !== 'DRAFT';
   const readOnly = published || loading || !(id === null ? canCreate : canEdit);
 
+  const afterSave = useAfterSave();
+  // An answer that comes after the page moved on to another policy must not fill this one.
+  const shownId = useRef(id);
+  shownId.current = id;
+  useEffect(() => {
+    shownId.current = id;
+    return () => {
+      shownId.current = -1; // the page is closed
+    };
+  }, [id]);
+  const loads = useRef(0);
+
   const load = useCallback(async () => {
+    const mine = ++loads.current;
     // A new id (or "new") starts clean: nothing from the previous policy may linger (A88).
     setDetail(null);
     setLoadError(null);
@@ -149,18 +168,22 @@ export function TaxPolicyPage() {
     setDirty(false);
     unsaved.clear();
     form.resetFields();
-    if (id === null) return;
+    if (id === null) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const d = (await api.getTaxPolicy(id)).data as TaxPolicyDetail;
+      if (mine !== loads.current) return;
       setDetail(d);
       form.setFieldsValue(toValues(d));
       setStale(false);
       setBlocked([]);
     } catch (err) {
-      setLoadError(err);
+      if (mine === loads.current) setLoadError(err);
     } finally {
-      setLoading(false);
+      if (mine === loads.current) setLoading(false);
     }
   }, [id, form, unsaved]);
 
@@ -168,12 +191,16 @@ export function TaxPolicyPage() {
     void load();
   }, [load]);
 
-  const run = async (fn: () => Promise<TaxPolicyDetail | null>, done: string) => {
+  /** `leave`: after success, unless the page already shows something else. */
+  const run = async (fn: () => Promise<TaxPolicyDetail | null>, done: string, leave?: () => void) => {
     setBusy(true);
     setBlocked([]);
     try {
       const d = await fn();
       void message.success(done);
+      void afterSave('tax-policies');
+      if (shownId.current !== id) return;
+      leave?.();
       if (d) {
         setDetail(d);
         form.setFieldsValue(toValues(d));
@@ -182,7 +209,8 @@ export function TaxPolicyPage() {
         if (d.id !== id) void navigate(`/tax/policies/${String(d.id)}`, { replace: id === null });
       }
     } catch (err) {
-      if (isStale(err)) setStale(true);
+      if (shownId.current !== id) void message.error(describeError(err));
+      else if (isStale(err)) setStale(true);
       else if (
         err instanceof ApiError &&
         (err.details as { reason?: string } | undefined)?.reason === 'PUBLISH_BLOCKED'
@@ -241,6 +269,7 @@ export function TaxPolicyPage() {
       onReload={() => void load()}
       onBack={() => void navigate('/tax')}
     >
+      <OldTaxNotice />
       {detail && (
         <Space style={{ marginBottom: 12 }}>
           <PolicyStatus status={detail.displayStatus} />
@@ -310,7 +339,7 @@ export function TaxPolicyPage() {
               label="Effective from (IST)"
               rules={[{ required: true, message: 'Required' }]}
             >
-              <IstInput aria-label="Effective from" />
+              <DateTimeInput timeZone={STAFF_TZ} aria-label="Effective from" />
             </Form.Item>
           </Col>
           <Col span={6}>
@@ -599,12 +628,17 @@ export function TaxPolicyPage() {
             <Popconfirm
               title="Discard this draft?"
               onConfirm={() =>
-                void run(async () => {
-                  await api.discardTaxPolicy(detail.id, { rowVersion: detail.rowVersion });
-                  unsaved.clear();
-                  void navigate('/tax');
-                  return null;
-                }, 'Draft discarded')
+                void run(
+                  async () => {
+                    await api.discardTaxPolicy(detail.id, { rowVersion: detail.rowVersion });
+                    return null;
+                  },
+                  'Draft discarded',
+                  () => {
+                    unsaved.clear();
+                    void navigate('/tax');
+                  },
+                )
               }
             >
               <Button danger disabled={busy}>
