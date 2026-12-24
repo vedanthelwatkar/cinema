@@ -8,6 +8,7 @@ jest.mock('@cbp/db', () => {
     __state: state,
     QueryTypes: { SELECT: 'SELECT' },
     withSystemContext: jest.fn((reason, fn) => fn()),
+    withDeadlockRetry: jest.fn((fn) => fn()),
     getSequelize: () => ({
       query: async (sql, opts) => {
         calls.push({ sql, opts });
@@ -71,7 +72,16 @@ describe('purge (A5.7, A59)', () => {
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
     expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, 24 * HOUR, 24 * HOUR, 24 * HOUR]);
-    expect(bookingJobs().map((j) => j.name)).toEqual(PURGES.map((p) => p.name));
+    expect(bookingJobs().map((j) => j.name)).toEqual(['releaseExpiredHolds', ...PURGES.map((p) => p.name)]);
+  });
+
+  test('expired holds: every 30 seconds, for every company, in batches of 500 and at most 20 a run', async () => {
+    const [job] = bookingJobs();
+    expect(job.intervalMs).toBe(30 * 1000);
+    db.__state.results = Array.from({ length: 21 }, () => ({ locked: 0, expired: 500 }));
+    expect(await job.run()).toEqual({ expired: 10000, batches: 20, skipped: false });
+    expect(db.__calls[0].opts.replacements).toEqual({ showId: null, tenantId: null, batch: 500 });
+    expect(db.__calls[0].sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
   });
 
   test('a purge job runs its purge', async () => {

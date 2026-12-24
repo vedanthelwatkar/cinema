@@ -64,7 +64,7 @@ empty placeholder (no `src`, marked `empty` in the coverage thresholds); its cod
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the workers' runner), constants |
-| `@cbp/booking-core` | **Not built yet (booking engine, roadmap):** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
+| `@cbp/booking-core` | `createBooking({ procedures })`: seat map, quote, hold, release; the expiry job's statement. **Not built yet (roadmap):** confirm, cancel, payments, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
 ## Background jobs

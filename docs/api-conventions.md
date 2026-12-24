@@ -45,7 +45,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 ## Errors
 ```json
 { "error": { "code": "SEATS_UNAVAILABLE", "message": "One or more seats are no longer available.",
-             "details": { "seatIds": [1203, 1204] }, "requestId": "req_7f3c…" } }
+             "details": { "seats": [{ "seatId": 1203, "label": "C7" }] }, "requestId": "req_7f3c…" } }
 ```
 
 | HTTP | When | Codes |
@@ -57,7 +57,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `HOLD_EXPIRED`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay (Week 5); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay, `TAX_UNAVAILABLE` when the tax of a hold can't be worked out (the reason is logged) (Week 5); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
 | 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
@@ -71,12 +71,14 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
 | `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, Week 5) |
 | `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running (Week 5) |
+| `TOO_MANY_HELD`, `HOLD_IN_PROGRESS` | a guest, or the guests of one IP address in a show, would hold too many seats at once; one guest sent several holds for a show at the same moment (Week 5) |
+| `QUOTA`, `NOT_OPEN_YET` | with code `SEATS_UNAVAILABLE`: the channel's share of a seat category is used up; the category opens later on this channel (`details.categories`: `seatCategoryId`, `opensAtUtc`). Without a reason, `details.seats` lists the seats that are gone |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |
 | `SHOW_STARTED` | opening a show whose start has passed |
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
 | `SHOW_CANCELLED` | cancelling a show that is already cancelled |
 | `SHOW_ENDED` | cancelling an opened show, or taking it off sale, more than 24 hours after its end (D111) |
-| `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked |
+| `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked; holds that ran out don't count |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |

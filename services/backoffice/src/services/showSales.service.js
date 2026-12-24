@@ -28,7 +28,8 @@ const {
 } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { isoDay, isoOrNull } = require('@cbp/common/time');
-const { SHOW_STATUS, LAYOUT_STATUS, SEAT_SALE_STATUS } = require('@cbp/common/constants');
+const { SHOW_STATUS, LAYOUT_STATUS, SEAT_SALE_STATUS, HOLD_STATUS } = require('@cbp/common/constants');
+const { endExpiredHolds } = require('@cbp/booking-core');
 const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rowVersionB64 } = require('../masters/createMasterService');
 const { lockScreens } = require('./screenLock');
@@ -126,8 +127,18 @@ async function sellingPrices(ctx, show, layoutId, prices) {
   return out;
 }
 
-/** Drop the seats of a show nobody holds a seat of (409 SEATS_SOLD otherwise). After the show's own update. */
+/**
+ * Drop the seats of a show nobody holds a seat of (409 SEATS_SOLD otherwise). After the show's own update.
+ * Holds that ran out end first: one left ACTIVE would later give its places back to quota rows that are gone, or
+ * to the new ones of a show opened again.
+ */
 async function clearSeats(ctx, showId) {
+  await endExpiredHolds(ctx, showId);
+  const held = await m().SeatHold.findOne({
+    where: withTenant(ctx, { ShowId: showId, Status: HOLD_STATUS.ACTIVE }),
+    attributes: ['Id'],
+    ...LOCK.COMMITTED,
+  });
   const sold = await m().ShowSeat.findOne({
     where: withTenant(ctx, {
       ShowId: showId,
@@ -136,7 +147,7 @@ async function clearSeats(ctx, showId) {
     attributes: ['SeatId'],
     ...LOCK.COMMITTED,
   });
-  if (sold) throw conflict('SEATS_SOLD', 'Seats of this show are sold or being bought.');
+  if (held || sold) throw conflict('SEATS_SOLD', 'Seats of this show are sold or being bought.');
   await query(CLEAR_SEATS_SQL, { tenantId: ctx.tenantId, showId }, QueryTypes.RAW);
 }
 

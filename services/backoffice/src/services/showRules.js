@@ -6,7 +6,8 @@
 const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { ConflictError, CODES } = require('@cbp/common/errors');
 const { isoDay, isoOrNull, addDays } = require('@cbp/common/time');
-const { SHOW_STATUS, SALES_MODULES } = require('@cbp/common/constants');
+const { SHOW_STATUS } = require('@cbp/common/constants');
+const { sellsTickets, maySellFilm } = require('@cbp/common/salesChannels');
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -263,15 +264,14 @@ async function loadChannels(ctx, movieIds) {
  */
 function channelsFrom({ channels, refused }, movieId, stored) {
   return channels.flatMap((c) => {
-    const sells = c.IsActive && JSON.parse(c.AllowedModules).includes(SALES_MODULES.TICKETING);
-    if (!sells && !stored.has(c.Id)) return [];
+    if (!sellsTickets(c) && !stored.has(c.Id)) return [];
     return [
       {
         salesChannelId: c.Id,
         name: c.Name,
         code: c.Code,
         channelType: c.ChannelType,
-        isAvailable: Boolean(sells && !refused.has(`${movieId}:${c.Id}`)),
+        isAvailable: maySellFilm(c, refused.has(`${movieId}:${c.Id}`)),
         isOpen: stored.get(c.Id) ?? false,
       },
     ];

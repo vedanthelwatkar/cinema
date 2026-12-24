@@ -166,6 +166,8 @@ const SYSTEM_ROLES = Object.freeze({
 const TENANT_SETTING_DEFAULTS = Object.freeze({
   HOLD_TTL_SECONDS: '480',
   MAX_SEATS_PER_BOOKING: '10',
+  // Seats that guests from one IP address may hold at once in one show: many phones share an address.
+  MAX_HELD_SEATS_PER_ADDRESS: '40',
   BUSINESS_DAY_START_HOUR: '6',
 });
 

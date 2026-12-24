@@ -9,6 +9,7 @@ jest.mock('@cbp/db', () =>
     PriceHistory: {},
     ShowSalesChannel: {},
     ShowSeat: {},
+    SeatHold: {},
     Screen: {},
     ScreenLayout: {},
     Cinema: {},
@@ -28,10 +29,13 @@ jest.mock('@cbp/db', () =>
     SalesChannel: {},
   }),
 );
+// Ending the holds that ran out is the booking engine's own statement: release.int.test.js.
+jest.mock('@cbp/booking-core', () => ({ endExpiredHolds: jest.fn(async () => 0) }));
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
 const request = require('supertest');
 const db = require('@cbp/db');
+const { endExpiredHolds } = require('@cbp/booking-core');
 const { audit } = require('@cbp/common/audit');
 const { TaxError } = require('@cbp/tax');
 const { addDays } = require('@cbp/common/time');
@@ -261,6 +265,15 @@ describe('after it is open', () => {
       expect(refused(await act(name), 409).details).toEqual({ reason: 'SEATS_SOLD' });
     expect(show()).toMatchObject({ Status: 'OPEN', ScreenLayoutId: 12 });
     expect(ran).toEqual([]);
+  });
+
+  test('so does a hold that is still running, though its seats look free', async () => {
+    opened();
+    M.SeatHold.rows.push({ TenantId: 10, ShowId: 1, Id: 9, Status: 'ACTIVE' });
+    expect(refused(await act('take-off-sale'), 409).details).toEqual({ reason: 'SEATS_SOLD' });
+    M.SeatHold.rows[0].Status = 'EXPIRED';
+    expect((await act('take-off-sale')).body.status).toBe('DRAFT');
+    expect(endExpiredHolds).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 10 }), 1);
   });
 
   test('a draft, an open and a closed show can be cancelled, once', async () => {

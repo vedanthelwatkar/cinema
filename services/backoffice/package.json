@@ -12,6 +12,7 @@
     "dev:company": "node scripts/create-dev-company.js"
   },
   "dependencies": {
+    "@cbp/booking-core": "*",
     "@cbp/common": "*",
     "@cbp/db": "*",
     "@cbp/tax": "*",

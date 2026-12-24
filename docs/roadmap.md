@@ -118,9 +118,10 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`
 - [ ] From the design reviews: `closeShows` skips shows a buyer has locked (`XLOCK` beside `READPAST`; today it waits for them); cancelling a show keeps its layout version until the
   bookings were looked at, and needs `Bookings:edit` to cancel bookings; the tax lookup of a show in fewer queries, with the show's own business date
-- [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
-- [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
-- [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
+- [x] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
+- [x] booking-core: seat map (layout and status, broken seats per setting), quote and hold, release, expiry sweeper in the booking worker (D119)
+- [ ] Booking routes: guest sessions, show list with free seats, seat map with `ETag`, hold and release with an `Idempotency-Key` (a hold through the real idempotency code, with a re-quote and a replay, gets a test); measure whether the seat map needs a covering `Seat` index (A51)
+- [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
