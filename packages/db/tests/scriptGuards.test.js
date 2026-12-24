@@ -7,6 +7,7 @@ const {
   integrationDbProblem,
   testTaxRatesProblems,
 } = require('../../../scripts/db/guards');
+const { loginBatches } = require('../../../scripts/db/loginBatches');
 
 const ENV = {
   DB_HOST: 'localhost',
@@ -54,6 +55,17 @@ describe('scratch-db', () => {
       'DB_ADMIN_USER is not set',
       'DB_ADMIN_PASSWORD is not set',
     ]);
+  });
+
+  test('the login script becomes plain T-SQL: no sqlcmd lines or variables, passwords filled in', () => {
+    const sql = loginBatches('cbp_pipe', { ...ENV, DB_PASSWORD: "a'b" });
+    for (const batch of sql) expect(batch).not.toMatch(/^:|^GO$|\$\(/m);
+    expect(sql.join('\n')).toContain("CREATE LOGIN cbp_app WITH PASSWORD = N'a''b'");
+    // Without its password the placeholder stays, so the script itself refuses to create the login.
+    expect(sql.join('\n')).toContain("(N'cbp_system', N'<strong-password-system>')");
+    expect(loginBatches('cbp_pipe', { ...ENV, DB_SYSTEM_PASSWORD: 's' }).join('\n')).not.toMatch(
+      /<strong-password-[a-z]+>/,
+    );
   });
 
   test('TLS is on unless DB_ENCRYPT is false', () => {
