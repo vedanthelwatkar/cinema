@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "es2024": true },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-console": ["error", { "allow": ["error"] }]
+  },
+  "overrides": [{ "files": ["**/*.test.ts", "**/*.test.tsx"], "rules": { "no-console": "off" } }],
+  "ignorePatterns": ["**/generated/**", "**/dist/**"]
+}

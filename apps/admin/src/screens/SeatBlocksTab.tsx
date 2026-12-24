@@ -18,6 +18,7 @@ import {
   Space,
   Switch,
   Table,
+  Tag,
   Typography,
 } from 'antd';
 import * as api from '../api/generated/backoffice';
@@ -41,6 +42,8 @@ import {
   blockRefusal,
   dayAllowed,
   heldText,
+  isOver,
+  otherLayoutsText,
   versionToday,
 } from './seatBlocks';
 import { SeatCanvas } from './SeatCanvas';
@@ -79,6 +82,7 @@ export function SeatBlocksTab({
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [held, setHeld] = useState<SeatBlockList['heldSeats']>([]);
+  const [elsewhere, setElsewhere] = useState<SeatBlockList['otherLayouts']>([]);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<{ label: string; data: SeatStatusHistoryPage } | null>(null);
 
@@ -139,6 +143,7 @@ export function SeatBlocksTab({
   const submit = async () => {
     setProblem(null);
     setHeld([]);
+    setElsewhere([]);
     if (!selected.size || !range[0]) {
       setProblem('Pick seats on the map and a start time.');
       return;
@@ -159,7 +164,9 @@ export function SeatBlocksTab({
         toUtc,
         note: note || null,
       });
-      setHeld((res.data as SeatBlockList).heldSeats);
+      const made = res.data as SeatBlockList;
+      setHeld(made.heldSeats);
+      setElsewhere(made.otherLayouts);
       void message.success(`${seatIds.length} seat(s) blocked`);
       setSelected(new Set());
       setNote('');
@@ -310,6 +317,16 @@ export function SeatBlocksTab({
           style={{ marginBottom: 12 }}
         />
       )}
+      {elsewhere.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          closable={{ onClose: () => setElsewhere([]) }}
+          title="Seats with these labels are still on sale in shows that use another layout"
+          description={`${otherLayoutsText(elsewhere)}. If they are the same chairs, choose that layout version above and block them there too.`}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       {layout && (
         <div style={{ overflow: 'auto', maxHeight: 560, marginBottom: 16 }}>
           <SeatCanvas
@@ -360,7 +377,7 @@ export function SeatBlocksTab({
                 preserveSelectedRowKeys: true,
                 onChange: (keys: React.Key[]) => setToRelease(keys.map(Number)),
                 getCheckboxProps: (b: SeatBlock) => ({
-                  disabled: b.releasedAtUtc !== null,
+                  disabled: isOver(b, Date.now()),
                   'aria-label': `Select ${b.seatLabel ?? 'seat'}`,
                 }),
               },
@@ -373,7 +390,20 @@ export function SeatBlocksTab({
           onChange: setPage,
         }}
         columns={[
-          { key: 'seat', title: 'Seat', dataIndex: 'seatLabel' },
+          {
+            key: 'seat',
+            title: 'Seat',
+            render: (_, b) => (
+              <Space size={4}>
+                {b.seatLabel}
+                {b.carriedFromId !== null && (
+                  <Tag title="The same block on a later layout version. They are released together.">
+                    Carried over
+                  </Tag>
+                )}
+              </Space>
+            ),
+          },
           { key: 'reason', title: 'Reason', dataIndex: 'reason' },
           { key: 'from', title: 'From', render: (_, b) => formatDateTime(b.fromUtc, timeZone) },
           {
@@ -395,7 +425,7 @@ export function SeatBlocksTab({
                 <Button type="link" size="small" onClick={() => void showHistory(b)}>
                   History
                 </Button>
-                {canEdit && !b.releasedAtUtc && (
+                {canEdit && !isOver(b, Date.now()) && (
                   <Popconfirm
                     title={`Release ${b.seatLabel ?? 'this seat'}?`}
                     onConfirm={() => void release(b)}

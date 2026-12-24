@@ -288,6 +288,12 @@ const SCHEMAS = {
       items: obj({ showId: int, seatLabel: str }),
       description: 'seats a customer was holding when they were blocked: that hold may still finish',
     },
+    otherLayouts: {
+      type: 'array',
+      items: obj({ screenLayoutId: int, version: int, seatLabels: { type: 'array', items: str } }),
+      description:
+        'the same seat labels still on sale in this period, in shows opened on another layout version: block them there too if they are the same chairs',
+    },
   }),
   SeatBlockPage: pageOf('SeatBlock'),
   SeatBlocksReleased: obj({ released: int }),

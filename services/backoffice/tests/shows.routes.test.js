@@ -242,6 +242,11 @@ describe('adding a show', () => {
       ['body.bookingOpensAtUtc'],
     ],
     [
+      'sales that open only when they close',
+      { bookingOpensAtUtc: `${DAY}T07:00:00Z`, bookingClosesMinutesBefore: 1440 },
+      ['body.bookingOpensAtUtc'],
+    ],
+    [
       'two things at once',
       { languageId: 2, bookingOpensAtUtc: `${DAY}T10:00:00Z` },
       ['body.languageId', 'body.bookingOpensAtUtc'],
@@ -358,6 +363,13 @@ describe('changing a show', () => {
       endsAtUtc: utc(DAY, '11:30'),
     });
     expect(locked).toEqual(['[1,2]']);
+  });
+
+  test('it stays in its cinema (D111)', async () => {
+    const show = await made();
+    const res = await save(show.id, { rowVersion: show.rowVersion, screenId: 3 });
+    expect(refused(res, 400).details).toMatchObject([{ path: 'body.screenId', type: 'any.immutable' }]);
+    expect(M.Show.rows[0].CinemaId).toBe(100);
   });
 
   test('a draft whose start has passed can still get a remark, but not another time in the past', async () => {

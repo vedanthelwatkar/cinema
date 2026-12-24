@@ -86,7 +86,7 @@ that finishes early or waits for an answer moves the ones after it.
 ## Show creation & schedule
 - [x] Fixes from the review before Week 4 (D105): one rule for the layout version of a date, one cinema clock, shared tax rules for tickets, company-wide lists, shared money inputs, startup and database-outage behaviour
 - [x] Groundwork: show tables (migration `202612301000-shows`), business date + time → UTC (D97)
-- [ ] React lint rules, with the schedule screens
+- [x] React lint rules, with the schedule screens (Oxlint, D112)
 - [x] Tax check of every price when a show opens or an open show's price changes (D105)
 - [x] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
 - [x] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
@@ -111,6 +111,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] D10: "correct past bookings" runs in batches, not in one huge transaction
 - [ ] D11: the client's tax procedure isn't called while seats are locked (Q31); F5: the tax adapter returns what the booking line stores
 - [ ] F11: values in raw SQL travel as parameters, not as text
+- [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`
 - [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner

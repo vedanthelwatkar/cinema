@@ -7,6 +7,7 @@ import type { FormInstance } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { Show, ShowDetail } from '../api/generated/backoffice';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { ApiError } from '../api/http';
 import { useCan } from '../auth/useCan';
 import { useAfterSave } from '../lib/afterSave';
 import { validated } from '../lib/forms';
@@ -19,7 +20,7 @@ import { clockAt, dayLabel } from './dates';
 import { useFilmChoices, useShowChannels } from './filmChoices';
 import { ShowActions } from './ShowActions';
 import type { ShowCall } from './ShowActions';
-import { overlapOf, priceProblemsOf, statusChanged } from './showErrors';
+import { overlapOf, priceProblemsOf, refusalText, statusChanged } from './showErrors';
 import type { OverlapShow, PriceProblem } from './showErrors';
 import { PriceHistory } from './PriceHistory';
 import { filmValues, newShowValues, onVisibleFields, priceRows, showValues, toShowBody } from './showForm';
@@ -228,7 +229,8 @@ export function ShowDrawer({
       void message.success(done);
       void afterSave('shows');
     } catch (err) {
-      if (!refused(err)) void message.error(describeError(err));
+      if (!refused(err))
+        void message.error(err instanceof ApiError ? refusalText(err, clock.timeZone) : describeError(err));
     } finally {
       setSaving(false);
     }

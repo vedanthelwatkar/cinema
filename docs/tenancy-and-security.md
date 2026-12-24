@@ -248,8 +248,9 @@ Race rules (D30):
   Partners, Settings`.
 - `authorize(module, action)` validates names at **mount time** (typo = boot
   failure). `authorize.any([modules], action)` accepts any one of several modules, for reference data
-  another module needs: seat categories are readable with `Masters:read` or `Screens:read` (a master's
-  `readableWith`), so box office staff see seat maps in colour without reading company records (D87).
+  another module needs: seat categories are readable with `Masters:read`, `Screens:read` or `Schedules:read`, and sales channels with
+  `Masters:read` or `Schedules:read` (a master's `readableWith`), so staff see seat maps in colour and can price a
+  show and choose its channels without reading company records (D87, D111).
   The action may be a list too: the list of assignable roles accepts `create` or `edit`.
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can

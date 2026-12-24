@@ -202,7 +202,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   only cinema a user can see is chosen for them.
   - Day view: screens as rows on a timeline from the cinema's day start, longer when a late show runs past the next one. Blocks
     are placed by UTC differences (`timeline.ts`); texts use the API's `businessDate` and `time`, and the cinema's zone for the end. Cleaning is
-    striped. A cancelled show is drawn on its own line, never over the show that replaced it. Week view: seven dates from the
+    striped. A cancelled show is drawn on its own line, never over the show that replaced it. A show of the evening before that
+    still takes its screen at the day start is drawn dashed to its end; it isn't a button and isn't counted (`runningIn`). Week view: seven dates from the
     chosen one, by screen. Every page of `GET /shows` is loaded, without a cap. Blocks are buttons with the film, times and status as text.
   - Drawer (`ShowDrawer`): one save for the show, its prices and channels. Language, format and sound list only what the film and the
     screen offer; a saved value no longer offered stays, marked. Choosing another film clears what came from the old one. Prices are
@@ -215,8 +216,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     On sale only prices and channels can be changed (`updateShowSales`); a closed or cancelled show is read-only.
   - "Select shows" turns the blocks of either view into toggles: open the chosen drafts together, or copy the chosen shows. "Copy this day" is in the
     day view. Copies go to a range of up to 31 dates, single dates ticked off, and to other screens; one show also to another time.
-  - More than one request can take (50 opened, 200 copies) is sent in parts (`bulk.ts`). A part that fails stops the rest, and the answers so far
+  - More than one request can take (50 opened, 200 copies) is sent in parts (`bulk.ts`): by date, and when one date is too much also by show or screen. A part that fails stops the rest, and the answers so far
     are kept. The result lists every show, the refused ones first with the reason; drafts not opened stay selected.
+  - "Booking opens" (`DateTimeInput`, also in the tax pages): a half-typed date can't be saved. Every form item with it needs `dateTimeRule`.
   - Price history with `Pricing:read`; names of the people with `Users:read`.
   - Still to come: the server's tax preview, copying only the prices, drag to place shows.
 - Vouchers: list, form, bulk generate, usage

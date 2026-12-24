@@ -145,9 +145,10 @@ const routes = (s) => [
     perm: [S, edit],
     schema: v.cancel,
     operationId: 'cancelShow',
-    summary: 'Cancel a show; only while no seat is held or sold',
+    summary:
+      'Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end',
     response: 'ShowDetail',
-    conflict: 'STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD)',
+    conflict: 'STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD, SHOW_ENDED)',
     handler: (req) => s.cancel(req.ctx, req.params.id, req.body),
   },
   {

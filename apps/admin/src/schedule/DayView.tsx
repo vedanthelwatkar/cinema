@@ -3,7 +3,7 @@ import { Button } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import type { Show } from '../api/generated/backoffice';
 import { enumLabel } from '../lib/labels';
-import { clockAt } from './dates';
+import { clockAt, dayLabel } from './dates';
 import { PICKED, ShowStatusTag, STATUS_LOOK } from './status';
 import { dayAxis, freeAtUtc, packLanes, placeShow } from './timeline';
 import type { Axis, CinemaClock, ScreenRow } from './timeline';
@@ -13,6 +13,36 @@ const LANE = 74;
 const NAME_WIDTH = 168;
 const px = (minutes: number) => minutes * PX_PER_MINUTE;
 const LINE = '1px solid #f0f0f0';
+
+/** The rest of a show of the evening before: it takes the screen, and belongs to the other day. */
+function RunningIn({ show, axis, timeZone }: { show: Show; axis: Axis; timeZone: string }) {
+  const at = placeShow(show, axis);
+  const free = clockAt(freeAtUtc(show), timeZone);
+  const text = `${show.movieTitle} of ${dayLabel(show.businessDate)}, ${show.time}: screen free at ${free}`;
+  return (
+    <li
+      title={text}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 4,
+        width: px(at.start + at.length + at.cleaning),
+        height: LANE - 8,
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
+        textOverflow: 'ellipsis',
+        padding: '4px 6px',
+        fontSize: 12,
+        color: '#595959',
+        background: '#f5f5f5',
+        border: '1px dashed #bfbfbf',
+        borderRadius: 4,
+      }}
+    >
+      {text}
+    </li>
+  );
+}
 
 function ShowBlock(p: {
   show: Show;
@@ -93,6 +123,8 @@ export function DayView(p: {
   clock: CinemaClock;
   screens: ScreenRow[];
   shows: Show[];
+  /** shows of the date before that run into this day (runningIn) */
+  before: Show[];
   /** opens the show, or picks it while shows are being selected */
   onOpen: (show: Show) => void;
   /** the picked shows while selecting, else null */
@@ -136,7 +168,9 @@ export function DayView(p: {
       </div>
       {p.screens.map((screen) => {
         const own = p.shows.filter((s) => s.screenId === screen.id);
-        const { lanes, laneOf } = packLanes(own);
+        const before = p.before.filter((s) => s.screenId === screen.id);
+        // first, so it is on the top line
+        const { lanes, laneOf } = packLanes([...before, ...own]);
         return (
           <div key={screen.id} style={{ display: 'flex', width, borderBottom: LINE }}>
             <div style={nameCell}>
@@ -170,6 +204,9 @@ export function DayView(p: {
                 backgroundSize: `${String(px(60))}px 100%`,
               }}
             >
+              {before.map((s) => (
+                <RunningIn key={s.id} show={s} axis={axis} timeZone={p.clock.timeZone} />
+              ))}
               {own.map((s) => (
                 <ShowBlock
                   key={s.id}

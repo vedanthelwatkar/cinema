@@ -219,6 +219,17 @@ test('another film: what came from the old one is cleared, open channels stay op
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
+test('channels that could not be loaded say so', async () => {
+  stubServer([], (c) =>
+    c.path === '/api/admin/masters/sales-channels' ? refuse(403, 'FORBIDDEN') : undefined,
+  );
+  renderSchedule();
+  await userEvent.click(await screen.findByRole('button', { name: 'Add show on Screen 1' }));
+  await within(await screen.findByRole('dialog')).findByLabelText('Business date');
+  await pick('Film', 'F7 — The Film');
+  expect(await screen.findByText(/Could not load the sales channels/)).toBeInTheDocument();
+});
+
 test('new show: starts on the chosen screen and date, offers what film and screen share', async () => {
   const calls = stubServer([]);
   renderSchedule();

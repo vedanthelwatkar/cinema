@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { Alert, Col, Form, Input, InputNumber, Row, Select, Switch, Typography } from 'antd';
 import { describeError } from '../api/errors';
-import { DateTimeInput } from '../lib/DateTimeInput';
+import { DateTimeInput, dateTimeRule } from '../lib/DateTimeInput';
 import { FieldItem } from '../masters/fields';
 import type { Option } from '../masters/fields';
 import { refs } from '../masters/resources';
@@ -185,6 +185,13 @@ export function ShowFields(p: {
           <Form.Item name="salesChannels" label="Sales channels">
             <ChannelField channels={p.channels} disabled={p.salesDisabled} />
           </Form.Item>
+        ) : p.channels.error ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={`Could not load the sales channels. ${describeError(p.channels.error)}`}
+            style={{ marginBottom: 16 }}
+          />
         ) : (
           <Typography.Paragraph type="secondary">
             A new show opens on every sales channel its film may be sold on. Choose a film to see them.
@@ -196,6 +203,7 @@ export function ShowFields(p: {
               name="bookingOpensAtUtc"
               label="Booking opens"
               extra="Cinema clock. Empty = as soon as the show is open"
+              rules={[dateTimeRule]}
             >
               <DateTimeInput timeZone={p.clock.timeZone} />
             </Form.Item>

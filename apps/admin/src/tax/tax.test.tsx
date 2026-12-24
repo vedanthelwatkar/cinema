@@ -3,12 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { App as AntApp } from 'antd';
+import { App as AntApp, Form } from 'antd';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStore } from '../api/http';
 import { useAuth } from '../auth/store';
-import { DateTimeInput } from '../lib/DateTimeInput';
+import { DateTimeInput, dateTimeRule } from '../lib/DateTimeInput';
 import { percent, toBp } from './inputs';
 import { describeProblem, toBody, TaxPolicyPage, toValues } from './TaxPolicyPage';
 import { TaxPoliciesPage } from './TaxPoliciesPage';
@@ -411,6 +411,31 @@ test('a date typed digit by digit is not wiped while its year is still incomplet
   // a value from outside replaces what was typed
   fireEvent.click(screen.getByRole('button', { name: 'load' }));
   expect(input).toHaveValue('2027-01-01T05:30');
+});
+
+test('a half-typed date is neither saved as empty nor forgotten', async () => {
+  const saved = vi.fn();
+  render(
+    <Form onFinish={saved}>
+      <Form.Item name="at" rules={[dateTimeRule]}>
+        <DateTimeInput timeZone="Asia/Kolkata" aria-label="Opens" />
+      </Form.Item>
+      <button type="submit">Save</button>
+    </Form>,
+  );
+  const input = screen.getByLabelText('Opens');
+  // the browser's own state: jsdom has no partly typed dates
+  const half = (badInput: boolean) =>
+    Object.defineProperty(input, 'validity', { value: { badInput }, configurable: true });
+  half(true);
+  fireEvent.blur(input);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Enter the whole date and time')).toBeInTheDocument();
+  expect(saved).not.toHaveBeenCalled();
+  half(false);
+  fireEvent.blur(input);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(saved).toHaveBeenCalledWith({ at: null }));
 });
 
 test('without Tax:edit a draft is read-only', async () => {

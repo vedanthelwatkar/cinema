@@ -93,6 +93,23 @@ async function businessHoursLocks(ctx, input, { op, existing }) {
   if (hit) throw fieldError('body.startTime', 'cannot change while a cinema uses these hours', 'any.locked');
 }
 
+/**
+ * A show sells at the 2D or the 3D price by its format, so the flag can't change under a show (D111). Runs after
+ * the compare-and-set; platform admins only, so it looks across companies.
+ */
+async function movieFormatLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || Boolean(existing.Is3D) === Boolean(input.is3D)) return;
+  const { getModels, LOCK } = require('@cbp/db');
+  const hit = await getModels().Show.findOne({
+    where: { MovieFormatId: existing.Id },
+    attributes: ['Id'],
+    // tenancy-check: allow shared row: does any company's show use this format? Nothing of it is returned
+    skipTenantCheck: 'platform:masters:movie-formats:in-use',
+    ...LOCK.COMMITTED,
+  });
+  if (hit) throw fieldError('body.is3D', 'cannot change once a show uses this format', 'any.locked');
+}
+
 /** Sales channels list modules by code (D102). */
 function moduleRules(ctx, input, { op, existing }) {
   if (op === 'update' && input.code !== existing.Code)
@@ -486,6 +503,7 @@ const GLOBAL_MASTERS = [
       sortOrder,
     },
     unique: { UQ_MovieFormat_Code: 'code' },
+    lockedChecks: movieFormatLocks,
   }),
   defineMaster({
     key: 'sound-formats',

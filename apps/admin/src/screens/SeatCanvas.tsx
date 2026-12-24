@@ -180,8 +180,7 @@ export function SeatCanvas(p: SeatCanvasProps) {
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-    // schedule reads refs only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps -- schedule is new on every render and reads refs only
   }, [p.layout, p.colors, p.blocked, p.selected, p.errors, p.mode, width, height]);
 
   /** Tell the parent about a new hovered cell only, not every pixel the pointer moves. */

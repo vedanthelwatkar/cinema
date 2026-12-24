@@ -3,6 +3,13 @@ import { formatDateTime, utcToZoned, zonedToUtc } from './time';
 
 // R30: wall time in a cinema's zone → UTC must be exact around DST changes and refuse junk.
 describe('zonedToUtc', () => {
+  test('13 hours from UTC too: a repeated time is the first, a skipped one moves on', () => {
+    expect(zonedToUtc('2026-04-05T02:30', 'Pacific/Auckland')).toBe('2026-04-04T13:30:00.000Z');
+    expect(utcToZoned(zonedToUtc('2026-09-27T02:30', 'Pacific/Auckland'), 'Pacific/Auckland')).toBe(
+      '2026-09-27T03:30',
+    );
+  });
+
   test('IST (no DST) round-trips', () => {
     expect(zonedToUtc('2026-12-24T18:30', 'Asia/Kolkata')).toBe('2026-12-24T13:00:00.000Z');
     expect(utcToZoned('2026-12-24T13:00:00.000Z', 'Asia/Kolkata')).toBe('2026-12-24T18:30');

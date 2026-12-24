@@ -132,6 +132,23 @@ SELECT b.Id, b.ScreenId, b.SeatId, b.Reason, b.FromUtc, b.ToUtc, b.Note, b.Relea
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
  ORDER BY s.Label, b.Id;`;
 
+// D111: each layout version has its own seats, so shows opened on another version go on selling the chairs with
+// these labels. Named, not blocked: the chair may be somewhere else there. BROKEN is the only reason that
+// matters beside another block; a released house seat is on sale on purpose.
+const OTHER_LAYOUTS_SQL = `SELECT DISTINCT l.Id AS LayoutId, l.Version, s.Label
+  FROM dbo.Show sh
+  JOIN dbo.ScreenLayout l ON l.TenantId = sh.TenantId AND l.Id = sh.ScreenLayoutId
+  JOIN dbo.Seat s ON s.TenantId = sh.TenantId AND s.ScreenLayoutId = sh.ScreenLayoutId
+  JOIN dbo.ShowSeat ss ON ss.TenantId = sh.TenantId AND ss.ShowId = sh.Id AND ss.SeatId = s.Id
+ WHERE sh.TenantId = :tenantId AND sh.ScreenId = :screenId AND sh.EndsAtUtc > SYSUTCDATETIME()
+   AND (sh.Status = 'OPEN' OR (sh.Status = 'CLOSED' AND sh.StartsAtUtc > SYSUTCDATETIME()))
+   AND sh.EndsAtUtc > :fromUtc AND (:toUtc IS NULL OR sh.StartsAtUtc < :toUtc)
+   AND s.Id NOT IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
+   AND s.Label IN (SELECT CAST([value] AS VARCHAR(10)) FROM OPENJSON(:labels))
+   AND (ss.BlockReason IS NULL OR (:reason = 'BROKEN' AND ss.BlockReason <> 'BROKEN'))
+   AND (:reason <> 'HOUSE' OR sh.HouseSeatsReleasedAtUtc IS NULL)
+ ORDER BY l.Version, s.Label;`;
+
 // Enough to name the shows in a 409; how many there are doesn't change the answer.
 const MAX_NAMED_SHOWS = 100;
 // A block may start a little in the past (the seat broke this morning), never long ago.
@@ -192,6 +209,29 @@ function createSeatBlocks(screens) {
         query,
       );
     });
+  }
+
+  /** The same seat labels still on sale in shows of other layout versions: [{ screenLayoutId, version, seatLabels }]. */
+  async function onOtherLayouts(ctx, screenId, { seats, reason, fromUtc, toUtc }) {
+    const rows = await getSequelize().query(OTHER_LAYOUTS_SQL, {
+      replacements: {
+        tenantId: ctx.tenantId,
+        screenId,
+        seatIds: JSON.stringify(seats.map((s) => Number(s.Id))),
+        labels: JSON.stringify([...new Set(seats.map((s) => s.Label))]),
+        reason,
+        fromUtc,
+        toUtc,
+      },
+      type: QueryTypes.SELECT,
+    });
+    const byLayout = new Map();
+    for (const r of rows) {
+      if (!byLayout.has(r.LayoutId))
+        byLayout.set(r.LayoutId, { screenLayoutId: r.LayoutId, version: r.Version, seatLabels: [] });
+      byLayout.get(r.LayoutId).seatLabels.push(r.Label);
+    }
+    return [...byLayout.values()];
   }
 
   /** 409 naming the booked seats and the first shows they are booked for. Thrown, so the block is rolled back. */
@@ -336,6 +376,12 @@ function createSeatBlocks(screens) {
       const covered = touched.filter((r) => input.reason !== 'HOUSE' || !r.HouseSeatsReleased);
       const booked = covered.filter((r) => r.Status === SEAT_SALE_STATUS.BOOKED);
       if (booked.length) throw await bookedError(ctx, booked, found);
+      const otherLayouts = await onOtherLayouts(ctx, screenId, {
+        seats,
+        reason: input.reason,
+        fromUtc,
+        toUtc,
+      });
       await audit(ctx, {
         action: 'SEATS_BLOCKED',
         entity: 'Screen',
@@ -368,6 +414,7 @@ function createSeatBlocks(screens) {
         heldSeats: covered
           .filter((r) => r.Status === SEAT_SALE_STATUS.HELD)
           .map((r) => ({ showId: r.ShowId, seatLabel: found.get(Number(r.SeatId)) })),
+        otherLayouts,
       };
     });
   }
@@ -518,4 +565,5 @@ module.exports = {
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
   LOCK_BLOCKED_SEATS_SQL,
+  OTHER_LAYOUTS_SQL,
 };

@@ -13,13 +13,13 @@ import { refs } from '../masters/resources';
 import { CopyDialog } from './CopyDialog';
 import type { CopySource } from './CopyDialog';
 import { DateBar } from './DateBar';
-import { businessToday, dayLabel, isDay, weekFrom } from './dates';
+import { addDays, businessToday, dayLabel, isDay, weekFrom } from './dates';
 import { DayView } from './DayView';
 import { SelectionBar } from './SelectionBar';
 import { ShowDrawer } from './ShowDrawer';
 import type { DrawerTarget } from './ShowDrawer';
 import { ShowStatusTag } from './status';
-import { screenRows } from './timeline';
+import { runningIn, screenRows } from './timeline';
 import type { CinemaClock } from './timeline';
 import { useCinemaClock, useCinemaScreens, useOnlyCinema, useShows } from './useSchedule';
 import { WeekView } from './WeekView';
@@ -82,9 +82,13 @@ function CinemaSchedule({
   const days = view === 'week' ? weekFrom(day) : [day];
 
   const screens = useCinemaScreens(clock.cinemaId);
-  const shows = useShows({ cinemaId: clock.cinemaId, fromDate: day, toDate: days[days.length - 1]! });
-  const list = shows.data ?? [];
-  const rows = screenRows(screens.data ?? [], list);
+  // The day view also shows what runs in from the evening before.
+  const fromDate = view === 'day' ? addDays(day, -1) : day;
+  const shows = useShows({ cinemaId: clock.cinemaId, fromDate, toDate: days[days.length - 1]! });
+  const loaded = shows.data ?? [];
+  const list = loaded.filter((s) => s.businessDate >= day);
+  const before = runningIn(day, clock, loaded);
+  const rows = screenRows(screens.data ?? [], [...list, ...before]);
 
   const open = (show: Show) => {
     if (!picked) return setTarget({ id: show.id, day: show.businessDate });
@@ -181,6 +185,7 @@ function CinemaSchedule({
               clock={clock}
               screens={rows}
               shows={list}
+              before={before}
               onOpen={open}
               onAdd={canCreate ? add : null}
             />

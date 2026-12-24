@@ -5187,10 +5187,18 @@ export type SeatBlockListHeldSeatsItem = {
   showId: number;
 };
 
+export type SeatBlockListOtherLayoutsItem = {
+  screenLayoutId: number;
+  seatLabels: string[];
+  version: number;
+};
+
 export interface SeatBlockList {
   /** seats a customer was holding when they were blocked: that hold may still finish */
   heldSeats: SeatBlockListHeldSeatsItem[];
   items: SeatBlock[];
+  /** the same seat labels still on sale in this period, in shows opened on another layout version: block them there too if they are the same chairs */
+  otherLayouts: SeatBlockListOtherLayoutsItem[];
 }
 
 export interface SeatBlockPage {
@@ -24422,7 +24430,7 @@ export const getListSalesChannelsUrl = (params?: ListSalesChannelsParams,) => {
 }
 
 /**
- * @summary List SalesChannels (Masters:read).
+ * @summary List SalesChannels (Masters:read or Schedules:read).
  */
 export const listSalesChannels = async (params?: ListSalesChannelsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSalesChannelsResponse> => {
 
@@ -24468,7 +24476,7 @@ export type ListSalesChannelsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type ListSalesChannelsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SalesChannels (Masters:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSalesChannelsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -24479,7 +24487,7 @@ export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSales
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -24490,12 +24498,12 @@ export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSales
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -24663,7 +24671,7 @@ export const getGetSalesChannelUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SalesChannel (Masters:read).
+ * @summary Get one SalesChannel (Masters:read or Schedules:read).
  */
 export const getSalesChannel = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSalesChannelResponse> => {
 
@@ -24709,7 +24717,7 @@ export type GetSalesChannelQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSalesChannelQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SalesChannel (Masters:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -24720,7 +24728,7 @@ export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesCha
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -24731,12 +24739,12 @@ export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesCha
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -25136,7 +25144,7 @@ export const getListSeatCategoriesUrl = (params?: ListSeatCategoriesParams,) => 
 }
 
 /**
- * @summary List SeatCategories (Masters:read or Screens:read).
+ * @summary List SeatCategories (Masters:read or Screens:read or Schedules:read).
  */
 export const listSeatCategories = async (params?: ListSeatCategoriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatCategoriesResponse> => {
 
@@ -25182,7 +25190,7 @@ export type ListSeatCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type ListSeatCategoriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SeatCategories (Masters:read or Screens:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSeatCategoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25193,7 +25201,7 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25204,12 +25212,12 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -25377,7 +25385,7 @@ export const getGetSeatCategoryUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SeatCategory (Masters:read or Screens:read).
+ * @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read).
  */
 export const getSeatCategory = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryResponse> => {
 
@@ -25423,7 +25431,7 @@ export type GetSeatCategoryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSeatCategoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SeatCategory (Masters:read or Screens:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25434,7 +25442,7 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25445,12 +25453,12 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -50007,7 +50015,7 @@ export const getCancelShowUrl = (id: number,) => {
 }
 
 /**
- * @summary Cancel a show; only while no seat is held or sold (Schedules:edit)
+ * @summary Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end (Schedules:edit)
  */
 export const cancelShow = async (id: number,
     cancelShowBody: CancelShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<cancelShowResponse> => {
@@ -50059,7 +50067,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CancelShowMutationVariables = {id: number;data: CancelShowBody}
 
-    /** @summary Cancel a show; only while no seat is held or sold (Schedules:edit) */
+    /** @summary Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end (Schedules:edit) */
 export const useCancelShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelShow>>, TError,CancelShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

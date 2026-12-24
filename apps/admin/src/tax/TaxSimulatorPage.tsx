@@ -9,7 +9,7 @@ import { describeError } from '../api/errors';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
-import { DateTimeInput } from '../lib/DateTimeInput';
+import { DateTimeInput, dateTimeRule } from '../lib/DateTimeInput';
 import { formatMoney } from '../lib/money';
 import { MoneyInput } from '../lib/MoneyInput';
 import { STAFF_TZ } from '../lib/time';
@@ -87,11 +87,11 @@ export function TaxSimulatorPage() {
               <Form.Item
                 name="showAtUtc"
                 label="Show time (IST)"
-                rules={[{ required: true, message: 'Required' }]}
+                rules={[{ required: true, message: 'Required' }, dateTimeRule]}
               >
                 <DateTimeInput timeZone={STAFF_TZ} aria-label="Show time" />
               </Form.Item>
-              <Form.Item name="saleAtUtc" label="Sale time (IST, empty = show time)">
+              <Form.Item name="saleAtUtc" label="Sale time (IST, empty = show time)" rules={[dateTimeRule]}>
                 <DateTimeInput timeZone={STAFF_TZ} aria-label="Sale time" />
               </Form.Item>
               <Button type="primary" loading={busy} onClick={() => void run()}>

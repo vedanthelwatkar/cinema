@@ -308,6 +308,8 @@ out of scope = 404), D42.
   closed before their start: their ticket holders still come)
   `ShowSeat` rows (single UPDATE in `showSeats.js`; booking-engine.md → Block state, D90). Seats held at that
   moment, also by a hold that just ran out (its payment may still be confirmed), are blocked and listed in `heldSeats`.
+  Each layout version has its own seats, so shows opened on another version keep selling the same labels: `otherLayouts` names
+  the versions and seats, and staff block them there too if it is the same chair (D111).
 - **Online seat rules**: `GET/PUT /:id/online-seat-rules { rowVersion, items }` per screen +
   seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
   cap % online (0–100), exactly one (CHECK).
@@ -348,7 +350,7 @@ already on the movie stay even if since deactivated. 400 details point at `body.
 
 | Tab | Body | Rules |
 | --- | --- | --- |
-| `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary) |
+| `classification` | `languageIds`, `genreIds`, `movieFormatIds` (1–20 each), `soundFormatIds` (0–20) | order kept (first = primary). What an open or closed show that isn't over uses can't be taken off (409 `IN_USE`, D111) |
 | `credits` | `items[]`: personId, creditType (ACTOR/DIRECTOR/PRODUCER/WRITER/MUSIC/CINEMATOGRAPHER/EDITOR/CREW), characterName, sortOrder | characterName only for ACTOR; (person, type) unique; ≤ 200 |
 | `distributors` | `items[]`: distributorId, filmTerritoryId, fromDate, toDate (null = open), `shares[]` {weekNo 0–52, shareBp 0–10000}; the highest week given applies to every later week; week 0 alone = flat rate, otherwise weeks run 1, 2, … with no gap (400, D49) | read with `Movies:edit` only (D96); periods of one territory may not overlap; ≤ 50 periods, 1–53 weeks each, week unique |
 | `media` | `trailerUrl` (https, YouTube or Vimeo only: the customer app embeds it), `items[]`: mediaType POSTER/BANNER/STILL, filePath, sortOrder | one poster, one banner, ≤ 20 stills; paths must be this tenant's uploads (`movie-poster` for poster/banner, `movie-still`), else 404 |
@@ -485,7 +487,7 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 | DRAFT → OPEN | the **one moment** seats are created (below) |
 | OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
-| DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
+| DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails), at most 24 hours after its end (409 `SHOW_ENDED`, D111; a draft at any time); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
 
 **Before the booking engine exists (Week 4, D105)** there are no hold, booking or refund tables to ask. Taking off sale and
 cancelling therefore look at `ShowSeat`: one seat that is HELD or BOOKED refuses both (409 `SEATS_SOLD`). Cancelling a show

@@ -41,6 +41,7 @@ const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
+  OTHER_LAYOUTS_SQL,
   LOCK_BLOCKED_SEATS_SQL,
   RELEASE_BLOCKS_SQL,
 } = require('../src/services/seatBlocks.service');
@@ -54,6 +55,7 @@ const S = '/api/admin/screens';
 const M = db.__models;
 const as = (p, req) => req.set('Authorization', bearer(p));
 let rvN = 1;
+let otherLayoutRows = [];
 const rvBuf = () => {
   const b = Buffer.alloc(8);
   b.writeUInt32BE(5000 + rvN++, 4);
@@ -229,6 +231,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
   }
   if (sql === LOCK_SCREENS_SQL) return [{ locked: 0 }]; // proved in shows.int.test.js
   if (sql === LOCK_BLOCKED_SEATS_SQL) return []; // a lock only; proved in screens.int.test.js
+  if (sql === OTHER_LAYOUTS_SQL) return otherLayoutRows; // proved in screens.int.test.js
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
     return models.SeatBlock.rows
@@ -299,6 +302,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
 
 let app;
 beforeEach(() => {
+  otherLayoutRows = [];
   for (const mdl of Object.values(M)) mdl.rows.length = 0;
   db.__setSql(sqlHandler);
   audit.mockClear();
@@ -1306,6 +1310,20 @@ describe('seat blocks and history', () => {
         ['HELD', 'BROKEN'],
         ['AVAILABLE', 'BROKEN'],
         ['AVAILABLE', null],
+      ]);
+    });
+
+    test('the same labels still on sale on other layout versions are named, by version (D111)', async () => {
+      const { s, seatIds } = await withShow();
+      expect((await send(s, [seatIds[0]])).body.otherLayouts).toEqual([]);
+      otherLayoutRows = [
+        { LayoutId: 7, Version: 1, Label: 'A2' },
+        { LayoutId: 7, Version: 1, Label: 'A3' },
+        { LayoutId: 8, Version: 2, Label: 'A2' },
+      ];
+      expect((await send(s, seatIds.slice(1, 3))).body.otherLayouts).toEqual([
+        { screenLayoutId: 7, version: 1, seatLabels: ['A2', 'A3'] },
+        { screenLayoutId: 8, version: 2, seatLabels: ['A2'] },
       ]);
     });
 

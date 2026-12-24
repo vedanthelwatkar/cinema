@@ -237,6 +237,9 @@ async function holdCinema(ctx, cinemaId) {
  */
 async function resolve(ctx, input, existing) {
   const screen = await findScreen(ctx, input.screenId);
+  // Another cinema has its own clock, intervals and staff: copy the show there by adding a new one (D111).
+  if (existing && existing.CinemaId !== screen.CinemaId)
+    throw invalid([detail('screenId', 'must be a screen of the same cinema', 'any.immutable')]);
   const clock = await holdCinema(ctx, screen.CinemaId);
   if (!clock) throw invalid([detail('screenId', 'is in an inactive cinema')]);
   const refs = await rules.loadRefs(ctx, [input]);

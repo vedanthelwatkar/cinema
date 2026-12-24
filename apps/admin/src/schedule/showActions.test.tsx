@@ -68,6 +68,20 @@ test('opening sends the rowVersion; the drawer then shows the show on sale', asy
   expect(writes(calls)).toMatchObject([{ path: `${BASE}/open`, body: { rowVersion: show.rowVersion } }]);
 });
 
+test('a show the film or screen no longer allows says which choice is wrong', async () => {
+  serve('DRAFT', (c) =>
+    c.path === `${BASE}/open`
+      ? refuse(409, 'CONFLICT', {
+          reason: 'NOT_ALLOWED_NOW',
+          problems: [{ field: 'movieFormatId', message: 'is not supported by this screen' }],
+        })
+      : undefined,
+  );
+  const drawer = await openShow();
+  await userEvent.click(drawer.getByRole('button', { name: 'Open for sale' }));
+  expect(await screen.findByText(/Film format is not supported by this screen/)).toBeInTheDocument();
+});
+
 test('unsaved edits must be saved before a show is opened', async () => {
   serve('DRAFT');
   const drawer = await openShow();

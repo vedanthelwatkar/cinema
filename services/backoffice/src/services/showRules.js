@@ -128,8 +128,9 @@ function startOf(input, film, clock, saved) {
   if (input.businessDate > addDays(clock.today(), MAX_AHEAD_DAYS))
     problems.push(detail('businessDate', 'must be at most two years ahead', 'date.max'));
   problems.push(...releaseProblems(input, film));
-  if (input.bookingOpensAtUtc && new Date(input.bookingOpensAtUtc) >= start)
-    problems.push(detail('bookingOpensAtUtc', 'must be before the show starts', 'date.max'));
+  const closes = addMinutes(start, -input.bookingClosesMinutesBefore);
+  if (input.bookingOpensAtUtc && new Date(input.bookingOpensAtUtc) >= closes)
+    problems.push(detail('bookingOpensAtUtc', 'must be before booking closes', 'date.max'));
   return { start, problems };
 }
 

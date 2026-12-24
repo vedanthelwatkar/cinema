@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useAuth } from '../auth/store';
 import { NAV } from '../nav';
 import { refuse, renderSchedule, show, stubServer } from '../test/scheduleServer';
+import { dayLabel } from './dates';
 
 afterEach(() => {
   cleanup();
@@ -33,11 +34,33 @@ test('day view: a row per screen, shows with film, time, cleaning and status', a
   const second = screen.getByRole('list', { name: 'Shows on Screen 2' });
   expect(within(second).getByRole('button', { name: /Open$/ })).toBeInTheDocument();
   const { query } = calls.find((c) => c.path === '/api/admin/shows')!;
+  // the evening before too: a late show may run into this day
   expect([query.get('cinemaId'), query.get('fromDate'), query.get('toDate')]).toEqual([
     '1',
-    '2026-12-24',
+    '2026-12-23',
     '2026-12-24',
   ]);
+});
+
+test('day view: a show of the evening before that still runs is drawn to its end, and is not one of the day', async () => {
+  const late = {
+    ...show,
+    id: 8,
+    businessDate: '2026-12-23',
+    time: '04:30',
+    startsAtUtc: '2026-12-23T23:00:00.000Z',
+    endsAtUtc: '2026-12-24T01:30:00.000Z', // 07:00, then cleaning
+  };
+  const over = { ...late, id: 9, movieTitle: 'Over', endsAtUtc: '2026-12-24T00:10:00.000Z' };
+  stubServer([late, over, { ...late, id: 10, movieTitle: 'Gone', status: 'CANCELLED' }, show]);
+  renderSchedule();
+  const first = await screen.findByRole('list', { name: 'Shows on Screen 1' });
+  const rest = within(first).getByText(`The Film of ${dayLabel('2026-12-23')}, 04:30: screen free at 07:15`);
+  // 75 minutes after 06:00
+  expect(rest).toHaveStyle({ left: '0px', width: '120px' });
+  expect(within(first).getAllByRole('listitem')).toHaveLength(2);
+  expect(within(first).getAllByRole('button')).toHaveLength(1);
+  expect(screen.getByText('Shows: 1')).toBeInTheDocument();
 });
 
 test('week view: seven dates by screen, every page loaded; a date opens its day', async () => {
@@ -75,7 +98,7 @@ test('next day moves the business date', async () => {
         .filter((c) => c.path === '/api/admin/shows')
         .at(-1)!
         .query.get('fromDate'),
-    ).toBe('2026-12-25'),
+    ).toBe('2026-12-24'),
   );
   await screen.findByRole('region', { name: 'Day view' });
 });

@@ -46,7 +46,7 @@ jest.mock('@cbp/db', () => {
       Object.fromEntries(Object.keys(c.unique).map((name) => [name, uniqueCols[name]])),
     ]),
   );
-  return require('./fakeDb').createFakeDb({ ...specs, Cinema: {} });
+  return require('./fakeDb').createFakeDb({ ...specs, Cinema: {}, Show: {} });
 });
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -390,6 +390,28 @@ describe('D101: the lists that used to belong to each company', () => {
       });
     expect((await put(used, { name: 'Renamed' })).status).toBe(200);
     expect((await put(free, { startTime: '05:00' })).body.startTime).toBe('05:00');
+  });
+
+  test('D111: a film format stays 2D or 3D once any show uses it; the rest can change', async () => {
+    const made = (await add('movie-formats', { code: 'X3D', name: 'X', is3D: false })).body;
+    let { rowVersion } = made;
+    const put = async (body) => {
+      const res = await as(PLATFORM, request(app).put(`${BASE}/movie-formats/${made.id}`)).send({
+        code: 'X3D',
+        name: 'X',
+        is3D: false,
+        rowVersion,
+        ...body,
+      });
+      if (res.status === 200) ({ rowVersion } = res.body);
+      return res;
+    };
+    expect((await put({ is3D: true })).body.is3D).toBe(true);
+    db.__models.Show.rows.push(row({ Id: 1, TenantId: 20, MovieFormatId: made.id }));
+    const refused = await put({ is3D: false });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details[0]).toMatchObject({ path: 'body.is3D', type: 'any.locked' });
+    expect((await put({ is3D: true, name: 'Renamed' })).body.name).toBe('Renamed');
   });
 
   test('D102: a module’s code is fixed, because sales channels list it', async () => {

@@ -527,6 +527,42 @@ describe('movie tabs', () => {
       ).toBe(400);
   });
 
+  test('classification: what a show on sale uses stays on the film (D111)', async () => {
+    const m = await movie();
+    const save = (rowVersion, lists) =>
+      put(ADMIN_A, m.id, 'classification', { ...empty.classification, rowVersion, ...lists });
+    const full = { languageIds: [1, 2], movieFormatIds: [1], soundFormatIds: [1] };
+    let { rowVersion } = (await save(m.rowVersion, full)).body;
+    M.Show.rows.push({
+      Id: 1,
+      TenantId: 10,
+      MovieId: m.id,
+      LanguageId: 2,
+      MovieFormatId: 1,
+      SoundFormatId: 1,
+      EndsAtUtc: new Date(Date.now() + 864e5),
+    });
+    // A refused save puts the rows back as copies, so look the show up each time.
+    const change = (values) => Object.assign(M.Show.rows[0], values);
+    for (const Status of ['OPEN', 'CLOSED']) {
+      change({ Status });
+      for (const lists of [{ languageIds: [1] }, { soundFormatIds: [] }]) {
+        const res = await save(rowVersion, { ...full, ...lists });
+        expect(res.status).toBe(409);
+        expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
+      }
+    }
+    // Another language may go, and the order may change.
+    ({ rowVersion } = (await save(rowVersion, { ...full, languageIds: [2] })).body);
+    expect(rowVersion).toBeTruthy();
+    // A draft is checked again when it is opened; a show that is over no longer matters.
+    change({ Status: 'DRAFT' });
+    ({ rowVersion } = (await save(rowVersion, { ...full, languageIds: [1] })).body);
+    expect(rowVersion).toBeTruthy();
+    change({ Status: 'CLOSED', LanguageId: 1, EndsAtUtc: new Date(Date.now() - 1000) });
+    expect((await save(rowVersion, { ...full, languageIds: [2] })).status).toBe(200);
+  });
+
   test('credits: names joined; characterName only for actors; other tenant / inactive person → 400', async () => {
     const m = await movie();
     const a = await person('Actor One');

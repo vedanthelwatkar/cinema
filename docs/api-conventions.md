@@ -68,11 +68,12 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 
 | Reason | When |
 | --- | --- |
-| `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's time zone or day start, while a show that isn't cancelled or over uses it |
+| `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |
 | `SHOW_STARTED` | opening a show whose start has passed |
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
 | `SHOW_CANCELLED` | cancelling a show that is already cancelled |
+| `SHOW_ENDED` | cancelling an opened show more than 24 hours after its end (D111) |
 | `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |

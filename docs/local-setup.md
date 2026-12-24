@@ -94,7 +94,22 @@ If something doesn't start:
 - [ ] The client's calculation, in an SSMS query window on `cbp`:
       `EXEC dbo.Calculate_Movie_Tax '27', 'MR', 236;` gives a base of 200.00, CGST 18.00 and SGST 18.00.
 
-## 7. Users and roles
+## 7. Shows
+
+Needs a screen with a published layout and its formats, and an active film with a language and one of those formats.
+
+- [ ] **Schedules** → choose the cinema → Add show: film, screen, date, time and a price for every seat category. Save draft.
+- [ ] A second show at the same time on that screen is refused, naming the first one.
+- [ ] Open the draft → **Open for sale**. It fails with the category's name while a price is missing or can't be taxed
+      (development tax rates: `npm run db:test-tax-rates`).
+- [ ] On sale, only prices and channels can be changed. Take off sale makes it a draft again; Close sales and Cancel
+      show ask first.
+- [ ] **Copy this day** to a few dates, then **Select shows** → Select all drafts → open them together.
+- [ ] Block a seat on the screen's **Seat blocks** tab for a time with an open show.
+- [ ] In a second terminal, `npm run worker:backoffice`: it closes shows 30 minutes after their start and releases house
+      seats. Stop it with Ctrl-C.
+
+## 8. Users and roles
 
 - [ ] **Roles** → New role with read access to Movies only.
 - [ ] **Users** → New user with that role, and a password you choose. Sign in as that user in a private window:
@@ -102,13 +117,13 @@ If something doesn't start:
 - [ ] Set that user to inactive: in the private window, the next click signs them out.
 - [ ] Create a user limited to one cinema: other cinemas don't show up for them.
 
-## 8. Shared lists (as `platform@example.com`)
+## 9. Shared lists (as `platform@example.com`)
 
 - [ ] The menu shows only "Platform". **Shared lists** holds the client's countries, states, cities, currencies,
       time zones, cinema grades, territories, payment modes and business hours.
 - [ ] Search for a city and open it.
 
-## 9. API docs
+## 10. API docs
 
 With `npm run dev` running:
 [back office](http://localhost:4002/api/admin/docs),
@@ -120,6 +135,6 @@ Only the back office has real endpoints so far.
 
 ## Not built yet
 
-These menu entries say "This screen arrives in a later milestone": Dashboard, Schedules, Pricing, Vouchers, Bookings, Inventory,
+These menu entries say "This screen arrives in a later milestone": Dashboard, Pricing, Vouchers, Bookings, Inventory,
 Purchasing, Partners, Settings and Tenants. The customer booking app (<http://localhost:5173>) is an empty shell.
-Shows, booking, payment, the partner API, inventory and reports follow the [roadmap](roadmap.md).
+Booking, payment, the partner API, inventory and reports follow the [roadmap](roadmap.md).
