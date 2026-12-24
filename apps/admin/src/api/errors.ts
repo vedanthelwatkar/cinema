@@ -19,7 +19,7 @@ export function toFieldName(path: string): (string | number)[] | null {
   return parts.slice(1).map((p) => (/^\d+$/.test(p) ? Number(p) : p));
 }
 
-/** Field errors from a 400 VALIDATION_FAILED, grouped per field; [] for anything else. */
+/** Field errors from a 400 VALIDATION_ERROR, grouped per field; [] for anything else. */
 export function serverFieldErrors(err: unknown): FieldError[] {
   if (!(err instanceof ApiError) || err.status !== 400 || !Array.isArray(err.details)) return [];
   const byField = new Map<string, FieldError>();

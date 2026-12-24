@@ -18,6 +18,7 @@ const CompanyPage = screen(async () => (await import('./pages/CompanyPage')).Com
 const CinemaPage = screen(async () => (await import('./pages/CinemaPage')).CinemaPage);
 const MasterListPage = screen(async () => (await import('./masters/MasterListPage')).MasterListPage);
 const MoviePage = screen(async () => (await import('./movies/MoviePage')).MoviePage);
+const SchedulePage = screen(async () => (await import('./schedule/SchedulePage')).SchedulePage);
 const TaxPoliciesPage = screen(async () => (await import('./tax/TaxPoliciesPage')).TaxPoliciesPage);
 const TaxPolicyPage = screen(async () => (await import('./tax/TaxPolicyPage')).TaxPolicyPage);
 const ShowTaxRulesPage = screen(async () => (await import('./tax/ShowTaxRulesPage')).ShowTaxRulesPage);
@@ -36,6 +37,7 @@ const BUILT = new Set([
   '/movies',
   '/movies/distributors',
   '/movies/people',
+  '/schedules',
   '/tax',
   '/tax/show-tax',
   '/tax/simulator',
@@ -74,6 +76,7 @@ export function App() {
         <Route path="/movies/distributors" element={<MasterListPage resource={DISTRIBUTORS} />} />
         <Route path="/movies/people" element={<MasterListPage resource={PEOPLE} />} />
         <Route path="/movies/:id" element={<MoviePage />} />
+        <Route path="/schedules" element={<SchedulePage />} />
         <Route path="/tax" element={<TaxPoliciesPage />} />
         <Route path="/tax/policies/:id" element={<TaxPolicyPage />} />
         <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />

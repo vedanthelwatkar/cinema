@@ -408,7 +408,7 @@ describe('LayoutDesigner', () => {
         if (method === 'PUT' && url === '/api/admin/screens/3/layouts/draft')
           return json(400, {
             error: {
-              code: 'VALIDATION_FAILED',
+              code: 'VALIDATION_ERROR',
               message: 'Request validation failed.',
               details: [{ path: 'body.seats.1.seatCategoryId', message: 'does not exist or is inactive' }],
             },

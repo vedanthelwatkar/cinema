@@ -3,7 +3,6 @@
 // main form and the other tabs). Every rule is the server's; 400 details land on the fields.
 import { useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Select, Switch, Table } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type {
@@ -18,9 +17,10 @@ import { useCan } from '../auth/useCan';
 import { enumOptions } from '../lib/labels';
 import { ImageField } from '../masters/fields';
 import type { FieldDef } from '../masters/fields';
-import { listAll, MOVIES, refs } from '../masters/resources';
+import { MOVIES, refs } from '../masters/resources';
 import { TabListEditor } from '../masters/TabListEditor';
 import type { TabData } from '../masters/TabListEditor';
+import { useGlobalOptions } from '../masters/useGlobalOptions';
 import { useRecord } from '../masters/useRecord';
 import type { RecordLink } from '../masters/useVersionedTab';
 import { RecordShell, RecordTabs } from '../pages/RecordShell';
@@ -56,16 +56,6 @@ export const INTERVAL_FIELDS: FieldDef[] = [
     span: 6,
   },
 ];
-
-/** Active rows of a global master, plus any inactive ones already selected. */
-function useGlobalOptions(key: string, list: (p: { pageSize: number }) => Promise<{ data: unknown }>) {
-  return useQuery({
-    queryKey: [key, 'all'],
-    staleTime: 60_000,
-    // every page: small global lists, and inactive rows are needed to label old choices (A7.5)
-    queryFn: () => listAll(list),
-  });
-}
 
 function ClassificationTab({ id, record }: TabProps) {
   const sources = {

@@ -30,7 +30,7 @@ describe('server errors → form', () => {
   test('400 details are grouped per field; other errors give none', () => {
     const err = new ApiError(400, {
       error: {
-        code: 'VALIDATION_FAILED',
+        code: 'VALIDATION_ERROR',
         message: 'x',
         details: [
           { path: 'body.items.0.gstin', message: 'check digit does not match' },
@@ -132,7 +132,7 @@ describe('MasterListPage', () => {
             ? json(409, { error: { code: 'STALE_WRITE', message: 'stale' } })
             : json(400, {
                 error: {
-                  code: 'VALIDATION_FAILED',
+                  code: 'VALIDATION_ERROR',
                   message: 'Request validation failed.',
                   details: [{ path: 'body.code', message: 'must be upper-case' }],
                 },

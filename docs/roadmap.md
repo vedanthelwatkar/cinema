@@ -98,7 +98,7 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Copying to a screen with different categories leaves prices blank; the show cannot open until priced (Q38)
 - [x] Open show → ShowSeat bulk insert (D90, D94), applying seat rules, house seats and broken seats
 - [x] Copy/paste a show, copy previous/next day, bulk copy (result list): API
-- [ ] Schedule screens: day and week view by screen, show form, sales actions, copying
+- [x] Schedule screens: day and week view by screen, show form, sales actions, copying
 - [x] Show-dependent rules (A74): layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
 - [x] House-seat auto-release job (minutes before show, by rule), in the back-office worker
 
