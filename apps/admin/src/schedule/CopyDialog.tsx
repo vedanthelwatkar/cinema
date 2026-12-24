@@ -111,12 +111,8 @@ export function CopyDialog({
             ...(v.time ? { time: v.time.slice(0, 5) } : {}),
           }
         : { kind: 'day', cinemaId: clock.cinemaId, fromDate: day, ...screenIds };
-    const perDate =
-      day === null
-        ? shows.length * (v.screenIds?.length || 1)
-        : shows.filter((s) => !v.screenIds?.length || v.screenIds.includes(s.screenId)).length;
     setSending(true);
-    const answer = await copyAll(request, v.dates, perDate);
+    const answer = await copyAll(request, v.dates, shows);
     setSending(false);
     if (answer.error && !answer.items.length) {
       const rest = placeFieldErrors(form, answer.error);

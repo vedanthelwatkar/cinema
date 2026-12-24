@@ -46,7 +46,14 @@ jest.mock('@cbp/db', () => {
       Object.fromEntries(Object.keys(c.unique).map((name) => [name, uniqueCols[name]])),
     ]),
   );
-  return require('./fakeDb').createFakeDb({ ...specs, Cinema: {} });
+  return require('./fakeDb').createFakeDb({
+    ...specs,
+    Cinema: {},
+    Show: {},
+    MovieLanguage: {},
+    CompanyGst: {},
+    Distributor: {},
+  });
 });
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
@@ -390,6 +397,59 @@ describe('D101: the lists that used to belong to each company', () => {
       });
     expect((await put(used, { name: 'Renamed' })).status).toBe(200);
     expect((await put(free, { startTime: '05:00' })).body.startTime).toBe('05:00');
+  });
+
+  test('D111: a film format stays 2D or 3D once any show uses it; the rest can change', async () => {
+    const made = (await add('movie-formats', { code: 'X3D', name: 'X', is3D: false })).body;
+    let { rowVersion } = made;
+    const put = async (body) => {
+      const res = await as(PLATFORM, request(app).put(`${BASE}/movie-formats/${made.id}`)).send({
+        code: 'X3D',
+        name: 'X',
+        is3D: false,
+        rowVersion,
+        ...body,
+      });
+      if (res.status === 200) ({ rowVersion } = res.body);
+      return res;
+    };
+    expect((await put({ is3D: true })).body.is3D).toBe(true);
+    db.__models.Show.rows.push(row({ Id: 1, TenantId: 20, MovieFormatId: made.id }));
+    const refused = await put({ is3D: false });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details[0]).toMatchObject({ path: 'body.is3D', type: 'any.locked' });
+    expect((await put({ is3D: true, name: 'Renamed' })).body.name).toBe('Renamed');
+  });
+
+  test('D111: the codes the tax is found by stay once a film or a cinema uses them', async () => {
+    const lang = (await add('languages', { code: 'xx', name: 'Test' })).body;
+    const putLang = (body) =>
+      as(PLATFORM, request(app).put(`${BASE}/languages/${lang.id}`)).send({
+        code: 'xx',
+        name: 'Test',
+        rowVersion: lang.rowVersion,
+        ...body,
+      });
+    db.__models.MovieLanguage.rows.push(row({ Id: 1, TenantId: 20, MovieId: 1, LanguageId: lang.id }));
+    const refused = await putLang({ code: 'yy' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details[0]).toMatchObject({ path: 'body.code', type: 'any.locked' });
+    expect((await putLang({ name: 'Renamed' })).body.name).toBe('Renamed');
+
+    const putState = (body) =>
+      as(PLATFORM, request(app).put(`${BASE}/states/2`)).send({
+        countryId: 1,
+        name: 'Kerala',
+        code: 'KL',
+        rowVersion: Buffer.alloc(8, 1).toString('base64'),
+        ...body,
+      });
+    // no GSTIN of its own: being in the state is enough
+    db.__models.Cinema.rows.push(row({ Id: 1, TenantId: 20, StateId: 2, GstinOverride: null }));
+    const state = await putState({ gstStateCode: '33' });
+    expect(state.status).toBe(400);
+    expect(state.body.error.details[0]).toMatchObject({ path: 'body.gstStateCode', type: 'any.locked' });
+    expect((await putState({ gstStateCode: '32', name: 'Keralam' })).body.name).toBe('Keralam');
   });
 
   test('D102: a module’s code is fixed, because sales channels list it', async () => {

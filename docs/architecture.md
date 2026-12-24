@@ -78,9 +78,9 @@ even if the client scales out:
 | `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
 | `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
-| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
+| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more, or are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice worker | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
-| `purgeShowSeats` | backoffice worker | hourly | delete the `ShowSeat` rows of shows that ended more than 90 days ago (D105) |
+| `purgeShowSeats` | backoffice worker | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111) |
 | `purgeIdempotencyKeys` | booking worker | hourly | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |

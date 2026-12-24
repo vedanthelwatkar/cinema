@@ -91,6 +91,7 @@ its own model or table.
 | Uploads | multer (memory) → magic-number check → sharp → local shared folder |
 | Email | nodemailer (SMTP) via an outbox table |
 | API docs | swagger-jsdoc → `openapi/<service>.json`; Orval generates frontend clients |
+| Lint | ESLint (back end), Oxlint with the React hook rules (apps, D112), Prettier |
 | Tests | Jest + supertest (services), Vitest (frontends) |
 | Frontend | React 19, Vite, TypeScript, Ant Design (admin), react-hook-form + zod (web), zustand |
 
@@ -110,7 +111,7 @@ npm run dev                      # all five services together (scripts/dev.js); 
 npm run pipe                     # every CI gate locally + summary (skip some with the SKIP variable: secrets,sast,integration)
 npm test                         # all workspaces
 npm test -w services/booking     # one workspace
-npm run lint                     # eslint + prettier check
+npm run lint                     # eslint (back end), oxlint (apps) + prettier check
 npm run format                   # prettier --write on the whole repo
 npm run test:integration         # integration tests (needs DB_* env; SQL Server)
 npm run test:integration:tz      # the time-sensitive integration tests again under Asia/Kolkata

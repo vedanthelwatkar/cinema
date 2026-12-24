@@ -38,6 +38,13 @@ const endMs = (s: Show) => Date.parse(s.endsAtUtc);
 export const freeAtUtc = (s: Show): string => new Date(endMs(s) + s.cleaningMinutes * MINUTE).toISOString();
 const freeMs = (s: Show) => endMs(s) + s.cleaningMinutes * MINUTE;
 
+const dayStartMs = (day: string, clock: CinemaClock) =>
+  Date.parse(zonedToUtc(`${day}T${String(clock.dayStartHour).padStart(2, '0')}:00`, clock.timeZone));
+
+/** Shows of the date before that still take their screen when this day starts, cleaning included. */
+export const runningIn = (day: string, clock: CinemaClock, shows: Show[]): Show[] =>
+  shows.filter((s) => s.businessDate < day && s.status !== 'CANCELLED' && freeMs(s) > dayStartMs(day, clock));
+
 export interface Axis {
   fromMs: number;
   /** length of the drawn day in minutes */
@@ -47,9 +54,8 @@ export interface Axis {
 
 /** One business day from the cinema's day start; longer when a late show runs past the next one. */
 export function dayAxis(day: string, clock: CinemaClock, shows: Show[]): Axis {
-  const time = `${String(clock.dayStartHour).padStart(2, '0')}:00`;
-  const fromMs = Date.parse(zonedToUtc(`${day}T${time}`, clock.timeZone));
-  const nextMs = Date.parse(zonedToUtc(`${addDays(day, 1)}T${time}`, clock.timeZone));
+  const fromMs = dayStartMs(day, clock);
+  const nextMs = dayStartMs(addDays(day, 1), clock);
   const lastMs = Math.max(nextMs, ...shows.map(freeMs));
   const count = Math.ceil((lastMs - fromMs) / HOUR);
   return {

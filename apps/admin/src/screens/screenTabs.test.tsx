@@ -1,6 +1,6 @@
 // The designer's versions (take back, grid size) and the seat-block tab (layout choice, bulk release).
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
@@ -61,8 +61,9 @@ const block = (id: number, releasedAtUtc: string | null = null) => ({
   reason: 'BROKEN',
   note: null,
   fromUtc: '2026-12-01T00:00:00.000Z',
-  toUtc: null,
+  toUtc: null as string | null,
   releasedAtUtc,
+  carriedFromId: null as number | null,
 });
 
 function serve(posts: Record<string, unknown>, blocks: unknown[] = []) {
@@ -213,6 +214,46 @@ describe('SeatBlocksTab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Release 2 selected' }));
     await confirmPopup();
     expect(await screen.findByRole('button', { name: 'Release 1 selected' })).toBeInTheDocument();
+  });
+
+  test('a block that is over cannot be released; a copy on a later version says so', async () => {
+    serve({}, [
+      { ...block(5), toUtc: '2026-12-02T00:00:00.000Z' },
+      { ...block(6), toUtc: '2098-12-02T00:00:00.000Z', carriedFromId: 5 },
+    ]);
+    tab();
+    const over = (await screen.findByText('A5')).closest('tr')!;
+    expect(within(over).getByRole('checkbox')).toBeDisabled();
+    expect(within(over).queryByRole('button', { name: 'Release' })).not.toBeInTheDocument();
+    expect(within(over).queryByText('Carried over')).not.toBeInTheDocument();
+    const copy = screen.getByText('A6').closest('tr')!;
+    expect(within(copy).getByText('Carried over')).toBeInTheDocument();
+    expect(within(copy).getByRole('button', { name: 'Release' })).toBeInTheDocument();
+  });
+
+  test('after blocking, the same labels in shows on another layout are named', async () => {
+    serve({
+      '/seat-blocks': {
+        items: [block(5)],
+        heldSeats: [],
+        otherLayouts: [{ screenLayoutId: 2, version: 2, seatLabels: ['A1', 'A2'] }],
+      },
+    });
+    tab();
+    fireEvent.keyDown(await screen.findByRole('application'), { key: ' ' });
+    const [start, end] = document.querySelectorAll<HTMLInputElement>('.ant-picker-range input');
+    const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    for (const [input, time] of [
+      [start!, '10:00'],
+      [end!, '12:00'],
+    ] as const) {
+      await userEvent.click(input);
+      fireEvent.change(input, { target: { value: `${day} ${time}` } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Block 1 seat' }));
+    expect(await screen.findByText(/still on sale, or already sold, in shows/)).toBeInTheDocument();
+    expect(screen.getByText(/v2: A1, A2/)).toBeInTheDocument();
   });
 
   test('box office sees the blocks and their history, with nothing to change', async () => {

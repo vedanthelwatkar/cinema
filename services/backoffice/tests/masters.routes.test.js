@@ -460,6 +460,14 @@ test('D105: staff limited to some cinemas cannot set or remove a seat category i
   expect(db.__models.SeatCategory.rows).toEqual(before);
 });
 
+test('what a show is priced and sold by is readable with Schedules:read alone (D111)', async () => {
+  const get = (key) => as(MGR_A, request(app).get(`/api/admin/masters/${key}`));
+  await withPrincipal(MGR_A, { permissions: { Schedules: ['read'] } }, async () => {
+    for (const key of ['seat-categories', 'sales-channels']) expect((await get(key)).status).toBe(200);
+    expect((await get('areas')).status).toBe(403);
+  });
+});
+
 test('seat categories are readable with Screens:read alone (seat map colours); nothing else is', async () => {
   // SITE_A holds Screens:read and no Masters permission.
   const list = (key) => as(SITE_A, request(app).get(`/api/admin/masters/${key}`));

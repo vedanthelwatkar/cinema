@@ -88,8 +88,8 @@ module.exports = [
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',
-      // The apps are TypeScript 7 (native compiler, no JS API); typescript-eslint supports up to 6.0,
-      // so they are gated by strict tsc instead until it supports 7 (D70).
+      // The apps are TypeScript 7 (native compiler, no JS API), which typescript-eslint can't read:
+      // Oxlint checks them (.oxlintrc.json, D112), beside strict tsc.
       'apps/**',
       'openapi/**',
       'docs/**',

@@ -1,7 +1,7 @@
 // One tabbed record page (company, cinema, screen, movie): load, save, the stale banner, and the
 // link its tabs share. Each save returns the record's new rowVersion, so tabs saved one after
 // another never send a stale version, and a concurrent edit by someone else is a 409.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { App as AntApp, Button } from 'antd';
@@ -36,7 +36,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
   const [stale, setStale] = useState<string | null>(null);
   // Part of every tab's key: a reload starts all of them again from the server.
   const [generation, setGeneration] = useState(0);
-  const fields = allFields(resource.groups);
+  const fields = useMemo(() => allFields(resource.groups), [resource]);
   const afterSave = useAfterSave();
   // The page stays mounted from one record to the next: an answer for the record it left must not
   // fill the one it shows.
@@ -74,7 +74,7 @@ export function useRecord(resource: MasterResource, id: number | null, form: For
     } finally {
       if (mine === loads.current) setLoading(false);
     }
-  }, [id, resource, form, unsaved]);
+  }, [id, resource, fields, form, unsaved]);
 
   useEffect(() => {
     void reload();

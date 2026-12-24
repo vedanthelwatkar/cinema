@@ -52,6 +52,14 @@ export function blockRefusal(err: ApiError, timeZone: string): string {
   return `Nothing was blocked. Already booked: ${seats}${starts.length ? `, for the shows of ${starts.join('; ')}` : ''}`;
 }
 
+/** Nothing left to release: released already, or its time is over. */
+export const isOver = (b: Pick<SeatBlock, 'releasedAtUtc' | 'toUtc'>, nowMs: number): boolean =>
+  b.releasedAtUtc !== null || (b.toUtc !== null && Date.parse(b.toUtc) <= nowMs);
+
+/** "v1: A1, A2; v2: A1" */
+export const otherLayoutsText = (list: SeatBlockList['otherLayouts']): string =>
+  list.map((l) => `v${String(l.version)}: ${l.seatLabels.join(', ')}`).join('; ');
+
 /** "A1, A2 (show 5); B1 (show 6)" */
 export function heldText(held: SeatBlockList['heldSeats']): string {
   const byShow = new Map<number, string[]>();

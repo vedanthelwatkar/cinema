@@ -48,15 +48,40 @@ export type CopyRequest =
   | { kind: 'shows'; showIds: number[]; screenIds?: number[]; time?: string }
   | { kind: 'day'; cinemaId: number; fromDate: string; screenIds?: number[] };
 
-/** @param perDate copies made for one date; the dates are split so that a part stays within the limit */
-export function copyAll(request: CopyRequest, dates: string[], perDate: number) {
-  const size = Math.min(MAX_DATES, Math.max(1, Math.floor(MAX_COPIES / Math.max(1, perDate))));
-  return inParts<string, CopyShowsResultItemsItem>(parts(dates, size), async (part) => {
-    const { kind, ...body } = request;
+/**
+ * Sent in parts that each stay within the server's limits: fewer dates at once, and when one date alone is too
+ * much, fewer shows or screens as well.
+ * @param shows the shows being copied: the chosen ones, or those of the day
+ */
+export function copyAll(
+  request: CopyRequest,
+  dates: string[],
+  shows: Pick<Show, 'id' | 'screenId'>[],
+): Promise<BulkResult<CopyShowsResultItemsItem>> {
+  const perDate = (r: CopyRequest) =>
+    r.kind === 'shows'
+      ? r.showIds.length * (r.screenIds?.length ?? 1)
+      : shows.filter((s) => !r.screenIds || r.screenIds.includes(s.screenId)).length;
+  const split = (r: CopyRequest): CopyRequest[] => {
+    if (perDate(r) <= MAX_COPIES) return [r];
+    const halves = <T>(list: T[]) => parts(list, Math.ceil(list.length / 2));
+    if (r.kind === 'shows' && r.showIds.length > 1)
+      return halves(r.showIds).flatMap((showIds) => split({ ...r, showIds }));
+    const screenIds = r.screenIds ?? [...new Set(shows.map((s) => s.screenId))];
+    // One screen holds far fewer shows a day than the limit: the server has the last word.
+    if (screenIds.length < 2) return [r];
+    return halves(screenIds).flatMap((ids) => split({ ...r, screenIds: ids }));
+  };
+  const list = split(request).flatMap((r) => {
+    const size = Math.min(MAX_DATES, Math.max(1, Math.floor(MAX_COPIES / Math.max(1, perDate(r)))));
+    return parts(dates, size).map((some) => ({ request: r, dates: some }));
+  });
+  return inParts(parts(list, 1), async ([part]) => {
+    const { kind, ...body } = part!.request;
     const answer =
       kind === 'shows'
-        ? await api.copyShows({ ...(body as api.CopyShowsBody), dates: part })
-        : await api.copyShowDays({ ...(body as api.CopyShowDaysBody), dates: part });
+        ? await api.copyShows({ ...(body as api.CopyShowsBody), dates: part!.dates })
+        : await api.copyShowDays({ ...(body as api.CopyShowDaysBody), dates: part!.dates });
     return (answer.data as CopyShowsResult).items;
   });
 }

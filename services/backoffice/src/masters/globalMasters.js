@@ -93,6 +93,37 @@ async function businessHoursLocks(ctx, input, { op, existing }) {
   if (hit) throw fieldError('body.startTime', 'cannot change while a cinema uses these hours', 'any.locked');
 }
 
+/**
+ * A show sells at the 2D or the 3D price by its format, so the flag can't change under a show (D111). Runs after
+ * the compare-and-set; platform admins only, so it looks across companies.
+ */
+async function movieFormatLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || Boolean(existing.Is3D) === Boolean(input.is3D)) return;
+  const { getModels, LOCK } = require('@cbp/db');
+  const hit = await getModels().Show.findOne({
+    where: { MovieFormatId: existing.Id },
+    attributes: ['Id'],
+    // tenancy-check: allow shared row: does any company's show use this format? Nothing of it is returned
+    skipTenantCheck: 'platform:masters:movie-formats:in-use',
+    ...LOCK.COMMITTED,
+  });
+  if (hit) throw fieldError('body.is3D', 'cannot change once a show uses this format', 'any.locked');
+}
+
+/** The client's tax procedure finds its rates by this code, so it can't change under a film (D111). As above. */
+async function languageLocks(ctx, input, { op, existing }) {
+  if (op !== 'update' || existing.Code === input.code) return;
+  const { getModels, LOCK } = require('@cbp/db');
+  const hit = await getModels().MovieLanguage.findOne({
+    where: { LanguageId: existing.Id },
+    attributes: ['Id'],
+    // tenancy-check: allow shared row: does any company's film use this language? Nothing of it is returned
+    skipTenantCheck: 'platform:masters:languages:in-use',
+    ...LOCK.COMMITTED,
+  });
+  if (hit) throw fieldError('body.code', 'cannot change once a film uses this language', 'any.locked');
+}
+
 /** Sales channels list modules by code (D102). */
 function moduleRules(ctx, input, { op, existing }) {
   if (op === 'update' && input.code !== existing.Code)
@@ -129,7 +160,8 @@ const cityInUse = () =>
 
 /**
  * Every GSTIN starts with its state's GST code and is checked again on each save, so changing the
- * code under existing GSTINs would leave records of every company that nobody can save. Runs after
+ * code under existing GSTINs would leave records of every company that nobody can save. The tax of a
+ * cinema's shows is found by the code too (D111). Runs after
  * the compare-and-set; platform admins only, so it looks across companies.
  */
 async function stateLocks(ctx, input, { op, existing }) {
@@ -138,18 +170,19 @@ async function stateLocks(ctx, input, { op, existing }) {
   const M = getModels();
   const uses = [
     [M.CompanyGst, {}],
-    [M.Cinema, { GstinOverride: { [Op.ne]: null } }],
+    [M.Cinema, {}],
     [M.Distributor, { Gstin: { [Op.ne]: null } }],
   ];
   for (const [model, where] of uses) {
     const hit = await model.findOne({
       where: { StateId: existing.Id, ...where },
       attributes: ['Id'],
-      // tenancy-check: allow shared state row: is any company's GSTIN built on this code? Nothing of it is returned
+      // tenancy-check: allow shared state row: does any company's cinema or GSTIN use this code? Nothing of it is returned
       skipTenantCheck: 'platform:masters:states:gst-code-in-use',
       ...LOCK.COMMITTED,
     });
-    if (hit) throw fieldError('body.gstStateCode', 'cannot change while a GSTIN uses it', 'any.locked');
+    if (hit)
+      throw fieldError('body.gstStateCode', 'cannot change while a cinema or GSTIN uses it', 'any.locked');
   }
 }
 
@@ -310,6 +343,7 @@ const GLOBAL_MASTERS = [
       nativeName: { column: 'NativeName', schema: f.text(60) },
     },
     unique: { UQ_Language_Code: 'code' },
+    lockedChecks: languageLocks,
   }),
   defineMaster({
     key: 'countries',
@@ -486,6 +520,7 @@ const GLOBAL_MASTERS = [
       sortOrder,
     },
     unique: { UQ_MovieFormat_Code: 'code' },
+    lockedChecks: movieFormatLocks,
   }),
   defineMaster({
     key: 'sound-formats',

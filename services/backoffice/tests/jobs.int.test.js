@@ -166,6 +166,8 @@ const auditOf = (id, action) =>
 test('closeShows: open shows that started 30 minutes ago, once, with an audit row', async () => {
   const due = await openShow(-31 * MINUTE);
   const early = await openShow(-28 * MINUTE);
+  // Over before the 30 minutes: it must not stay on sale.
+  const short = await openShow(-20 * MINUTE, { EndsAtUtc: new Date(Date.now() - MINUTE) });
   const cancelled = await openShow(-60 * MINUTE, { Status: 'CANCELLED', CancelledAtUtc: new Date() });
   const opts = { batchSize: 1, maxBatches: 1000 };
   const out = await runBatches(CLOSE_SHOWS, opts);
@@ -173,21 +175,30 @@ test('closeShows: open shows that started 30 minutes ago, once, with an audit ro
   expect(out.closed).toBeGreaterThanOrEqual(1);
   await runBatches(CLOSE_SHOWS, opts);
   expect((await readShow(due)).Status).toBe('CLOSED');
+  expect((await readShow(short)).Status).toBe('CLOSED');
   expect((await readShow(early)).Status).toBe('OPEN');
   expect((await readShow(cancelled)).Status).toBe('CANCELLED');
   const rows = await auditOf(due, 'SHOW_CLOSED');
   expect(rows).toEqual([{ TenantId: A.id, UserId: null, AfterJson: '{"status":"CLOSED"}' }]);
 });
 
-test('purgeShowSeats: only the seats of shows that ended more than 90 days ago; the show stays', async () => {
+test('purgeShowSeats: only the seats and quotas of shows that ended more than 90 days ago; the show stays', async () => {
   const closed = { Status: 'CLOSED' };
   const old = await openShow(-91 * DAY, closed);
   const recent = await openShow(-89 * DAY, closed);
+  const quotas = (text) =>
+    withTransaction(ctx, () => sql(text, { t: A.id, old, recent, category: categoryId }));
+  await quotas(`INSERT INTO dbo.ShowOnlineQuota (TenantId, ShowId, SalesChannelId, SeatCategoryId, LimitSeats)
+    SELECT :t, s.Id, (SELECT MIN(SalesChannelId) FROM Master.SalesChannel WHERE TenantId = :t), :category, 1
+      FROM dbo.Show s WHERE s.TenantId = :t AND s.Id IN (:old, :recent)`);
   const out = await runBatches(PURGE_SHOW_SEATS, { batchSize: 2, maxBatches: 1000 });
   expect(out.skipped).toBe(false);
   expect(out.deleted).toBeGreaterThanOrEqual(3);
   expect(await seatsOf(old)).toEqual([]);
   expect(await seatsOf(recent)).toHaveLength(3);
+  expect(await quotas('SELECT ShowId FROM dbo.ShowOnlineQuota WHERE TenantId = :t')).toEqual([
+    { ShowId: recent },
+  ]);
   expect((await readShow(old)).Status).toBe('CLOSED');
 });
 

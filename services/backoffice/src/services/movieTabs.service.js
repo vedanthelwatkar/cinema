@@ -11,12 +11,13 @@
 const { withTenant, getModels, Op, inCinemaScope, cinemaScope } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
-const { MOVIE_MEDIA_TYPES } = require('@cbp/common/constants');
+const { MOVIE_MEDIA_TYPES, SHOW_STATUS } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
 const { assertMovieTenantWide } = require('../masters/movieMasters');
 const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const { overlapDetails } = require('./periods');
 const { addedInactive } = require('./addedRefs');
+const { assertNoFutureShows } = require('./futureShows');
 const { rowVersionB64 } = require('../masters/createMasterService');
 const { MAX_STILLS } = require('../validators/movies.validators');
 
@@ -54,10 +55,22 @@ function createMovieTabs(movies) {
   // ---- classification -------------------------------------------------------------------------
 
   const LINKS = [
-    { key: 'languageIds', model: 'MovieLanguage', column: 'LanguageId', ref: 'Language' },
+    { key: 'languageIds', model: 'MovieLanguage', column: 'LanguageId', ref: 'Language', ofShow: true },
     { key: 'genreIds', model: 'MovieGenre', column: 'GenreId', ref: 'Genre' },
-    { key: 'movieFormatIds', model: 'MovieVideoFormat', column: 'MovieFormatId', ref: 'MovieFormat' },
-    { key: 'soundFormatIds', model: 'MovieSoundFormat', column: 'SoundFormatId', ref: 'SoundFormat' },
+    {
+      key: 'movieFormatIds',
+      model: 'MovieVideoFormat',
+      column: 'MovieFormatId',
+      ref: 'MovieFormat',
+      ofShow: true,
+    },
+    {
+      key: 'soundFormatIds',
+      model: 'MovieSoundFormat',
+      column: 'SoundFormatId',
+      ref: 'SoundFormat',
+      ofShow: true,
+    },
   ];
 
   async function loadClassification(ctx, movieId) {
@@ -80,10 +93,29 @@ function createMovieTabs(movies) {
     return withVersion(ctx, movieId, () => loadClassification(ctx, movieId));
   }
 
+  /**
+   * A show on sale is priced and taxed by its film's language and format, so they can't be taken off the film
+   * under it (D111). A draft may lose them: opening it checks again. Opening holds the film's row, which the
+   * caller has just changed, so a show being opened now is seen.
+   */
+  async function assertNotOnSale(ctx, movieId, before, body) {
+    const removed = LINKS.filter((l) => l.ofShow)
+      .map((l) => [l.column, before[l.key].filter((id) => !body[l.key].includes(id))])
+      .filter(([, ids]) => ids.length);
+    if (removed.length)
+      await assertNoFutureShows(
+        ctx,
+        { MovieId: movieId, [Op.or]: removed.map(([column, ids]) => ({ [column]: { [Op.in]: ids } })) },
+        'A language or format you took off this film',
+        { [Op.in]: [SHOW_STATUS.OPEN, SHOW_STATUS.CLOSED] },
+      );
+  }
+
   function replaceClassification(ctx, movieId, body) {
     return movies.write(ctx, 'classification', async () => {
       const rowVersion = await touchFilm(ctx, movieId, body.rowVersion);
       const before = await loadClassification(ctx, movieId);
+      await assertNotOnSale(ctx, movieId, before, body);
       const details = [];
       for (const l of LINKS) {
         const items = body[l.key].map((id) => ({ id }));

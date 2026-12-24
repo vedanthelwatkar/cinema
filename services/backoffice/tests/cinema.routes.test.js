@@ -251,9 +251,11 @@ describe('cinema master', () => {
     expect(ok.status).toBe(200);
   });
 
-  test('a future show refuses deactivation and a new time zone or day start (D89), nothing else', async () => {
+  test('a future show refuses deactivation and a new state, time zone or day start (D89, D111), nothing else', async () => {
     const c = await create();
     db.__models.TimeZone.rows.push(seed({ Id: 77, TimeZoneId: 77 }));
+    db.__models.State.rows.push(seed({ Id: 77, StateId: 77 }));
+    db.__models.City.rows.push(seed({ Id: 77, CityId: 77, StateId: 77 }));
     const show = {
       Id: 1,
       TenantId: 10,
@@ -266,7 +268,7 @@ describe('cinema master', () => {
       as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({ rowVersion: c.rowVersion });
     const put = (extra, rowVersion = c.rowVersion) =>
       as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({ ...cinema(), ...extra, rowVersion });
-    for (const res of [await off(), await put({ timeZoneId: 77 })]) {
+    for (const res of [await off(), await put({ timeZoneId: 77 }), await put({ stateId: 77, cityId: 77 })]) {
       expect(res.status).toBe(409);
       expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
     }

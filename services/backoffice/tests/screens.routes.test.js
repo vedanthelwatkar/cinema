@@ -41,6 +41,7 @@ const {
   INSERT_BLOCKS_SQL,
   BLOCK_SEATS_SQL,
   BLOCK_CLASHES_SQL,
+  OTHER_LAYOUTS_SQL,
   LOCK_BLOCKED_SEATS_SQL,
   RELEASE_BLOCKS_SQL,
 } = require('../src/services/seatBlocks.service');
@@ -54,6 +55,7 @@ const S = '/api/admin/screens';
 const M = db.__models;
 const as = (p, req) => req.set('Authorization', bearer(p));
 let rvN = 1;
+let otherLayoutRows = [];
 const rvBuf = () => {
   const b = Buffer.alloc(8);
   b.writeUInt32BE(5000 + rvN++, 4);
@@ -229,6 +231,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
   }
   if (sql === LOCK_SCREENS_SQL) return [{ locked: 0 }]; // proved in shows.int.test.js
   if (sql === LOCK_BLOCKED_SEATS_SQL) return []; // a lock only; proved in screens.int.test.js
+  if (sql === OTHER_LAYOUTS_SQL) return otherLayoutRows; // proved in screens.int.test.js
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));
     return models.SeatBlock.rows
@@ -299,6 +302,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
 
 let app;
 beforeEach(() => {
+  otherLayoutRows = [];
   for (const mdl of Object.values(M)) mdl.rows.length = 0;
   db.__setSql(sqlHandler);
   audit.mockClear();
@@ -424,6 +428,32 @@ describe('screens (master)', () => {
     });
     expect(old.body.error.details[0].path).toBe('body.movieFormatIds.1');
     expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}/formats`))).status).toBe(404);
+
+    // D111: a format a show on sale uses stays; a draft or a show that is over doesn't hold it.
+    let { rowVersion } = put.body;
+    const save = async (movieFormatIds) => {
+      const res = await as(ADMIN_A, request(app).put(`${S}/${s.id}/formats`)).send({
+        rowVersion,
+        movieFormatIds,
+      });
+      if (res.status === 200) ({ rowVersion } = res.body);
+      return res;
+    };
+    M.Show.rows.push({ Id: 1, TenantId: 10, ScreenId: s.id, MovieFormatId: 2 });
+    const show = (Status, hours) =>
+      Object.assign(M.Show.rows[0], { Status, EndsAtUtc: new Date(Date.now() + hours * 36e5) });
+    for (const Status of ['OPEN', 'CLOSED']) {
+      show(Status, 5);
+      const used = await save([1]);
+      expect(used.status).toBe(409);
+      expect(used.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
+    }
+    expect((await save([2])).status).toBe(200);
+    show('DRAFT', 5);
+    expect((await save([1])).status).toBe(200);
+    expect((await save([1, 2])).status).toBe(200);
+    show('CLOSED', -1);
+    expect((await save([1])).status).toBe(200);
   });
 });
 
@@ -870,7 +900,12 @@ describe('seat layouts', () => {
       const late = await block(s.id, { seatIds, fromUtc, toUtc: startOf(7) });
       expect(late.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
       expect(late.body.error.details[0].message).toContain(day(5));
-      expect((await block(s.id, { seatIds, fromUtc, toUtc: startOf(6) })).status).toBe(201);
+      // its last show ends an hour after the next business day has begun
+      const ends = new Date(new Date(startOf(6)).getTime() + 36e5);
+      row().LastShowEndsAtUtc = ends;
+      const after = new Date(ends.getTime() + 1000).toISOString();
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: after })).status).toBe(400);
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: ends.toISOString() })).status).toBe(201);
     });
   });
 
@@ -1306,6 +1341,20 @@ describe('seat blocks and history', () => {
         ['HELD', 'BROKEN'],
         ['AVAILABLE', 'BROKEN'],
         ['AVAILABLE', null],
+      ]);
+    });
+
+    test('the same labels still on sale on other layout versions are named, by version (D111)', async () => {
+      const { s, seatIds } = await withShow();
+      expect((await send(s, [seatIds[0]])).body.otherLayouts).toEqual([]);
+      otherLayoutRows = [
+        { LayoutId: 7, Version: 1, Label: 'A2' },
+        { LayoutId: 7, Version: 1, Label: 'A3' },
+        { LayoutId: 8, Version: 2, Label: 'A2' },
+      ];
+      expect((await send(s, seatIds.slice(1, 3))).body.otherLayouts).toEqual([
+        { screenLayoutId: 7, version: 1, seatLabels: ['A2', 'A3'] },
+        { screenLayoutId: 8, version: 2, seatLabels: ['A2'] },
       ]);
     });
 

@@ -272,6 +272,26 @@ describe('after it is open', () => {
     expect(refused(await act('cancel'), 409).details).toEqual({ reason: 'SHOW_CANCELLED' });
   });
 
+  test('a day after its end only a draft can still be cancelled: its seats may be purged (D111)', async () => {
+    opened();
+    const ended = (hours) => (show().EndsAtUtc = new Date(Date.now() - hours * 36e5));
+    for (const Status of ['OPEN', 'CLOSED']) {
+      Object.assign(show(), { Status });
+      ended(25);
+      expect(refused(await act('cancel'), 409).details).toEqual({ reason: 'SHOW_ENDED' });
+      expect(show()).toMatchObject({ Status, ScreenLayoutId: 12 });
+    }
+    // nor by making it a draft first
+    show().Status = 'OPEN';
+    expect(refused(await act('take-off-sale'), 409).details).toEqual({ reason: 'SHOW_ENDED' });
+    expect(ran).toEqual([]);
+    ended(23);
+    expect((await act('cancel')).body.status).toBe('CANCELLED');
+    Object.assign(show(), { Status: 'DRAFT', CancelledAtUtc: null });
+    ended(25);
+    expect((await act('cancel')).body.status).toBe('CANCELLED');
+  });
+
   test('a show that is not open cannot be closed, taken off sale or repriced', async () => {
     for (const res of [await act('close'), await act('take-off-sale'), await put({ rowVersion: rv() })])
       expect(refused(res, 409).code).toBe('SHOW_NOT_OPEN');

@@ -82,9 +82,10 @@ export function zonedToUtc(local: string, tz: string): string {
   )
     throw new Error(`Invalid local time: ${local}`);
 
-  // The zone's offset a while before and after this wall time; on an ordinary day both agree.
-  const before = wallAt(wall - 12 * HOUR, tz) - (wall - 12 * HOUR);
-  const after = wallAt(wall + 12 * HOUR, tz) - (wall + 12 * HOUR);
+  // The zone's offset a day before and after this wall time; on an ordinary day both agree. Less than a day
+  // would not get past a change in a zone 13 hours from UTC.
+  const before = wallAt(wall - 24 * HOUR, tz) - (wall - 24 * HOUR);
+  const after = wallAt(wall + 24 * HOUR, tz) - (wall + 24 * HOUR);
   const fits = [wall - before, wall - after].filter((u) => wallAt(u, tz) === wall).sort((a, b) => a - b);
   // Two fits: the time repeats (fall-back), take the earlier. None: it was skipped
   // (spring-forward), use the offset from before the jump, which lands after it.

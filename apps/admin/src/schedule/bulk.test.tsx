@@ -50,8 +50,27 @@ describe('parts', () => {
   test('copies are split by date to stay within 200', async () => {
     const calls = stubServer([], (c) => (c.method === 'POST' ? [201, { items: [] }] : undefined));
     const dates = daysBetween('2026-12-25', '2026-12-31', 31)!;
-    await copyAll({ kind: 'day', cinemaId: 1, fromDate: '2026-12-24' }, dates, 60);
+    await copyAll({ kind: 'day', cinemaId: 1, fromDate: '2026-12-24' }, dates, some(60));
     expect(posts(calls).map((c) => bodyOf(c).dates.length)).toEqual([3, 3, 1]);
+  });
+
+  test('too much for one date is split by show, then by screen (D111)', async () => {
+    const calls = stubServer([], (c) => (c.method === 'POST' ? [201, { items: [] }] : undefined));
+    const sent = () => posts(calls).map((c) => c.body as { showIds?: number[]; screenIds?: number[] });
+    const dates = ['2026-12-25'];
+    // 40 shows to 6 screens = 240 copies
+    const showIds = some(40).map((s) => s.id);
+    await copyAll({ kind: 'shows', showIds, screenIds: [1, 2, 3, 4, 5, 6] }, dates, some(40));
+    expect(sent().map((b) => [b.showIds!.length, b.screenIds!.length])).toEqual([
+      [20, 6],
+      [20, 6],
+    ]);
+    expect(sent().flatMap((b) => b.showIds)).toEqual(showIds);
+    calls.length = 0;
+    const day = some(240).map((s) => ({ ...s, screenId: (s.id % 4) + 1 }));
+    await copyAll({ kind: 'day', cinemaId: 1, fromDate: '2026-12-24' }, dates, day);
+    expect(sent().map((b) => b.screenIds!.length)).toEqual([2, 2]);
+    expect(new Set(sent().flatMap((b) => b.screenIds))).toEqual(new Set([1, 2, 3, 4]));
   });
 
   test('a range of dates is real, in order and not too long', () => {

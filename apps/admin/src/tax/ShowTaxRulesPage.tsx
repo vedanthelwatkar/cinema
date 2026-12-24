@@ -12,7 +12,7 @@ import { useCan } from '../auth/useCan';
 import { useRefLabel } from '../masters/refLabels';
 import { refs } from '../masters/resources';
 import { useAfterSave } from '../lib/afterSave';
-import { DateTimeInput } from '../lib/DateTimeInput';
+import { DateTimeInput, dateTimeRule } from '../lib/DateTimeInput';
 import { formatMoney } from '../lib/money';
 import { MoneyInput } from '../lib/MoneyInput';
 import { formatDateTime, STAFF_TZ } from '../lib/time';
@@ -97,7 +97,7 @@ export function ShowTaxRulesPage() {
               <Form.Item
                 name="effectiveFromUtc"
                 label="From (IST)"
-                rules={[{ required: true, message: 'Required' }]}
+                rules={[{ required: true, message: 'Required' }, dateTimeRule]}
               >
                 <DateTimeInput timeZone={STAFF_TZ} aria-label="Show tax from" />
               </Form.Item>

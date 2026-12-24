@@ -68,6 +68,8 @@ export interface Channels {
   choices: ChannelChoice[] | null;
   /** open while the user hasn't touched the list */
   openByDefault: number[];
+  /** why they could not be loaded */
+  error: unknown;
 }
 
 /**
@@ -105,6 +107,7 @@ export function useShowChannels(show: ShowDetail | null, movieId: number | undef
         isAvailable: c.isAvailable || c.isOpen,
       })),
       openByDefault: [...wasOpen],
+      error: null,
     };
   const choices = film.data ?? null;
   return {
@@ -112,5 +115,6 @@ export function useShowChannels(show: ShowDetail | null, movieId: number | undef
     openByDefault: (choices ?? [])
       .filter((c) => c.isAvailable && (show === null || wasOpen.has(c.id)))
       .map((c) => c.id),
+    error: film.error,
   };
 }

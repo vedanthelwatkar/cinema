@@ -114,7 +114,8 @@ export function PincodeInput({
   };
   useEffect(() => {
     if (pin && places) fillFound(places);
-    // Once per answer (fillFound left out on purpose): what the user changes later stays.
+    // Once per answer: what the user changes later stays.
+    // oxlint-disable-next-line react/exhaustive-deps -- fillFound is new on every render
   }, [pin, places]);
 
   const type = (text: string) => {

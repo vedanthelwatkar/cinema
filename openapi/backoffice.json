@@ -8378,11 +8378,38 @@
               "$ref": "#/components/schemas/SeatBlock"
             },
             "type": "array"
+          },
+          "otherLayouts": {
+            "description": "the same seat labels still on sale in this period, in shows opened on another layout version: block them there too if they are the same chairs",
+            "items": {
+              "properties": {
+                "screenLayoutId": {
+                  "type": "integer"
+                },
+                "seatLabels": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "screenLayoutId",
+                "version",
+                "seatLabels"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
           "items",
-          "heldSeats"
+          "heldSeats",
+          "otherLayouts"
         ],
         "type": "object"
       },
@@ -18246,7 +18273,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SalesChannels (Masters:read).",
+        "summary": "List SalesChannels (Masters:read or Schedules:read).",
         "tags": [
           "Masters"
         ]
@@ -18339,7 +18366,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SalesChannel (Masters:read).",
+        "summary": "Get one SalesChannel (Masters:read or Schedules:read).",
         "tags": [
           "Masters"
         ]
@@ -18625,7 +18652,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SeatCategories (Masters:read or Screens:read).",
+        "summary": "List SeatCategories (Masters:read or Screens:read or Schedules:read).",
         "tags": [
           "Masters"
         ]
@@ -18718,7 +18745,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SeatCategory (Masters:read or Screens:read).",
+        "summary": "Get one SeatCategory (Masters:read or Screens:read or Schedules:read).",
         "tags": [
           "Masters"
         ]
@@ -31132,7 +31159,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: a show on sale uses the format)"
           }
         },
         "summary": "Replace the supported movie formats; send the screen rowVersion (Screens:edit)",
@@ -33149,10 +33176,10 @@
                 }
               }
             },
-            "description": "STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD)"
+            "description": "STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD, SHOW_ENDED)"
           }
         },
-        "summary": "Cancel a show; only while no seat is held or sold (Schedules:edit)",
+        "summary": "Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end (Schedules:edit)",
         "tags": [
           "Shows"
         ]
@@ -33584,7 +33611,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)"
+            "description": "STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD, SHOW_ENDED)"
           }
         },
         "summary": "Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit)",

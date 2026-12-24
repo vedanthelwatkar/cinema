@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { blockedCells, dayAllowed } from './seatBlocks';
+import { blockedCells, dayAllowed, isOver, otherLayoutsText } from './seatBlocks';
 
 describe('seat blocks (A84)', () => {
   test('every active block is hatched, whatever page the table shows', () => {
@@ -10,6 +10,24 @@ describe('seat blocks (A84)', () => {
     expect(cells.size).toBe(39);
     expect(cells.has('39,0')).toBe(true);
     expect(cells.has('3,0')).toBe(false);
+  });
+
+  test('a block that ran out or was released has nothing left to release', () => {
+    const at = '2026-12-24T10:00:00.000Z';
+    const now = Date.parse(at);
+    expect(isOver({ releasedAtUtc: null, toUtc: null }, now)).toBe(false);
+    expect(isOver({ releasedAtUtc: null, toUtc: '2026-12-24T10:00:01.000Z' }, now)).toBe(false);
+    expect(isOver({ releasedAtUtc: null, toUtc: at }, now)).toBe(true);
+    expect(isOver({ releasedAtUtc: at, toUtc: null }, now)).toBe(true);
+  });
+
+  test('seats still on sale on other layouts are named by version', () => {
+    expect(
+      otherLayoutsText([
+        { screenLayoutId: 7, version: 1, seatLabels: ['A1', 'A2'] },
+        { screenLayoutId: 8, version: 2, seatLabels: ['A1'] },
+      ]),
+    ).toBe('v1: A1, A2; v2: A1');
   });
 
   test('the allowed days follow the cinema zone, not the browser', () => {

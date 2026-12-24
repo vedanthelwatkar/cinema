@@ -596,6 +596,13 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
     const over = await block(seat, 'BROKEN', { toUtc: at(33) });
     expect(over.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
     expect((await block(seat, 'BROKEN', { toUtc: at(31) })).status).toBe(201);
+    // A show that ends after the next business day has begun can be blocked to its end, not further.
+    await own(
+      'UPDATE dbo.Show SET EndsAtUtc = :end WHERE TenantId = :t AND ScreenLayoutId = :id AND EndsAtUtc > SYSUTCDATETIME()',
+      { end: at(33), id: v1.id },
+    );
+    expect((await block(seat, 'BROKEN', { fromUtc: at(32), toUtc: at(33, '00:31') })).status).toBe(400);
+    expect((await block(seat, 'BROKEN', { fromUtc: at(32), toUtc: at(33) })).status).toBe(201);
     await own(
       'UPDATE dbo.Show SET EndsAtUtc = DATEADD(HOUR, -1, SYSUTCDATETIME()), StartsAtUtc = DATEADD(HOUR, -3, SYSUTCDATETIME()) WHERE TenantId = :t AND ScreenLayoutId = :id',
       {
@@ -603,5 +610,38 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
       },
     );
     expect(await usage()).toBeNull();
+  });
+
+  test('blocking on one version names the same labels still on sale on another (D111)', async () => {
+    const show = await onSale(v1, 12); // sold on the old version after the new one starts
+    const [, a2] = v2.seats;
+    const other = { screenLayoutId: v1.id, version: v1.version, seatLabels: ['A2'] };
+    const made = async (seat, reason, extra) => {
+      const res = await block(seat, reason, { fromUtc: at(11), toUtc: at(13), ...extra });
+      expect(res.status).toBe(201);
+      expect((await post(`/seat-blocks/${res.body.items[0].id}/release`)).status).toBe(200);
+      return res.body.otherLayouts;
+    };
+    expect(await made(a2, 'BROKEN')).toEqual([other]);
+    expect(await made(a2, 'BROKEN', { fromUtc: at(13), toUtc: at(15) })).toEqual([]); // after that show
+    // Seats of both versions in one request: the one asked for on v2 is still named on v1.
+    const both = await post('/seat-blocks', {
+      seatIds: [a2.id, v1.seats[2].id],
+      reason: 'BROKEN',
+      fromUtc: at(11),
+      toUtc: at(13),
+    });
+    expect(both.body.otherLayouts).toEqual([other]);
+    const blockIds = both.body.items.map((b) => b.id);
+    expect((await post('/seat-blocks/release', { blockIds })).status).toBe(200);
+    // Blocked there already: only a broken chair is worth naming beside another block.
+    const old = (await block(v1.seats[1], 'VIP', { fromUtc: at(11), toUtc: at(13) })).body.items[0];
+    expect(await made(a2, 'HOUSE')).toEqual([]);
+    expect(await made(a2, 'BROKEN')).toEqual([other]);
+    expect((await post(`/seat-blocks/${old.id}/release`)).status).toBe(200);
+    const { rowVersion } = await get(`/api/admin/shows/${show}`);
+    const gone = await as(A.auth, request(app).post(`/api/admin/shows/${show}/cancel`)).send({ rowVersion });
+    expect(gone.status).toBe(200);
+    expect(await made(a2, 'BROKEN')).toEqual([]);
   });
 });

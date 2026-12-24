@@ -141,18 +141,19 @@ async function cinemaRules(ctx, input, { op, existing }) {
 }
 
 /**
- * D89, D105: a show's UTC times come from the cinema's time zone and day start, so neither changes while the
- * cinema has future shows; nor is it deactivated. Runs after the CAS; saving a show reads the cinema with
- * LOCK.HOLD, so whichever comes second waits and sees the other.
+ * D89, D105, D111: a show's UTC times come from the cinema's time zone and day start, and its tax from the
+ * state, so none of them changes while the cinema has future shows; nor is it deactivated. Runs after the CAS;
+ * saving a show reads the cinema with LOCK.HOLD, so whichever comes second waits and sees the other.
  */
 async function showLocks(ctx, input, { op, existing }) {
   const what =
     op === 'deactivate'
       ? 'This cinema'
       : op === 'update' &&
-        (input.timeZoneId !== existing.TimeZoneId ||
+        (input.stateId !== existing.StateId ||
+          input.timeZoneId !== existing.TimeZoneId ||
           input.businessDayStartHour !== existing.BusinessDayStartHour) &&
-        "The time zone and business hours can't change: this cinema";
+        "The state, time zone and business hours can't change: this cinema";
   if (what) await assertNoFutureShows(ctx, { CinemaId: existing.Id }, what);
 }
 

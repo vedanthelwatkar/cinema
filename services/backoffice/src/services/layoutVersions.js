@@ -34,7 +34,8 @@ function usageOf(v, all, today) {
  * The versions in use or scheduled on `today` (one query; a screen has few versions).
  * No lock here: a caller that writes about one screen holds the screen lock (screenLock.js).
  * `to` is the last day a show can use it: its own last day or its last show's, whichever is later.
- * @returns {Promise<{ id: number, screenId: number, usage: string, from: string|null, to: string|null }[]>}
+ * @returns {Promise<{ id: number, screenId: number, usage: string, from: string|null, to: string|null,
+ *   lastShowEndsAtUtc: Date|null }[]>}
  */
 async function versionsInUse(ctx, screenIds, today) {
   const rows = await getModels().ScreenLayout.findAll({
@@ -56,6 +57,13 @@ async function versionsInUse(ctx, screenIds, today) {
         ),
         'LastShowDate',
       ],
+      // A night show can end after the next business day has begun.
+      [
+        literal(
+          "(SELECT MAX(sh.EndsAtUtc) FROM dbo.Show sh WHERE sh.TenantId = [ScreenLayout].[TenantId] AND sh.ScreenLayoutId = [ScreenLayout].[Id] AND sh.Status <> 'CANCELLED' AND sh.EndsAtUtc > SYSUTCDATETIME())",
+        ),
+        'LastShowEndsAtUtc',
+      ],
     ],
     raw: true,
   });
@@ -70,6 +78,7 @@ async function versionsInUse(ctx, screenIds, today) {
       usage: usageOf(r, rows, today),
       from: isoDay(r.EffectiveFromDate),
       to: lastDay(r),
+      lastShowEndsAtUtc: r.LastShowEndsAtUtc ?? null,
     }))
     .filter((v) => v.usage !== null);
 }

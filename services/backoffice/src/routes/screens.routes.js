@@ -42,7 +42,7 @@ function subTable({ layouts, blocks, settings }) {
         operationId: 'replaceScreenFormats',
         summary: 'Replace the supported movie formats; send the screen rowVersion',
         response: 'ScreenFormats',
-        conflict: 'STALE_WRITE',
+        conflict: 'STALE_WRITE or CONFLICT (IN_USE: a show on sale uses the format)',
         handler: (req) => settings.replaceFormats(req.ctx, req.params.id, req.body),
       },
       {
@@ -287,6 +287,12 @@ const SCHEMAS = {
       type: 'array',
       items: obj({ showId: int, seatLabel: str }),
       description: 'seats a customer was holding when they were blocked: that hold may still finish',
+    },
+    otherLayouts: {
+      type: 'array',
+      items: obj({ screenLayoutId: int, version: int, seatLabels: { type: 'array', items: str } }),
+      description:
+        'the same seat labels still on sale in this period, in shows opened on another layout version: block them there too if they are the same chairs',
     },
   }),
   SeatBlockPage: pageOf('SeatBlock'),

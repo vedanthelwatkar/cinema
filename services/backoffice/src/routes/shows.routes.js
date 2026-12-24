@@ -125,7 +125,7 @@ const routes = (s) => [
     operationId: 'takeShowOffSale',
     summary: 'Take an open show off sale to change it; only while no seat is held or sold',
     response: 'ShowDetail',
-    conflict: 'STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)',
+    conflict: 'STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD, SHOW_ENDED)',
     handler: (req) => s.takeOffSale(req.ctx, req.params.id, req.body),
   },
   {
@@ -145,9 +145,10 @@ const routes = (s) => [
     perm: [S, edit],
     schema: v.cancel,
     operationId: 'cancelShow',
-    summary: 'Cancel a show; only while no seat is held or sold',
+    summary:
+      'Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end',
     response: 'ShowDetail',
-    conflict: 'STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD)',
+    conflict: 'STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD, SHOW_ENDED)',
     handler: (req) => s.cancel(req.ctx, req.params.id, req.body),
   },
   {

@@ -146,6 +146,7 @@ function UserDrawer({
   // Load once per user id; load() itself only reads that id.
   useEffect(() => {
     void load();
+    // oxlint-disable-next-line react/exhaustive-deps -- load is new on every render and reads only id
   }, [id]);
 
   /** Run a write; the user it returns replaces only what `parts` names. */

@@ -10,12 +10,13 @@ const { SHOW_STATUS } = require('@cbp/common/constants');
  * use: the locking read then waits for a show being saved and sees it (locks.js).
  * @param {object} where e.g. { MovieId: 7 }
  * @param {string} what sentence start, e.g. 'This film'
+ * @param {object} [status] which of them count; every one by default
  */
-async function assertNoFutureShows(ctx, where, what) {
+async function assertNoFutureShows(ctx, where, what, status = { [Op.ne]: SHOW_STATUS.CANCELLED }) {
   const hit = await getModels().Show.findOne({
     where: withTenant(ctx, {
       ...where,
-      Status: { [Op.ne]: SHOW_STATUS.CANCELLED },
+      Status: status,
       EndsAtUtc: { [Op.gt]: new Date() },
     }),
     attributes: ['Id'],

@@ -34,7 +34,7 @@ import { FieldItem } from '../masters/fields';
 import { refs } from '../masters/resources';
 import { RecordShell } from '../pages/RecordShell';
 import { useAfterSave } from '../lib/afterSave';
-import { DateTimeInput } from '../lib/DateTimeInput';
+import { DateTimeInput, dateTimeRule } from '../lib/DateTimeInput';
 import { formatMoney } from '../lib/money';
 import { MoneyInput } from '../lib/MoneyInput';
 import { STAFF_TZ } from '../lib/time';
@@ -337,7 +337,7 @@ export function TaxPolicyPage() {
             <Form.Item
               name="effectiveFromUtc"
               label="Effective from (IST)"
-              rules={[{ required: true, message: 'Required' }]}
+              rules={[{ required: true, message: 'Required' }, dateTimeRule]}
             >
               <DateTimeInput timeZone={STAFF_TZ} aria-label="Effective from" />
             </Form.Item>
