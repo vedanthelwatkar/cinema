@@ -3,7 +3,7 @@
 // and that everything touching one screen goes one after the other (D90, D91, D97).
 const request = require('supertest');
 const { closeDb, withTransaction, withSystemContext, getModels, withTenant } = require('@cbp/db');
-const { setup, sql } = require('./intSetup');
+const { setup, sql, showableFilm } = require('./intSetup');
 const { migratorSequelize } = require('../../../scripts/integration/migrator');
 const { lockScreen, lockScreens } = require('../src/services/screenLock');
 
@@ -262,7 +262,9 @@ describe('the screen lock', () => {
     }
     const answers = await Promise.all(waiting.map((w) => w.result));
     // Publishing has no draft (404) and the version is already in use (409): refused only after the wait.
-    expect(answers.map((r) => r.status)).toEqual([201, 200, 404, 409, 200]);
+    expect(answers.map((r) => r.status)).toEqual([201, 200, 404, 409, 409]);
+    // The shows made above still use the screen.
+    expect(answers[4].body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
   });
 
   test('two screens asked for in opposite order never deadlock', async () => {
@@ -287,6 +289,104 @@ describe('the screen lock', () => {
       h.open();
       await h.done;
     }
+  });
+});
+
+describe('adding and changing shows through the API', () => {
+  const S = '/api/admin/shows';
+  let film;
+  let otherScreen;
+  const add = (extra) => as(A.auth, request(app).post(S)).send({ ...film, ...extra });
+  const edit = (show, extra) =>
+    as(A.auth, request(app).put(`${S}/${show.id}`)).send({ ...film, rowVersion: show.rowVersion, ...extra });
+  const read = async (path) => ok(await as(A.auth, request(app).get(`/api/admin${path}`)), 200);
+  beforeAll(async () => {
+    const own = [];
+    for (const n of [7, 8])
+      own.push(
+        ok(
+          await as(A.auth, request(app).post('/api/admin/screens')).send({
+            cinemaId,
+            code: `S${n}`,
+            name: `Screen ${n}`,
+            screenType: 'STANDARD',
+          }),
+        ).id,
+      );
+    film = await showableFilm(app, A.auth, own, 'API1');
+    [, otherScreen] = own;
+  });
+
+  test('prices, history and channels are saved with the show and read back', async () => {
+    const show = ok(await add({ prices: [{ seatCategoryId: categoryId, pricePaise: 20000 }] }));
+    expect(show).toMatchObject({ status: 'DRAFT', time: '10:00', cinemaId, durationMinutes: 120 });
+    expect(show.salesChannels.length).toBeGreaterThan(0);
+    expect(show.salesChannels.every((c) => c.isOpen === c.isAvailable)).toBe(true);
+    const moved = ok(
+      await edit(show, {
+        screenId: otherScreen,
+        prices: [{ seatCategoryId: categoryId, pricePaise: 25000, price3dPaise: 30000 }],
+        salesChannels: [],
+      }),
+      200,
+    );
+    expect(moved).toMatchObject({
+      screenId: otherScreen,
+      prices: [{ seatCategoryId: categoryId, pricePaise: 25000, price3dPaise: 30000 }],
+    });
+    expect(moved.salesChannels.some((c) => c.isOpen)).toBe(false);
+    expect(await read(`/shows/${show.id}`)).toEqual(moved);
+    const history = await read(`/shows/${show.id}/price-history`);
+    expect(history.items.map((h) => [h.oldPricePaise, h.newPricePaise])).toEqual([
+      [20000, 25000],
+      [null, 20000],
+    ]);
+  });
+
+  test('of several shows sent at once for one slot exactly one is saved (D91)', async () => {
+    const answers = await Promise.all(['14:00', '14:30', '15:00', '15:30'].map((time) => add({ time })));
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    expect(answers.filter((r) => r.status === 409).map((r) => r.body.error.code)).toEqual(
+      Array(3).fill('SHOW_OVERLAP'),
+    );
+  });
+
+  test('two edits of one show: one wins, the other is stale', async () => {
+    const show = ok(await add({ time: '19:00' }));
+    const both = await Promise.all([edit(show, { time: '19:05' }), edit(show, { time: '19:10' })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409).body.error.code).toBe('STALE_WRITE');
+  });
+
+  test('a future show keeps its film, screen and cinema active and its time zone fixed (D89)', async () => {
+    const inUse = { reason: 'IN_USE', usedBy: 'show' };
+    for (const path of [`/movies/${film.movieId}`, `/screens/${film.screenId}`]) {
+      const { rowVersion } = await read(path);
+      const res = await as(A.auth, request(app).post(`/api/admin${path}/deactivate`)).send({ rowVersion });
+      expect(ok(res, 409).error.details).toEqual(inUse);
+      expect((await read(path)).isActive).toBe(true);
+    }
+    const [zone] = await sql(
+      "SELECT TOP 1 TimeZoneId AS id FROM Master.TimeZone WHERE IsActive = 1 AND TimeZoneCode <> 'Asia/Kolkata' ORDER BY TimeZoneId",
+    );
+    const cinema = await read(`/cinemas/${cinemaId}`);
+    const put = (extra) =>
+      as(A.auth, request(app).put(`/api/admin/cinemas/${cinemaId}`)).send({ ...cinema, ...extra });
+    expect(ok(await put({ timeZoneId: zone.id }), 409).error.details).toEqual(inUse);
+    ok(await put({ name: 'Renamed Cinema' }), 200);
+  });
+
+  test('a film deactivated while a show of it is being saved: never both (D40)', async () => {
+    const one = await showableFilm(app, A.auth, [film.screenId], 'API2');
+    const { rowVersion } = await read(`/movies/${one.movieId}`);
+    const [saved, off] = await Promise.all([
+      as(A.auth, request(app).post(S)).send({ ...one, time: '07:00' }),
+      as(A.auth, request(app).post(`/api/admin/movies/${one.movieId}/deactivate`)).send({ rowVersion }),
+    ]);
+    expect([
+      [201, 409],
+      [400, 200],
+    ]).toContainEqual([saved.status, off.status]);
   });
 });
 

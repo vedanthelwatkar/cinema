@@ -13,6 +13,7 @@ const { CINEMA } = require('./masters/cinemaMasters');
 const { operatingHours } = require('./validators/cinemas.validators');
 const { filmTerritoryStates, companyTabs } = require('./validators/masters.validators');
 const { usersOpenApi } = require('./routes/users.routes');
+const { showsOpenApi } = require('./routes/shows.routes');
 const { screensOpenApi } = require('./routes/screens.routes');
 const { cinemasOpenApi } = require('./routes/cinemas.routes');
 const { addressOpenApi } = require('./routes/address.routes');
@@ -385,6 +386,9 @@ module.exports = function generatedOpenApi() {
   const moviesSpec = moviesOpenApi();
   Object.assign(paths, moviesSpec.paths);
   Object.assign(schemas, moviesSpec.schemas);
+  const showsSpec = showsOpenApi();
+  Object.assign(paths, showsSpec.paths);
+  Object.assign(schemas, showsSpec.schemas);
   const addressSpec = addressOpenApi();
   Object.assign(paths, addressSpec.paths);
   Object.assign(schemas, addressSpec.schemas);

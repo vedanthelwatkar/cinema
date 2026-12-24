@@ -11,6 +11,7 @@ const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
 const india = require('@cbp/common/india');
 const { defineMaster, timeText } = require('./defineMaster');
 const { assertCityInState } = require('./companyMasters');
+const { assertNoFutureShows } = require('../services/futureShows');
 const f = require('./fields');
 
 const ref = (column, model, scope, extra = {}) => ({
@@ -139,6 +140,22 @@ async function cinemaRules(ctx, input, { op, existing }) {
     throw fieldError('body.fssaiNumber', 'is required when an FSSAI expiry date is set', 'any.required');
 }
 
+/**
+ * D89, D105: a show's UTC times come from the cinema's time zone and day start, so neither changes while the
+ * cinema has future shows; nor is it deactivated. Runs after the CAS; saving a show reads the cinema with
+ * LOCK.HOLD, so whichever comes second waits and sees the other.
+ */
+async function showLocks(ctx, input, { op, existing }) {
+  const what =
+    op === 'deactivate'
+      ? 'This cinema'
+      : op === 'update' &&
+        (input.timeZoneId !== existing.TimeZoneId ||
+          input.businessDayStartHour !== existing.BusinessDayStartHour) &&
+        "The time zone and business hours can't change: this cinema";
+  if (what) await assertNoFutureShows(ctx, { CinemaId: existing.Id }, what);
+}
+
 const CINEMA = defineMaster({
   key: 'cinemas',
   model: 'Cinema',
@@ -215,9 +232,7 @@ const CINEMA = defineMaster({
   beforeWrite: cinemaRules,
   // Screens read their cinema with LOCK.HOLD, so this check (after the CAS) sees every one (R7).
   usedBy: [{ model: 'Screen', column: 'CinemaId', label: 'screen' }],
-  // TODO(Week 4, roadmap "Show-dependent rules"): also refuse while the cinema has future published
-  // shows (docs/backoffice.md → Cinema). Show doesn't exist yet; the test.todo in
-  // tests/cinema.routes.test.js tracks it.
+  lockedChecks: showLocks,
 });
 
 module.exports = { CINEMA, cinemaRules, tenantBusinessDayStart, TENANT_WIDE_FIELDS };

@@ -13,6 +13,7 @@ const { defineMaster } = require('./defineMaster');
 const { assertOwnImage } = require('./companyMasters');
 const f = require('./fields');
 const { assertTenantWide } = require('../services/tenantWide');
+const { assertNoFutureShows } = require('../services/futureShows');
 const { maskEmail, maskTail } = require('../services/mask');
 const { holds } = require('@cbp/common/auth/middleware');
 
@@ -214,8 +215,10 @@ const MOVIE = defineMaster({
   unique: { UQ_Movie_TenantId_Code: 'code' },
   beforeWrite: movieRules,
   beforeActivate: movieRefsActive,
-  // TODO(Week 4, needs Show): refuse deactivation while future non-cancelled shows use the movie
-  // (409 IN_USE), like the cinema rule; see test.todo in movies.routes.test.js.
+  // After the CAS; saving a show reads its film with LOCK.HOLD.
+  lockedChecks: async (ctx, input, { op, existing }) => {
+    if (op === 'deactivate') await assertNoFutureShows(ctx, { MovieId: existing.Id }, 'This film');
+  },
 });
 
 /**

@@ -7086,6 +7086,82 @@
         ],
         "type": "object"
       },
+      "PriceChange": {
+        "properties": {
+          "changedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changedByUserId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "newPrice3dPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "newPricePaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "oldPrice3dPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "oldPricePaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "seatCategoryId": {
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "MANUAL",
+              "COPY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seatCategoryId",
+          "oldPricePaise",
+          "newPricePaise",
+          "oldPrice3dPaise",
+          "newPrice3dPaise",
+          "source",
+          "changedByUserId",
+          "changedAtUtc"
+        ],
+        "type": "object"
+      },
+      "PriceChangePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PriceChange"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pageSize",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
       "ProjectionType": {
         "properties": {
           "code": {
@@ -8554,6 +8630,389 @@
         "required": [
           "email",
           "newPassword"
+        ],
+        "type": "object"
+      },
+      "Show": {
+        "properties": {
+          "bookingClosesMinutesBefore": {
+            "type": "integer"
+          },
+          "bookingOpensAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "cancelledAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "censorRatingId": {
+            "type": "integer"
+          },
+          "cinemaId": {
+            "type": "integer"
+          },
+          "cleaningMinutes": {
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "endsAtUtc": {
+            "description": "start + trailers + film + interval; cleaning comes after it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "intervalMinutes": {
+            "type": "integer"
+          },
+          "isPaidPreview": {
+            "type": "boolean"
+          },
+          "isSpecialShow": {
+            "type": "boolean"
+          },
+          "languageId": {
+            "type": "integer"
+          },
+          "movieFormatId": {
+            "type": "integer"
+          },
+          "movieId": {
+            "type": "integer"
+          },
+          "movieTitle": {
+            "type": "string"
+          },
+          "openedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "remarks": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "screenId": {
+            "type": "integer"
+          },
+          "screenLayoutId": {
+            "description": "the layout version it sells; null until opened",
+            "nullable": true,
+            "type": "integer"
+          },
+          "screenName": {
+            "type": "string"
+          },
+          "soundFormatId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "startsAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "description": "HH:mm on the cinema clock",
+            "type": "string"
+          },
+          "trailerMinutes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "screenId",
+          "screenName",
+          "movieId",
+          "movieTitle",
+          "languageId",
+          "movieFormatId",
+          "soundFormatId",
+          "censorRatingId",
+          "screenLayoutId",
+          "businessDate",
+          "time",
+          "startsAtUtc",
+          "endsAtUtc",
+          "durationMinutes",
+          "intervalMinutes",
+          "endCreditMinutes",
+          "trailerMinutes",
+          "cleaningMinutes",
+          "bookingOpensAtUtc",
+          "bookingClosesMinutesBefore",
+          "status",
+          "isSpecialShow",
+          "isPaidPreview",
+          "openedAtUtc",
+          "cancelledAtUtc",
+          "remarks",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "ShowDetail": {
+        "properties": {
+          "bookingClosesMinutesBefore": {
+            "type": "integer"
+          },
+          "bookingOpensAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "cancelledAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "censorRatingId": {
+            "type": "integer"
+          },
+          "cinemaId": {
+            "type": "integer"
+          },
+          "cleaningMinutes": {
+            "type": "integer"
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "endCreditMinutes": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "endsAtUtc": {
+            "description": "start + trailers + film + interval; cleaning comes after it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "intervalMinutes": {
+            "type": "integer"
+          },
+          "isPaidPreview": {
+            "type": "boolean"
+          },
+          "isSpecialShow": {
+            "type": "boolean"
+          },
+          "languageId": {
+            "type": "integer"
+          },
+          "movieFormatId": {
+            "type": "integer"
+          },
+          "movieId": {
+            "type": "integer"
+          },
+          "movieTitle": {
+            "type": "string"
+          },
+          "openedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/ShowPrice"
+            },
+            "type": "array"
+          },
+          "remarks": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "salesChannels": {
+            "items": {
+              "$ref": "#/components/schemas/ShowSalesChannel"
+            },
+            "type": "array"
+          },
+          "screenId": {
+            "type": "integer"
+          },
+          "screenLayoutId": {
+            "description": "the layout version it sells; null until opened",
+            "nullable": true,
+            "type": "integer"
+          },
+          "screenName": {
+            "type": "string"
+          },
+          "soundFormatId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "startsAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "description": "HH:mm on the cinema clock",
+            "type": "string"
+          },
+          "trailerMinutes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "screenId",
+          "screenName",
+          "movieId",
+          "movieTitle",
+          "languageId",
+          "movieFormatId",
+          "soundFormatId",
+          "censorRatingId",
+          "screenLayoutId",
+          "businessDate",
+          "time",
+          "startsAtUtc",
+          "endsAtUtc",
+          "durationMinutes",
+          "intervalMinutes",
+          "endCreditMinutes",
+          "trailerMinutes",
+          "cleaningMinutes",
+          "bookingOpensAtUtc",
+          "bookingClosesMinutesBefore",
+          "status",
+          "isSpecialShow",
+          "isPaidPreview",
+          "openedAtUtc",
+          "cancelledAtUtc",
+          "remarks",
+          "rowVersion",
+          "prices",
+          "salesChannels"
+        ],
+        "type": "object"
+      },
+      "ShowPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Show"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ShowPrice": {
+        "properties": {
+          "price3dPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pricePaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "seatCategoryId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seatCategoryId",
+          "pricePaise",
+          "price3dPaise"
+        ],
+        "type": "object"
+      },
+      "ShowSalesChannel": {
+        "properties": {
+          "channelType": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "isAvailable": {
+            "description": "active, sells tickets, and the film is allowed on it",
+            "type": "boolean"
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "salesChannelId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "salesChannelId",
+          "name",
+          "code",
+          "channelType",
+          "isAvailable",
+          "isOpen"
         ],
         "type": "object"
       },
@@ -31640,6 +32099,667 @@
         "summary": "Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read)",
         "tags": [
           "Screens"
+        ]
+      }
+    },
+    "/api/admin/shows": {
+      "get": {
+        "operationId": "listShows",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "startsAt",
+              "enum": [
+                "startsAt",
+                "-startsAt",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cinemaId",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fromDate",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "toDate",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "screenId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "movieId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "OPEN",
+                "CLOSED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read)",
+        "tags": [
+          "Shows"
+        ]
+      },
+      "post": {
+        "operationId": "createShow",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "bookingClosesMinutesBefore": {
+                    "default": 10,
+                    "maximum": 1440,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bookingOpensAtUtc": {
+                    "default": null,
+                    "maxLength": 40,
+                    "nullable": true,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "businessDate": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
+                  "censorRatingId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "endCreditMinutes": {
+                    "maximum": 60,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "intervalMinutes": {
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "isPaidPreview": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "isSpecialShow": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "languageId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "movieFormatId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "movieId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "prices": {
+                    "items": {
+                      "properties": {
+                        "price3dPaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "pricePaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "seatCategoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "seatCategoryId"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "remarks": {
+                    "default": null,
+                    "maxLength": 300,
+                    "nullable": true,
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+                    "type": "string"
+                  },
+                  "salesChannels": {
+                    "items": {
+                      "properties": {
+                        "isOpen": {
+                          "type": "boolean"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "salesChannelId",
+                        "isOpen"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "screenId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "soundFormatId": {
+                    "default": null,
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "time": {
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "type": "string"
+                  },
+                  "trailerMinutes": {
+                    "default": 0,
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "screenId",
+                  "movieId",
+                  "languageId",
+                  "movieFormatId",
+                  "businessDate",
+                  "time"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "SHOW_OVERLAP (details.shows: the shows in the way)"
+          }
+        },
+        "summary": "Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}": {
+      "get": {
+        "operationId": "getShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One show with its prices and sales channels (Schedules:read)",
+        "tags": [
+          "Shows"
+        ]
+      },
+      "put": {
+        "operationId": "updateShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "bookingClosesMinutesBefore": {
+                    "default": 10,
+                    "maximum": 1440,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bookingOpensAtUtc": {
+                    "default": null,
+                    "maxLength": 40,
+                    "nullable": true,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "businessDate": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
+                  "censorRatingId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "endCreditMinutes": {
+                    "maximum": 60,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "intervalMinutes": {
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "isPaidPreview": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "isSpecialShow": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "languageId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "movieFormatId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "movieId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "prices": {
+                    "items": {
+                      "properties": {
+                        "price3dPaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "pricePaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "seatCategoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "seatCategoryId"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "remarks": {
+                    "default": null,
+                    "maxLength": 300,
+                    "nullable": true,
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D|[\\t\\n\\r])*$",
+                    "type": "string"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "salesChannels": {
+                    "items": {
+                      "properties": {
+                        "isOpen": {
+                          "type": "boolean"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "salesChannelId",
+                        "isOpen"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "screenId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "soundFormatId": {
+                    "default": null,
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "time": {
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "type": "string"
+                  },
+                  "trailerMinutes": {
+                    "default": 0,
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "screenId",
+                  "movieId",
+                  "languageId",
+                  "movieFormatId",
+                  "businessDate",
+                  "time",
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, CONFLICT (NOT_DRAFT) or SHOW_OVERLAP (details.shows: the shows in the way)"
+          }
+        },
+        "summary": "Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}/price-history": {
+      "get": {
+        "operationId": "listShowPriceHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read)",
+        "tags": [
+          "Shows"
         ]
       }
     },

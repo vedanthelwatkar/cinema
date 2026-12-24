@@ -7,7 +7,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const { closeDb, getSequelize, withSystemContext } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
-const { setup, sql } = require('./intSetup');
+const { setup, sql, showableFilm } = require('./intSetup');
 const spec = require('../../../openapi/backoffice.json');
 
 const API = '/api/admin';
@@ -162,7 +162,25 @@ beforeAll(async () => {
       c: cinemas[0].id,
     });
   });
-  Object.assign(ids, { screenId, seatId: s1.id });
+  // Two shows of different films on different screens; the first with two price changes.
+  const price = (pricePaise) => [{ seatCategoryId: categoryId, pricePaise }];
+  const first = await showableFilm(app, A.auth, [screenId], 'LF1');
+  const second = await showableFilm(app, A.auth, [screens[1].id], 'LF2');
+  const show = await post('/shows', { ...first, prices: price(20000) });
+  await post('/shows', second);
+  const repriced = await as(A.auth, request(app).put(`${API}/shows/${show.id}`)).send({
+    ...first,
+    rowVersion: show.rowVersion,
+    prices: price(25000),
+  });
+  expect(repriced.status).toBe(200);
+  const day = first.businessDate;
+  Object.assign(ids, {
+    screenId,
+    seatId: s1.id,
+    showId: show.id,
+    schedule: `cinemaId=${cinemas[0].id}&fromDate=${day}&toDate=${day}`,
+  });
 });
 afterAll(() => closeDb());
 
@@ -199,6 +217,8 @@ const TENANT_LISTS = [
   ['/screens/{id}/layouts', () => `/screens/${ids.screenId}/layouts`],
   ['/screens/{id}/seat-blocks', () => `/screens/${ids.screenId}/seat-blocks`],
   ['/screens/{id}/seats/{seatId}/history', () => `/screens/${ids.screenId}/seats/${ids.seatId}/history`],
+  ['/shows', () => `/shows?${ids.schedule}`],
+  ['/shows/{id}/price-history', () => `/shows/${ids.showId}/price-history`],
   ['/tax/show-tax-rules', () => '/tax/show-tax-rules'],
   ['/users', () => '/users'],
   ['/roles', () => '/roles'],

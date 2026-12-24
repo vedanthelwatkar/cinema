@@ -19,6 +19,7 @@ const {
 const { MODULES, SCREEN_TYPES, CHANNEL_TYPES } = require('@cbp/common/constants');
 const { CATEGORY_IN_USE_SQL } = require('../services/layoutVersions');
 const { lockScreen } = require('../services/screenLock');
+const { assertNoFutureShows } = require('../services/futureShows');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
@@ -77,6 +78,9 @@ const SCREEN = defineMaster({
   unique: { UQ_Screen_TenantId_CinemaId_Code: 'code', UQ_Screen_TenantId_CinemaId_Name: 'name' },
   scopeWhere: (ctx) => cinemaScope(ctx, 'CinemaId'),
   beforeWrite: screenRules,
+  lockedChecks: async (ctx, input, { op, existing }) => {
+    if (op === 'deactivate') await assertNoFutureShows(ctx, { ScreenId: existing.Id }, 'This screen');
+  },
 });
 
 /** An online seat rule of any screen uses this category / channel (locking read, D40). */

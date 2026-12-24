@@ -339,7 +339,7 @@ Permission module `Movies` for movies, distributors and people (D45).
 - **A film belongs to every cinema of the company (D96):** only a tenant-wide user creates, edits,
   activates or deactivates it or saves its tabs (403 for cinema-restricted staff, after the 404 check).
   The exception is `cinema-intervals`, where they save their own cinemas' rows. To be confirmed (Q41).
-- TODO Week 4: deactivating a movie with future shows → 409 `IN_USE`.
+- Deactivating a film with future shows → 409 `IN_USE` (Scheduling → what "future show" means).
 
 **Tabs** — `GET`/`PUT /api/admin/movies/:id/<tab>`, each a whole list saved in one transaction
 against the movie's `rowVersion` (stale → 409 `STALE_WRITE`; the response carries the new one).
@@ -408,8 +408,26 @@ open-ended broken or house seats must put them back on sale to get a new layout.
 - All of it runs under the screen lock (Scheduling → One lock per screen).
 
 ## Scheduling
-Design for Week 4 (D90–D94). Built so far: the tables, the business date and time, and the screen lock in the
-seat block, layout and screen services. Tables: database.md → Scheduling & pricing.
+Design for Week 4 (D90–D94). Built so far: the tables, the business date and time, the screen lock in the
+seat block, layout and screen services, and adding and changing drafts with their prices and channels.
+Tables: database.md → Scheduling & pricing.
+
+**Routes built** (`/api/admin/shows`, module Schedules; `shows.service.js`, rules in `showRules.js`):
+
+| Route | What |
+| --- | --- |
+| `GET /?cinemaId&fromDate&toDate` | one cinema's schedule by business date, at most 31 days after `fromDate`; filters `screenId`, `movieId`, `status` |
+| `GET /:id` | the show with `prices` and `salesChannels` (every channel that sells tickets, with `isAvailable` and `isOpen`). Ticket prices are public, so reading them needs no `Pricing:read` |
+| `POST /`, `PUT /:id` | one save for the show, its prices and its channels. `prices` is the whole list; left out = unchanged. A `PUT` needs `rowVersion` and a draft (409 `NOT_DRAFT`) |
+| `GET /:id/price-history` | every price change, newest first (`Pricing:read`) |
+
+- A clash is 409 `SHOW_OVERLAP` with the shows in the way in `details.shows`. A show can be planned at most two years ahead.
+- Left out on a new show: rating, interval and credits come from the film, and every channel the film may be sold on
+  is opened (D109). On a change they stay as they are, unless the film changes. A channel that was open may stay open after the
+  film loses it, until the film of the show changes; it can't be opened again.
+- Changing a draft whose start has passed is allowed while the start itself stays the same.
+- A cinema, screen or film with a future show can't be deactivated, and such a cinema keeps its time zone and
+  day start (409 `IN_USE`, `usedBy: 'show'`; `services/futureShows.js`).
 
 **Cinema scope on every route.** Show, screen and cinema ids, in the path or the body, go through
 `withTenant` + `cinemaScope(ctx, 'CinemaId')` before anything else happens. Outside the caller's

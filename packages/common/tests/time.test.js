@@ -1,5 +1,12 @@
 'use strict';
-const { businessDate, businessTimeToUtc, cinemaClock, localParts, addSeconds } = require('../src/time');
+const {
+  businessDate,
+  businessTimeToUtc,
+  cinemaClock,
+  localParts,
+  addSeconds,
+  addDays,
+} = require('../src/time');
 
 describe('businessDate', () => {
   const IST = 'Asia/Kolkata';
@@ -31,6 +38,11 @@ describe('businessDate', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('addDays crosses months, years and leap days', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
   });
 
   test('localParts and addSeconds', () => {

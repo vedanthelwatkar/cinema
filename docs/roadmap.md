@@ -53,10 +53,10 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Masters: Area, Region, Territory, FilmTerritory, CinemaType, CinemaTier, SalesChannel, PaymentMode, SeatCategory; global master reads + platform edits
 - [x] Company (+ GST, contacts, documents with authenticated download), Brand
 - [x] Cinema (+ operating hours); UserCinema + `cinemaScope` (D38)
-- [ ] Cinema deactivation refused while future shows exist (needs Show, Week 4; TODO + `test.todo`). The active-screens part is done (R7).
+- [x] Cinema deactivation refused while future shows exist, like the active-screens part (R7)
 - [x] Screen, ScreenLayout versions, Seat; layout designer UI (canvas, 1,000 seats measured); publish (D42)
 - [x] Seat blocks, online seat rules, seat status history. **Week 4 follow-up (needs ShowSeat):** refuse a block while bookings exist in its range (409 listing them) and update the block state of affected open shows' ShowSeat rows on block/release (D90) (TODOs in seatBlocks.service.js, `test.todo` in screens.routes.test.js)
-- [x] Distributor, Person, Movie + all tabs; media uploads (D45). **Week 4 follow-up (needs Show):** refuse movie deactivation while future shows use it (TODO + `test.todo`); distributor agreement PDF waits for Q27; share-terms permission waits for Q28
+- [x] Distributor, Person, Movie + all tabs; media uploads (D45). Deactivation refused while future shows use the film; distributor agreement PDF waits for Q27; share-terms permission waits for Q28
 - [x] Users & roles APIs and screens, cinema assignment (D41)
 - [x] `packages/tax` calculator + unit tests; tax policy CRUD/versioning/publish; simulator; show tax rules; admin tax screens (D46). Golden tests wait for Q4 (`test.todo`); publishing the India policy waits for Q3. **Week 4/close-show follow-up:** ShowTaxCharge at show closure; per-ticket breakup snapshot on BookingSeat
 
@@ -91,14 +91,14 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
 - [ ] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
 - [ ] Back-office worker process (`services/backoffice/src/worker.js`, none exists yet) with the show closing job and the house-seat job
-- [ ] Time zone and business-day start locked while a cinema has future shows (D89, race rule D105)
-- [ ] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check on real times under the screen lock, which seat blocks and layout publish/take-back take too (D91)
-- [ ] Price per seat category + 3D column on the show; tax via `TaxProvider`; PriceHistory on every change (D77)
-- [ ] Sales channels per show; special show / paid preview flags
+- [x] Time zone and business-day start locked while a cinema has future shows (D89, race rule D105)
+- [x] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check on real times under the screen lock, which seat blocks and layout publish/take-back take too (D91)
+- [x] Price per seat category + 3D column on the show; PriceHistory on every change (D77); the tax check is its own item above
+- [x] Sales channels per show; special show / paid preview flags
 - [ ] Copying to a screen with different categories leaves prices blank; the show cannot open until priced (Q38)
 - [ ] Open show → ShowSeat bulk insert (D90, D94), applying seat rules, house seats and broken seats
 - [ ] Copy/paste a show, copy previous/next day, bulk copy (result list); day and week view by screen
-- [ ] Show-dependent rules left as TODO + `test.todo` (A74): cinema, screen and movie deactivation refused while future shows exist; layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
+- [ ] Show-dependent rules left as TODO + `test.todo` (A74; the deactivation refusals are done): layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
 - [ ] House-seat auto-release job (minutes before show, by rule), in the back-office worker
 
 ## Booking engine (after Q33)

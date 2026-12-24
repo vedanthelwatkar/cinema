@@ -14,6 +14,7 @@ jest.mock('@cbp/db', () =>
     Seat: {},
     SeatBlock: {},
     SeatStatusHistory: {},
+    Show: {},
     OnlineSeatRule: {},
     Cinema: {},
     SeatCategory: {},
