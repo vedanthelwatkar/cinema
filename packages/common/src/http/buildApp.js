@@ -95,6 +95,9 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) 
     }),
   );
   if (docs && env.API_DOCS_ENABLED) mountApiDocs(app, docs);
+  // Public images: the client's proxy serves this folder in production; a developer has no proxy.
+  if (env.NODE_ENV === 'development' && env.UPLOAD_ROOT)
+    app.use(env.UPLOAD_PUBLIC_BASE, express.static(env.UPLOAD_ROOT, { index: false }));
   // A body parsed by a path-specific parser is not parsed again by the default one.
   for (const [path, limit] of Object.entries(jsonLimits)) app.use(path, express.json({ limit }));
   app.use(express.json({ limit: '100kb' }));

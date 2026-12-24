@@ -23,7 +23,6 @@ function configureHashPool({ threads, maxQueue } = {}) {
 
 function spawn() {
   const w = new Worker(WORKER);
-  w.unref(); // an idle pool never keeps the process alive
   w.on('message', ({ id, result, error }) => {
     const job = inFlight.get(w);
     inFlight.delete(w);
@@ -32,6 +31,7 @@ function spawn() {
       else job.resolve(result);
     }
     idle.push(w);
+    w.unref(); // only a running job keeps the process alive: a finished script must exit
     pump();
   });
   const fail = (err) => {
@@ -58,6 +58,7 @@ function pump() {
     if (!w) return;
     const job = queue.shift();
     inFlight.set(w, job);
+    w.ref();
     w.postMessage({ id: job.id, op: job.op, password: job.password, hashOrCost: job.hashOrCost });
   }
 }

@@ -13,13 +13,15 @@ reporting, partner) on one Microsoft SQL Server database.
 - SQL Server 2019+ (Developer edition is fine locally)
 
 ## Getting started
+Step by step, with a checklist of what is built: [docs/local-setup.md](docs/local-setup.md).
+
 ```bash
 npm install
-# copy .env.example to .env in packages/db and in each service, then fill it in (loaded by the dev scripts)
-npm run keys:generate      # dev RS256 key pairs (staff, customer) into ./.keys (gitignored)
+npm run dev:setup          # every .env (passwords from .env.integration), token keys, upload folders
 npm run db:migrate
 npm run db:seed
-npm run db:test-tax-rates  # made-up tax rates, development only
+npm run db:test-tax-rates  # made-up tax rates, development only, when the client's are not loaded
+npm run dev:company        # a demo company and its sign-ins, development only
 npm run dev                # all five API services; Ctrl-C stops them all
 npm run dev:web            # customer app  :5173 (separate terminal)
 npm run dev:admin          # admin app     :5174 (separate terminal)

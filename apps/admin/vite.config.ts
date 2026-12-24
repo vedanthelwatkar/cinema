@@ -8,7 +8,11 @@ export default defineConfig({
   server: {
     port: 5174,
     strictPort: true,
-    proxy: { '/api/admin': { target: 'http://localhost:4002', changeOrigin: false } },
+    proxy: {
+      '/api/admin': { target: 'http://127.0.0.1:4002', changeOrigin: false },
+      // Uploaded images: backoffice serves them in development, the proxy in production.
+      '/uploads': { target: 'http://127.0.0.1:4002', changeOrigin: false },
+    },
   },
   test: {
     environment: 'jsdom',

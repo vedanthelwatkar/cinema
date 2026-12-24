@@ -10,6 +10,7 @@ coverage/
 *.pem
 *.key
 uploads/
+.dev/
 logs/
 *.log
 .DS_Store

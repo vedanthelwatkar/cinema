@@ -61,13 +61,16 @@ database (seats of shows alone can pass that in weeks) and uses about 1.4 GB of 
 2. **Logins:** server properties → Security → "SQL Server and Windows Authentication mode". The platform's
    logins are SQL logins.
 3. **Startup parameter** `-T11042` (above). Restart the SQL Server service after steps 1–3.
-4. **Database**, in SSMS: `CREATE DATABASE [cbp] COLLATE Latin1_General_100_CI_AS;` For the integration
-   tests also create `cbp_test` the same way.
+4. **Database**, in SSMS: `CREATE DATABASE [cbp] COLLATE Latin1_General_100_CI_AS;` It is the only
+   database development needs (D106).
 5. **Logins script:** open `packages/db/scripts/create-logins.sql`, turn on Query → SQLCMD Mode, fill in the
-   passwords (don't save them in the file), run it, then again with `DbName` set to `cbp_test`. It stops before
+   passwords (don't save them in the file), run it. It stops before
    changing anything while a login it must create still has the sample password.
-6. Fill in `packages/db/.env` and each service's `.env` (`DB_HOST=localhost`), close the SSMS query windows,
-   then `npm run db:migrate`, `npm run db:seed` and `npm run db:test-tax-rates` (made-up tax rates, development only). The integration tests read `.env.integration`.
+6. `npm run dev:setup` writes the `.env` files ([local-setup.md](local-setup.md)). Close the SSMS query windows,
+   then `npm run db:migrate`, `npm run db:seed` and `npm run db:test-tax-rates` (made-up tax rates, development only).
+
+**Integration tests** erase and rewrite the database they run on, so they never use `cbp`: they run on GitHub for
+every pull request, or locally on a throwaway database that is dropped afterwards (`.env.integration`).
 
 A development instance has a self-signed certificate: set `DB_TRUST_SERVER_CERTIFICATE=true` there, never in
 production.

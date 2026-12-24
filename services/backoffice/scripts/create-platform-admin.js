@@ -4,7 +4,6 @@
 // password come from PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_NAME / PLATFORM_ADMIN_PASSWORD or an
 // interactive prompt (password not echoed) — never from command-line arguments, which leak into
 // shell history and process listings.
-const readline = require('node:readline');
 const Joi = require('joi');
 const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
 const { configureLogger } = require('@cbp/common/logger');
@@ -12,26 +11,11 @@ const { passwordProblems, hashPassword } = require('@cbp/common/auth/passwords')
 const { initDb, closeDb, withSystemContext, getModels, UniqueConstraintError } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const path = require('node:path');
+const { ask } = require('./ask');
 
 if (process.argv.length > 2) {
   console.error('This script takes no arguments. Use PLATFORM_ADMIN_* environment variables or the prompt.');
   process.exit(2);
-}
-
-function ask(question, { hidden = false } = {}) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (hidden) {
-      rl._writeToOutput = (s) => {
-        if (s.includes(question)) rl.output.write(s);
-      };
-    }
-    rl.question(question, (answer) => {
-      rl.close();
-      if (hidden) process.stdout.write('\n');
-      resolve(answer);
-    });
-  });
 }
 
 async function main() {
