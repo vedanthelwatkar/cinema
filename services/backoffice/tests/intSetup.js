@@ -58,4 +58,52 @@ async function setup(tenantCount = 2, extraEnv = {}) {
   return { app, env, platform, tenants, login, sql };
 }
 
-module.exports = { setup, sql, logger, PASSWORD };
+/**
+ * A film that can be shown on the screens (one language, one format they all support), and the body of a
+ * draft show of it ten days from now. A paid preview, so the release date doesn't matter.
+ * @param {number[]} screenIds the first is the show's screen
+ */
+async function showableFilm(app, auth, screenIds, code) {
+  const call = async (method, path, body) => {
+    const res = await request(app)[method](`/api/admin${path}`).set('Authorization', auth).send(body);
+    if (res.status > 299) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(res.body)}`);
+    return res.body;
+  };
+  const [ref] = await sql(
+    `SELECT (SELECT MIN(Id) FROM dbo.Language WHERE IsActive = 1) AS languageId,
+            (SELECT MIN(Id) FROM dbo.Genre WHERE IsActive = 1) AS genreId,
+            (SELECT MIN(Id) FROM dbo.MovieFormat WHERE IsActive = 1) AS movieFormatId,
+            (SELECT MIN(Id) FROM dbo.CensorRating WHERE IsActive = 1) AS censorRatingId`,
+  );
+  const film = await call('post', '/movies', {
+    code,
+    title: `Film ${code}`,
+    durationMinutes: 120,
+    intervalMinutes: 15,
+    censorRatingId: ref.censorRatingId,
+    releaseDate: '2027-01-01',
+    filmType: 'OTHERS',
+  });
+  await call('put', `/movies/${film.id}/classification`, {
+    rowVersion: film.rowVersion,
+    languageIds: [ref.languageId],
+    genreIds: [ref.genreId],
+    movieFormatIds: [ref.movieFormatId],
+    soundFormatIds: [],
+  });
+  for (const id of screenIds) {
+    const { rowVersion } = await call('get', `/screens/${id}`);
+    await call('put', `/screens/${id}/formats`, { rowVersion, movieFormatIds: [ref.movieFormatId] });
+  }
+  return {
+    screenId: screenIds[0],
+    movieId: film.id,
+    languageId: ref.languageId,
+    movieFormatId: ref.movieFormatId,
+    businessDate: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10),
+    time: '10:00',
+    isPaidPreview: true,
+  };
+}
+
+module.exports = { setup, sql, showableFilm, logger, PASSWORD };

@@ -42,6 +42,8 @@ const hexColor = () =>
     .trim()
     .uppercase()
     .pattern(/^#[0-9A-F]{6}$/, '#RRGGBB');
+/** Money in integer paise; by default at most ₹1,00,000. */
+const paise = (max = 10000000) => Joi.number().integer().min(0).max(max);
 const sortOrder = () => Joi.number().integer().min(0).max(32767);
 const pincode = () =>
   Joi.string()
@@ -229,6 +231,7 @@ module.exports = {
   url,
   isoDate,
   utc,
+  paise,
   rowVersion,
   toOpenApi,
 };

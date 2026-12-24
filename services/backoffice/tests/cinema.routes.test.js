@@ -31,6 +31,7 @@ jest.mock('@cbp/db', () =>
     Seat: {},
     SeatChannelRule: {},
     HouseSeatReleaseRule: {},
+    Show: {},
   }),
 );
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
@@ -250,7 +251,32 @@ describe('cinema master', () => {
     expect(ok.status).toBe(200);
   });
 
-  test.todo('deactivate is refused while the cinema has future published shows (Week 4, needs Show)');
+  test('a future show refuses deactivation and a new time zone or day start (D89), nothing else', async () => {
+    const c = await create();
+    db.__models.TimeZone.rows.push(seed({ Id: 77, TimeZoneId: 77 }));
+    const show = {
+      Id: 1,
+      TenantId: 10,
+      CinemaId: c.id,
+      Status: 'CLOSED',
+      EndsAtUtc: new Date(Date.now() + 6e4),
+    };
+    db.__models.Show.rows.push(show);
+    const off = () =>
+      as(ADMIN_A, request(app).post(`${BASE}/${c.id}/deactivate`)).send({ rowVersion: c.rowVersion });
+    const put = (extra, rowVersion = c.rowVersion) =>
+      as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({ ...cinema(), ...extra, rowVersion });
+    for (const res of [await off(), await put({ timeZoneId: 77 })]) {
+      expect(res.status).toBe(409);
+      expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
+    }
+    const renamed = await put({ name: 'Renamed' });
+    expect(renamed.status).toBe(200);
+    // Over, or cancelled: free again.
+    show.EndsAtUtc = new Date(Date.now() - 1);
+    Object.assign(db.__models.Show.rows[0], { EndsAtUtc: show.EndsAtUtc });
+    expect((await put({ timeZoneId: 77 }, renamed.body.rowVersion)).status).toBe(200);
+  });
 });
 
 describe('cinema scope (UserCinema)', () => {

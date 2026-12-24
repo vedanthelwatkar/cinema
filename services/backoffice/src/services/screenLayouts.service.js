@@ -22,7 +22,7 @@ const {
   UniqueConstraintError,
 } = require('@cbp/db');
 const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
-const { isoOrNull, isoDay } = require('@cbp/common/time');
+const { isoOrNull, isoDay, addDays } = require('@cbp/common/time');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult } = require('@cbp/common/pagination');
 const { LAYOUT_SORT } = require('../validators/screens.validators');
@@ -77,10 +77,6 @@ const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent,
  ORDER BY s.GridY, s.GridX;`;
 
 /** 'YYYY-MM-DD' ± days, in calendar arithmetic (no time zone involved). */
-const addDays = (iso, days) => {
-  const [y, mo, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, mo - 1, d + days)).toISOString().slice(0, 10);
-};
 // Furthest a version may be scheduled ahead, as for tax versions (D48).
 const MAX_AHEAD_DAYS = 730;
 // A53: enough to name the seats in a 409; the number of blocks doesn't change the answer.

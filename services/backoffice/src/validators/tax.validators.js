@@ -40,7 +40,7 @@ const effectiveFrom = () =>
     .messages({ 'date.max': `{{#label}} must be at most ${MAX_DAYS_AHEAD} days ahead` });
 const valid = (o) => Joi.string().valid(...Object.values(o));
 // Ticket prices and fixed charges: whole paise, up to ₹1,00,000 (BIGINT in the database).
-const paise = (max = 10000000) => Joi.number().integer().min(0).max(max);
+const { paise } = f;
 const bp = () => Joi.number().integer().min(0).max(10000);
 
 // Intra-state GST splits evenly; each half is capped at 20% (the highest GST rate is 40%).

@@ -25,6 +25,7 @@ test('the shared sort maps are frozen and are what the services use', () => {
   const tax = require('../src/validators/tax.validators');
   const screens = require('../src/validators/screens.validators');
   const platform = require('../src/validators/platform.validators');
+  const shows = require('../src/validators/shows.validators');
   for (const map of [
     users.USER_SORT,
     users.ROLE_SORT,
@@ -33,6 +34,7 @@ test('the shared sort maps are frozen and are what the services use', () => {
     screens.LAYOUT_SORT,
     screens.BLOCK_SORT,
     platform.TENANT_SORT,
+    shows.SHOW_SORT,
   ])
     expect(Object.isFrozen(map)).toBe(true);
 });

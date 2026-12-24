@@ -4496,6 +4496,38 @@ export interface PincodeArea {
   villageName: string | null;
 }
 
+export type PriceChangeSource = typeof PriceChangeSource[keyof typeof PriceChangeSource];
+
+
+export const PriceChangeSource = {
+  MANUAL: 'MANUAL',
+  COPY: 'COPY',
+} as const;
+
+export interface PriceChange {
+  changedAtUtc: string;
+  /** @nullable */
+  changedByUserId: number | null;
+  id: number;
+  /** @nullable */
+  newPrice3dPaise: number | null;
+  /** @nullable */
+  newPricePaise: number | null;
+  /** @nullable */
+  oldPrice3dPaise: number | null;
+  /** @nullable */
+  oldPricePaise: number | null;
+  seatCategoryId: number;
+  source: PriceChangeSource;
+}
+
+export interface PriceChangePage {
+  items: PriceChange[];
+  /** @nullable */
+  nextCursor: string | null;
+  pageSize: number;
+}
+
 export interface ProjectionType {
   /**
      * @maxLength 20
@@ -5275,6 +5307,141 @@ export interface SetTenantAdminPasswordRequest {
      */
   email: string;
   newPassword: NewPassword;
+}
+
+export type ShowStatus = typeof ShowStatus[keyof typeof ShowStatus];
+
+
+export const ShowStatus = {
+  DRAFT: 'DRAFT',
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export interface Show {
+  bookingClosesMinutesBefore: number;
+  /** @nullable */
+  bookingOpensAtUtc: string | null;
+  businessDate: string;
+  /** @nullable */
+  cancelledAtUtc: string | null;
+  censorRatingId: number;
+  cinemaId: number;
+  cleaningMinutes: number;
+  durationMinutes: number;
+  /** @nullable */
+  endCreditMinutes: number | null;
+  /** start + trailers + film + interval; cleaning comes after it */
+  endsAtUtc: string;
+  id: number;
+  intervalMinutes: number;
+  isPaidPreview: boolean;
+  isSpecialShow: boolean;
+  languageId: number;
+  movieFormatId: number;
+  movieId: number;
+  movieTitle: string;
+  /** @nullable */
+  openedAtUtc: string | null;
+  /** @nullable */
+  remarks: string | null;
+  rowVersion: string;
+  screenId: number;
+  /**
+     * the layout version it sells; null until opened
+     * @nullable
+     */
+  screenLayoutId: number | null;
+  screenName: string;
+  /** @nullable */
+  soundFormatId: number | null;
+  startsAtUtc: string;
+  status: ShowStatus;
+  /** HH:mm on the cinema clock */
+  time: string;
+  trailerMinutes: number;
+}
+
+export type ShowDetailStatus = typeof ShowDetailStatus[keyof typeof ShowDetailStatus];
+
+
+export const ShowDetailStatus = {
+  DRAFT: 'DRAFT',
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export interface ShowPrice {
+  /** @nullable */
+  price3dPaise: number | null;
+  /** @nullable */
+  pricePaise: number | null;
+  seatCategoryId: number;
+}
+
+export interface ShowSalesChannel {
+  channelType: string;
+  code: string;
+  /** active, sells tickets, and the film is allowed on it */
+  isAvailable: boolean;
+  isOpen: boolean;
+  name: string;
+  salesChannelId: number;
+}
+
+export interface ShowDetail {
+  bookingClosesMinutesBefore: number;
+  /** @nullable */
+  bookingOpensAtUtc: string | null;
+  businessDate: string;
+  /** @nullable */
+  cancelledAtUtc: string | null;
+  censorRatingId: number;
+  cinemaId: number;
+  cleaningMinutes: number;
+  durationMinutes: number;
+  /** @nullable */
+  endCreditMinutes: number | null;
+  /** start + trailers + film + interval; cleaning comes after it */
+  endsAtUtc: string;
+  id: number;
+  intervalMinutes: number;
+  isPaidPreview: boolean;
+  isSpecialShow: boolean;
+  languageId: number;
+  movieFormatId: number;
+  movieId: number;
+  movieTitle: string;
+  /** @nullable */
+  openedAtUtc: string | null;
+  prices: ShowPrice[];
+  /** @nullable */
+  remarks: string | null;
+  rowVersion: string;
+  salesChannels: ShowSalesChannel[];
+  screenId: number;
+  /**
+     * the layout version it sells; null until opened
+     * @nullable
+     */
+  screenLayoutId: number | null;
+  screenName: string;
+  /** @nullable */
+  soundFormatId: number | null;
+  startsAtUtc: string;
+  status: ShowDetailStatus;
+  /** HH:mm on the cinema clock */
+  time: string;
+  trailerMinutes: number;
+}
+
+export interface ShowPage {
+  items: Show[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
 export interface ShowTaxRule {
@@ -9460,6 +9627,281 @@ export type ReleaseSeatBlocksBody = {
 };
 
 export type ListSeatStatusHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  /** @maxLength 200 */
+  cursor?: string;
+};
+
+export type ListShowsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListShowsSort;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  cinemaId: number;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  fromDate: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  toDate: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  screenId?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  movieId?: number;
+  status?: ListShowsStatus;
+};
+
+export type ListShowsSort = typeof ListShowsSort[keyof typeof ListShowsSort];
+
+
+export const ListShowsSort = {
+  startsAt: 'startsAt',
+  '-startsAt': '-startsAt',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type ListShowsStatus = typeof ListShowsStatus[keyof typeof ListShowsStatus];
+
+
+export const ListShowsStatus = {
+  DRAFT: 'DRAFT',
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type CreateShowBodyPricesItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  price3dPaise?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  pricePaise?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  seatCategoryId: number;
+};
+
+export type CreateShowBodySalesChannelsItem = {
+  isOpen: boolean;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  salesChannelId: number;
+};
+
+export type CreateShowBody = {
+  /**
+     * @minimum 0
+     * @maximum 1440
+     */
+  bookingClosesMinutesBefore?: number;
+  /**
+     * @maxLength 40
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  bookingOpensAtUtc?: string | null;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  businessDate: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  censorRatingId?: number;
+  /**
+     * @minimum 0
+     * @maximum 60
+     * @nullable
+     */
+  endCreditMinutes?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  intervalMinutes?: number;
+  isPaidPreview?: boolean;
+  isSpecialShow?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  languageId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieFormatId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieId: number;
+  /** @maxItems 100 */
+  prices?: CreateShowBodyPricesItem[];
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  remarks?: string | null;
+  /** @maxItems 100 */
+  salesChannels?: CreateShowBodySalesChannelsItem[];
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  screenId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  soundFormatId?: number | null;
+  /** @pattern ^([01]\d|2[0-3]):[0-5]\d$ */
+  time: string;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  trailerMinutes?: number;
+};
+
+export type UpdateShowBodyPricesItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  price3dPaise?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  pricePaise?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  seatCategoryId: number;
+};
+
+export type UpdateShowBodySalesChannelsItem = {
+  isOpen: boolean;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  salesChannelId: number;
+};
+
+export type UpdateShowBody = {
+  /**
+     * @minimum 0
+     * @maximum 1440
+     */
+  bookingClosesMinutesBefore?: number;
+  /**
+     * @maxLength 40
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  bookingOpensAtUtc?: string | null;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  businessDate: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  censorRatingId?: number;
+  /**
+     * @minimum 0
+     * @maximum 60
+     * @nullable
+     */
+  endCreditMinutes?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  intervalMinutes?: number;
+  isPaidPreview?: boolean;
+  isSpecialShow?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  languageId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieFormatId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  movieId: number;
+  /** @maxItems 100 */
+  prices?: UpdateShowBodyPricesItem[];
+  /**
+     * @maxLength 300
+     * @nullable
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
+     */
+  remarks?: string | null;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /** @maxItems 100 */
+  salesChannels?: UpdateShowBodySalesChannelsItem[];
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  screenId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  soundFormatId?: number | null;
+  /** @pattern ^([01]\d|2[0-3]):[0-5]\d$ */
+  time: string;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  trailerMinutes?: number;
+};
+
+export type ListShowPriceHistoryParams = {
   /**
    * @minimum 1
    * @maximum 100
@@ -48492,6 +48934,656 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListSeatStatusHistoryQueryOptions(id,seatId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type listShowsResponse200 = {
+  data: ShowPage
+  status: 200
+}
+
+export type listShowsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listShowsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listShowsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listShowsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listShowsResponseSuccess = (listShowsResponse200) & {
+  headers: Headers;
+};
+export type listShowsResponseError = (listShowsResponse400 | listShowsResponse401 | listShowsResponse403 | listShowsResponse404) & {
+  headers: Headers;
+};
+
+export type listShowsResponse = (listShowsResponseSuccess | listShowsResponseError)
+
+export const getListShowsUrl = (params: ListShowsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/shows?${stringifiedParams}` : `/api/admin/shows`
+}
+
+/**
+ * @summary The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read)
+ */
+export const listShows = async (params: ListShowsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listShowsResponse> => {
+
+  return apiFetch<listShowsResponse>(getListShowsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListShowsQueryKey = (params?: ListShowsParams,) => {
+    return [
+    `/api/admin/shows`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListShowsQueryOptions = <TData = Awaited<ReturnType<typeof listShows>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params: ListShowsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListShowsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listShows>>> = ({ signal }) => listShows(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListShowsQueryResult = NonNullable<Awaited<ReturnType<typeof listShows>>>
+export type ListShowsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read) */
+export function useListShows<TData = Awaited<ReturnType<typeof listShows>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: ListShowsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShows>>,
+          TError,
+          Awaited<ReturnType<typeof listShows>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read) */
+export function useListShows<TData = Awaited<ReturnType<typeof listShows>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: ListShowsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShows>>,
+          TError,
+          Awaited<ReturnType<typeof listShows>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read) */
+export function useListShows<TData = Awaited<ReturnType<typeof listShows>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: ListShowsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The schedule of one cinema for a range of business dates (day and week view), by start time (Schedules:read) */
+export function useListShows<TData = Awaited<ReturnType<typeof listShows>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: ListShowsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListShowsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createShowResponse201 = {
+  data: ShowDetail
+  status: 201
+}
+
+export type createShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createShowResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createShowResponseSuccess = (createShowResponse201) & {
+  headers: Headers;
+};
+export type createShowResponseError = (createShowResponse400 | createShowResponse401 | createShowResponse403 | createShowResponse404 | createShowResponse409) & {
+  headers: Headers;
+};
+
+export type createShowResponse = (createShowResponseSuccess | createShowResponseError)
+
+export const getCreateShowUrl = () => {
+
+
+
+
+  return `/api/admin/shows`
+}
+
+/**
+ * @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create)
+ */
+export const createShow = async (createShowBody: CreateShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<createShowResponse> => {
+
+  return apiFetch<createShowResponse>(getCreateShowUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createShowBody)
+  }
+);}
+
+
+
+
+
+export const getCreateShowMutationKey = () => ['createShow'] as const;
+
+export const getCreateShowMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShow>>, TError,CreateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createShow>>, TError,CreateShowMutationVariables, TContext> => {
+
+const mutationKey = getCreateShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createShow>>, CreateShowMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createShow(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateShowMutationResult = NonNullable<Awaited<ReturnType<typeof createShow>>>
+    export type CreateShowMutationBody = CreateShowBody
+    export type CreateShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateShowMutationVariables = {data: CreateShowBody}
+
+    /** @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create) */
+export const useCreateShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShow>>, TError,CreateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createShow>>,
+        TError,
+        CreateShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateShowMutationOptions(options), queryClient);
+    }
+
+export type getShowResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type getShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getShowResponseSuccess = (getShowResponse200) & {
+  headers: Headers;
+};
+export type getShowResponseError = (getShowResponse400 | getShowResponse401 | getShowResponse403 | getShowResponse404) & {
+  headers: Headers;
+};
+
+export type getShowResponse = (getShowResponseSuccess | getShowResponseError)
+
+export const getGetShowUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}`
+}
+
+/**
+ * @summary One show with its prices and sales channels (Schedules:read)
+ */
+export const getShow = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getShowResponse> => {
+
+  return apiFetch<getShowResponse>(getGetShowUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetShowQueryKey = (id: number,) => {
+    return [
+    `/api/admin/shows/${id}`
+    ] as const;
+    }
+
+
+export const getGetShowQueryOptions = <TData = Awaited<ReturnType<typeof getShow>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetShowQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getShow>>> = ({ signal }) => getShow(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetShowQueryResult = NonNullable<Awaited<ReturnType<typeof getShow>>>
+export type GetShowQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One show with its prices and sales channels (Schedules:read) */
+export function useGetShow<TData = Awaited<ReturnType<typeof getShow>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShow>>,
+          TError,
+          Awaited<ReturnType<typeof getShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One show with its prices and sales channels (Schedules:read) */
+export function useGetShow<TData = Awaited<ReturnType<typeof getShow>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShow>>,
+          TError,
+          Awaited<ReturnType<typeof getShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One show with its prices and sales channels (Schedules:read) */
+export function useGetShow<TData = Awaited<ReturnType<typeof getShow>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One show with its prices and sales channels (Schedules:read) */
+export function useGetShow<TData = Awaited<ReturnType<typeof getShow>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getShow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetShowQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateShowResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type updateShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateShowResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateShowResponseSuccess = (updateShowResponse200) & {
+  headers: Headers;
+};
+export type updateShowResponseError = (updateShowResponse400 | updateShowResponse401 | updateShowResponse403 | updateShowResponse404 | updateShowResponse409) & {
+  headers: Headers;
+};
+
+export type updateShowResponse = (updateShowResponseSuccess | updateShowResponseError)
+
+export const getUpdateShowUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}`
+}
+
+/**
+ * @summary Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit)
+ */
+export const updateShow = async (id: number,
+    updateShowBody: UpdateShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateShowResponse> => {
+
+  return apiFetch<updateShowResponse>(getUpdateShowUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateShowBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateShowMutationKey = () => ['updateShow'] as const;
+
+export const getUpdateShowMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShow>>, TError,UpdateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateShow>>, TError,UpdateShowMutationVariables, TContext> => {
+
+const mutationKey = getUpdateShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateShow>>, UpdateShowMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateShow(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateShowMutationResult = NonNullable<Awaited<ReturnType<typeof updateShow>>>
+    export type UpdateShowMutationBody = UpdateShowBody
+    export type UpdateShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateShowMutationVariables = {id: number;data: UpdateShowBody}
+
+    /** @summary Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit) */
+export const useUpdateShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShow>>, TError,UpdateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateShow>>,
+        TError,
+        UpdateShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateShowMutationOptions(options), queryClient);
+    }
+
+export type listShowPriceHistoryResponse200 = {
+  data: PriceChangePage
+  status: 200
+}
+
+export type listShowPriceHistoryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listShowPriceHistoryResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listShowPriceHistoryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listShowPriceHistoryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listShowPriceHistoryResponseSuccess = (listShowPriceHistoryResponse200) & {
+  headers: Headers;
+};
+export type listShowPriceHistoryResponseError = (listShowPriceHistoryResponse400 | listShowPriceHistoryResponse401 | listShowPriceHistoryResponse403 | listShowPriceHistoryResponse404) & {
+  headers: Headers;
+};
+
+export type listShowPriceHistoryResponse = (listShowPriceHistoryResponseSuccess | listShowPriceHistoryResponseError)
+
+export const getListShowPriceHistoryUrl = (id: number,
+    params?: ListShowPriceHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/shows/${id}/price-history?${stringifiedParams}` : `/api/admin/shows/${id}/price-history`
+}
+
+/**
+ * @summary Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read)
+ */
+export const listShowPriceHistory = async (id: number,
+    params?: ListShowPriceHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<listShowPriceHistoryResponse> => {
+
+  return apiFetch<listShowPriceHistoryResponse>(getListShowPriceHistoryUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListShowPriceHistoryQueryKey = (id: number,
+    params?: ListShowPriceHistoryParams,) => {
+    return [
+    `/api/admin/shows/${id}/price-history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListShowPriceHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listShowPriceHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    params?: ListShowPriceHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListShowPriceHistoryQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listShowPriceHistory>>> = ({ signal }) => listShowPriceHistory(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListShowPriceHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listShowPriceHistory>>>
+export type ListShowPriceHistoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read) */
+export function useListShowPriceHistory<TData = Awaited<ReturnType<typeof listShowPriceHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params: undefined |  ListShowPriceHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShowPriceHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listShowPriceHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read) */
+export function useListShowPriceHistory<TData = Awaited<ReturnType<typeof listShowPriceHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListShowPriceHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShowPriceHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listShowPriceHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read) */
+export function useListShowPriceHistory<TData = Awaited<ReturnType<typeof listShowPriceHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListShowPriceHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read) */
+export function useListShowPriceHistory<TData = Awaited<ReturnType<typeof listShowPriceHistory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListShowPriceHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listShowPriceHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListShowPriceHistoryQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

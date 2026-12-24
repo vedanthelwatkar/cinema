@@ -33,6 +33,7 @@ jest.mock('@cbp/db', () =>
       UQ_MovieCertificate_TenantId_FilePath: ['TenantId', 'FilePath'],
     },
     MovieRebate: {},
+    Show: {},
     CensorRating: {},
     Language: {},
     Genre: {},
@@ -304,7 +305,24 @@ describe('movie master', () => {
     }
   });
 
-  test.todo('deactivate → 409 IN_USE while a future non-cancelled show uses the movie (Week 4, needs Show)');
+  test('deactivate → 409 IN_USE while a show of the film is neither cancelled nor over (D97)', async () => {
+    const m = await movie();
+    M.Show.rows.length = 0;
+    M.Show.rows.push({
+      Id: 1,
+      TenantId: 10,
+      MovieId: m.id,
+      Status: 'DRAFT',
+      EndsAtUtc: new Date(Date.now() + 6e4),
+    });
+    const off = () =>
+      as(ADMIN_A, request(app).post(`${BASE}/${m.id}/deactivate`)).send({ rowVersion: m.rowVersion });
+    const res = await off();
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
+    M.Show.rows[0].Status = 'CANCELLED';
+    expect((await off()).status).toBe(200);
+  });
 });
 
 describe('movie timings and share weeks (A26, A3.9)', () => {

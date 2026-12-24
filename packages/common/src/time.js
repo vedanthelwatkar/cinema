@@ -14,6 +14,12 @@ function addSeconds(date, seconds) {
   return new Date(date.getTime() + seconds * 1000);
 }
 
+/** A calendar date (YYYY-MM-DD) moved by whole days. */
+function addDays(day, days) {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 const partsCache = new Map();
 function formatterFor(timeZone) {
   let f = partsCache.get(timeZone);
@@ -120,6 +126,7 @@ module.exports = {
   nowUtc,
   toIsoUtc,
   addSeconds,
+  addDays,
   localParts,
   localTime,
   businessDate,

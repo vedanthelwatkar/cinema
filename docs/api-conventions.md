@@ -68,7 +68,8 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 
 | Reason | When |
 | --- | --- |
-| `IN_USE` | deactivating a master, role or seat category something active still uses |
+| `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's time zone or day start, while a show that isn't cancelled or over uses it |
+| `NOT_DRAFT` | changing a show that isn't a draft |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |

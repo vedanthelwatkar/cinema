@@ -324,7 +324,7 @@ There is no `PriceCard` table (D77).
 
 - Every lookup index on tenant data starts with `TenantId`.
 - Index the exact predicates of hot queries. Known hot paths:
-  - show listing: `Show (TenantId, CinemaId, BusinessDate, Status) INCLUDE (MovieId, StartsAtUtc, ScreenId)`
+  - show listing: `Show (TenantId, CinemaId, BusinessDate, StartsAtUtc) INCLUDE (ScreenId, MovieId, Status)` (migration `202612301010-show-list-index`)
   - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
   - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; seats are then found by (ShowId, HoldId) on the clustered key. `ShowSeat` has no index on hold, booking or expiry, so always pass `ShowId` (D97)

@@ -12,7 +12,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
 const { closeDb, withSystemContext } = require('@cbp/db');
-const { setup, sql } = require('./intSetup');
+const { setup, sql, showableFilm } = require('./intSetup');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const spec = require('../../../openapi/backoffice.json');
 
@@ -150,15 +150,10 @@ beforeAll(async () => {
     toUtc: null,
   });
   ids.blockId = block.items[0].id;
-  ids.movies = (
-    await post('/movies', {
-      code: 'XM1',
-      title: 'Cross Film',
-      durationMinutes: 120,
-      censorRatingId: geo.CensorRatingId,
-      releaseDate: '2027-01-01',
-      filmType: 'HOLLYWOOD',
-    })
+  A.show = await showableFilm(app, A.auth, [screen.id], 'XM1');
+  ids.movies = A.show.movieId;
+  ids.shows = (
+    await post('/shows', { ...A.show, prices: [{ seatCategoryId: categoryId, pricePaise: 20000 }] })
   ).id;
   ids['tax/policies'] = (
     await post('/tax/policies', {
@@ -293,6 +288,55 @@ test.each(MATRIX)("%s %s: tenant B → 404 and tenant A's row is unchanged", asy
   if (readable) expect((await get(readable)).body).toEqual(before);
 });
 
+test("shows: B gets 404 for A's schedule, and A's rows in a body of B's are unknown", async () => {
+  const day = A.show.businessDate;
+  const schedule = `${API}/shows?cinemaId=${ids.cinemas}&fromDate=${day}&toDate=${day}`;
+  expect((await as(A.auth, request(app).get(schedule))).body.total).toBe(1);
+  expect((await as(B.auth, request(app).get(schedule))).status).toBe(404);
+
+  // B's own company, cinema, screen and film; one of A's ids at a time.
+  const company = await post(
+    '/masters/companies',
+    { name: 'B Co', shortName: 'B', companyType: 'PRIVATE_LIMITED', pan: 'CROSS0002X' },
+    B.auth,
+  );
+  const cinema = await post(
+    '/cinemas',
+    {
+      companyId: company.id,
+      code: 'BC1',
+      name: 'Cinema B',
+      stateId: geo.StateId,
+      cityId: geo.CityId,
+      addressLine1: 'Main Road',
+      timeZoneId: geo.TimeZoneId,
+    },
+    B.auth,
+  );
+  const screen = await post(
+    '/screens',
+    { cinemaId: cinema.id, code: 'S1', name: 'Screen', screenType: 'STANDARD' },
+    B.auth,
+  );
+  const own = await showableFilm(app, B.auth, [screen.id], 'BM1');
+  for (const [extra, path] of [
+    [{ screenId: ids.screens }, 'body.screenId'],
+    [{ movieId: ids.movies }, 'body.movieId'],
+    [
+      { prices: [{ seatCategoryId: ids['masters/seat-categories'], pricePaise: 100 }] },
+      'body.prices.0.seatCategoryId',
+    ],
+    [
+      { salesChannels: [{ salesChannelId: ids['masters/sales-channels'], isOpen: true }] },
+      'body.salesChannels.0.salesChannelId',
+    ],
+  ]) {
+    const res = await as(B.auth, request(app).post(`${API}/shows`)).send({ ...own, ...extra });
+    expect([res.status, (res.body.error.details || []).map((d) => d.path)]).toEqual([400, [path]]);
+  }
+  await post('/shows', own, B.auth);
+});
+
 test('A61: a manager restricted to another cinema gets 404 for the layout, taking it back and the block releases', async () => {
   const S = `${API}/screens/${ids.screens}`;
   expect((await as(A.manager, request(app).get(`${S}/layouts/${ids.layoutId}`))).status).toBe(404);
@@ -376,6 +420,7 @@ describe('G11: every write is audited', () => {
       releaseDate: '2027-01-01',
       filmType: 'OTHERS',
     });
+    await create('/shows', { ...A.show, time: '18:00' });
     await create('/roles', {
       name: `audit_${suffix().replace(/-/g, '_')}`,
       permissions: { Masters: ['read'] },
@@ -481,6 +526,12 @@ describe('G11: every write is audited', () => {
     const rest = MATRIX.map(([, p, m]) => [m, p]).filter(([m, p]) => !done.has(`${m.toUpperCase()} ${p}`));
     for (const [m, p] of rest) if (m === 'put') await put(p);
     await put('/masters/film-territories/{id}/states'); // not in MATRIX: the territory is shared
+    // A future show keeps its film and screen in use (cancelling comes with opening shows).
+    await withSystemContext('test:cancel-shows', () =>
+      sql("UPDATE dbo.Show SET Status = 'CANCELLED', CancelledAtUtc = SYSUTCDATETIME() WHERE TenantId = :t", {
+        t: A.id,
+      }),
+    );
     const first = ['/movies', '/screens', '/cinemas', '/masters/brands', '/masters/companies'];
     const rank = (p) =>
       (first.findIndex((f) => p.startsWith(`${f}/`)) + first.length + 1) % (first.length + 1);
