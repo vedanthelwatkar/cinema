@@ -864,6 +864,7 @@ function defineModels(sequelize) {
       Note: { type: STRING(300) },
       ReleasedAtUtc: { type: DATETIME2() },
       ReleasedBy: { type: INTEGER },
+      CarriedFromId: { type: BIGINT },
       RowVersion: { type: BLOB },
       CreatedAtUtc: { type: DATETIME2(), allowNull: false },
       CreatedBy: { type: INTEGER },
@@ -898,6 +899,112 @@ function defineModels(sequelize) {
     ...timestamps,
     ...audited,
   });
+
+  // ---- shows (migration 202612301000-shows, D90–D94) ------------------------------------------
+  const Show = tenantTable('Show', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    CinemaId: { type: INTEGER, allowNull: false },
+    ScreenId: { type: INTEGER, allowNull: false },
+    MovieId: { type: INTEGER, allowNull: false },
+    LanguageId: { type: INTEGER, allowNull: false },
+    MovieFormatId: { type: INTEGER, allowNull: false },
+    SoundFormatId: { type: INTEGER },
+    CensorRatingId: { type: INTEGER, allowNull: false },
+    ScreenLayoutId: { type: INTEGER },
+    BusinessDate: { type: DATEONLY, allowNull: false },
+    StartsAtUtc: { type: DATETIME2(), allowNull: false },
+    EndsAtUtc: { type: DATETIME2(), allowNull: false },
+    DurationMinutes: { type: SMALLINT, allowNull: false },
+    IntervalMinutes: { type: SMALLINT, allowNull: false },
+    EndCreditMinutes: { type: SMALLINT },
+    TrailerMinutes: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+    CleaningMinutes: { type: SMALLINT, allowNull: false },
+    BookingOpensAtUtc: { type: DATETIME2() },
+    BookingClosesMinutesBefore: { type: SMALLINT, allowNull: false, defaultValue: 10 },
+    Status: { type: STRING(12), allowNull: false, defaultValue: 'DRAFT' },
+    IsSpecialShow: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    IsPaidPreview: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    OpenedAtUtc: { type: DATETIME2() },
+    HouseSeatsReleasedAtUtc: { type: DATETIME2() },
+    CancelledAtUtc: { type: DATETIME2() },
+    Remarks: { type: STRING(300) },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const ShowPrice = tenantTable('ShowPrice', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ShowId: { type: INTEGER, allowNull: false },
+    SeatCategoryId: { type: INTEGER, allowNull: false },
+    PricePaise: { type: BIGINT },
+    Price3dPaise: { type: BIGINT },
+    RowVersion: { type: BLOB },
+    ...timestamps,
+    ...audited,
+  });
+  const PriceHistory = tenantTable(
+    'PriceHistory',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ShowId: { type: INTEGER, allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      OldPricePaise: { type: BIGINT },
+      NewPricePaise: { type: BIGINT },
+      OldPrice3dPaise: { type: BIGINT },
+      NewPrice3dPaise: { type: BIGINT },
+      Source: { type: STRING(10), allowNull: false },
+      ChangedByUserId: { type: INTEGER },
+      ChangedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { timestamps: false },
+  );
+  const ShowSalesChannel = tenantTable('ShowSalesChannel', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    ShowId: { type: INTEGER, allowNull: false },
+    SalesChannelId: { type: INTEGER, allowNull: false },
+    IsOpen: { type: BOOLEAN, allowNull: false },
+    ...timestamps,
+    ...audited,
+  });
+  // One row per seat of an opened show: the only source of seat availability. Status, HoldId and
+  // BookingId are the sale state, the rest the block state; no statement changes both (D90).
+  const ShowSeat = tenantTable(
+    'ShowSeat',
+    {
+      ShowId: { type: INTEGER, primaryKey: true },
+      SeatId: { type: BIGINT, primaryKey: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      Status: { type: STRING(12), allowNull: false },
+      HoldId: { type: BIGINT },
+      HoldExpiresAtUtc: { type: DATETIME2() },
+      BookingId: { type: BIGINT },
+      BlockedOnline: { type: BOOLEAN, allowNull: false },
+      BlockedPos: { type: BOOLEAN, allowNull: false },
+      SeatBlockId: { type: BIGINT },
+      BlockReason: { type: STRING(20) },
+      UpdatedAtUtc: { type: DATETIME2(), allowNull: false },
+    },
+    { timestamps: false },
+  );
+  const ShowOnlineQuota = tenantTable(
+    'ShowOnlineQuota',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      ShowId: { type: INTEGER, allowNull: false },
+      SalesChannelId: { type: INTEGER, allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      OpensAtUtc: { type: DATETIME2() },
+      LimitSeats: { type: INTEGER },
+      UsedSeats: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    },
+    { timestamps: false },
+  );
 
   // ---- cinema seat rules (migration 202612221100-seat-channel-house-rules, D83) --------------
   const SeatChannelRule = tenantTable('SeatChannelRule', {
@@ -1247,6 +1354,12 @@ function defineModels(sequelize) {
     TaxPolicyComponent,
     TaxPolicyLbetRate,
     ShowTaxRule,
+    Show,
+    ShowPrice,
+    PriceHistory,
+    ShowSalesChannel,
+    ShowSeat,
+    ShowOnlineQuota,
     Tenant,
     TenantDomain,
     TenantSetting,

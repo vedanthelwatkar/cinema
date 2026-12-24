@@ -228,6 +228,9 @@ describe('constants mirror CHECK constraints', () => {
     ['CK_SeatBlock_Reason', 'SEAT_BLOCK_REASONS'],
     ['CK_SeatStatusHistory_OldStatus', 'SEAT_STATUS'],
     ['CK_SeatStatusHistory_NewStatus', 'SEAT_STATUS'],
+    ['CK_Show_Status', 'SHOW_STATUS'],
+    ['CK_ShowSeat_Status', 'SEAT_SALE_STATUS'],
+    ['CK_PriceHistory_Source', 'PRICE_SOURCE'],
   ])('%s mirrors %s', (name, key) => {
     const values = require('@cbp/common/constants')[key];
     expect(checkValues(name).sort()).toEqual(Object.values(values).sort());

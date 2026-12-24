@@ -252,15 +252,15 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 - `MovieTaxExemption`: not built; tax-free films are `MovieRebate` rows of type TAX_FREE (D86)
 
 ### Scheduling & pricing
-Design for Week 4 (D90–D94), not built. All tenant-owned with RLS and composite `(TenantId, …)` FKs.
+Migration `202612301000-shows` (D90–D94). All tenant-owned with RLS and composite `(TenantId, …)` FKs.
 There is no `PriceCard` table (D77).
 - `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, Remarks NVARCHAR(300) NULL, RowVersion)
-  - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR (ScreenLayoutId IS NOT NULL AND OpenedAtUtc IS NOT NULL)`; `Status <> 'DRAFT' OR (ScreenLayoutId IS NULL AND OpenedAtUtc IS NULL AND HouseSeatsReleasedAtUtc IS NULL)`: a show taken off sale keeps nothing from the time it was open (D97)
+  - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR (ScreenLayoutId IS NOT NULL AND OpenedAtUtc IS NOT NULL)`; `Status <> 'DRAFT' OR (ScreenLayoutId IS NULL AND OpenedAtUtc IS NULL AND HouseSeatsReleasedAtUtc IS NULL)`: a show taken off sale keeps nothing from the time it was open (D97); `CancelledAtUtc` is set exactly when the status is CANCELLED; minutes and booking window in range
   - FK (TenantId, CinemaId, ScreenId) → `UQ_Screen_TenantId_CinemaId_Id`, (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout: the database checks that screen, cinema and layout belong together
   - overlap: checked under `sp_getapplock('screen:{TenantId}:{ScreenId}')` on real times, across business dates (D91; backoffice.md → One lock per screen); index `(TenantId, ScreenId, StartsAtUtc) INCLUDE (EndsAtUtc, CleaningMinutes, Status)`
   - `(TenantId, MovieId, StartsAtUtc)` for "a future show uses this film", `(TenantId, ScreenLayoutId)` for "a show uses this version"
 - `ShowPrice` (ShowId, SeatCategoryId, PricePaise NULL = not priced yet, Price3dPaise NULL, RowVersion); unique (TenantId, ShowId, SeatCategoryId); CHECK each price NULL or ≥ 0
-- `PriceHistory` BIGINT, insert-only (ShowId, SeatCategoryId, OldPricePaise, NewPricePaise, OldPrice3dPaise, NewPrice3dPaise, Source MANUAL/COPY, ChangedByUserId, ChangedAtUtc); index (TenantId, ShowId, SeatCategoryId, ChangedAtUtc); written in the transaction of the price change
+- `PriceHistory` BIGINT, insert-only by trigger, like `AuditLog` (ShowId, SeatCategoryId, OldPricePaise, NewPricePaise, OldPrice3dPaise, NewPrice3dPaise, Source MANUAL/COPY, ChangedByUserId, ChangedAtUtc); index (TenantId, ShowId, SeatCategoryId, ChangedAtUtc); written in the transaction of the price change
 - `ShowSalesChannel` (ShowId, SalesChannelId, IsOpen); unique (TenantId, ShowId, SalesChannelId)
 - `ShowSeat` — one row per seat of an opened show; sale state and block state are separate columns (D90); DDL in booking-engine.md.
   Built before the booking tables: `HoldId` and `BookingId` get their foreign keys in the booking migration (D105)
@@ -332,6 +332,8 @@ There is no `PriceCard` table (D77).
 - FK columns get an index unless already the leading column of another index. Exception:
   `RefreshToken.UserId` has only the filtered `IX_RefreshToken_UserId_Live` (D87): every lookup is for
   live tokens, and users are never deleted.
+  The show tables have none for SeatCategoryId, SalesChannelId and the shared lists (language, formats, rating):
+  those rows are never deleted, every query starts from the show, and `ShowSeat` would pay for one on every seat.
 - Add an index **with** the query that needs it, in the same PR, and note it here
   if it's a hot path.
 

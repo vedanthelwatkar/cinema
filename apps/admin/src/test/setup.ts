@@ -1,5 +1,5 @@
 import { format } from 'node:util';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 // jsdom lacks matchMedia; Ant Design's responsive grid needs it.
@@ -61,4 +61,11 @@ export function takeConsoleProblems(): string[] {
 afterEach(() => {
   const problems = takeConsoleProblems();
   if (problems.length) throw new Error(`Unexpected warnings:\n${[...new Set(problems)].join('\n')}`);
+});
+
+// React queues its work with setImmediate. A file that ends with some still queued runs it after jsdom is
+// gone ("window is not defined"), which fails the whole run now and then. Let it finish first.
+const immediate = globalThis.setImmediate;
+afterAll(async () => {
+  for (let i = 0; i < 5; i += 1) await new Promise<void>((resolve) => immediate(() => resolve()));
 });

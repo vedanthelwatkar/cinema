@@ -31,7 +31,7 @@ function usageOf(v, all, today) {
 
 /**
  * The versions in use or scheduled on `today` (one query; a screen has few that aren't over).
- * No lock: a caller that writes holds the screen's current version first, as publishing does.
+ * No lock here: a caller that writes about one screen holds the screen lock (screenLock.js).
  * @returns {Promise<{ id: number, screenId: number, usage: string, from: string|null, to: string|null }[]>}
  */
 async function versionsInUse(ctx, screenIds, today) {

@@ -40,6 +40,7 @@ const {
 } = require('../src/services/seatBlocks.service');
 const { CATEGORY_IN_USE_SQL } = require('../src/services/layoutVersions');
 const { SCREEN_CLOCK_SQL } = require('../src/services/cinemaClock');
+const { LOCK_SCREENS_SQL } = require('../src/services/screenLock');
 const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
 
 const S = '/api/admin/screens';
@@ -155,6 +156,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
     const label = (b) => models.Seat.rows.find((x) => x.Id === b.SeatId).Label;
     return hit.map((b) => ({ ...b, Label: label(b) })).sort((a, b) => a.Label.localeCompare(b.Label));
   }
+  if (sql === LOCK_SCREENS_SQL) return [{ locked: 0 }]; // proved in shows.int.test.js
   if (sql === LOCK_BLOCKED_SEATS_SQL) return []; // a lock only; proved in screens.int.test.js
   if (sql === BLOCK_CLASHES_SQL) {
     const ids = new Set(JSON.parse(p.seatIds));

@@ -1,5 +1,5 @@
 'use strict';
-const { businessDate, cinemaClock, localParts, addSeconds } = require('../src/time');
+const { businessDate, businessTimeToUtc, cinemaClock, localParts, addSeconds } = require('../src/time');
 
 describe('businessDate', () => {
   const IST = 'Asia/Kolkata';
@@ -39,7 +39,54 @@ describe('businessDate', () => {
       month: 12,
       day: 5,
       hour: 0,
+      minute: 0,
     });
     expect(addSeconds(new Date('2026-12-04T00:00:00Z'), 480).toISOString()).toBe('2026-12-04T00:08:00.000Z');
+  });
+});
+
+describe('businessTimeToUtc (D97)', () => {
+  const IST = 'Asia/Kolkata';
+  const at = (date, time, zone = IST, start = 6) =>
+    businessTimeToUtc({ businessDate: date, time }, zone, start)?.toISOString() ?? null;
+
+  test('a time before the day start is early the next calendar day', () => {
+    expect(at('2026-12-25', '18:30')).toBe('2026-12-25T13:00:00.000Z');
+    expect(at('2026-12-25', '06:00')).toBe('2026-12-25T00:30:00.000Z');
+    expect(at('2026-12-25', '05:59')).toBe('2026-12-26T00:29:00.000Z');
+    expect(at('2026-12-25', '00:30')).toBe('2026-12-25T19:00:00.000Z');
+    expect(at('2026-12-31', '00:30')).toBe('2026-12-31T19:00:00.000Z');
+    expect(at('2026-12-25', '00:30', IST, 0)).toBe('2026-12-24T19:00:00.000Z');
+  });
+
+  test('it is the inverse of the clock, for every half hour of a day', () => {
+    for (const zone of [IST, 'America/New_York', 'Asia/Kathmandu', 'UTC']) {
+      const clock = cinemaClock(zone, 6);
+      for (let i = 0; i < 48; i += 1) {
+        const time = `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
+        const utc = clock.toUtc({ businessDate: '2026-02-28', time });
+        expect([clock.dateOf(utc), clock.timeOf(utc)]).toEqual(['2026-02-28', time]);
+      }
+    }
+  });
+
+  test('clock changes: a skipped time is null, a repeated one is the first', () => {
+    const NY = 'America/New_York'; // forward on 8 March 2026 at 02:00, back on 1 November at 02:00
+    expect(at('2026-03-08', '02:30', NY, 0)).toBeNull();
+    expect(at('2026-03-08', '01:59', NY, 0)).toBe('2026-03-08T06:59:00.000Z');
+    expect(at('2026-03-08', '03:00', NY, 0)).toBe('2026-03-08T07:00:00.000Z');
+    expect(at('2026-11-01', '01:30', NY, 0)).toBe('2026-11-01T05:30:00.000Z'); // still summer time
+    expect(at('2026-11-01', '02:00', NY, 0)).toBe('2026-11-01T07:00:00.000Z');
+  });
+
+  test('rejects bad input', () => {
+    for (const [d, t] of [
+      ['2026-02-30', '10:00'],
+      ['2026-2-3', '10:00'],
+      ['2026-02-03', '24:00'],
+      ['2026-02-03', '9:00'],
+    ])
+      expect(() => at(d, t)).toThrow(TypeError);
+    expect(() => businessTimeToUtc({ businessDate: '2026-02-03', time: '10:00' }, IST)).toThrow('startHour');
   });
 });

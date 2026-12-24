@@ -408,7 +408,8 @@ open-ended broken or house seats must put them back on sale to get a new layout.
 - All of it runs under the screen lock (Scheduling → One lock per screen).
 
 ## Scheduling
-Design for Week 4 (D90–D94); not built. Tables: database.md → Scheduling & pricing.
+Design for Week 4 (D90–D94). Built so far: the tables, the business date and time, and the screen lock in the
+seat block, layout and screen services. Tables: database.md → Scheduling & pricing.
 
 **Cinema scope on every route.** Show, screen and cinema ids, in the path or the body, go through
 `withTenant` + `cinemaScope(ctx, 'CinemaId')` before anything else happens. Outside the caller's
@@ -428,6 +429,8 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 - **Business date and time in the API (D97):** a show is sent as `{ businessDate, time }`, both in the cinema's
   zone, never as one date-time. The server decides the calendar day: a time before the cinema's day start
   belongs to the next one, so "00:30" in Friday's view is early Saturday. The answer carries both and `StartsAtUtc`.
+  `cinemaClock().toUtc()` does it. Where clocks change, a time that is skipped is refused (400) and one that comes
+  twice means the first.
 - **Booking window (D97, Q44):** `BookingOpensAtUtc` (empty = as soon as the show is open),
   `BookingClosesMinutesBefore` (customers and partners; 0 = until the start; the box office may sell until the closing
   job). The client's Add Show form also has a cancellation cutoff: left out, because customers don't cancel in our app
@@ -492,7 +495,7 @@ worked out at the hold (tax-engine.md).
   first find the screen with a plain scoped read (404 if it isn't the caller's), then take the lock,
   then read again everything the decision depends on. Otherwise one tenant could hold up another's screen.
 - **The lock:** `sp_getapplock('screen:{tenantId}:{screenId}')`, exclusive, owned by the transaction,
-  5 s timeout then 503 `SERVICE_BUSY`. No date in the name: a lock per date is what let those two shows both save.
+  5 s timeout then 503 `SERVICE_BUSY` (`services/screenLock.js`). No date in the name: a lock per date is what let those two shows both save.
 - **Everything that depends on a screen's shows, seats or blocks takes it first**, before any
   other lock: show create, edit, open, take off sale and cancel; **price and channel edits** (a price could
   otherwise be cleared while the show is being opened, D97); seat block create and release; the
