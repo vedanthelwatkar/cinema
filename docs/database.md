@@ -294,16 +294,16 @@ There is no `PriceCard` table (D77).
 - `MovieTaxExemption`: not built (D45h, Q7 asks which components "tax-free" waives)
 
 ### Booking & payments — see booking-engine.md / payments.md
-Built in Week 5, except the last three (Week 6) and `Customer` (after Phase 1). Every table has `TenantId` and composite keys (D20); every
+Built in Week 5 (migration `202612301040-booking-tables`), except the last three (Week 6) and `Customer` (after Phase 1). Every table has `TenantId` and composite keys (D20); every
 state is a CHECK; money is BIGINT paise.
 - Every `PublicId` is unique per tenant: all requests find their row by it. `SeatId` on the hold and booking seats has **no** foreign key to `Seat`: the label is
   copied and the claim proves the seat is the show's, while a key would stop a layout version from ever being edited again after one expired hold.
 - `GuestSession` INT (PublicId, IpHash, ExpiresAtUtc; `(ExpiresAtUtc)` for the clean-up job): the buyer on our website until sign-up exists (D113)
-- `Partner` (Name, Type BMS/DISTRICT/POS/OTHER, SalesChannelId, AllCinemas, IsActive) and `PartnerCinema` (PartnerId, CinemaId): made now because holds and bookings point at it; its keys come in Week 7
+- `Partner` (Name, PartnerType BMS/DISTRICT/POS/OTHER, SalesChannelId, AllCinemas, IsActive) and `PartnerCinema` (PartnerId, CinemaId): made now because holds and bookings point at it; its keys come in Week 7
 - `SeatHold` BIGINT (PublicId, ShowId, SalesChannelId, Side, PartnerId / GuestSessionId (exactly one, CHECK), Status ACTIVE/CONVERTED/RELEASED/EXPIRED,
   ExpiresAtUtc, PaymentStartedAtUtc, SeatCount, TotalPaise, CustomerName, CustomerMobile, CustomerEmail, EndedAtUtc). Indexes: `(ExpiresAtUtc) WHERE Status = 'ACTIVE'` for the sweeper;
   `(TenantId, ShowId) WHERE Status = 'ACTIVE'` for cancelling a show; unique `(TenantId, ShowId, GuestSessionId) WHERE Status = 'ACTIVE' AND GuestSessionId IS NOT NULL`;
-  `(TenantId, GuestSessionId) WHERE Status = 'ACTIVE' AND GuestSessionId IS NOT NULL` for the seats a guest holds; unique `(TenantId, ShowId, Id)` for the keys of
+  `(TenantId, GuestSessionId, Status) WHERE GuestSessionId IS NOT NULL` for the seats a guest holds and for cleaning up old sessions; unique `(TenantId, ShowId, Id)` for the keys of
   `ShowSeat` and `Booking`
 - `SeatHoldSeat` (HoldId, SeatId, SeatLabel, SeatCategoryId, **amounts**): the price shown is the price charged. PK (HoldId, SeatId)
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
@@ -311,7 +311,7 @@ state is a CHECK; money is BIGINT paise.
   partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
   CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
-  WHERE Status = 'CONFIRMED'` is the last safety net against double booking; index `(TenantId, BookingId)`
+  WHERE Status = 'CONFIRMED'` is the last safety net against double booking; unique `(TenantId, BookingId, SeatId)`
 - **amounts**, the same columns on both seat tables: PricePaise, CgstPaise, SgstPaise, ServiceChargePaise, TmcPaise, CessPaise, LbetPaise, NetPaise,
   RoundingPaise, TaxableBasePaise, RebatePaise, PayablePaise, GstStateCode, LanguageCode, RebateApplicable, TaxProvider, TaxedAtUtc (tax-engine.md →
   Snapshot). CHECK: `Cgst + Sgst + ServiceCharge + Tmc + Cess + Lbet + Net = Price`, and payable = price less rebate. `NetPaise` already contains the
@@ -351,13 +351,14 @@ state is a CHECK; money is BIGINT paise.
   - shows on sale, for the closing and house-seat jobs: filtered `Show (StartsAtUtc) WHERE Status = 'OPEN'` (migration `202612301020-open-shows-index`)
   - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
-  - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; seats are then found by (ShowId, HoldId) on the clustered key. `ShowSeat` has no index on hold, booking or expiry, so always pass `ShowId` (D97)
+  - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; their seats are then found through `SeatHoldSeat` and the clustered key of `ShowSeat`, which has no index on hold, booking or expiry (D118)
   - customer bookings: `Booking (TenantId, CustomerId, CreatedAtUtc DESC)`
 - FK columns get an index unless already the leading column of another index. Exception:
   `RefreshToken.UserId` has only the filtered `IX_RefreshToken_UserId_Live` (D87): every lookup is for
   live tokens, and users are never deleted.
   The show tables have none for SeatCategoryId, SalesChannelId and the shared lists (language, formats, rating):
   those rows are never deleted, every query starts from the show, and `ShowSeat` would pay for one on every seat.
+  The same for the partner, hold and booking tables (partner, channel, category, `PartnerCinema.CinemaId`): an index would cost a write on every hold.
 - Add an index **with** the query that needs it, in the same PR, and note it here
   if it's a hot path.
 
@@ -371,7 +372,8 @@ files with it. CI fails if they drift from the migrations.
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
   `IX_IdempotencyKey_ExpiresAtUtc`, `IX_RefreshToken_ExpiresAtUtc`, `IX_PasswordResetToken_ExpiresAtUtc`
   and filtered `IX_EmailOutbox_UpdatedAtUtc_Done` (purges, D62) and filtered
-  `IX_EmailOutbox_NextAttemptAtUtc` (sender). IdempotencyKey's PK and ExpiresAtUtc index use
+  `IX_EmailOutbox_NextAttemptAtUtc` (sender), `IX_GuestSession_ExpiresAtUtc` (clean-up) and filtered
+  `IX_SeatHold_ExpiresAtUtc_Active` (expired holds). IdempotencyKey's PK and ExpiresAtUtc index use
   `OPTIMIZE_FOR_SEQUENTIAL_KEY = ON` (insert hot spot, A5.7).
   FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
   `IX_CompanyGst_StateId`, `IX_Company_*Id`, …) don't lead with TenantId either; they exist only
@@ -447,6 +449,8 @@ addresses are filled by hand. The integration tests run the same script over a s
 
 ### Audit migrations that need a maintenance window
 
+- `202612301040-booking-tables` (D113): stop the services first when many shows are open. Adding the two foreign keys to `ShowSeat` reads and
+  locks the whole table. A seat that already names a hold or booking (none can, before this version) stops it with a message.
 - `202612291000-client-tax-procedure` (D104): no window needed. Afterwards the DBA loads the tax rates
   (`packages/db/scripts/load-client-tax-rates.sql`), then `TAX_PROCEDURE` is set and backoffice restarted.
 - `202612271000-client-company-lists` (D102): stop the services, take a backup (`down()` refuses), re-run

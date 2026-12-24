@@ -7,8 +7,21 @@ const { defineModel } = require('../defineModel');
 const { applyTenantGuard } = require('../tenantGuard');
 const { DATETIME2 } = require('../types');
 
-const { INTEGER, BIGINT, STRING, BOOLEAN, TEXT, UUID, SMALLINT, TINYINT, DATEONLY, BLOB, DECIMAL, TIME } =
-  DataTypes;
+const {
+  INTEGER,
+  BIGINT,
+  STRING,
+  BOOLEAN,
+  TEXT,
+  UUID,
+  UUIDV4,
+  SMALLINT,
+  TINYINT,
+  DATEONLY,
+  BLOB,
+  DECIMAL,
+  TIME,
+} = DataTypes;
 
 const audited = {
   CreatedBy: { type: INTEGER, allowNull: true },
@@ -39,6 +52,27 @@ const clientMaster = {
   UpdatedBy: { type: INTEGER },
 };
 const MASTER = { schema: 'Master' };
+
+/** The price and tax of one seat, the same on SeatHoldSeat and BookingSeat (docs/tax-engine.md → Snapshot). */
+const seatAmounts = () => ({
+  PricePaise: { type: BIGINT, allowNull: false },
+  CgstPaise: { type: BIGINT, allowNull: false },
+  SgstPaise: { type: BIGINT, allowNull: false },
+  ServiceChargePaise: { type: BIGINT, allowNull: false },
+  TmcPaise: { type: BIGINT, allowNull: false },
+  CessPaise: { type: BIGINT, allowNull: false },
+  LbetPaise: { type: BIGINT, allowNull: false },
+  NetPaise: { type: BIGINT, allowNull: false },
+  RoundingPaise: { type: SMALLINT, allowNull: false },
+  TaxableBasePaise: { type: BIGINT, allowNull: false },
+  RebatePaise: { type: BIGINT, allowNull: false },
+  PayablePaise: { type: BIGINT, allowNull: false },
+  GstStateCode: { type: STRING(2), allowNull: false },
+  LanguageCode: { type: STRING(10), allowNull: false },
+  RebateApplicable: { type: BOOLEAN, allowNull: false },
+  TaxProvider: { type: STRING(20), allowNull: false },
+  TaxedAtUtc: { type: DATETIME2(), allowNull: false },
+});
 
 function defineModels(sequelize) {
   // ---- global masters (no TenantId, no RLS) ----------------------------------------------------
@@ -1006,6 +1040,132 @@ function defineModels(sequelize) {
     { timestamps: false },
   );
 
+  // ---- holds and bookings (migration 202612301040-booking-tables, D113–D118) -------------------
+  const GuestSession = tenantTable(
+    'GuestSession',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      PublicId: { type: UUID, allowNull: false, defaultValue: UUIDV4 },
+      IpHash: { type: STRING(64), allowNull: false },
+      ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+      CreatedAtUtc: timestamps.CreatedAtUtc,
+    },
+    { updatedAt: false },
+  );
+  const Partner = tenantTable('Partner', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    PartnerType: { type: STRING(10), allowNull: false },
+    SalesChannelId: { type: INTEGER, allowNull: false },
+    AllCinemas: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    ...master,
+  });
+  const PartnerCinema = tenantTable(
+    'PartnerCinema',
+    {
+      TenantId: { type: INTEGER, primaryKey: true },
+      PartnerId: { type: INTEGER, primaryKey: true },
+      CinemaId: { type: INTEGER, primaryKey: true },
+      CreatedAtUtc: timestamps.CreatedAtUtc,
+      CreatedBy: audited.CreatedBy,
+    },
+    { updatedAt: false },
+  );
+  const SeatHold = tenantTable(
+    'SeatHold',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      PublicId: { type: UUID, allowNull: false, defaultValue: UUIDV4 },
+      ShowId: { type: INTEGER, allowNull: false },
+      SalesChannelId: { type: INTEGER, allowNull: false },
+      Side: { type: STRING(6), allowNull: false },
+      PartnerId: { type: INTEGER },
+      GuestSessionId: { type: INTEGER },
+      Status: { type: STRING(10), allowNull: false, defaultValue: 'ACTIVE' },
+      ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
+      PaymentStartedAtUtc: { type: DATETIME2() },
+      SeatCount: { type: SMALLINT, allowNull: false },
+      TotalPaise: { type: BIGINT, allowNull: false },
+      CustomerName: { type: STRING(150) },
+      CustomerMobile: { type: STRING(20) },
+      CustomerEmail: { type: STRING(254) },
+      CreatedAtUtc: timestamps.CreatedAtUtc,
+      EndedAtUtc: { type: DATETIME2() },
+    },
+    { updatedAt: false },
+  );
+  // SeatId is no foreign key to Seat here and on BookingSeat: see the migration.
+  const SeatHoldSeat = tenantTable(
+    'SeatHoldSeat',
+    {
+      HoldId: { type: BIGINT, primaryKey: true },
+      SeatId: { type: BIGINT, primaryKey: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      SeatLabel: { type: STRING(10), allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      ...seatAmounts(),
+    },
+    { timestamps: false },
+  );
+  // The online places a hold took: given back once, by whoever ends the hold (D97).
+  const SeatHoldQuota = tenantTable(
+    'SeatHoldQuota',
+    {
+      HoldId: { type: BIGINT, primaryKey: true },
+      SeatCategoryId: { type: INTEGER, primaryKey: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      SalesChannelId: { type: INTEGER, allowNull: false },
+      Seats: { type: SMALLINT, allowNull: false },
+    },
+    { timestamps: false },
+  );
+  const Booking = tenantTable(
+    'Booking',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      PublicId: { type: UUID, allowNull: false, defaultValue: UUIDV4 },
+      BookingCode: { type: STRING(10), allowNull: false },
+      ShowId: { type: INTEGER, allowNull: false },
+      HoldId: { type: BIGINT, allowNull: false },
+      SalesChannelId: { type: INTEGER, allowNull: false },
+      Side: { type: STRING(6), allowNull: false },
+      PartnerId: { type: INTEGER },
+      GuestSessionId: { type: INTEGER },
+      PartnerRef: { type: STRING(64) },
+      CustomerName: { type: STRING(150) },
+      CustomerMobile: { type: STRING(20) },
+      CustomerEmail: { type: STRING(254) },
+      Status: { type: STRING(10), allowNull: false, defaultValue: 'CONFIRMED' },
+      SeatCount: { type: SMALLINT, allowNull: false },
+      TotalPaise: { type: BIGINT, allowNull: false },
+      ConfirmedAtUtc: { type: DATETIME2(), allowNull: false },
+      CheckedInAtUtc: { type: DATETIME2() },
+      CancelledAtUtc: { type: DATETIME2() },
+      CancelReason: { type: STRING(300) },
+      CancelledBy: { type: STRING(40) },
+    },
+    { timestamps: false },
+  );
+  const BookingSeat = tenantTable(
+    'BookingSeat',
+    {
+      Id: { type: BIGINT, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      BookingId: { type: BIGINT, allowNull: false },
+      ShowId: { type: INTEGER, allowNull: false },
+      SeatId: { type: BIGINT, allowNull: false },
+      SeatLabel: { type: STRING(10), allowNull: false },
+      SeatCategoryId: { type: INTEGER, allowNull: false },
+      ...seatAmounts(),
+      Status: { type: STRING(10), allowNull: false, defaultValue: 'CONFIRMED' },
+    },
+    { timestamps: false },
+  );
+
   // ---- cinema seat rules (migration 202612221100-seat-channel-house-rules, D83) --------------
   const SeatChannelRule = tenantTable('SeatChannelRule', {
     Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
@@ -1360,6 +1520,14 @@ function defineModels(sequelize) {
     ShowSalesChannel,
     ShowSeat,
     ShowOnlineQuota,
+    GuestSession,
+    Partner,
+    PartnerCinema,
+    SeatHold,
+    SeatHoldSeat,
+    SeatHoldQuota,
+    Booking,
+    BookingSeat,
     Tenant,
     TenantDomain,
     TenantSetting,

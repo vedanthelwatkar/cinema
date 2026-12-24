@@ -198,9 +198,6 @@ const parts = {
     TAX_PROCEDURE: procedureName(),
     REBATE_PROCEDURE: procedureName(),
   },
-  booking: {
-    HOLD_TTL_SECONDS: Joi.number().integer().min(60).max(3600).default(480),
-  },
 };
 
 /**

@@ -24,6 +24,7 @@ const ticket = {
 /** One result row, DECIMALs as the driver gives them. */
 const row = (over = {}) => ({
   GrossAmount: 150.05,
+  TaxableBase: 142.95,
   CGST: 7.15,
   SGST: 7.15,
   SC_Nett: 1.1,
@@ -40,6 +41,7 @@ test('tax: the name and every value are bound, the price goes as text; the SQL t
   query.mockResolvedValue([row()]);
   expect(await createClientProcedures(env).taxBreakup(ctx, ticket)).toEqual({
     grossPaise: 15005,
+    taxableBasePaise: 14295,
     parts: [
       { code: 'CGST', amountPaise: 715 },
       { code: 'SGST', amountPaise: 715 },

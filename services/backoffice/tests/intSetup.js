@@ -22,6 +22,7 @@ const NO_TAX = {
   hasRebate: false,
   taxBreakup: async (ctx, { sellingPricePaise }) => ({
     grossPaise: sellingPricePaise,
+    taxableBasePaise: sellingPricePaise,
     parts: [{ code: 'NET', amountPaise: sellingPricePaise }],
     rebatePaise: 0,
     receivablePaise: sellingPricePaise,

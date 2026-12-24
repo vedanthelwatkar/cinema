@@ -83,6 +83,7 @@ beforeEach(() => {
     if (sellingPricePaise === 10600) throw new TaxError('TAX_RATE_NOT_FOUND', 'no rate');
     return {
       grossPaise: sellingPricePaise,
+      taxableBasePaise: sellingPricePaise,
       parts: [{ code: 'NET', amountPaise: sellingPricePaise }],
       rebatePaise: 0,
       receivablePaise: sellingPricePaise,

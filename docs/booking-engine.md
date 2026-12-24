@@ -304,7 +304,7 @@ companies, not two buyers of one company, so both get a test.
 Housekeeping, not correctness: the claim already treats an expired seat as free. Under
 `sp_getapplock('job:releaseExpiredHolds')` with no waiting, in batches of 500, one short transaction each, at most 20 a run:
 
-1. `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status = 'EXPIRED' OUTPUT TenantId, ShowId, Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now`.
+1. `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status = 'EXPIRED', EndedAtUtc = now OUTPUT TenantId, ShowId, Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now`.
 2. Give back their quota places, grouped per quota row.
 3. Free their seats, joined on `TenantId`, `ShowId` **and** `HoldId`, only where still `HELD`.
 
@@ -359,7 +359,7 @@ Started by a verified payment (payments.md), or by a partner or the POS that too
 
 0. The shared lock on the show. Only OPEN or CLOSED confirms (CLOSED: the hold was taken before it closed). CANCELLED is `SHOW_CANCELLED`; DRAFT is
    `HOLD_ENDED` (it was taken off sale, which ended the hold).
-1. `UPDATE SeatHold SET Status = 'CONVERTED' WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
+1. `UPDATE SeatHold SET Status = 'CONVERTED', EndedAtUtc = now WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
    seats nobody took can still become a booking.
 2. Insert `Booking` (CONFIRMED) and one `BookingSeat` per `SeatHoldSeat`, amounts copied.
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.

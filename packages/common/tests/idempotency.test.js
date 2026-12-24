@@ -11,7 +11,7 @@ jest.mock('@cbp/db', () => {
   const state = { failNextCommit: false, deletes: [], beforeReclaim: null, releaseDelayMs: 0, doneTx: [] };
   let nextId = 1;
   const k = (r) => `${r.tenantId}|${r.principalKey}|${r.scope}|${r.key}`;
-  const query = async (sql, { replacements: r }) => {
+  const query = async (sql, { bind: r }) => {
     await new Promise((res) => setImmediate(res)); // force interleaving
     if (sql.includes('INSERT INTO dbo.IdempotencyKey')) {
       if (rows.has(k(r))) throw new UniqueConstraintError({ message: 'dup' });

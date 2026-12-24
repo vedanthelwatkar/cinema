@@ -8,7 +8,7 @@ function loadConfig(source) {
     loadDotEnv(path.resolve(__dirname, '..', '.env'));
   }
   return loadEnv(
-    [parts.base, parts.db, parts.jwtVerify, parts.credentials, parts.booking],
+    [parts.base, parts.db, parts.jwtVerify, parts.credentials],
     source || process.env,
     // A48: the customer and channel hot paths get a larger, warmer pool and more requests in
     // flight than the admin services (sizing: docs/architecture.md → Capacity).

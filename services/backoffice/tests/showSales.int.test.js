@@ -2,8 +2,9 @@
 // Opening and cancelling shows on real SQL Server (RLS on): the seats, blocks and quotas an opened show gets,
 // and what happens when two people act on it at once (booking-engine.md → Seat state, D90, D97, D105).
 const request = require('supertest');
-const { closeDb, withTransaction, getModels } = require('@cbp/db');
+const { closeDb, withTransaction } = require('@cbp/db');
 const { setup, sql, showableFilm, NO_TAX } = require('./intSetup');
+const { takeSeats } = require('../../../scripts/integration/fixtures');
 
 let app;
 let A;
@@ -174,12 +175,7 @@ test('an opened show has every seat of its layout with the rules, the strongest 
 
 test('a sold seat keeps the show; everything of the refused change is undone', async () => {
   const open = ok(await act(await draft(), 'open'));
-  await withTransaction(ctx, () =>
-    getModels().ShowSeat.update(
-      { Status: 'BOOKED', BookingId: 1 },
-      { where: { TenantId: A.id, ShowId: open.id, SeatId: seats[0].id } },
-    ),
-  );
+  await takeSeats(ctx, { showId: open.id, seatIds: [seats[0].id], booked: true });
   for (const name of ['take-off-sale', 'cancel'])
     expect(ok(await act(open, name), 409).error.details).toEqual({ reason: 'SEATS_SOLD' });
   expect(await get(`/shows/${open.id}`)).toEqual(open);

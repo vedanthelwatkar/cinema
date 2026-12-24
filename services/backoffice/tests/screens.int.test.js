@@ -7,6 +7,7 @@ const request = require('supertest');
 const { closeDb, getSequelize, withSystemContext, withTransaction } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { setup, sql, showableFilm } = require('./intSetup');
+const { takeSeats } = require('../../../scripts/integration/fixtures');
 const { BLOCK_SEATS_SQL, LOCK_BLOCKED_SEATS_SQL } = require('../src/services/seatBlocks.service');
 
 let app;
@@ -455,15 +456,9 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
   test('a booked seat refuses the block, a held one is blocked and listed, and a release stores the next block', async () => {
     const [a1, a2, a3] = v1.seats;
     const [near, far] = [await onSale(v1, 3), await onSale(v1, 30)];
-    await own(
-      "UPDATE dbo.ShowSeat SET Status = 'BOOKED', BookingId = 1 WHERE TenantId = :t AND ShowId = :show AND SeatId = :seat",
-      { show: near, seat: a2.id },
-    );
-    await own(
-      `UPDATE dbo.ShowSeat SET Status = 'HELD', HoldId = 1, HoldExpiresAtUtc = DATEADD(MINUTE, -1, SYSUTCDATETIME())
-        WHERE TenantId = :t AND ShowId = :show AND SeatId = :seat`,
-      { show: near, seat: a3.id }, // ran out, but its payment may still be confirmed
-    );
+    await takeSeats(ctx, { showId: near, seatIds: [a2.id], booked: true });
+    // ran out, but its payment may still be confirmed
+    await takeSeats(ctx, { showId: near, seatIds: [a3.id], expiresInSeconds: -60 });
     // Closed early: its ticket holders still come.
     await own("UPDATE dbo.Show SET Status = 'CLOSED' WHERE TenantId = :t AND Id = :show", { show: near });
     const refused = await post('/seat-blocks', {
