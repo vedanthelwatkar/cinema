@@ -151,6 +151,10 @@ const parts = {
     JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH: Joi.string(),
     JWT_PRIVATE_KEY_PATH: renamed('JWT_STAFF_PRIVATE_KEY_PATH or JWT_CUSTOMER_PRIVATE_KEY_PATH'),
   },
+  // Buying without an account (D113).
+  guestSessions: {
+    GUEST_SESSIONS_PER_IP_PER_HOUR: Joi.number().integer().min(10).max(100000).default(300),
+  },
   // Services that log people in: refresh sessions, password hashing.
   sessions: {
     REFRESH_TOKEN_TTL: boundedDuration(3600, 90 * 86400).default('30d'),

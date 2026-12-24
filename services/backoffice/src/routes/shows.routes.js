@@ -1,7 +1,7 @@
 'use strict';
 // /api/admin/shows — the schedule (docs/backoffice.md → Scheduling). Module Schedules; prices need Pricing too.
 const { MODULES, ACTIONS, SHOW_STATUS, PRICE_SOURCE } = require('@cbp/common/constants');
-const { routeTable, pageOf, cursorPageOf } = require('../http/routeTable');
+const { routeTable, pageOf, cursorPageOf } = require('@cbp/common/http/routeTable');
 const service = require('../services/shows.service');
 const { copy, copyDays } = require('../services/copyShows.service');
 const { createShowSales } = require('../services/showSales.service');

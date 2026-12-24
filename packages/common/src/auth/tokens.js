@@ -6,8 +6,10 @@ const fs = require('node:fs');
 const { randomBytes, randomUUID, createHash, createPublicKey, createPrivateKey } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { UnauthenticatedError } = require('../errors');
+const { PRINCIPAL_TYPES } = require('../constants');
 
 const ALG = 'RS256';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** 256-bit random token (hex) and its sha256 (what the DB stores). */
 function newOpaqueToken() {
@@ -117,14 +119,19 @@ function createTokenService({ audiences, issuer, accessTtlSeconds }) {
     return { token, jti, expiresIn: accessTtlSeconds };
   }
 
+  /** The claims of a token signed with one of `owner`'s keys for audience `aud`; throws on anything wrong. */
+  function readClaims(token, owner, aud) {
+    const header = (jwt.decode(token, { complete: true }) || {}).header || {};
+    const set = keys.get(owner);
+    const key = set && typeof header.kid === 'string' ? set.verify.get(header.kid) : undefined;
+    if (!key) throw new Error('unknown kid'); // another audience's key, or none
+    return jwt.verify(token, key, { algorithms: [ALG], audience: aud, issuer });
+  }
+
   /** Verifies signature, alg, iss, aud, exp. Throws 401 on anything wrong. */
   function verifyAccess(token, aud) {
     try {
-      const header = (jwt.decode(token, { complete: true }) || {}).header || {};
-      const set = keys.get(aud);
-      const key = set && typeof header.kid === 'string' ? set.verify.get(header.kid) : undefined;
-      if (!key) throw new Error('unknown kid'); // another audience's key, or none
-      const claims = jwt.verify(token, key, { algorithms: [ALG], audience: aud, issuer });
+      const claims = readClaims(token, aud, aud);
       const userId = Number(claims.sub);
       if (!Number.isSafeInteger(userId) || userId <= 0 || claims.typ !== aud) throw new Error('bad claims');
       if (claims.tid !== null && (!Number.isSafeInteger(claims.tid) || claims.tid <= 0))
@@ -148,7 +155,41 @@ function createTokenService({ audiences, issuer, accessTtlSeconds }) {
     }
   }
 
-  return { signAccess, verifyAccess };
+  /**
+   * A guest session's token (D113): the customer key pair, but an audience of its own, so it never passes as a
+   * customer or staff token, nor one of those as a guest. It ends with its session; there is no version to revoke.
+   */
+  function signGuest({ sessionId, tenantId, expiresAt }) {
+    const signing = keys.get(PRINCIPAL_TYPES.CUSTOMER)?.signing;
+    if (!signing) throw new Error('This service cannot mint guest tokens (no customer private key)');
+    return jwt.sign(
+      { typ: PRINCIPAL_TYPES.GUEST, tid: tenantId, exp: Math.floor(expiresAt.getTime() / 1000) },
+      signing.key,
+      {
+        algorithm: ALG,
+        keyid: signing.kid,
+        subject: sessionId,
+        audience: PRINCIPAL_TYPES.GUEST,
+        issuer,
+        jwtid: randomUUID(),
+      },
+    );
+  }
+
+  /** @returns {{ sessionId: string, tenantId: number }} 401 on anything wrong */
+  function verifyGuest(token) {
+    try {
+      const claims = readClaims(token, PRINCIPAL_TYPES.CUSTOMER, PRINCIPAL_TYPES.GUEST);
+      if (claims.typ !== PRINCIPAL_TYPES.GUEST || !UUID.test(claims.sub)) throw new Error('bad claims');
+      if (!Number.isSafeInteger(claims.tid) || claims.tid <= 0) throw new Error('bad tid');
+      if (!Number.isSafeInteger(claims.exp)) throw new Error('bad times');
+      return { sessionId: claims.sub, tenantId: claims.tid };
+    } catch {
+      throw new UnauthenticatedError();
+    }
+  }
+
+  return { signAccess, verifyAccess, signGuest, verifyGuest };
 }
 
 module.exports = { createTokenService, readAudienceKeys, kidOf, newOpaqueToken, sha256 };

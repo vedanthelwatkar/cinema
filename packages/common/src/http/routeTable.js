@@ -1,22 +1,40 @@
 'use strict';
 // One table per resource → the Express router AND its OpenAPI paths, from the same Joi schemas,
 // so the spec can't drift from the validator (like the master configs). Each route is:
-//   authenticate → tenantContext → authorize(module, action) → [limit] → validate(schema) → handler.
+//   authenticate → tenantContext → authorize(module, action) → [limit] → validate(schema) → [idempotency] → handler.
 // limit: true on a route puts the table's `limiter` (passed to mount) in front of it.
 //
 //   routeTable({ base: '/api/admin/users', tag: 'Users', routes: [
 //     { method: 'get', path: '/:id', perm: [MODULES.Users, ACTIONS.read], schema: { params },
 //       operationId: 'getUser', summary: '…', response: 'UserDetail', handler: (req) => … },
 //   ]})
-// perm's action may be a list: any one of them is enough. perm: 'self' = any signed-in staff user.
+// perm's action may be a list: any one of them is enough. Without a module: 'self' = any signed-in staff user,
+// 'guest' = a guest session, for its own things, 'public' = anyone on the company's web address. Those three check
+// no permission; who the caller is comes from the `authenticate` given to mount (one middleware or a list).
+// idempotent: true = the Idempotency-Key header is required and the handler answers with respondIdempotent(req, res, …).
 // response: a components/schemas name, an inline schema object, or null with status 204.
 // conflict / unprocessable: the 409 / 422 description (codes and reasons the handler can return).
 const Joi = require('joi');
-const { createRouter } = require('@cbp/common/http/createRouter');
-const { validate } = require('@cbp/common/validate');
-const { authorize } = require('@cbp/common/auth/middleware');
-const { toOpenApi } = require('../masters/fields');
-const { ref, json, err } = require('../masters/openapi');
+const { createRouter } = require('./createRouter');
+const { validate } = require('../validate');
+const { authorize } = require('../auth/middleware');
+const { idempotency } = require('../idempotency');
+const { toOpenApi, ref, json, err } = require('./joiOpenApi');
+
+/** Who may call a route without a module permission, in words for the spec. */
+const OPEN_TO = Object.freeze({
+  self: 'any signed-in staff user',
+  guest: 'guest session',
+  public: 'no sign-in',
+});
+
+const IDEMPOTENCY_HEADER = Object.freeze({
+  in: 'header',
+  name: 'Idempotency-Key',
+  required: true,
+  description: 'A new UUID per action; the same one again returns the first answer',
+  schema: { type: 'string', format: 'uuid' },
+});
 
 const toOpenApiPath = (p) => p.replace(/:([A-Za-z]+)/g, '{$1}');
 
@@ -24,8 +42,10 @@ function parameters(schema = {}) {
   const out = [];
   for (const [name, s] of Object.entries(schema.params || {}))
     out.push({ in: 'path', name, required: true, schema: toOpenApi(s) });
-  for (const [name, s] of Object.entries(schema.query || {})) {
-    const desc = s.describe();
+  // A query with a rule across its keys is a whole Joi object; its description holds the keys.
+  const query = Joi.isSchema(schema.query) ? schema.query.describe().keys : schema.query;
+  for (const [name, s] of Object.entries(query || {})) {
+    const desc = Joi.isSchema(s) ? s.describe() : s;
     out.push({
       in: 'query',
       name,
@@ -37,6 +57,10 @@ function parameters(schema = {}) {
 }
 
 function routeTable({ base, tag, routes }) {
+  for (const r of routes)
+    if (typeof r.perm === 'string' && !Object.hasOwn(OPEN_TO, r.perm))
+      throw new Error(`${r.operationId}: unknown perm "${r.perm}"`);
+
   function mount(app, { authenticate, tenantContext, limiter }) {
     const router = createRouter();
     const pass = (req, res, next) => next();
@@ -45,11 +69,13 @@ function routeTable({ base, tag, routes }) {
         r.path,
         authenticate,
         tenantContext,
-        r.perm === 'self' ? authorize.self() : authorize(r.perm[0], r.perm[1]),
+        typeof r.perm === 'string' ? authorize.self() : authorize(r.perm[0], r.perm[1]),
         r.limit && limiter ? limiter : pass,
         validate(r.schema || {}),
+        r.idempotent ? idempotency() : pass,
         async (req, res) => {
-          const result = await r.handler(req);
+          const result = await r.handler(req, res);
+          if (r.idempotent) return undefined;
           const status = r.status || (r.method === 'post' && r.created ? 201 : 200);
           if (status === 204) return res.status(204).end();
           return res.status(status).json(result);
@@ -71,8 +97,8 @@ function routeTable({ base, tag, routes }) {
             ? { description: 'Done' }
             : { description: 'OK', ...json(typeof r.response === 'string' ? ref(r.response) : r.response) },
         400: err('BadRequest'),
-        401: err('Unauthenticated'),
-        403: err('Forbidden'),
+        ...(r.perm === 'public' ? {} : { 401: err('Unauthenticated') }),
+        ...(['public', 'guest'].includes(r.perm) ? {} : { 403: err('Forbidden') }),
         404: err('NotFound'),
       };
       if (r.conflict) responses[409] = { description: r.conflict, ...json(ref('ErrorBody')) };
@@ -82,14 +108,15 @@ function routeTable({ base, tag, routes }) {
         tags: [tag],
         operationId: r.operationId,
         summary: `${r.summary} (${
-          r.perm === 'self'
-            ? 'any signed-in staff user'
+          typeof r.perm === 'string'
+            ? OPEN_TO[r.perm]
             : []
                 .concat(r.perm[1])
                 .map((a) => `${r.perm[0]}:${a}`)
                 .join(' or ')
         })`,
-        parameters: parameters(r.schema),
+        parameters: [...parameters(r.schema), ...(r.idempotent ? [IDEMPOTENCY_HEADER] : [])],
+        ...(r.perm === 'public' ? { security: [] } : {}),
         responses,
       };
       if (r.schema && r.schema.body) {

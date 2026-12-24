@@ -8,7 +8,7 @@ const { SALE_SIDES } = require('@cbp/common/constants');
  * @typedef {object} Seller
  * @property {'ONLINE'|'POS'} side
  * @property {number} salesChannelId
- * @property {number} [partnerId] exactly one of partnerId and guestSessionId
+ * @property {number} [partnerId] exactly one of partnerId and guestSessionId; neither only to read shows and seat maps
  * @property {number} [guestSessionId]
  * @property {number[]|null} cinemaIds null = every cinema of the company
  * @property {number|null} [holdTtlSeconds] the partner key's own hold time

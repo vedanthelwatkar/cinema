@@ -22,6 +22,7 @@ const MAX_BATCHES = 200;
 //    the old ones; the table waits for customer password resets.
 //  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
 //    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
+//  - GuestSession: an hour after it ran out, unless it owns a hold or a booking (D113).
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -79,6 +80,25 @@ IF @r >= 0
 BEGIN
   DELETE TOP (:batch) FROM dbo.EmailOutbox
   WHERE Status IN ('SENT', 'FAILED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+  {
+    // An hour's grace, so a hold being made in a session's last seconds never meets this. Sessions with a hold are
+    // never deleted, so only a month is looked through; otherwise every run would walk past all of them.
+    // The index on GuestSessionId of holds and bookings answers the two checks. A session with a hold stays: the
+    // hold (and later the payment) still belongs to it.
+    name: 'purgeGuestSessions',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:GuestSession', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP (:batch) g FROM dbo.GuestSession g
+  WHERE g.ExpiresAtUtc < DATEADD(HOUR, -1, SYSUTCDATETIME()) AND g.ExpiresAtUtc > DATEADD(DAY, -30, SYSUTCDATETIME())
+    AND NOT EXISTS (SELECT 1 FROM dbo.SeatHold h WHERE h.TenantId = g.TenantId AND h.GuestSessionId = g.Id)
+    AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.TenantId = g.TenantId AND b.GuestSessionId = g.Id);
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,

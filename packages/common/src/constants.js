@@ -100,6 +100,10 @@ const PRINCIPAL_TYPES = Object.freeze({
   STAFF: 'staff',
   CUSTOMER: 'customer',
   PARTNER: 'partner',
+  // Buying without an account (D113).
+  GUEST: 'guest',
+  // Anyone on a company's web address: may read what is public there, owns nothing.
+  VISITOR: 'visitor',
 });
 
 const PLATFORM_ADMIN_ROLE = 'platform_admin';

@@ -1,0 +1,225 @@
+'use strict';
+const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
+const { respondIdempotent } = require('@cbp/common/idempotency');
+const { addressKey } = require('@cbp/common/rateLimiters');
+const { ref } = require('@cbp/common/http/joiOpenApi');
+const { SHOW_STATUS, HOLD_STATUS, SEAT_TYPES } = require('@cbp/common/constants');
+const v = require('../validators/booking.validators');
+
+const sessionsTable = (sessions) =>
+  routeTable({
+    base: '/api/booking/sessions',
+    tag: 'Sessions',
+    routes: [
+      {
+        method: 'post',
+        path: '/',
+        perm: 'public',
+        // No Idempotency-Key: there is nobody yet to keep it for, and a second session does no harm.
+        created: true,
+        limit: true,
+        operationId: 'startGuestSession',
+        summary: 'Start buying without an account: a token for holding seats, valid for 24 hours',
+        response: 'GuestSession',
+        handler: (req) => sessions.start(req.ctx, addressKey(req)),
+      },
+    ],
+  });
+
+const showsTable = (booking) =>
+  routeTable({
+    base: '/api/booking/shows',
+    tag: 'Shows',
+    routes: [
+      {
+        method: 'get',
+        path: '/',
+        perm: 'public',
+        schema: v.listShows,
+        limit: true,
+        operationId: 'listShows',
+        summary:
+          'Shows on sale on a business date by start time, with prices and seats left; send cinemaId, movieId or both',
+        response: pageOf('ShowOnSale'),
+        handler: (req) => booking.listShows(req.ctx, req.query),
+      },
+      {
+        method: 'get',
+        path: '/:showId/layout',
+        perm: 'public',
+        schema: v.oneShow,
+        operationId: 'getShowLayout',
+        summary:
+          'The seat map of a show without prices or availability; answers 304 to a matching If-None-Match',
+        response: 'ShowLayout',
+        handler: (req, res) => {
+          // The seats never change while the show is on sale; a category's name, colour or icon can.
+          res.set('Cache-Control', 'private, max-age=300');
+          return booking.showLayout(req.ctx, req.params.showId);
+        },
+      },
+      {
+        method: 'get',
+        path: '/:showId/status',
+        perm: 'public',
+        schema: v.oneShow,
+        operationId: 'getShowStatus',
+        summary: 'Which seats can be had now, one letter per seat in the order of the layout, and the prices',
+        response: 'ShowStatus',
+        handler: (req) => booking.showStatus(req.ctx, req.params.showId),
+      },
+    ],
+  });
+
+const holdsTable = (booking) =>
+  routeTable({
+    base: '/api/booking/holds',
+    tag: 'Holds',
+    routes: [
+      {
+        method: 'post',
+        path: '/',
+        perm: 'guest',
+        schema: v.hold,
+        created: true,
+        limit: true,
+        idempotent: true,
+        operationId: 'holdSeats',
+        summary:
+          'Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show',
+        response: 'Hold',
+        conflict:
+          'SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        unprocessable: 'UNPROCESSABLE (details.reason COUPLE_SEATS, TAX_UNAVAILABLE or ZERO_TOTAL)',
+        handler: (req, res) =>
+          booking.hold(req.ctx, req.body, (claim) => respondIdempotent(req, res, 201, claim)),
+      },
+      {
+        method: 'get',
+        path: '/:holdId',
+        perm: 'guest',
+        schema: v.oneHold,
+        operationId: 'getHold',
+        summary: 'One of the guest’s own holds',
+        response: 'Hold',
+        handler: (req) => booking.getHold(req.ctx, req.params.holdId),
+      },
+      {
+        method: 'delete',
+        path: '/:holdId',
+        perm: 'guest',
+        schema: v.oneHold,
+        idempotent: true,
+        operationId: 'releaseHold',
+        summary: 'Give the seats back; a hold that has ended already is answered as it is',
+        response: 'Hold',
+        conflict: 'IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        handler: (req, res) =>
+          booking.release(req.ctx, req.params.holdId, (release) => respondIdempotent(req, res, 200, release)),
+      },
+    ],
+  });
+
+const int = { type: 'integer' };
+const text = { type: 'string' };
+const flag = { type: 'boolean' };
+const utc = { type: 'string', format: 'date-time' };
+const orNull = (schema) => ({ ...schema, nullable: true });
+const listOf = (items) => ({ type: 'array', items });
+const object = (properties) => ({ type: 'object', required: Object.keys(properties), properties });
+
+const SCHEMAS = {
+  GuestSession: object({ token: text, expiresAtUtc: utc }),
+  ShowOnSale: object({
+    id: int,
+    cinema: object({ id: int, name: text, timeZone: text }),
+    screen: text,
+    movie: object({ id: int, title: text }),
+    language: text,
+    format: text,
+    censorRating: object({ code: text, minAge: orNull(int) }),
+    businessDate: { type: 'string', format: 'date' },
+    startsAtUtc: utc,
+    endsAtUtc: utc,
+    bookingOpensAtUtc: orNull(utc),
+    onSale: { ...flag, description: 'whether seats can be held now' },
+    seatsLeft: { ...int, description: 'what this channel may still sell' },
+    categories: listOf(
+      object({
+        seatCategoryId: int,
+        name: text,
+        colorHex: text,
+        pricePaise: orNull(int),
+        opensAtUtc: { ...orNull(utc), description: 'set while the category is not open on this channel yet' },
+        seatsLeft: int,
+      }),
+    ),
+  }),
+  ShowLayout: object({
+    showId: int,
+    layoutId: int,
+    grid: object({ rows: int, cols: int }),
+    categories: listOf(object({ id: int, name: text, colorHex: text, iconSha256: orNull(text) })),
+    seats: {
+      ...listOf(listOf({ oneOf: [int, text] })),
+      description: 'one row per seat: [seatId, x, y, index in categories, label]',
+      example: [[1201, 0, 0, 0, 'A1']],
+    },
+    seatTypes: {
+      type: 'object',
+      additionalProperties: { type: 'string', enum: Object.values(SEAT_TYPES) },
+      description: 'by seat id, only for seats that are not NORMAL',
+      example: { 1201: SEAT_TYPES.WHEELCHAIR },
+    },
+    couples: {
+      type: 'object',
+      additionalProperties: int,
+      description: 'by seat id: seats with the same number are sold together',
+      example: { 1202: 1, 1203: 1 },
+    },
+  }),
+  ShowStatus: object({
+    showId: int,
+    layoutId: int,
+    onSale: {
+      ...flag,
+      description: `false for example before booking opens; the show is ${SHOW_STATUS.OPEN}`,
+    },
+    seats: {
+      ...text,
+      description: 'letter n is seat n of the layout: A can be had, T taken, B broken',
+      example: 'AATB',
+    },
+    categories: listOf(
+      object({ seatCategoryId: int, pricePaise: orNull(int), opensAtUtc: orNull(utc), soldOut: flag }),
+    ),
+  }),
+  HeldSeat: object({
+    seatId: int,
+    label: text,
+    seatCategoryId: int,
+    category: text,
+    pricePaise: int,
+    rebatePaise: int,
+    payablePaise: int,
+    breakup: object({
+      netPaise: int,
+      cgstPaise: int,
+      sgstPaise: int,
+      serviceChargePaise: int,
+      tmcPaise: int,
+      cessPaise: int,
+      lbetPaise: int,
+    }),
+  }),
+  Hold: object({
+    id: { type: 'string', format: 'uuid' },
+    showId: int,
+    status: { type: 'string', enum: Object.values(HOLD_STATUS) },
+    expiresAtUtc: utc,
+    totalPaise: int,
+    seats: listOf(ref('HeldSeat')),
+  }),
+};
+
+module.exports = { sessionsTable, showsTable, holdsTable, SCHEMAS };

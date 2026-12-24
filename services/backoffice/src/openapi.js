@@ -4,7 +4,8 @@
 const Joi = require('joi');
 const { TENANT_MASTERS } = require('./masters/tenantMasters');
 const { GLOBAL_MASTERS } = require('./masters/globalMasters');
-const { masterPaths, masterSchemas, sharedSchemas, toOpenApi, ref, json, err } = require('./masters/openapi');
+const { toOpenApi, ref, json, err } = require('@cbp/common/http/joiOpenApi');
+const { masterPaths, masterSchemas, sharedSchemas } = require('./masters/openapi');
 const { COMPANY, BRAND } = require('./masters/companyMasters');
 const { DISTRIBUTOR, PERSON, MOVIE } = require('./masters/movieMasters');
 const { moviesOpenApi } = require('./routes/movies.routes');

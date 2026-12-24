@@ -188,7 +188,8 @@ the key. The retry would then run the handler, and the first request would be re
 its lock: no double write, but wasted work. So `HTTP_REQUEST_TIMEOUT_MS`,
 `DB_REQUEST_TIMEOUT_MS` and `OUTBOUND_TIMEOUT_MS` are each validated at boot to be at most
 ⅓ of `IDEMPOTENCY_STALE_SECONDS` (`@cbp/common/env`). A config that breaks this fails the boot.
-Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`, from Week 5 `guest:<id>`) + route.
+Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`, `guest:<id>`) + route.
+`POST /api/booking/sessions` takes no key: nobody is known yet to keep it for, and a second session does no harm (D120).
 The header must be a UUID (400 otherwise); the key is compared lower-cased.
 
 ## Validation

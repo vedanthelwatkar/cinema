@@ -7,12 +7,22 @@ const { claim } = require('./claim');
 const { release } = require('./release');
 const { getHold } = require('./holdView');
 const { showLayout, showStatus } = require('./availability');
+const { listShows } = require('./showList');
 const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
 
 /** @param {{ procedures: { hasTax: boolean, taxBreakup: Function } }} deps createClientProcedures(env) */
 function createBooking({ procedures }) {
   const quote = createQuote({ procedures });
-  return { quote, claim, hold: createHold({ quote, claim }), release, getHold, showLayout, showStatus };
+  return {
+    quote,
+    claim,
+    hold: createHold({ quote, claim }),
+    release,
+    getHold,
+    listShows,
+    showLayout,
+    showStatus,
+  };
 }
 
 module.exports = { createBooking, RELEASE_EXPIRED_HOLDS, endExpiredHolds };

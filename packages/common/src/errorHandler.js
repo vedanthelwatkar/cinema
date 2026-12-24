@@ -94,6 +94,8 @@ function errorHandler({ log = logger } = {}) {
       if (!res.writableEnded) res.destroy();
       return;
     }
+    // A route may let the browser keep its answer; never a refusal or a fault.
+    res.set('Cache-Control', 'no-store');
     if (appErr.retryAfterSeconds) res.set('Retry-After', String(appErr.retryAfterSeconds));
     const body = { code: appErr.code, message: appErr.message };
     if (appErr.details !== undefined) body.details = appErr.details;

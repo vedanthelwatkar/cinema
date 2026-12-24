@@ -105,6 +105,6 @@ test("losing to one's own other holds runs again, three times at most; any other
 
 test('what the services get', () => {
   expect(Object.keys(createBooking({ procedures: { hasTax: false } })).sort()).toEqual(
-    ['claim', 'getHold', 'hold', 'quote', 'release', 'showLayout', 'showStatus'].sort(),
+    ['claim', 'getHold', 'hold', 'listShows', 'quote', 'release', 'showLayout', 'showStatus'].sort(),
   );
 });

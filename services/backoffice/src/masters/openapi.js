@@ -2,11 +2,7 @@
 // OpenAPI paths + schemas for master routers, generated from the master config (the same Joi
 // schemas the validator uses). Merged into openapi/backoffice.json by scripts/gen-spec.js.
 const Joi = require('joi');
-const { toOpenApi } = require('./fields');
-
-const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
-const json = (schema) => ({ content: { 'application/json': { schema } } });
-const err = (name) => ({ $ref: `#/components/responses/${name}` });
+const { toOpenApi, ref, json, err } = require('@cbp/common/http/joiOpenApi');
 
 function paramsFrom(querySchema) {
   return Object.entries(querySchema).map(([name, schema]) => ({
@@ -168,4 +164,4 @@ const sharedSchemas = {
   },
 };
 
-module.exports = { masterPaths, masterSchemas, sharedSchemas, toOpenApi, paramsFrom, ref, json, err };
+module.exports = { masterPaths, masterSchemas, sharedSchemas, paramsFrom };

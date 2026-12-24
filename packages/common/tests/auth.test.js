@@ -209,6 +209,40 @@ describe('tokens', () => {
     expect(() => svc.verifyAccess(bare, 'staff')).toThrow();
   });
 
+  test('D113: a guest token is only a guest token, and ends with its session', () => {
+    const cust = pair();
+    const booking = createTokenService({
+      audiences: { customer: { privateKey: cust.privateKey, publicKey: cust.publicKey } },
+      issuer: 'cbp',
+      accessTtlSeconds: 900,
+    });
+    const sessionId = '0d9f2c1e-6a55-4c0b-9a3e-1f2d3c4b5a69';
+    const mint = (o = {}) =>
+      booking.signGuest({ sessionId, tenantId: 10, expiresAt: new Date(Date.now() + 60000), ...o });
+    expect(booking.verifyGuest(mint())).toEqual({ sessionId, tenantId: 10 });
+    expect(() => booking.verifyAccess(mint(), 'customer')).toThrow();
+    const customer = booking.signAccess({
+      userId: 5,
+      tenantId: 10,
+      typ: 'customer',
+      aud: 'customer',
+      tokenVersion: 0,
+    });
+    expect(() => booking.verifyGuest(customer.token)).toThrow();
+    for (const bad of [
+      { expiresAt: new Date(Date.now() - 1000) },
+      { tenantId: null },
+      { tenantId: 0 },
+      { sessionId: '5' },
+    ])
+      expect(() => booking.verifyGuest(mint(bad))).toThrow();
+    // Without the customer key pair (every service but booking) none can be made or read.
+    expect(() => svc.signGuest({ sessionId, tenantId: 10, expiresAt: new Date() })).toThrow(
+      /cannot mint guest/,
+    );
+    expect(() => svc.verifyGuest(mint())).toThrow();
+  });
+
   test('A17: rotation keeps the previous key verifying; bad or mismatched keys fail at boot', () => {
     const next = pair();
     const rotated = createTokenService({

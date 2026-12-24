@@ -3,7 +3,7 @@
 // step 0). The claim asks it with the show locked; quotes and reads ask it without, for a quick answer.
 const { ConflictError, CODES } = require('@cbp/common/errors');
 const { SHOW_STATUS, SALE_SIDES, CHANNEL_TYPES } = require('@cbp/common/constants');
-const { maySellFilm } = require('@cbp/common/salesChannels');
+const { maySellFilm, sellsTickets } = require('@cbp/common/salesChannels');
 const { rows } = require('./query');
 
 const MINUTE_MS = 60 * 1000;
@@ -53,6 +53,18 @@ function assertOnSale(show, side, now) {
   if (problem) throw new ConflictError(CODES.SHOW_NOT_OPEN, problem);
 }
 
+const CHANNEL_ROW_SQL = `SELECT IsActive, ChannelType, AllowedModules FROM Master.SalesChannel
+ WHERE TenantId = $tenantId AND SalesChannelId = $salesChannelId;`;
+
+const sideOf = (channel) =>
+  channel.ChannelType === CHANNEL_TYPES.OFFLINE ? SALE_SIDES.POS : SALE_SIDES.ONLINE;
+
+/** Whether the seller's channel sells tickets at all, whatever the show. */
+async function channelSellsTickets(ctx, seller) {
+  const [c] = await rows(CHANNEL_ROW_SQL, { tenantId: ctx.tenantId, salesChannelId: seller.salesChannelId });
+  return Boolean(c && sideOf(c) === seller.side && sellsTickets(c));
+}
+
 /**
  * Whether the seller's channel may sell this show now. The side must be the channel's own: an online partner on
  * the POS side would get past online blocks, quotas and the closing time.
@@ -64,8 +76,7 @@ async function channelSells(ctx, seller, { showId, movieId }) {
     movieId,
     salesChannelId: seller.salesChannelId,
   });
-  const side = c?.ChannelType === CHANNEL_TYPES.OFFLINE ? SALE_SIDES.POS : SALE_SIDES.ONLINE;
-  return Boolean(c && c.IsOpen && side === seller.side && maySellFilm(c, Boolean(c.FilmRefused)));
+  return Boolean(c && c.IsOpen && sideOf(c) === seller.side && maySellFilm(c, Boolean(c.FilmRefused)));
 }
 
 async function assertChannelSells(ctx, seller, at) {
@@ -101,11 +112,32 @@ async function loadCategories(ctx, seller, showId) {
   );
 }
 
+// Places still counted as used by holds that ran out and wait for the sweeper. A claim frees them when it needs
+// them, so a read must not call them sold.
+const EXPIRED_QUOTA_SQL = `SELECT h.ShowId, hq.SeatCategoryId, SUM(hq.Seats) AS Seats
+  FROM OPENJSON($showIds) WITH (Id INT '$') x
+  JOIN dbo.SeatHold h ON h.TenantId = $tenantId AND h.ShowId = x.Id AND h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME()
+  JOIN dbo.SeatHoldQuota hq ON hq.TenantId = h.TenantId AND hq.HoldId = h.Id AND hq.SalesChannelId = $salesChannelId
+ GROUP BY h.ShowId, hq.SeatCategoryId;`;
+
+/** For reads only. @returns {Promise<(showId: number, seatCategoryId: number) => number>} */
+async function expiredQuota(ctx, seller, showIds) {
+  const list = await rows(EXPIRED_QUOTA_SQL, {
+    tenantId: ctx.tenantId,
+    salesChannelId: seller.salesChannelId,
+    showIds: JSON.stringify(showIds),
+  });
+  const seats = new Map(list.map((r) => [`${r.ShowId}:${r.SeatCategoryId}`, r.Seats]));
+  return (showId, seatCategoryId) => seats.get(`${showId}:${seatCategoryId}`) ?? 0;
+}
+
 module.exports = {
+  expiredQuota,
   lockShow,
   saleProblem,
   assertOnSale,
   channelSells,
+  channelSellsTickets,
   assertChannelSells,
   loadCategories,
 };
