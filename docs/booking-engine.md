@@ -1,6 +1,6 @@
 # Booking engine
 
-**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), and the website's routes with guest sessions (D120) exist; payment and confirm are being built.
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), and cancelling a show with its bookings (D121) exist; payment and confirm are being built.
 
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + worker).
 `services/partner` calls the same `booking-core` functions.
@@ -342,10 +342,10 @@ channels** update the show row first. So each side either comes first and is see
 `ShowSeat` → `Payment` → `Refund`. Hold and confirm never take the screen lock.
 
 ### Cancelling a show
-1. `UPDATE Show SET Status = 'CANCELLED' … WHERE Status = @expected`. The layout version stays for now (today's code clears it here; step 5 decides). It waits for every hold and confirm already running, and every later
+1. `UPDATE Show SET Status = 'CANCELLED' … WHERE Status = @expected`. The layout version stays for now (step 5 decides). It waits for every hold and confirm already running, and every later
    one waits for it.
 2. Then look for CONFIRMED bookings. There are some and the request didn't say `cancelBookings: true` → 409 `HAS_BOOKINGS` with their
-   number, and step 1 rolls back too. With `cancelBookings` the user needs `Bookings:edit` as well.
+   number, and step 1 rolls back too. With `cancelBookings` the user needs `Bookings:edit` as well (403).
 3. End its ACTIVE holds (RELEASED). A payment that still arrives for one is refunded automatically.
 4. Cancel its bookings and their `BookingSeat` rows with set-based statements, and set `ShowSeat` rows that are HELD or BOOKED to AVAILABLE and `UsedSeats` to 0. No refunds: customers get their money at the box office (D107).
 5. A show that never had a booking gives up its seats, quotas and layout version, as today (D110). **One that ever had a booking, cancelled

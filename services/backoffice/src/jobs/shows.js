@@ -3,8 +3,9 @@
 // Static SQL only; :batch is a replacement.
 
 // OPEN → CLOSED 30 minutes after the start, or at the end of a shorter show (docs/backoffice.md → One state).
-// A show somebody is changing at that moment is skipped (READPAST) and closed by the next run. Audited like a
-// close by staff, without a user.
+// A show somebody is changing or buying a seat of at that moment is skipped and closed by the next run. That
+// needs all three: XLOCK, because an update lock gets past a buyer's shared lock and then waits; and the row found by
+// its primary key, because READPAST skips only where the row is read, not where it is written. Audited like a close by staff, without a user.
 const CLOSE_SHOWS = {
   name: 'closeShows',
   counts: 'closed',
@@ -14,12 +15,19 @@ EXEC @r = sp_getapplock @Resource = 'job:closeShows', @LockMode = 'Exclusive', @
 IF @r >= 0
 BEGIN
   DECLARE @closed TABLE (TenantId INT NOT NULL, Id INT NOT NULL PRIMARY KEY);
+  -- Checked again in the update: a show may be taken off sale, moved and opened again in between.
+  DECLARE @due TABLE (Id INT NOT NULL PRIMARY KEY);
+  INSERT INTO @due (Id)
+  SELECT sh.Id FROM dbo.Show sh
+   WHERE sh.Status = 'OPEN' AND sh.StartsAtUtc <= SYSUTCDATETIME()
+     AND (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME()) OR sh.EndsAtUtc <= SYSUTCDATETIME());
   UPDATE TOP (:batch) sh
      SET Status = 'CLOSED', UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = NULL
   OUTPUT INSERTED.TenantId, INSERTED.Id INTO @closed (TenantId, Id)
-    FROM dbo.Show sh WITH (ROWLOCK, READPAST)
+    FROM @due d JOIN dbo.Show sh WITH (INDEX (PK_Show), FORCESEEK, ROWLOCK, XLOCK, READPAST) ON sh.Id = d.Id
    WHERE sh.Status = 'OPEN' AND sh.StartsAtUtc <= SYSUTCDATETIME()
-     AND (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME()) OR sh.EndsAtUtc <= SYSUTCDATETIME());
+     AND (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME()) OR sh.EndsAtUtc <= SYSUTCDATETIME())
+  OPTION (LOOP JOIN, MAXDOP 1);
   SET @n = @@ROWCOUNT;
   INSERT INTO dbo.AuditLog (TenantId, Action, Entity, EntityId, BeforeJson, AfterJson)
   SELECT TenantId, 'SHOW_CLOSED', 'Show', CAST(Id AS VARCHAR(64)), N'{"status":"OPEN"}', N'{"status":"CLOSED"}' FROM @closed;

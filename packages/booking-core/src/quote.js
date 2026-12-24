@@ -5,6 +5,7 @@
 const { withTransaction, currentTransaction, withTenant, getModels, Op } = require('@cbp/db');
 const { fieldError, ConflictError, UnprocessableError, NotFoundError, CODES } = require('@cbp/common/errors');
 const { TENANT_SETTING_DEFAULTS, SHOW_STATUS } = require('@cbp/common/constants');
+const { isoDay } = require('@cbp/common/time');
 const { logger } = require('@cbp/common/logger');
 const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rows } = require('./query');
@@ -100,7 +101,7 @@ function createQuote({ procedures }) {
         cinemaId: show.CinemaId,
         movieId: show.MovieId,
         languageId: show.LanguageId,
-        showAtUtc: show.StartsAtUtc,
+        businessDate: isoDay(show.BusinessDate),
       });
       const byPrice = new Map();
       for (const price of new Set(prices)) byPrice.set(price, await ticketTax.breakup(ctx, facts, price));
@@ -138,6 +139,7 @@ function createQuote({ procedures }) {
         'LanguageId',
         'ScreenLayoutId',
         'Status',
+        'BusinessDate',
         'StartsAtUtc',
         'EndsAtUtc',
         'OpenedAtUtc',

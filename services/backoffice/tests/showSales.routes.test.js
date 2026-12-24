@@ -30,12 +30,17 @@ jest.mock('@cbp/db', () =>
   }),
 );
 // Ending the holds that ran out is the booking engine's own statement: release.int.test.js.
-jest.mock('@cbp/booking-core', () => ({ endExpiredHolds: jest.fn(async () => 0) }));
+// So is everything it does to bookings: cancelShow.int.test.js there.
+jest.mock('@cbp/booking-core', () => ({
+  endExpiredHolds: jest.fn(async () => 0),
+  countBookings: jest.fn(),
+  endShowSales: jest.fn(),
+}));
 jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 
 const request = require('supertest');
 const db = require('@cbp/db');
-const { endExpiredHolds } = require('@cbp/booking-core');
+const { endExpiredHolds, countBookings, endShowSales } = require('@cbp/booking-core');
 const { audit } = require('@cbp/common/audit');
 const { TaxError } = require('@cbp/tax');
 const { addDays } = require('@cbp/common/time');
@@ -43,6 +48,7 @@ const { LOCK_SCREENS_SQL } = require('../src/services/screenLock');
 const { CINEMA_CLOCK_SQL } = require('../src/services/cinemaClock');
 const { RECALCULATE_BLOCKS_SQL } = require('../src/services/showSeats');
 const SALES = require('../src/services/showSales.service');
+const { isTaxFacts, taxFacts } = require('./fakeTaxFacts');
 const { makeApp, bearer, refused, withPrincipal, ADMIN_A, ADMIN_B, BOX_A, SITE_A } = require('./helpers');
 
 const BASE = '/api/admin/shows';
@@ -55,7 +61,8 @@ const put = (body, p = ADMIN_A) =>
   request(app).put(`${BASE}/1/sales`).set('Authorization', bearer(p)).send(body);
 const show = () => M.Show.rows[0];
 const rv = (row = show()) => row.RowVersion.toString('base64');
-const act = (name, p) => post(`/1/${name}`, { rowVersion: rv() }, p);
+const act = (name, p, extra) => post(`/1/${name}`, { rowVersion: rv(), ...extra }, p);
+const sold = (total, confirmed = total) => countBookings.mockResolvedValue({ total, confirmed });
 
 const NAMES = Object.entries({ ...SALES, RECALCULATE_BLOCKS_SQL }).filter(([k]) => k.endsWith('_SQL'));
 let app;
@@ -66,13 +73,16 @@ let underLock;
 beforeEach(() => {
   for (const m of Object.values(M)) m.rows.length = 0;
   audit.mockClear();
+  sold(0);
+  endShowSales.mockReset().mockResolvedValue({ holds: 0, bookings: 0, seats: 0 });
   ran = [];
   underLock = () => {};
   categories = [
     { Id: 1, Name: 'Gold' },
     { Id: 2, Name: 'Silver' },
   ];
-  db.__setSql((sql) => {
+  db.__setSql((sql, { bind }) => {
+    if (isTaxFacts(sql)) return taxFacts(M, bind);
     if (sql === CINEMA_CLOCK_SQL) return [{ IanaName: 'Asia/Kolkata', BusinessDayStartHour: 6 }];
     if (sql === LOCK_SCREENS_SQL) {
       underLock();
@@ -258,16 +268,53 @@ describe('after it is open', () => {
     expect(ran).toHaveLength(1);
   });
 
-  test.each(['HELD', 'BOOKED'])('one %s seat keeps the show: 409 SEATS_SOLD', async (Status) => {
+  test('a show that ever had a booking stays on sale: 409 HAS_BOOKINGS, a cancelled booking counts', async () => {
     opened();
-    M.ShowSeat.rows.push({ TenantId: 10, ShowId: 1, SeatId: 5, Status });
-    for (const name of ['take-off-sale', 'cancel'])
-      expect(refused(await act(name), 409).details).toEqual({ reason: 'SEATS_SOLD' });
+    sold(1, 0);
+    expect(refused(await act('take-off-sale'), 409).details).toEqual({ reason: 'HAS_BOOKINGS', bookings: 1 });
     expect(show()).toMatchObject({ Status: 'OPEN', ScreenLayoutId: 12 });
     expect(ran).toEqual([]);
   });
 
-  test('so does a hold that is still running, though its seats look free', async () => {
+  test('cancelling with confirmed bookings needs cancelBookings, and Bookings:edit for it', async () => {
+    opened();
+    sold(3, 2);
+    expect(refused(await act('cancel'), 409).details).toEqual({ reason: 'HAS_BOOKINGS', bookings: 2 });
+    expect(show()).toMatchObject({ Status: 'OPEN', ScreenLayoutId: 12 });
+    const yes = { cancelBookings: true };
+    const permissions = { Schedules: ['read', 'edit'], Bookings: ['read'] };
+    await withPrincipal(ADMIN_A, { permissions }, async () => {
+      refused(await act('cancel', ADMIN_A, yes), 403);
+      refused(await act('cancel', ADMIN_A), 409);
+    });
+    expect(endShowSales).not.toHaveBeenCalled();
+
+    endShowSales.mockResolvedValue({ holds: 1, bookings: 2, seats: 5 });
+    const res = await act('cancel', ADMIN_A, yes);
+    // Its seats and layout stay: they show who had which seat (D111).
+    expect(res.body).toMatchObject({ status: 'CANCELLED', screenLayoutId: 12 });
+    expect(ran).toEqual([]);
+    expect(endShowSales).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 10 }), 1, {
+      by: expect.stringMatching(/^staff:\d+$/),
+      reason: 'Show cancelled',
+    });
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'SHOW_CANCELLED',
+        after: expect.objectContaining({ bookingsCancelled: 2, holdsEnded: 1 }),
+      }),
+    );
+  });
+
+  test('bookings that were all cancelled before are no question, but the seats stay', async () => {
+    opened();
+    sold(1, 0);
+    expect((await act('cancel')).body).toMatchObject({ status: 'CANCELLED', screenLayoutId: 12 });
+    expect(ran).toEqual([]);
+  });
+
+  test('a hold that is still running keeps it on sale: 409 SEATS_SOLD', async () => {
     opened();
     M.SeatHold.rows.push({ TenantId: 10, ShowId: 1, Id: 9, Status: 'ACTIVE' });
     expect(refused(await act('take-off-sale'), 409).details).toEqual({ reason: 'SEATS_SOLD' });

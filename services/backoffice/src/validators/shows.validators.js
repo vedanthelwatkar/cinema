@@ -86,7 +86,7 @@ const shows = {
   open: state,
   takeOffSale: state,
   close: state,
-  cancel: state,
+  cancel: { ...state, body: { ...state.body, cancelBookings: Joi.boolean().default(false) } },
   openMany: {
     body: {
       shows: Joi.array()

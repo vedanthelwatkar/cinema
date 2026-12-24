@@ -212,7 +212,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   - Errors land on the field, a hidden id's on the price box or the channel list (`onVisibleFields`), and the first one is scrolled into view. `SHOW_OVERLAP`
     lists the shows in the way; `STALE_WRITE` and a status changed meanwhile keep the input and offer Reload (`showErrors.ts`).
   - Steps by status (`ShowActions`): a draft can be opened, an open show taken off sale or closed, all but a cancelled show cancelled; closing and
-    cancelling ask first. They wait until edits are saved. `PRICES_MISSING` and `TAX_REFUSED` show beside the category's prices and at the top.
+    cancelling ask first. A show with bookings asks again with their number (`HAS_BOOKINGS`), if the user has `Bookings:edit`. They wait until edits are saved. `PRICES_MISSING` and `TAX_REFUSED` show beside the category's prices and at the top.
     On sale only prices and channels can be changed (`updateShowSales`); a closed or cancelled show is read-only.
   - "Select shows" turns the blocks of either view into toggles: open the chosen drafts together, or copy the chosen shows. "Copy this day" is in the
     day view. Copies go to a range of up to 31 dates, single dates ticked off, and to other screens; one show also to another time.

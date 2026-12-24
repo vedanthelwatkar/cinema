@@ -6,7 +6,7 @@
 // This module reads the database, so it has its own entry, @cbp/tax/ticket: the calculator in @cbp/tax stays
 // pure. It knows no HTTP: a problem is a TaxError, and wrong inputs are code TAX_INPUT_INVALID with
 // details.fields = [{ field, problem }]. The caller maps them.
-const { withTenant, getModels, inCinemaScope, Op } = require('@cbp/db');
+const { withTenant, getModels, getSequelize, QueryTypes, inCinemaScope, Op } = require('@cbp/db');
 const { businessDate } = require('@cbp/common/time');
 const { logger } = require('@cbp/common/logger');
 const { createTaxProvider } = require('./provider');
@@ -21,16 +21,23 @@ const PROBLEMS = Object.freeze({
   SEVERAL_LANGUAGES: 'SEVERAL_LANGUAGES', // none given and the film has more than one
 });
 
-/** The language the ticket is taxed in: the one given if it is the film's, else the film's only one. */
-async function filmLanguage(ctx, { movieId, languageId }) {
-  const links = await getModels().MovieLanguage.findAll({
-    where: withTenant(ctx, { MovieId: movieId, ...(languageId ? { LanguageId: languageId } : {}) }),
-    attributes: ['LanguageId'],
-    limit: 2,
-  });
-  if (links.length === 1) return { id: links[0].LanguageId };
-  if (languageId) return { problem: PROBLEMS.NOT_OF_FILM };
-  return { problem: links.length ? PROBLEMS.SEVERAL_LANGUAGES : PROBLEMS.NO_LANGUAGE };
+// Everything but the rebate, whose date may first have to be worked out. One row, whatever is missing. The language
+// is the one given if it is the film's, else the film's only one.
+const FACTS_SQL = `SELECT c.Id AS CinemaId, c.StateId, c.BusinessDayStartHour, s.GSTStateCode AS GstStateCode, z.TimeZoneCode AS IanaName,
+       f.Id AS MovieId, l.Languages, l.LanguageId, g.Code AS LanguageCode
+  FROM (SELECT 1 AS One) x
+  LEFT JOIN dbo.Cinema c ON c.TenantId = $tenantId AND c.Id = $cinemaId
+  LEFT JOIN Master.State s ON s.StateId = c.StateId
+  LEFT JOIN Master.TimeZone z ON z.TimeZoneId = c.TimeZoneId
+  LEFT JOIN dbo.Movie f ON f.TenantId = $tenantId AND f.Id = $movieId
+ OUTER APPLY (SELECT COUNT(*) AS Languages, MIN(ml.LanguageId) AS LanguageId FROM dbo.MovieLanguage ml
+               WHERE ml.TenantId = $tenantId AND ml.MovieId = f.Id AND ($languageId IS NULL OR ml.LanguageId = $languageId)) l
+  LEFT JOIN dbo.Language g ON g.Id = l.LanguageId;`;
+
+function languageProblem(languages, languageId) {
+  if (languages === 1) return null;
+  if (languageId) return PROBLEMS.NOT_OF_FILM;
+  return languages ? PROBLEMS.SEVERAL_LANGUAGES : PROBLEMS.NO_LANGUAGE;
 }
 
 /** Whether the film has a rebate in the state on that date; both kinds of row count (Q54). */
@@ -56,51 +63,44 @@ function createTicketTax(procedures) {
   /**
    * What the tax of every ticket of a show depends on, besides its price.
    * @param {object} ctx a cinema outside ctx.cinemaIds counts as not found
-   * @param {{ cinemaId: number, movieId: number, languageId?: number|null, showAtUtc: string|Date }} show
+   * @param {{ cinemaId: number, movieId: number, languageId?: number|null, businessDate?: string,
+   *   showAtUtc?: string|Date }} show a saved show gives its own business date; without one it follows from showAtUtc
    * @returns {Promise<Readonly<{ cinemaId: number, movieId: number, languageId: number, languageCode: string,
    *   gstStateCode: string, showDate: string, rebateApplicable: boolean }>>}
    */
   async function showFacts(ctx, show) {
-    const m = getModels();
     const { cinemaId, movieId } = show;
-    // A few fixed lookups, one after the other: a transaction runs one query at a time (A32).
-    const cinema =
-      inCinemaScope(ctx, cinemaId) &&
-      (await m.Cinema.findOne({
-        where: withTenant(ctx, { Id: cinemaId }),
-        attributes: ['Id', 'StateId', 'TimeZoneId', 'BusinessDayStartHour'],
-      }));
-    const movie = await m.Movie.findOne({ where: withTenant(ctx, { Id: movieId }), attributes: ['Id'] });
-    const film = movie ? await filmLanguage(ctx, show) : {};
+    const languageId = show.languageId || null;
+    const [row] = await getSequelize().query(FACTS_SQL, {
+      bind: {
+        tenantId: ctx.tenantId,
+        cinemaId: inCinemaScope(ctx, cinemaId) ? cinemaId : null,
+        movieId,
+        languageId,
+      },
+      type: QueryTypes.SELECT,
+    });
+    const language = row.MovieId ? languageProblem(row.Languages, languageId) : null;
     const fields = [
-      ...(cinema ? [] : [{ field: 'cinemaId', problem: PROBLEMS.NOT_FOUND }]),
-      ...(movie ? [] : [{ field: 'movieId', problem: PROBLEMS.NOT_FOUND }]),
-      ...(film.problem ? [{ field: 'languageId', problem: film.problem }] : []),
+      ...(row.CinemaId ? [] : [{ field: 'cinemaId', problem: PROBLEMS.NOT_FOUND }]),
+      ...(row.MovieId ? [] : [{ field: 'movieId', problem: PROBLEMS.NOT_FOUND }]),
+      ...(language ? [{ field: 'languageId', problem: language }] : []),
     ];
     if (fields.length) throw new TaxError(INPUT_INVALID, 'The show cannot be taxed as given', { fields });
     provider.assertConnected();
-
-    const state = await m.State.findOne({
-      where: { Id: cinema.StateId },
-      attributes: ['Id', 'GstStateCode'],
-    });
-    if (!state?.GstStateCode)
+    if (!row.GstStateCode)
       throw new TaxError('TAX_STATE_CODE_MISSING', "The cinema's state has no GST state code");
-    const zone = await m.TimeZone.findOne({
-      where: { Id: cinema.TimeZoneId },
-      attributes: ['Id', 'IanaName'],
-    });
-    const language = await m.Language.findOne({ where: { Id: film.id }, attributes: ['Id', 'Code'] });
     // The cinema's business date: a 01:30 show still belongs to the day before.
-    const showDate = businessDate(new Date(show.showAtUtc), zone.IanaName, cinema.BusinessDayStartHour);
+    const showDate =
+      show.businessDate ?? businessDate(new Date(show.showAtUtc), row.IanaName, row.BusinessDayStartHour);
     return Object.freeze({
       cinemaId,
       movieId,
-      languageId: film.id,
-      languageCode: language.Code,
-      gstStateCode: state.GstStateCode,
+      languageId: row.LanguageId,
+      languageCode: row.LanguageCode,
+      gstStateCode: row.GstStateCode,
       showDate,
-      rebateApplicable: await hasRebate(ctx, movieId, cinema.StateId, showDate),
+      rebateApplicable: await hasRebate(ctx, movieId, row.StateId, showDate),
     });
   }
 

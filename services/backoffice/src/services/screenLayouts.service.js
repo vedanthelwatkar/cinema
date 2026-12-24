@@ -517,7 +517,7 @@ function createScreenLayouts(screens) {
           ],
         },
       );
-      // Whatever its status: a cancelled show, or one taken off sale, has let go of its version.
+      // Whatever its status: one taken off sale, or cancelled without ever having a booking, has let go of it.
       const show = await m().Show.findOne({
         where: withTenant(ctx, { ScreenLayoutId: layoutId }),
         attributes: ['Id'],
@@ -526,7 +526,7 @@ function createScreenLayouts(screens) {
       if (show)
         throw new ConflictError(
           CODES.CONFLICT,
-          'Shows use this version. Take them off sale or cancel them first.',
+          'Shows use this version. Take them off sale or cancel them first. If tickets were sold, publish a corrected version instead.',
           { reason: 'SHOWS_EXIST' },
         );
       const scope = { tenantId: ctx.tenantId, screenId, layoutId };

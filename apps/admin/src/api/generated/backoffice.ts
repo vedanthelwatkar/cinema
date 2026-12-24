@@ -10048,6 +10048,7 @@ export type UpdateShowBody = {
 };
 
 export type CancelShowBody = {
+  cancelBookings?: boolean;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
 };
@@ -50016,7 +50017,7 @@ export const getCancelShowUrl = (id: number,) => {
 }
 
 /**
- * @summary Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end (Schedules:edit)
+ * @summary Cancel a show, an opened one at most 24 hours after its end. Holds end. With confirmed bookings it needs cancelBookings: true and Bookings:edit, and cancels them too; money is given back at the box office (Schedules:edit)
  */
 export const cancelShow = async (id: number,
     cancelShowBody: CancelShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<cancelShowResponse> => {
@@ -50068,7 +50069,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CancelShowMutationVariables = {id: number;data: CancelShowBody}
 
-    /** @summary Cancel a show; only while no seat is held or sold, and an opened one at most 24 hours after its end (Schedules:edit) */
+    /** @summary Cancel a show, an opened one at most 24 hours after its end. Holds end. With confirmed bookings it needs cancelBookings: true and Bookings:edit, and cancels them too; money is given back at the box office (Schedules:edit) */
 export const useCancelShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelShow>>, TError,CancelShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -50624,7 +50625,7 @@ export const getTakeShowOffSaleUrl = (id: number,) => {
 }
 
 /**
- * @summary Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit)
+ * @summary Take an open show off sale to change it; only if it never had a booking and no seat is being bought (Schedules:edit)
  */
 export const takeShowOffSale = async (id: number,
     takeShowOffSaleBody: TakeShowOffSaleBody, options?: Parameters<typeof apiFetch>[1]): Promise<takeShowOffSaleResponse> => {
@@ -50676,7 +50677,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type TakeShowOffSaleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type TakeShowOffSaleMutationVariables = {id: number;data: TakeShowOffSaleBody}
 
-    /** @summary Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit) */
+    /** @summary Take an open show off sale to change it; only if it never had a booking and no seat is being bought (Schedules:edit) */
 export const useTakeShowOffSale = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof takeShowOffSale>>, TError,TakeShowOffSaleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

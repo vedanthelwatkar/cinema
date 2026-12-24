@@ -83,7 +83,7 @@ changes nothing.
 environment (D105): two engines gave different tax for the same ticket.
 
 `@cbp/tax/ticket` (`createTicketTax`) is the one place that knows what the procedure asks beyond the price; the
-check below, show pricing and booking all use it. `showFacts` reads those facts once per show (state code, language,
+check below, show pricing and booking all use it. `showFacts` reads those facts in two queries, once per show (state code, language,
 rebate on the business date); `breakup(ctx, facts, price)` is then one procedure call per price. Both run in the
 caller's transaction. `POST /api/admin/tax/breakup`
 (`Tax:read`) returns the breakup of one ticket, to check a connected procedure; a given

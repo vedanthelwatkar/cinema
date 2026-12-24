@@ -5,6 +5,7 @@ import * as api from '../api/generated/backoffice';
 import type { ShowDetail } from '../api/generated/backoffice';
 import { useCan } from '../auth/useCan';
 import { dayLabel } from './dates';
+import { bookingsOf } from './showErrors';
 
 export type ShowCall = (id: number, body: { rowVersion: string }) => Promise<{ data: unknown }>;
 
@@ -19,24 +20,46 @@ export function ShowActions({
   /** edits not saved yet: an action would work on the saved show, not on what is on screen */
   unsaved: boolean;
   busy: boolean;
-  run: (call: ShowCall, done: string) => Promise<void>;
+  /** `answered` may take over an error; true = nothing more to show */
+  run: (call: ShowCall, done: string, answered?: (err: unknown) => boolean) => Promise<void>;
   onCopy: () => void;
 }) {
   const { modal } = AntApp.useApp();
   const mayEdit = useCan('Schedules', 'edit');
   const mayCreate = useCan('Schedules', 'create');
+  const mayCancelBookings = useCan('Bookings', 'edit');
   const { status } = show;
   const disabled = unsaved || busy;
   const name = `${show.movieTitle}, ${dayLabel(show.businessDate)} ${show.time}, ${show.screenName}`;
-  const ask = (title: string, text: string, okText: string, call: ShowCall, done: string) =>
+  const ask = (
+    title: string,
+    text: string,
+    okText: string,
+    call: ShowCall,
+    done: string,
+    answered?: (err: unknown) => boolean,
+  ) =>
     void modal.confirm({
       title,
       content: `${name}. ${text}`,
       okText,
       cancelText: 'Go back',
       okButtonProps: { danger: true },
-      onOk: () => run(call, done),
+      onOk: () => run(call, done, answered),
     });
+  // The server says whether tickets were sold; only then is the second question asked.
+  const askWithBookings = (err: unknown): boolean => {
+    const bookings = bookingsOf(err);
+    if (bookings === null || !mayCancelBookings) return false;
+    ask(
+      'Cancel the bookings too?',
+      `${bookings === 1 ? '1 booking' : `${String(bookings)} bookings`} will be cancelled with the show. Customers get their money back at the box office.`,
+      'Yes, cancel show and bookings',
+      (id, body) => api.cancelShow(id, { ...body, cancelBookings: true }),
+      'Show and bookings cancelled',
+    );
+    return true;
+  };
   if (!mayEdit && !mayCreate) return null;
   return (
     <Space wrap style={{ marginBottom: 16 }}>
@@ -85,6 +108,7 @@ export function ShowActions({
               'Yes, cancel the show',
               api.cancelShow,
               'Show cancelled',
+              askWithBookings,
             )
           }
         >
