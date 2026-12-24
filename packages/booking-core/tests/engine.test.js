@@ -314,6 +314,20 @@ describe('the quote refuses before anything is locked', () => {
     expect(kinds()).toContain('asked');
   });
 
+  test('a booking as large as the company allows fits, even above the limit per session', async () => {
+    const settings = [{ Key: 'MAX_SEATS_PER_BOOKING', Value: '30' }];
+    const seatIds = Array.from({ length: 25 }, (_, i) => i + 1);
+    answers.asked = seatIds.map((n) => seat(n));
+    const ask = () => {
+      mockDb.models.TenantSetting.findAll.mockResolvedValueOnce(settings);
+      return booking.quote(ctx, guest, { showId: 3, seatIds });
+    };
+    answers.held = [{ BySession: 0, ByAddress: 0 }];
+    expect((await ask()).seats).toHaveLength(25);
+    answers.held = [{ BySession: 6, ByAddress: 0 }];
+    await expect(ask()).rejects.toMatchObject({ details: { reason: 'TOO_MANY_HELD' } });
+  });
+
   test('half a couple, too many seats held, no price, nothing to pay, a tax refusal', async () => {
     answers.asked = [seat(11), seat(12, { CoupleGroup: 1, GroupSeats: 2 })];
     expect((await refused()).reason).toBe('COUPLE_SEATS');

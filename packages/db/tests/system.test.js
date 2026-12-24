@@ -10,7 +10,8 @@ jest.mock('../src/state', () => {
     calls.push({ sql, replacements });
     if (/^\s*UPDATE/.test(sql) && !/OUTPUT/.test(sql)) return [undefined, 1];
     if (/SELECT FamilyId, TenantId/.test(sql)) return [{ FamilyId: 'fam', TenantId: 10 }];
-    if (/FROM dbo\.TenantDomain/.test(sql)) return [{ TenantId: 10 }];
+    if (/FROM dbo\.TenantDomain/.test(sql))
+      return /^made-up/.test(replacements.host) ? [] : [{ TenantId: 10 }];
     return [{ id: 7, userId: 1, tenantId: 10, locked: 0 }];
   });
   return { sequelize: () => ({ query }), logger: () => ({ info() {} }), __calls: calls };
@@ -145,6 +146,16 @@ describe('A5.5: host → tenant cache', () => {
     await system.resolveTenantByHost('a');
     expect(hostReads()).toHaveLength(3);
     await system.resolveTenantByHost('b');
+    expect(hostReads()).toHaveLength(4);
+  });
+
+  test('unknown hosts are cached too, and never push out a real one', async () => {
+    system.clearHostCache({ max: 2 });
+    await system.resolveTenantByHost('real');
+    for (const n of [1, 2, 3]) expect(await system.resolveTenantByHost(`made-up${n}`)).toBeNull();
+    await system.resolveTenantByHost('made-up3');
+    expect(hostReads()).toHaveLength(4);
+    expect(await system.resolveTenantByHost('real')).toBe(10);
     expect(hostReads()).toHaveLength(4);
   });
 

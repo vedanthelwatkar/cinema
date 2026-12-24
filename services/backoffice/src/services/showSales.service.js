@@ -47,18 +47,19 @@ const conflict = (reason, message, details) =>
   new ConflictError(CODES.CONFLICT, message, { reason, ...details });
 
 // One statement for all seats: the category's own online flag and the seat rules of the cinema, the screen, the
-// category or the one seat (D83). The seat blocks follow from recalculateBlocks, the same rule as everywhere.
+// category or the one seat (D83). A rule for one half of a couple seat closes both (D122). The seat blocks follow from recalculateBlocks, the same rule as everywhere.
 const INSERT_SHOW_SEATS_SQL = `INSERT INTO dbo.ShowSeat (ShowId, SeatId, TenantId, SeatCategoryId, Status, BlockedOnline, BlockedPos)
 SELECT sh.Id, s.Id, s.TenantId, s.SeatCategoryId, 'AVAILABLE',
        CASE WHEN c.ShowOnline = 0 OR r.Online = 1 THEN 1 ELSE 0 END, ISNULL(r.Pos, 0)
   FROM dbo.Show sh
   JOIN dbo.Seat s ON s.TenantId = sh.TenantId AND s.ScreenLayoutId = sh.ScreenLayoutId AND s.IsActive = 1
   JOIN dbo.SeatCategory c ON c.TenantId = s.TenantId AND c.Id = s.SeatCategoryId
+  LEFT JOIN dbo.Seat o ON o.TenantId = s.TenantId AND o.ScreenLayoutId = s.ScreenLayoutId AND o.CoupleGroup = s.CoupleGroup AND o.Id <> s.Id
  OUTER APPLY (
    SELECT MAX(CASE x.BlockFor WHEN 'ONLINE' THEN 1 ELSE 0 END) AS Online, MAX(CASE x.BlockFor WHEN 'POS' THEN 1 ELSE 0 END) AS Pos
      FROM dbo.SeatChannelRule x
     WHERE x.TenantId = sh.TenantId AND x.CinemaId = sh.CinemaId AND (x.ScreenId IS NULL OR x.ScreenId = sh.ScreenId)
-      AND (x.SeatCategoryId IS NULL OR x.SeatCategoryId = s.SeatCategoryId) AND (x.SeatLabel IS NULL OR x.SeatLabel = s.Label)) AS r
+      AND (x.SeatCategoryId IS NULL OR x.SeatCategoryId = s.SeatCategoryId) AND (x.SeatLabel IS NULL OR x.SeatLabel IN (s.Label, o.Label))) AS r
  WHERE sh.TenantId = :tenantId AND sh.Id = :showId;`;
 
 // Both kinds of online seat rule, fixed for this show (D97, D105): the percentage is of all seats of the category.
@@ -285,7 +286,13 @@ function createShowSales({ procedures }) {
         await layoutFor(ctx, show),
         await shows.loadPrices(ctx, id),
       );
-      await assertTaxed(ctx, show, prices);
+      try {
+        await assertTaxed(ctx, show, prices);
+      } catch (err) {
+        // A film changed since the draft was saved: say what changed, not that it can't be taxed.
+        if (err.details?.reason === 'TAX_INPUT_INVALID') await assertStillAllowed(ctx, show);
+        throw err;
+      }
       return new Set(prices.map((p) => p.pricePaise));
     });
     return underLock(ctx, id, rowVersion, async (show) => {

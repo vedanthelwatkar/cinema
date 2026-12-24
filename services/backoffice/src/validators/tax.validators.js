@@ -145,7 +145,9 @@ const simulate = {
     showAtUtc: f.utc().required(),
     saleAtUtc: f.utc(),
     draftPolicyId: f.id().description('test this draft in place of the published policy of its scope'),
-  }).oxor('movieId', 'filmType'),
+  })
+    .oxor('movieId', 'filmType')
+    .messages({ 'object.oxor': 'Choose a film or a film type, not both.' }),
 };
 
 // The active TaxProvider's breakup (D86): the tax a real ticket would carry.

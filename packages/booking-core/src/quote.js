@@ -81,10 +81,12 @@ function assertWholeCouples(seats) {
     });
 }
 
-async function assertNotHoarding(ctx, { guestSessionId }, showId, asked, maxPerAddress) {
+/** A company may allow bookings larger than the limit per session: one of them must always fit (D122). */
+async function assertNotHoarding(ctx, { guestSessionId }, showId, asked, settings) {
   if (guestSessionId === null) return;
   const [held] = await rows(HELD_SQL, { tenantId: ctx.tenantId, guestSessionId, showId });
-  if (held.BySession + asked > MAX_HELD_PER_SESSION || held.ByAddress + asked > maxPerAddress)
+  const perSession = Math.max(MAX_HELD_PER_SESSION, settings.MAX_SEATS_PER_BOOKING);
+  if (held.BySession + asked > perSession || held.ByAddress + asked > settings.MAX_HELD_SEATS_PER_ADDRESS)
     throw new ConflictError(CODES.CONFLICT, 'Too many seats are being held. Finish or release them first.', {
       reason: 'TOO_MANY_HELD',
     });
@@ -159,7 +161,7 @@ function createQuote({ procedures }) {
       });
       if (seats.length !== ids.length) throw fieldError('body.seatIds', 'must be seats of this show');
       assertWholeCouples(seats);
-      await assertNotHoarding(ctx, owner, showId, ids.length, settings.MAX_HELD_SEATS_PER_ADDRESS);
+      await assertNotHoarding(ctx, owner, showId, ids.length, settings);
 
       const categories = await rules.loadCategories(ctx, seller, showId);
       const priceOf = (s) => categories.get(s.SeatCategoryId)?.pricePaise;

@@ -16,25 +16,43 @@ IF @showId IS NULL
 IF @r >= 0
 BEGIN
   DECLARE @ended TABLE (Id BIGINT NOT NULL PRIMARY KEY, TenantId INT NOT NULL, ShowId INT NOT NULL);
-  UPDATE TOP (:batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
-  OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.ShowId INTO @ended (Id, TenantId, ShowId)
-    FROM dbo.SeatHold h WITH (READPAST, ROWLOCK)
-   WHERE h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME()
-     AND (@showId IS NULL OR (h.TenantId = @tenantId AND h.ShowId = @showId));
-  SET @n = @@ROWCOUNT;
+  -- Two statements, not one with "@showId IS NULL OR": each has its own index to seek.
+  IF @showId IS NULL
+    UPDATE TOP (:batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
+    OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.ShowId INTO @ended (Id, TenantId, ShowId)
+      FROM dbo.SeatHold h WITH (READPAST, ROWLOCK)
+     WHERE h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME();
+  ELSE
+    UPDATE TOP (:batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
+    OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.ShowId INTO @ended (Id, TenantId, ShowId)
+      FROM dbo.SeatHold h WITH (READPAST, ROWLOCK)
+     WHERE h.TenantId = @tenantId AND h.ShowId = @showId AND h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME();
+  SELECT @n = COUNT(*) FROM @ended;
+  -- Quota rows and then seats, each in the order a claim locks them, whatever order the holds were made in.
+  DECLARE @places TABLE (TenantId INT NOT NULL, ShowId INT NOT NULL, SeatCategoryId INT NOT NULL, SalesChannelId INT NOT NULL,
+    Seats INT NOT NULL, PRIMARY KEY (TenantId, ShowId, SeatCategoryId, SalesChannelId));
+  INSERT INTO @places (TenantId, ShowId, SeatCategoryId, SalesChannelId, Seats)
+  SELECT e.TenantId, e.ShowId, hq.SeatCategoryId, hq.SalesChannelId, SUM(hq.Seats)
+    FROM @ended e JOIN dbo.SeatHoldQuota hq ON hq.TenantId = e.TenantId AND hq.HoldId = e.Id
+   GROUP BY e.TenantId, e.ShowId, hq.SeatCategoryId, hq.SalesChannelId
+  OPTION (LOOP JOIN, MAXDOP 1);
   UPDATE q SET UsedSeats = q.UsedSeats - x.Seats
-    FROM (SELECT e.TenantId, e.ShowId, hq.SalesChannelId, hq.SeatCategoryId, SUM(hq.Seats) AS Seats
-            FROM @ended e JOIN dbo.SeatHoldQuota hq ON hq.TenantId = e.TenantId AND hq.HoldId = e.Id
-           GROUP BY e.TenantId, e.ShowId, hq.SalesChannelId, hq.SeatCategoryId) x
+    FROM @places x
     JOIN dbo.ShowOnlineQuota q WITH (ROWLOCK) ON q.TenantId = x.TenantId AND q.ShowId = x.ShowId
          AND q.SalesChannelId = x.SalesChannelId AND q.SeatCategoryId = x.SeatCategoryId
+  OPTION (LOOP JOIN, FORCE ORDER, MAXDOP 1);
+  -- HoldId is in the key: a seat can be in a hold that ran out and in the next one that ran out too.
+  DECLARE @seats TABLE (ShowId INT NOT NULL, SeatId BIGINT NOT NULL, HoldId BIGINT NOT NULL, TenantId INT NOT NULL,
+    PRIMARY KEY (ShowId, SeatId, HoldId));
+  INSERT INTO @seats (ShowId, SeatId, HoldId, TenantId)
+  SELECT e.ShowId, x.SeatId, e.Id, e.TenantId
+    FROM @ended e JOIN dbo.SeatHoldSeat x ON x.TenantId = e.TenantId AND x.HoldId = e.Id
   OPTION (LOOP JOIN, MAXDOP 1);
   UPDATE ss SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL, UpdatedAtUtc = SYSUTCDATETIME()
-    FROM @ended e
-    JOIN dbo.SeatHoldSeat x ON x.TenantId = e.TenantId AND x.HoldId = e.Id
-    JOIN dbo.ShowSeat ss WITH (ROWLOCK, FORCESEEK (PK_ShowSeat (ShowId, SeatId))) ON ss.ShowId = e.ShowId AND ss.SeatId = x.SeatId
-   WHERE ss.TenantId = e.TenantId AND ss.HoldId = e.Id AND ss.Status = 'HELD'
-  OPTION (LOOP JOIN, MAXDOP 1);
+    FROM @seats x
+    JOIN dbo.ShowSeat ss WITH (ROWLOCK, FORCESEEK (PK_ShowSeat (ShowId, SeatId))) ON ss.ShowId = x.ShowId AND ss.SeatId = x.SeatId
+   WHERE ss.TenantId = x.TenantId AND ss.HoldId = x.HoldId AND ss.Status = 'HELD'
+  OPTION (LOOP JOIN, FORCE ORDER, MAXDOP 1);
 END
 SELECT @r AS locked, @n AS expired;`;
 
@@ -47,8 +65,8 @@ const RELEASE_EXPIRED_HOLDS = Object.freeze({
   batchSize: BATCH_SIZE,
 });
 
-/** Ends the expired holds of one show in the open transaction. @returns how many */
-async function endExpiredHolds(ctx, showId) {
+/** One batch for one show, in the open transaction. @returns how many holds ended */
+async function endBatch(ctx, showId) {
   // NULL would mean every show.
   if (!Number.isSafeInteger(showId)) throw new Error('endExpiredHolds needs a show');
   const [row] = await getSequelize().query(EXPIRE_HOLDS_SQL, {
@@ -58,8 +76,21 @@ async function endExpiredHolds(ctx, showId) {
   return row.expired;
 }
 
-/** The same in its own short transaction. */
+/** Batches until one is not full: a show can have more expired holds than fit in one (D122). */
+async function untilDone(batch) {
+  let total = 0;
+  for (;;) {
+    const ended = await batch();
+    total += ended;
+    if (ended < BATCH_SIZE) return total;
+  }
+}
+
+/** Ends all expired holds of one show in the open transaction. @returns how many */
+const endExpiredHolds = (ctx, showId) => untilDone(() => endBatch(ctx, showId));
+
+/** The same with a short transaction of its own per batch. */
 const expireShowHolds = (ctx, showId) =>
-  withDeadlockRetry(() => withTransaction(ctx, () => endExpiredHolds(ctx, showId)));
+  untilDone(() => withDeadlockRetry(() => withTransaction(ctx, () => endBatch(ctx, showId))));
 
 module.exports = { RELEASE_EXPIRED_HOLDS, endExpiredHolds, expireShowHolds };

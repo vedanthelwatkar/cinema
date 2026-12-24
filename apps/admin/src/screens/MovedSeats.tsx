@@ -1,7 +1,7 @@
 // Publishing a layout carries the seat blocks over by seat label (D92). When such a label is at another
 // place in the new layout, staff check the list first: a broken A5 must not become another chair unnoticed.
 import { Alert, Modal, Table } from 'antd';
-import { describeError } from '../api/errors';
+import { problemText } from '../api/errors';
 import { ApiError } from '../api/http';
 
 interface Place {
@@ -29,8 +29,9 @@ export function movedSeatsOf(err: unknown): MovedSeat[] | null {
 
 /** Any other refusal, with the seats it names. */
 export function conflictText(err: unknown): string {
-  const seats = detailsOf(err)?.reason === 'ACTIVE_BLOCKS' ? detailsOf(err)?.seats : undefined;
-  return seats?.length ? `${describeError(err)} Seats: ${seats.join(', ')}` : describeError(err);
+  const d = detailsOf(err);
+  const seats = d?.reason === 'ACTIVE_BLOCKS' || d?.reason === 'COUPLE_HALF_BLOCKED' ? d.seats : undefined;
+  return seats?.length ? `${problemText(err)} Seats: ${seats.join(', ')}` : problemText(err);
 }
 
 const place = (p: Place) => `Grid row ${String(p.y + 1)}, column ${String(p.x + 1)}`;

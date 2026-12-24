@@ -76,6 +76,7 @@ test.each([
   ['a hidden field', 'body.secret', 'Secret: must be unique'],
   ['a field drawn without its own error line', 'body.items.0.allowed', 'Row 1, allowed: must be unique'],
   ['the whole list', 'body.items', 'must be unique'],
+  ['the whole request', 'body', 'must be unique'],
 ])('an error on %s comes back as text (N1)', (_what, path, text) => {
   expect(place(show(), refused([path, 'must be unique']))).toBe(text);
 });

@@ -125,6 +125,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
+- [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at
+  payment start changes `SeatHold` and `ShowSeat` in one transaction; `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
+  (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 
 ## Partner API & documentation

@@ -4,7 +4,7 @@ const { closeDb, withTransaction, getSequelize } = require('@cbp/db');
 const { als } = require('@cbp/db/cls');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
 const { runBatches } = require('@cbp/common/jobs');
-const { RELEASE_EXPIRED_HOLDS } = require('../src');
+const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('../src');
 const { coreSetup, refusal, GOLD_PAISE, SILVER_PAISE } = require('./coreSetup');
 
 let t;
@@ -99,6 +99,23 @@ describe('holds that ran out', () => {
     expect(await t.used(one.id, t.gold)).toBe(1);
     expect((await t.booking.getHold(t.ctx, web, old[0].id)).status).toBe('EXPIRED');
     expect((await sweep()).expired).toBe(0);
+  });
+
+  test('a seat that ran out twice before a run is freed once, and only its show’s holds end when asked for one show', async () => {
+    await sweep();
+    const [one, two] = [await t.openShow(), await t.openShow()];
+    await t.quota(one.id, t.gold, { limit: 6 });
+    const web = await t.partner('ONLINE');
+    const first = await hold(web, one, ['A1', 'A2']);
+    await t.runOut(first.id);
+    const second = await hold(web, one, ['A2', 'A3']);
+    await t.runOut(second.id);
+    const elsewhere = await hold(web, two, ['A1']);
+    await t.runOut(elsewhere.id);
+    expect(await withTransaction(t.ctx, () => endExpiredHolds(t.ctx, one.id))).toBe(2);
+    expect(await t.seatStates(one.id)).toEqual({});
+    expect(await t.used(one.id, t.gold)).toBe(0);
+    expect((await sweep()).expired).toBe(1);
   });
 
   test('one run ends the holds of two companies, each with its own seats and quota', async () => {

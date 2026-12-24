@@ -35,6 +35,7 @@ const {
   LAYOUT_BLOCKED_SQL,
   CARRY_PROBLEMS_SQL,
   CARRY_BLOCKS_SQL,
+  COUPLE_HALVES_SQL,
   DELETE_COPIES_SQL,
 } = require('../src/services/screenLayouts.service');
 const {
@@ -135,6 +136,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
       .slice(0, 1)
       .map((b) => ({ Id: b.Id }));
   }
+  if (sql === COUPLE_HALVES_SQL) return []; // run for real in coupleSeats.int.test.js
   if (sql === CARRY_PROBLEMS_SQL || sql === CARRY_BLOCKS_SQL) {
     const now = new Date();
     const own = (r) => r.TenantId === p.tenantId && r.ScreenId === p.screenId;

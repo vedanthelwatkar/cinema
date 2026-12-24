@@ -19,8 +19,7 @@ import {
 } from 'antd';
 import * as api from '../api/generated/backoffice';
 import type { Role, RolePage } from '../api/generated/backoffice';
-import { ApiError } from '../api/http';
-import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { describeError, isStale, problemText, STALE_MESSAGE } from '../api/errors';
 import { useAfterSave } from '../lib/afterSave';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { useAuth } from '../auth/store';
@@ -244,13 +243,4 @@ export function RolesPage() {
       </Drawer>
     </>
   );
-}
-
-/** 400 details joined into one line (the grid has no field per cell); anything else as is. */
-export function problemText(err: unknown): string {
-  if (err instanceof ApiError && err.status === 400 && Array.isArray(err.details))
-    return (err.details as { path?: string; message?: string }[])
-      .map((x) => `${String(x.path).replace(/^body\./, '')} ${String(x.message)}`)
-      .join('; ');
-  return describeError(err);
 }

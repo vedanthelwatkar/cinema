@@ -394,8 +394,12 @@ export function ImageField({
   value?: string | null;
   onChange?: (v: string | null) => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  // Both belong to one value: after a reload, or on another record, they are gone.
+  const path = value ?? null;
+  const [failed, setFailed] = useState<{ path: string | null; text: string } | null>(null);
+  const [uploaded, setUploaded] = useState<{ path: string | null; url: string | null } | null>(null);
+  const error = failed?.path === path ? failed.text : null;
+  const preview = path && uploaded?.path === path ? uploaded.url : null;
   const track = useUploadTracker();
   return (
     <Space orientation="vertical">
@@ -406,16 +410,16 @@ export function ImageField({
           accept="image/png,image/jpeg,image/webp"
           showUploadList={false}
           customRequest={({ file, onSuccess, onError }) => {
-            setError(null);
+            setFailed(null);
             const upload = postApiAdminUploadsEntity(entity, { file: file as Blob })
               .then((res) => {
                 const body = res.data as { paths: { md?: string }; urls: { md?: string } };
                 onChange?.(body.paths.md ?? null);
-                setPreview(body.urls.md ?? null);
+                setUploaded({ path: body.paths.md ?? null, url: body.urls.md ?? null });
                 onSuccess?.(body);
               })
               .catch((e: unknown) => {
-                setError(describeError(e));
+                setFailed({ path, text: describeError(e) });
                 onError?.(e as Error);
               });
             track(upload);
@@ -423,16 +427,7 @@ export function ImageField({
         >
           <Button icon={<UploadOutlined />}>Upload</Button>
         </Upload>
-        {value && (
-          <Button
-            onClick={() => {
-              onChange?.(null);
-              setPreview(null);
-            }}
-          >
-            Remove
-          </Button>
-        )}
+        {value && <Button onClick={() => onChange?.(null)}>Remove</Button>}
       </Space>
       {error && <span role="alert">{error}</span>}
     </Space>
@@ -450,7 +445,9 @@ function control(field: FieldDef, readOnly: boolean) {
     case 'switch':
       return <Switch disabled={disabled} />;
     case 'color':
-      return <ColorPicker format="hex" disabledAlpha showText disabled={disabled} />;
+      return (
+        <ColorPicker format="hex" disabledAlpha showText allowClear={!field.required} disabled={disabled} />
+      );
     case 'date':
       return <Input type="date" disabled={disabled} />;
     case 'time':
@@ -490,7 +487,10 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
       extra={readOnly ? TENANT_WIDE_ONLY_HELP : f.help}
       valuePropName={f.kind === 'switch' ? 'checked' : 'value'}
       getValueFromEvent={
-        f.kind === 'color' ? (c: { toHexString: () => string }) => c.toHexString().toUpperCase() : undefined
+        f.kind === 'color'
+          ? (c: { cleared: unknown; toHexString: () => string }) =>
+              c.cleared ? null : c.toHexString().toUpperCase()
+          : undefined
       }
       rules={[
         ...(f.required ? [{ required: true, message: `${f.label} is required` }] : []),

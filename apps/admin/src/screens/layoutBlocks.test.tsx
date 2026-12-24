@@ -126,8 +126,11 @@ test('blocked seats that moved are checked first, then confirmed by exactly thei
   await waitFor(() => expect(screen.queryByText('Check the seats that moved')).toBeNull());
 });
 
-test('blocked seats missing from the new layout are named', async () => {
-  serve(refused({ reason: 'ACTIVE_BLOCKS', seats: ['A4', 'A5'] }));
-  await publish();
-  expect(await screen.findByText(/Seats: A4, A5/)).toBeInTheDocument();
-});
+test.each(['ACTIVE_BLOCKS', 'COUPLE_HALF_BLOCKED'])(
+  'the seats of a refused publish are named (%s)',
+  async (reason) => {
+    serve(refused({ reason, seats: ['A4', 'A5'] }));
+    await publish();
+    expect(await screen.findByText(/Seats: A4, A5/)).toBeInTheDocument();
+  },
+);

@@ -473,11 +473,13 @@ function loadPlatformAdmin(userId) {
 // that TTL (booking and backoffice are separate processes; nothing to invalidate across them).
 const HOST_CACHE_TTL_MS = 45 * 1000;
 const HOST_CACHE_MAX = 1000;
-let hostCache = { entries: new Map(), max: HOST_CACHE_MAX, now: Date.now };
+// Unknown hosts have their own map (D122): made-up Host headers must not push the real ones out.
+const newHostCache = (max, now) => ({ known: new Map(), unknown: new Map(), max, now });
+let hostCache = newHostCache(HOST_CACHE_MAX, Date.now);
 
 /** Tests and shutdown: empty the host cache (optionally with another size or clock). */
 function clearHostCache({ max = HOST_CACHE_MAX, now = Date.now } = {}) {
-  hostCache = { entries: new Map(), max, now };
+  hostCache = newHostCache(max, now);
 }
 
 /**
@@ -499,11 +501,13 @@ async function resolveTenantByHost(rawHost) {
   const host = normaliseHost(rawHost);
   if (!host) return null;
   const c = hostCache;
-  const hit = c.entries.get(host);
-  if (hit && hit.expiresAt > c.now()) {
-    c.entries.delete(host); // re-insert: Map order is the LRU order
-    c.entries.set(host, hit);
-    return hit.tenantId;
+  for (const entries of [c.known, c.unknown]) {
+    const hit = entries.get(host);
+    if (hit && hit.expiresAt > c.now()) {
+      entries.delete(host); // re-insert: Map order is the LRU order
+      entries.set(host, hit);
+      return hit.tenantId;
+    }
   }
   const tenantId = await withSystemContext(
     'tenant:resolve-host',
@@ -517,9 +521,11 @@ async function resolveTenantByHost(rawHost) {
     },
     { level: 'debug' }, // one per uncached host: routine, not an audit event
   );
-  c.entries.delete(host);
-  c.entries.set(host, { tenantId, expiresAt: c.now() + HOST_CACHE_TTL_MS });
-  while (c.entries.size > c.max) c.entries.delete(c.entries.keys().next().value);
+  c.known.delete(host);
+  c.unknown.delete(host);
+  const entries = tenantId === null ? c.unknown : c.known;
+  entries.set(host, { tenantId, expiresAt: c.now() + HOST_CACHE_TTL_MS });
+  while (entries.size > c.max) entries.delete(entries.keys().next().value);
   return tenantId;
 }
 

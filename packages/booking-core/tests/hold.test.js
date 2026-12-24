@@ -14,7 +14,7 @@ jest.mock('@cbp/db', () => {
 
 const db = require('@cbp/db');
 const { createHold } = require('../src/hold');
-const { createBooking } = require('../src');
+const { createBooking, endExpiredHolds } = require('../src');
 const { QuoteChangedError, QuotaFullError, SeatsTakenError } = require('../src/claim');
 
 const ctx = { tenantId: 1 };
@@ -81,6 +81,20 @@ test('a full quota is tried again once, after ending the holds that ran out', as
   query.mockResolvedValueOnce([{ expired: 1 }]);
   answers = [new QuotaFullError(), new QuotaFullError(), 'NEVER'];
   await expect(hold()).rejects.toMatchObject({ details: { reason: 'QUOTA' } });
+});
+
+test('more expired holds than one batch are all ended before the second try, each batch on its own', async () => {
+  db.withTransaction.mockClear();
+  for (const expired of [500, 500, 10]) query.mockResolvedValueOnce([{ expired }]);
+  answers = [new QuotaFullError(), 'HOLD'];
+  expect(await hold(async (fn) => fn())).toBe('HOLD');
+  expect(query).toHaveBeenCalledTimes(3);
+  expect(db.withTransaction).toHaveBeenCalledTimes(3);
+  // Taking a show off sale runs them in the transaction it has open.
+  for (const expired of [500, 3]) query.mockResolvedValueOnce([{ expired }]);
+  expect(await endExpiredHolds(ctx, 3)).toBe(503);
+  expect(db.withTransaction).toHaveBeenCalledTimes(3);
+  await expect(endExpiredHolds(ctx, null)).rejects.toThrow('needs a show');
 });
 
 test('taken seats are named after the rollback', async () => {

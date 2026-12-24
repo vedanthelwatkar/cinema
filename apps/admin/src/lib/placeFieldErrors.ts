@@ -2,7 +2,7 @@
 // screen and can show it; everything else comes back as text for the caller to show. A refused save
 // is never silent.
 import type { FormInstance } from 'antd';
-import { describeError, duplicateField, serverFieldErrors } from '../api/errors';
+import { describeError, duplicateField, serverFieldErrors, wholeRequestErrors } from '../api/errors';
 import type { FieldError } from '../api/errors';
 
 type Path = (string | number)[];
@@ -40,8 +40,8 @@ export function placeFieldErrors(
   const errors: FieldError[] = serverFieldErrors(err);
   const dup = duplicateField(err);
   if (dup) errors.push({ name: [dup], errors: [`This ${dup} is already in use`] });
-  if (!errors.length) return fallback(err);
-  const rest: string[] = [];
+  const rest = wholeRequestErrors(err);
+  if (!errors.length && !rest.length) return fallback(err);
   const placed = new Map<string, FieldError>();
   for (const e of errors) {
     // One entry of a multi-select ("languageIds.3") belongs to the select itself.

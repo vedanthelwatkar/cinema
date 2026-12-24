@@ -58,10 +58,14 @@ const BLOCK_ATTRS = [
 // Seats of the versions in use or scheduled (layoutVersions.js; D87: the latest published version may
 // start in the future, while today's shows use the one before it).
 // UPDLOCK on the seats serialises blocks of the same seats.
+// A couple seat comes with its other half: they are only sold together, so half a pair would look free and be
+// refused to everyone (D122).
 const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label, s.ScreenLayoutId FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
 WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId
   AND s.ScreenLayoutId IN (SELECT CAST([value] AS INT) FROM OPENJSON(:layoutIds))
-  AND s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds));`;
+  AND (s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
+    OR EXISTS (SELECT 1 FROM dbo.Seat p WHERE p.TenantId = s.TenantId AND p.ScreenLayoutId = s.ScreenLayoutId
+         AND p.CoupleGroup = s.CoupleGroup AND p.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))));`;
 
 // Overlap with an unreleased block of the SAME reason (S9): a house or VIP seat can break, and must
 // be blockable as BROKEN, or releasing the house seats would put it on sale.
@@ -89,11 +93,21 @@ SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
 
 // Releases of different blocks of one seat, and a new block on it, go one after the other, on the same
 // row lock as BLOCK_SEATS_SQL. Otherwise two releases at once each see the other block still there.
-// @roots: the originals of the blocks asked for; every row of one blocked chair names the same one.
+// @roots: the originals of the blocks asked for; every row of one blocked chair names the same one. The other half
+// of a couple seat, blocked with it for the same reason and time, goes too (D122).
 const ROOTS_SQL = `DECLARE @roots TABLE (Id BIGINT NOT NULL PRIMARY KEY);
 INSERT INTO @roots (Id) SELECT DISTINCT ISNULL(b.CarriedFromId, b.Id) FROM dbo.SeatBlock b
  WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId
-   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));`;
+   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));
+INSERT INTO @roots (Id)
+SELECT DISTINCT ISNULL(o.CarriedFromId, o.Id)
+  FROM @roots r
+  JOIN dbo.SeatBlock b ON b.TenantId = :tenantId AND b.ScreenId = :screenId AND ISNULL(b.CarriedFromId, b.Id) = r.Id
+  JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId AND s.CoupleGroup IS NOT NULL
+  JOIN dbo.Seat p ON p.TenantId = s.TenantId AND p.ScreenLayoutId = s.ScreenLayoutId AND p.CoupleGroup = s.CoupleGroup AND p.Id <> s.Id
+  JOIN dbo.SeatBlock o ON o.TenantId = p.TenantId AND o.SeatId = p.Id AND o.ReleasedAtUtc IS NULL AND o.Reason = b.Reason
+       AND o.FromUtc = b.FromUtc AND (o.ToUtc = b.ToUtc OR (o.ToUtc IS NULL AND b.ToUtc IS NULL))
+ WHERE NOT EXISTS (SELECT 1 FROM @roots x WHERE x.Id = ISNULL(o.CarriedFromId, o.Id));`;
 // tenancy-check: allow ROOTS_SQL is the constant above, no value goes into the text
 const LOCK_BLOCKED_SEATS_SQL = `${ROOTS_SQL}
 SELECT s.Id FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
@@ -280,17 +294,18 @@ function createSeatBlocks(screens) {
         });
       const clock = await clockOfScreen(ctx, screenId);
       const versions = await versionsInUse(ctx, [screenId], clock.today());
-      const seatIdsJson = JSON.stringify(input.seatIds);
       const seats = await getSequelize().query(BLOCK_SEATS_SQL, {
         replacements: {
           tenantId: ctx.tenantId,
           screenId,
           layoutIds: JSON.stringify(versions.map((v) => v.id)),
-          seatIds: seatIdsJson,
+          seatIds: JSON.stringify(input.seatIds),
         },
         type: QueryTypes.SELECT,
       });
       const found = new Map(seats.map((s) => [Number(s.Id), s.Label]));
+      const allIds = [...found.keys()];
+      const allIdsJson = JSON.stringify(allIds);
       const missing = input.seatIds
         .map((id, i) => [id, i])
         .filter(([id]) => !found.has(id))
@@ -339,7 +354,7 @@ function createSeatBlocks(screens) {
         replacements: {
           tenantId: ctx.tenantId,
           screenId,
-          seatIds: seatIdsJson,
+          seatIds: allIdsJson,
           reason: input.reason,
           fromUtc,
           toUtc: toUtc || null,
@@ -360,7 +375,7 @@ function createSeatBlocks(screens) {
         replacements: {
           tenantId: ctx.tenantId,
           screenId,
-          seatIds: JSON.stringify(input.seatIds),
+          seatIds: allIdsJson,
           reason: input.reason,
           fromUtc,
           toUtc,
@@ -371,7 +386,7 @@ function createSeatBlocks(screens) {
       });
       // Update first, then look at the sale state it returns: a check before could miss a booking (D97).
       const touched = await recalculateBlocks(ctx, screenId, {
-        seatIds: input.seatIds,
+        seatIds: allIds,
         fromUtc,
         toUtc,
         touchAll: true,
@@ -394,7 +409,7 @@ function createSeatBlocks(screens) {
           reason: input.reason,
           fromUtc: fromUtc.toISOString(),
           toUtc: toUtc ? toUtc.toISOString() : null,
-          seats: input.seatIds.map((id) => found.get(id)),
+          seats: [...found.values()],
         },
       });
       return {
@@ -427,7 +442,8 @@ function createSeatBlocks(screens) {
    * Release blocks of a screen, all of them or none (D87). One block and many go through here, so
    * both answer and audit the same. 404 when any is unknown; otherwise 409 naming the ones that
    * weren't released: RELEASED when any was released before, ENDED when they only ran out.
-   * Their originals and copies on other layout versions go with them; only the blocks asked for are returned.
+   * Their originals and copies on other layout versions go with them, and the other half of a couple seat.
+   * @returns the blocks asked for in `released`, and in `partners` one block per other half
    */
   async function releaseBlocks(ctx, screenId, blockIds) {
     return inTransaction(ctx, async () => {
@@ -446,12 +462,14 @@ function createSeatBlocks(screens) {
       const released = all.filter((b) => asked.has(Number(b.Id)));
       if (released.length !== blockIds.length) throw await notReleased(ctx, screenId, blockIds, released);
       await recalculateBlocks(ctx, screenId, { seatIds: [...new Set(all.map((b) => Number(b.SeatId)))] });
+      const labels = new Set(released.map((b) => b.Label));
+      const partners = all.filter((b) => !labels.has(b.Label) && labels.add(b.Label));
       await audit(ctx, {
         action: 'SEATS_UNBLOCKED',
         entity: 'Screen',
         entityId: screenId,
         before: {
-          blocks: released.map((b) => ({
+          blocks: [...released, ...partners].map((b) => ({
             id: Number(b.Id),
             seat: b.Label,
             reason: b.Reason,
@@ -460,7 +478,7 @@ function createSeatBlocks(screens) {
           })),
         },
       });
-      return released;
+      return { released, partners };
     });
   }
 
@@ -484,13 +502,15 @@ function createSeatBlocks(screens) {
   }
 
   async function release(ctx, screenId, blockId) {
-    const [block] = await releaseBlocks(ctx, screenId, [blockId]);
+    const { released } = await releaseBlocks(ctx, screenId, [blockId]);
+    const [block] = released;
     return blockDto(block, block.Label);
   }
 
   /** A row of seats, a whole hall. */
   async function releaseMany(ctx, screenId, { blockIds }) {
-    return { released: (await releaseBlocks(ctx, screenId, blockIds)).length };
+    const { released, partners } = await releaseBlocks(ctx, screenId, blockIds);
+    return { released: released.length + partners.length };
   }
 
   async function history(ctx, screenId, seatId, query) {

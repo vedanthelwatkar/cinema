@@ -86,7 +86,8 @@ SELECT @r AS locked, @n AS deleted;`,
   },
   {
     // An hour's grace, so a hold being made in a session's last seconds never meets this. Sessions with a hold are
-    // never deleted, so only a month is looked through; otherwise every run would walk past all of them.
+    // never deleted, so only 90 days are looked through (a worker that
+    // stood still for weeks still catches up); otherwise every run would walk past all of them.
     // The index on GuestSessionId of holds and bookings answers the two checks. A session with a hold stays: the
     // hold (and later the payment) still belongs to it.
     name: 'purgeGuestSessions',
@@ -96,7 +97,7 @@ EXEC @r = sp_getapplock @Resource = 'job:purge:GuestSession', @LockMode = 'Exclu
 IF @r >= 0
 BEGIN
   DELETE TOP (:batch) g FROM dbo.GuestSession g
-  WHERE g.ExpiresAtUtc < DATEADD(HOUR, -1, SYSUTCDATETIME()) AND g.ExpiresAtUtc > DATEADD(DAY, -30, SYSUTCDATETIME())
+  WHERE g.ExpiresAtUtc < DATEADD(HOUR, -1, SYSUTCDATETIME()) AND g.ExpiresAtUtc > DATEADD(DAY, -90, SYSUTCDATETIME())
     AND NOT EXISTS (SELECT 1 FROM dbo.SeatHold h WHERE h.TenantId = g.TenantId AND h.GuestSessionId = g.Id)
     AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.TenantId = g.TenantId AND b.GuestSessionId = g.Id);
   SET @n = @@ROWCOUNT;
