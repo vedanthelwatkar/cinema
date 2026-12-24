@@ -1,0 +1,519 @@
+'use strict';
+// Holding seats on real SQL Server (docs/booking-engine.md → Hold): races, prices, channels and quotas.
+const { closeDb, withTransaction, getSequelize } = require('@cbp/db');
+const { als } = require('@cbp/db/cls');
+const { startQueryCounter } = require('@cbp/db/test/queryCounter');
+const { coreSetup, refusal, TAX, GOLD_PAISE, SILVER_PAISE } = require('./coreSetup');
+
+// 200 buyers share a few connections here: waiting for one is not what these tests are about.
+process.env.DB_POOL_ACQUIRE_MS = '30000';
+
+let t;
+let hold;
+beforeAll(async () => {
+  t = await coreSetup();
+  hold = (seller, show, labels, run) =>
+    t.booking.hold(t.ctx, seller, { showId: show.id, seatIds: t.ids(...labels) }, run);
+});
+afterAll(() => closeDb());
+
+describe('no double booking', () => {
+  test('200 buyers at once for one seat: exactly one gets it', async () => {
+    const show = await t.openShow();
+    const pos = await t.partner('POS');
+    const web = await t.partner('ONLINE');
+    const results = await Promise.all(
+      Array.from({ length: 200 }, (_, i) =>
+        hold(i % 2 ? pos : web, show, ['A1']).then(
+          (h) => ({ id: h.id }),
+          (err) => ({ code: err.code ?? err.message }),
+        ),
+      ),
+    );
+    const winners = results.filter((r) => r.id);
+    expect(winners).toHaveLength(1);
+    expect(results.filter((r) => r.code === 'SEATS_UNAVAILABLE')).toHaveLength(199);
+    expect(await t.seatStates(show.id)).toEqual({ A1: winners[0].id });
+    // The losers left nothing behind.
+    const [{ n }] = await t.rows(
+      'SELECT COUNT(*) AS n FROM dbo.SeatHold WHERE TenantId = :t AND ShowId = :s',
+      {
+        s: show.id,
+      },
+    );
+    expect(n).toBe(1);
+  });
+
+  test('overlapping holds of several seats: whole or not at all, never two owners', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 9 });
+    const web = await t.partner('ONLINE');
+    const row = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9'];
+    const asks = Array.from({ length: 40 }, (_, i) => [0, 1, 2].map((k) => row[(i * 2 + k) % 9]));
+    const got = (
+      await Promise.all(
+        asks.map((labels) =>
+          hold(web, show, labels).then(
+            (h) => [h.id, labels],
+            (err) => {
+              expect(err.code ?? err.message).toBe('SEATS_UNAVAILABLE');
+              return null;
+            },
+          ),
+        ),
+      )
+    ).filter(Boolean);
+    expect(got.length).toBeGreaterThan(0);
+    const expected = got.flatMap(([id, labels]) => labels.map((l) => [l, id]));
+    expect(new Set(expected.map(([l]) => l)).size).toBe(expected.length);
+    expect(await t.seatStates(show.id)).toEqual(Object.fromEntries(expected));
+    expect(await t.used(show.id, t.gold)).toBe(expected.length);
+  });
+
+  test('one seat taken: nothing is held, and the refusal names that seat only', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    const first = await hold(web, show, ['A2']);
+    expect(await refusal(hold(web, show, ['A1', 'A2', 'A3']))).toEqual({
+      code: 'SEATS_UNAVAILABLE',
+      details: { seats: [{ seatId: t.ids('A2')[0], label: 'A2' }] },
+    });
+    expect(await t.seatStates(show.id)).toEqual({ A2: first.id });
+  });
+
+  test('the seat of a hold that ran out can be taken before the sweeper came', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    const old = await hold(web, show, ['A1']);
+    await t.runOut(old.id);
+    const next = await hold(web, show, ['A1']);
+    expect(await t.seatStates(show.id)).toEqual({ A1: next.id });
+    expect((await t.booking.getHold(t.ctx, web, old.id)).status).toBe('EXPIRED');
+  });
+});
+
+describe('what a hold stores', () => {
+  test('price, tax and total per seat, and the same answer when it is read again', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const before = Date.now();
+    const made = await hold(buyer, show, ['B1', 'A1', 'A2']);
+    expect(made).toMatchObject({
+      showId: show.id,
+      status: 'ACTIVE',
+      totalPaise: 2 * GOLD_PAISE + SILVER_PAISE,
+    });
+    expect(made.seats.map((s) => [s.label, s.category, s.pricePaise, s.payablePaise])).toEqual([
+      ['A1', 'Gold', GOLD_PAISE, GOLD_PAISE],
+      ['A2', 'Gold', GOLD_PAISE, GOLD_PAISE],
+      ['B1', 'Silver', SILVER_PAISE, SILVER_PAISE],
+    ]);
+    expect(made.seats[0].breakup).toEqual({
+      netPaise: 16950,
+      cgstPaise: 1525,
+      sgstPaise: 1525,
+      serviceChargePaise: 0,
+      tmcPaise: 0,
+      cessPaise: 0,
+      lbetPaise: 0,
+    });
+    // 480 seconds, counted by the database in UTC.
+    const seconds = (new Date(made.expiresAtUtc).getTime() - before) / 1000;
+    expect(Math.abs(seconds - 480)).toBeLessThan(60);
+    const [same] = await t.rows(
+      `SELECT COUNT(*) AS n FROM dbo.ShowSeat ss JOIN dbo.SeatHold h ON h.TenantId = ss.TenantId AND h.Id = ss.HoldId
+        WHERE h.TenantId = :t AND h.PublicId = :id AND ss.ShowId = h.ShowId AND ss.HoldExpiresAtUtc = h.ExpiresAtUtc`,
+      { id: made.id },
+    );
+    expect(same.n).toBe(3);
+    expect(await t.booking.getHold(t.ctx, buyer, made.id)).toEqual(made);
+  });
+
+  test("the partner's own hold time wins over the company's", async () => {
+    const show = await t.openShow();
+    const web = { ...(await t.partner('ONLINE')), holdTtlSeconds: 1200 };
+    const made = await hold(web, show, ['A1']);
+    expect((new Date(made.expiresAtUtc).getTime() - Date.now()) / 1000).toBeGreaterThan(1000);
+  });
+
+  test('the same number of statements for 1 seat and for 10; tax asked once per price', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    const counter = startQueryCounter(getSequelize());
+    const run = async (labels) => {
+      counter.reset();
+      TAX.calls = 0;
+      await hold(web, show, labels);
+      return [counter.count, TAX.calls];
+    };
+    try {
+      const one = await run(['A1']);
+      const nine = await run(['A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10']);
+      expect(nine).toEqual(one);
+      expect(one[1]).toBe(1);
+    } finally {
+      counter.stop();
+    }
+  });
+});
+
+describe('one hold per guest and show', () => {
+  test('a new one replaces the old one: seats and quota move, and a shared seat stays', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 3 });
+    const buyer = await t.guest();
+    const first = await hold(buyer, show, ['A1', 'A2', 'A3']);
+    const second = await hold(buyer, show, ['A3', 'A4', 'B1']);
+    expect(await t.seatStates(show.id)).toEqual({ A3: second.id, A4: second.id, B1: second.id });
+    expect(await t.used(show.id, t.gold)).toBe(2);
+    expect((await t.booking.getHold(t.ctx, buyer, first.id)).status).toBe('RELEASED');
+  });
+
+  test('a refused new hold leaves the old one as it was', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const other = await hold(await t.guest(), show, ['A5']);
+    const mine = await hold(buyer, show, ['A1', 'A2']);
+    expect(await refusal(hold(buyer, show, ['A1', 'A5']))).toEqual({
+      code: 'SEATS_UNAVAILABLE',
+      details: { seats: [{ seatId: t.ids('A5')[0], label: 'A5' }] },
+    });
+    expect(await t.seatStates(show.id)).toEqual({ A1: mine.id, A2: mine.id, A5: other.id });
+  });
+
+  test('five first holds at the same moment: one is left, with its own seats only', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const pairs = [1, 3, 5, 7, 9].map((n) => [`A${n}`, `A${n + 1}`]);
+    const made = (await Promise.allSettled(pairs.map((labels) => hold(buyer, show, labels)))).flatMap((r) => {
+      if (r.status === 'fulfilled') return [r.value];
+      expect(r.reason.details).toEqual({ reason: 'HOLD_IN_PROGRESS' });
+      return [];
+    });
+    const states = await t.seatStates(show.id);
+    const [left] = new Set(Object.values(states));
+    expect(Object.values(states)).toEqual([left, left]);
+    expect(made.map((h) => h.id)).toContain(left);
+    const active = await t.rows(
+      "SELECT PublicId FROM dbo.SeatHold WHERE TenantId = :t AND ShowId = :s AND Status = 'ACTIVE'",
+      { s: show.id },
+    );
+    expect(active.map((h) => h.PublicId)).toEqual([left]);
+  });
+
+  test('not while its payment may still arrive', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1']);
+    await t.rows(
+      'UPDATE dbo.SeatHold SET PaymentStartedAtUtc = SYSUTCDATETIME() WHERE TenantId = :t AND PublicId = :id',
+      { id: mine.id },
+    );
+    expect(await refusal(hold(buyer, show, ['A2']))).toEqual({
+      code: 'CONFLICT',
+      details: { reason: 'PAYMENT_IN_PROGRESS' },
+    });
+    expect(await t.seatStates(show.id)).toEqual({ A1: mine.id });
+  });
+
+  test('a session holds at most 20 seats, and one address at most 40 in a show', async () => {
+    const tooMany = { code: 'CONFLICT', details: { reason: 'TOO_MANY_HELD' } };
+    const buyer = await t.guest();
+    const ten = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10'];
+    await hold(buyer, await t.openShow(), ten);
+    await hold(buyer, await t.openShow(), ten);
+    expect(await refusal(hold(buyer, await t.openShow(), ['A1']))).toEqual(tooMany);
+
+    const show = await t.openShow();
+    await t.rows(
+      "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) SELECT :t, 'MAX_HELD_SEATS_PER_ADDRESS', '3' WHERE NOT EXISTS (SELECT 1 FROM dbo.TenantSetting WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'); UPDATE dbo.TenantSetting SET Value = '3' WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
+    );
+    await hold(await t.guest('same-address'), show, ['A1', 'A2']);
+    expect(await refusal(hold(await t.guest('same-address'), show, ['A3', 'A4']))).toEqual(tooMany);
+    await hold(await t.guest('another-address'), show, ['A3', 'A4']);
+    await t.rows(
+      "UPDATE dbo.TenantSetting SET Value = '40' WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
+    );
+  });
+});
+
+describe('prices and staff changes', () => {
+  /** Runs `change` once, between the quote and the first claim. */
+  const between = (change) => {
+    let done = false;
+    return async (fn) => {
+      if (!done) {
+        done = true;
+        await change();
+      }
+      return withTransaction(t.ctx, fn);
+    };
+  };
+  const setPrice = (show, pricePaise) =>
+    t.rows(
+      'UPDATE dbo.ShowPrice SET PricePaise = :p WHERE TenantId = :t AND ShowId = :s AND SeatCategoryId = :c',
+      { p: pricePaise, s: show.id, c: t.gold },
+    );
+
+  test('the price changed after the quote: quoted again, once', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    const made = await hold(
+      web,
+      show,
+      ['A1'],
+      between(() => setPrice(show, 30000)),
+    );
+    expect(made.totalPaise).toBe(30000);
+    let price = 40000;
+    const always = async (fn) => {
+      await setPrice(show, (price += 100));
+      return withTransaction(t.ctx, fn);
+    };
+    expect((await refusal(hold(web, show, ['A2'], always))).code).toBe('PRICE_MISMATCH');
+    expect(await t.seatStates(show.id)).toEqual({ A1: made.id });
+  });
+
+  test('opened again at the same price: taxed again', async () => {
+    const show = await t.openShow();
+    TAX.calls = 0;
+    await hold(
+      await t.partner('ONLINE'),
+      show,
+      ['A1'],
+      between(() =>
+        t.rows('UPDATE dbo.Show SET OpenedAtUtc = SYSUTCDATETIME() WHERE TenantId = :t AND Id = :s', {
+          s: show.id,
+        }),
+      ),
+    );
+    expect(TAX.calls).toBe(2);
+  });
+
+  test('closed, or its channel closed, after the quote: refused', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    const closeChannel = () =>
+      t.rows(
+        'UPDATE dbo.ShowSalesChannel SET IsOpen = 0 WHERE TenantId = :t AND ShowId = :s AND SalesChannelId = :c',
+        { s: show.id, c: t.web.id },
+      );
+    expect(await refusal(hold(web, show, ['A1'], between(closeChannel)))).toEqual({
+      code: 'CONFLICT',
+      details: { reason: 'CHANNEL_CLOSED' },
+    });
+    const close = () => t.call('post', `/shows/${show.id}/close`, { rowVersion: show.rowVersion });
+    expect((await refusal(hold(await t.partner('POS'), show, ['A1'], between(close)))).code).toBe(
+      'SHOW_NOT_OPEN',
+    );
+    expect(await t.seatStates(show.id)).toEqual({});
+  });
+
+  test('cancelling a show waits for a hold in progress, and then sees its seat', async () => {
+    const show = await t.openShow();
+    let cancelled;
+    const web = await t.partner('ONLINE');
+    const made = await hold(web, show, ['A1'], (fn) =>
+      withTransaction(t.ctx, async () => {
+        const out = await fn();
+        // On its own connection, and not awaited: it can't get past the show row before this transaction ends.
+        cancelled = als.exit(() =>
+          refusal(t.call('post', `/shows/${show.id}/cancel`, { rowVersion: show.rowVersion })),
+        );
+        let ended = false;
+        cancelled.then(() => (ended = true));
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(ended).toBe(false);
+        return out;
+      }),
+    );
+    expect((await cancelled).code).toContain('SEATS_SOLD');
+    expect(await t.seatStates(show.id)).toEqual({ A1: made.id });
+  });
+
+  test('quote refuses to run inside a transaction, claim outside one', async () => {
+    const show = await t.openShow();
+    const input = { showId: show.id, seatIds: t.ids('A1') };
+    const web = await t.partner('ONLINE');
+    await expect(withTransaction(t.ctx, () => t.booking.quote(t.ctx, web, input))).rejects.toThrow(
+      /before the transaction/,
+    );
+    const quoted = await t.booking.quote(t.ctx, web, input);
+    await expect(t.booking.claim(t.ctx, web, quoted)).rejects.toThrow(/inside the transaction/);
+  });
+});
+
+describe('when and where a show sells', () => {
+  const set = (show, sql) => t.rows(sql, { s: show.id });
+
+  test('each reason a show is not on sale, online and at the box office', async () => {
+    const online = await t.partner('ONLINE');
+    const pos = await t.partner('POS');
+    const cases = [
+      // [change, online, box office]
+      ['BookingOpensAtUtc = DATEADD(HOUR, 1, SYSUTCDATETIME())', 'SHOW_NOT_OPEN', 'SHOW_NOT_OPEN'],
+      ["Status = 'CLOSED'", 'SHOW_NOT_OPEN', 'SHOW_NOT_OPEN'],
+      [
+        'StartsAtUtc = DATEADD(HOUR, -5, SYSUTCDATETIME()), EndsAtUtc = DATEADD(MINUTE, -1, SYSUTCDATETIME())',
+        'SHOW_NOT_OPEN',
+        'SHOW_NOT_OPEN',
+      ],
+      // 5 minutes before the start, with online booking closing 10 minutes before it.
+      [
+        'StartsAtUtc = DATEADD(MINUTE, 5, SYSUTCDATETIME()), EndsAtUtc = DATEADD(MINUTE, 140, SYSUTCDATETIME()), BookingClosesMinutesBefore = 10',
+        'SHOW_NOT_OPEN',
+        'NONE',
+      ],
+    ];
+    for (const [change, web, boxOffice] of cases) {
+      const show = await t.openShow();
+      await set(show, 'UPDATE dbo.Show SET ' + change + ' WHERE TenantId = :t AND Id = :s');
+      expect([change, (await refusal(hold(online, show, ['A1']))).code]).toEqual([change, web]);
+      expect([change, (await refusal(hold(pos, show, ['A2']))).code]).toEqual([change, boxOffice]);
+    }
+  });
+
+  test('a film refused on the channel, or a channel that is off, sells nothing', async () => {
+    const closed = { code: 'CONFLICT', details: { reason: 'CHANNEL_CLOSED' } };
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    await t.rows(
+      'INSERT INTO dbo.MovieSalesChannel (TenantId, MovieId, SalesChannelId, IsAllowed) VALUES (:t, :m, :c, 0)',
+      { m: t.movieId, c: t.web.id },
+    );
+    try {
+      expect(await refusal(hold(web, show, ['A1']))).toEqual(closed);
+    } finally {
+      await t.rows('DELETE FROM dbo.MovieSalesChannel WHERE TenantId = :t AND MovieId = :m', {
+        m: t.movieId,
+      });
+    }
+    await t.rows('UPDATE Master.SalesChannel SET IsActive = 0 WHERE TenantId = :t AND SalesChannelId = :c', {
+      c: t.web.id,
+    });
+    try {
+      expect(await refusal(hold(web, show, ['A1']))).toEqual(closed);
+    } finally {
+      await t.rows(
+        'UPDATE Master.SalesChannel SET IsActive = 1 WHERE TenantId = :t AND SalesChannelId = :c',
+        {
+          c: t.web.id,
+        },
+      );
+    }
+    expect((await refusal(hold(web, show, ['A1']))).code).toBe('NONE');
+  });
+
+  test("a seller on the other side than its channel's sells nothing", async () => {
+    const show = await t.openShow();
+    const closed = { code: 'CONFLICT', details: { reason: 'CHANNEL_CLOSED' } };
+    const online = await t.partner('ONLINE');
+    const pos = await t.partner('POS');
+    expect(await refusal(hold({ ...online, side: 'POS' }, show, ['A1']))).toEqual(closed);
+    expect(await refusal(hold({ ...pos, side: 'ONLINE' }, show, ['A1']))).toEqual(closed);
+  });
+
+  test('blocked seats: per side by a rule, on no side by a seat block', async () => {
+    const show = await t.openShow();
+    const online = await t.partner('ONLINE');
+    const pos = await t.partner('POS');
+    const [a1, a2] = t.ids('A1', 'A2');
+    await t.rows(
+      `UPDATE dbo.ShowSeat SET BlockedOnline = 1 WHERE TenantId = :t AND ShowId = :s AND SeatId = :a1;
+       UPDATE dbo.ShowSeat SET BlockedPos = 1 WHERE TenantId = :t AND ShowId = :s AND SeatId = :a2;`,
+      { s: show.id, a1, a2 },
+    );
+    expect((await refusal(hold(online, show, ['A1']))).code).toBe('SEATS_UNAVAILABLE');
+    expect((await refusal(hold(pos, show, ['A2']))).code).toBe('SEATS_UNAVAILABLE');
+    await hold(pos, show, ['A1']);
+    await hold(online, show, ['A2']);
+    await t.call('post', `/screens/${t.screenId}/seat-blocks`, {
+      seatIds: t.ids('A3'),
+      reason: 'BROKEN',
+      fromUtc: show.startsAtUtc,
+      toUtc: show.endsAtUtc,
+    });
+    for (const seller of [online, pos])
+      expect(await refusal(hold(seller, show, ['A3']))).toEqual({
+        code: 'SEATS_UNAVAILABLE',
+        details: { seats: [{ seatId: t.ids('A3')[0], label: 'A3' }] },
+      });
+  });
+
+  test('half a couple seat, seats of nowhere, one seat twice, too many', async () => {
+    const show = await t.openShow();
+    const web = await t.partner('ONLINE');
+    expect(await refusal(hold(web, show, ['A10', 'A11']))).toEqual({
+      code: 'UNPROCESSABLE',
+      details: { reason: 'COUPLE_SEATS', seats: ['A11'] },
+    });
+    const ask = (seatIds) =>
+      refusal(t.booking.hold(t.ctx, web, { showId: show.id, seatIds })).then((r) => r.code);
+    expect(await ask([2147483000])).toBe('VALIDATION_ERROR');
+    expect(await ask([...t.ids('A1'), ...t.ids('A1')])).toBe('VALIDATION_ERROR');
+    expect(await ask([])).toBe('VALIDATION_ERROR');
+    expect(await ask(t.ids('A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'B1'))).toBe(
+      'VALIDATION_ERROR',
+    );
+    await hold(web, show, ['A11', 'A12']);
+  });
+});
+
+describe('online quotas', () => {
+  test('no more than the limit, also under load; the box office is not counted', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 4 });
+    const web = await t.partner('ONLINE');
+    const labels = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'];
+    const got = await Promise.all(labels.map((l) => refusal(hold(web, show, [l]))));
+    expect(got.filter((r) => r.code === 'NONE')).toHaveLength(4);
+    expect(got.filter((r) => r.details?.reason === 'QUOTA')).toHaveLength(4);
+    expect(await t.used(show.id, t.gold)).toBe(4);
+    await hold(web, show, ['B1']);
+    await hold(await t.partner('POS'), show, ['A9', 'A10']);
+    expect(await t.used(show.id, t.gold)).toBe(4);
+  });
+
+  test('a hold that ran out and still fills the quota does not stop the next buyer', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 2 });
+    const web = await t.partner('ONLINE');
+    const old = await hold(web, show, ['A1', 'A2']);
+    await t.runOut(old.id);
+    const next = await hold(web, show, ['A3', 'A4']);
+    expect(await t.seatStates(show.id)).toEqual({ A3: next.id, A4: next.id });
+    expect(await t.used(show.id, t.gold)).toBe(2);
+  });
+
+  test('a category that opens later is refused until then, and without a limit nothing is counted', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { opensAt: new Date(Date.now() + 36e5) });
+    await t.quota(show.id, t.silver, { opensAt: new Date(Date.now() - 36e5) });
+    const web = await t.partner('ONLINE');
+    expect((await refusal(hold(web, show, ['A1']))).details).toMatchObject({
+      reason: 'NOT_OPEN_YET',
+      categories: [{ seatCategoryId: t.gold }],
+    });
+    await hold(web, show, ['B1']);
+    expect(await t.used(show.id, t.silver)).toBe(0);
+  });
+});
+
+describe('who may do what', () => {
+  test("another company's show, and a cinema the partner may not use, are 404", async () => {
+    const show = await t.openShow();
+    const input = { showId: show.id, seatIds: t.ids('A1') };
+    const [{ id: channelB }] = await t.rows(
+      "SELECT SalesChannelId AS id FROM Master.SalesChannel WHERE TenantId = :t AND SalesChannelCode = 'WEB'",
+      {},
+      t.ctxB,
+    );
+    const stranger = await t.guest('b', t.ctxB, channelB);
+    expect((await refusal(t.booking.hold(t.ctxB, stranger, input))).code).toBe('NOT_FOUND');
+    for (const cinemaIds of [[], [t.cinemaId + 1], undefined])
+      expect(
+        (await refusal(t.booking.hold(t.ctx, { ...(await t.partner('POS')), cinemaIds }, input))).code,
+      ).toBe('NOT_FOUND');
+    await t.booking.hold(t.ctx, await t.partner('POS', [t.cinemaId]), input);
+  });
+});

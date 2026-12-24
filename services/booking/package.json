@@ -10,6 +10,7 @@
     "worker": "node src/worker.js"
   },
   "dependencies": {
+    "@cbp/booking-core": "*",
     "@cbp/common": "*",
     "@cbp/db": "*"
   }

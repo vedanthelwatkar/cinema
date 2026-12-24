@@ -4,6 +4,7 @@ const mockQuery = jest.fn();
 jest.mock('@cbp/db', () => ({
   QueryTypes: { SELECT: 'SELECT' },
   withSystemContext: jest.fn((reason, fn) => fn()),
+  withDeadlockRetry: jest.fn((fn) => fn()),
   getSequelize: () => ({ query: mockQuery }),
 }));
 

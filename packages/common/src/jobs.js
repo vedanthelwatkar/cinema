@@ -2,7 +2,7 @@
 // What every background worker shares (docs/architecture.md → Background jobs): the runner, and the loop of
 // small batches. The jobs themselves live in each service's src/jobs; its src/worker.js only boots them (A73).
 // tenancy-check: allow imported for runBatches only, which the workers' jobs call
-const { withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
+const { withSystemContext, withDeadlockRetry, getSequelize, QueryTypes } = require('@cbp/db');
 
 // A failed run is tried again after this long at most: a daily job doesn't wait for the next day.
 const RETRY_MS = 5 * 60 * 1000;
@@ -66,18 +66,24 @@ function createRunner({ jobs, logger, timers = { setTimeout, clearTimeout } }) {
  * Runs one static statement in batches, each its own short transaction for every tenant, until a batch comes
  * back short, another instance holds the job's lock, or maxBatches. The statement takes the lock itself
  * (LockTimeout 0) and answers one row: `locked`, and the number of rows it changed under the name `counts`.
- * @param {{ name: string, sql: string, counts?: string }} def
+ * `values` are its other replacements. A batch that loses a deadlock runs again.
+ * @param {{ name: string, sql: string, counts?: string, values?: object }} def
  * @param {{ batchSize: number, maxBatches: number }} opts
  * @returns {Promise<{ batches: number, skipped: boolean }>} with the total under the name `counts`
  */
-async function runBatches({ name, sql, counts = 'deleted' }, { batchSize, maxBatches }) {
+async function runBatches({ name, sql, counts = 'deleted', values = {} }, { batchSize, maxBatches }) {
   let total = 0;
   let batches = 0;
   const done = (skipped) => ({ [counts]: total, batches, skipped });
   while (batches < maxBatches) {
-    // tenancy-check: allow a worker's job over every company's rows; never reached from a request
-    const [row] = await withSystemContext(`job:${name}`, () =>
-      getSequelize().query(sql, { replacements: { batch: batchSize }, type: QueryTypes.SELECT }),
+    const [row] = await withDeadlockRetry(() =>
+      // tenancy-check: allow a worker's job over every company's rows; never reached from a request
+      withSystemContext(`job:${name}`, () =>
+        getSequelize().query(sql, {
+          replacements: { ...values, batch: batchSize },
+          type: QueryTypes.SELECT,
+        }),
+      ),
     );
     if (row.locked < 0) return done(true);
     batches += 1;

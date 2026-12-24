@@ -1,6 +1,6 @@
 # Booking engine
 
-**Status:** the design is settled for Week 5 (D113–D117); the seat tables exist (Week 4), the rest is being built.
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119) exist; routes, payment and confirm are being built.
 
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + worker).
 `services/partner` calls the same `booking-core` functions.
@@ -219,7 +219,8 @@ one price per seat at quote time; the claim, the stored amounts and the confirm 
 Input: `showId`, `seatIds[]`, the seller, an `Idempotency-Key`. Seat ids are sorted and must be different.
 
 **Quick answers first**, in the quote's transaction (they decide nothing, except the two that can't change):
-- the show exists for this tenant and, for partners, in a cinema they may use: else 404;
+- the show exists for this tenant and, for partners, in a cinema they may use, and it isn't a draft: else 404;
+- the channel sells it (409 `CHANNEL_CLOSED`), so nothing else is told about a show of another channel;
 - at most `MAX_SEATS_PER_BOOKING` seats (tenant setting), all of the show's layout version;
 - a couple seat is taken with every seat of its `CoupleGroup`: else 422 `COUPLE_SEATS`. The groups and the layout
   version can't change while the show is on sale, so checking them here is safe.
@@ -259,9 +260,9 @@ OPTION (LOOP JOIN, MAXDOP 1);
 | `Status = 'OPEN'` and `EndsAtUtc > now` | 409 `SHOW_NOT_OPEN` | same |
 | `BookingOpensAtUtc` reached | 409 `SHOW_NOT_OPEN` | same (Q44) |
 | before `StartsAtUtc − BookingClosesMinutesBefore` | 409 `SHOW_NOT_OPEN` | not checked: sells until the closing job |
-| channel active, sells `TICKETING`, open on the show (`ShowSalesChannel`), film allowed (`MovieSalesChannel`) | 409 `CHANNEL_CLOSED` | same |
+| channel active, of the seller's side (`ChannelType`), sells `TICKETING`, open on the show (`ShowSalesChannel`), film allowed (`MovieSalesChannel`) | 409 `CHANNEL_CLOSED` | same |
 
-The channel rule is the one opening a show uses; it moves to a shared package so there is one copy.
+The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 
 - `$expiresAtUtc` is worked out once by the database and written to the hold and its seats, so the two never differ.
 - FORCESEEK on the named key and LOOP JOIN keep the statement on the asked seats only. A scan would briefly lock the whole show's rows, and the other index
@@ -270,18 +271,20 @@ The channel rule is the one opening a show uses; it moves to a shared package so
   `WHERE HoldId = …` alone would read, lock and wait on all seats of the show. Each one starts from the seats in `SeatHoldSeat` (or `BookingSeat`) and joins
   `ShowSeat` by its key with the same hints. The conditions below come on top. Only cancelling a whole show touches all its rows.
   Seats are normally taken in the same order; when two holds still cross, one is the deadlock victim and runs again.
+- **The inserts into `SeatHoldSeat` and `SeatHoldQuota` need `OPTION (LOOP JOIN)`** (measured): without it SQL Server checked their foreign key by scanning
+  `SeatHold`, waited for the uncommitted holds of every other buyer, and 15 buyers of one seat ended in 14 deadlocks. `BookingSeat` at confirm needs the same.
 - The refused seats in the 409 are read after the rollback, for the message only.
 - **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (480). The
-  environment variable of that name goes.
+  environment variable of that name is gone. Both are kept between 60 and 3600 seconds.
 - **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except
   when it has a live payment**: 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
   release it explicitly and start over; a payment that still arrives is refunded. Partners and the POS serve many
   buyers, so they may have many holds per show. Two first holds of one guest at the same moment meet at the unique index: the one that
-  loses runs the claim again and then replaces the other.
+  loses runs the claim again and then replaces the other (three times at most, then 409 `HOLD_IN_PROGRESS`).
 - **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in a
-  short transaction (the sweeper's steps) and tries once more; only then 409.
+  short transaction (the sweeper's steps) and tries once more, also when there was none to end: another buyer may just have done it. Only then 409.
 - **Hoarding:** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
-  session over all shows, and for guests at most 40 per IP address and show (setting; many phones share one address). Two requests at the same moment may
+  session over all shows, and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address). Two requests at the same moment may
   pass a little over it, which is fine for a brake. The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in
   10 min per session.
 - A refused hold (409) is a stored answer: trying again needs a new `Idempotency-Key`.
@@ -411,7 +414,7 @@ broken: roll back, log at error level, settle as `SEATS_LOST`.
 | --- | --- |
 | shows of a cinema or film on a date, for this channel | film, language, format, times, censor rating, price per category, and per show how many seats are left (never more than the channel's quota still allows); one page of shows, counted in one grouped query |
 | layout of a show | grid, categories with icon and colour, seats with label and position. Never changes for a show on sale: `ETag` of show and layout version |
-| status of a show | one letter per seat in the layout's order, prices per category, and per category whether it is open on this channel (`opensAtUtc`, sold out by quota). `Cache-Control: no-store` |
+| status of a show | one letter per seat in the layout's order (`A` available, `T` taken, `B` broken), prices per category, and per category whether it is open on this channel (`opensAtUtc`, sold out by quota). `Cache-Control: no-store` |
 
 - **Prices are not in the cached part:** they can change while a show is on sale.
 - Only shows this channel may sell are listed; any other show is 404 for a partner.

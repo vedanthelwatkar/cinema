@@ -1,8 +1,8 @@
 'use strict';
-// Every booking background job (docs/architecture.md → Background jobs). Week 4 adds
-// releaseExpiredHolds, reconcilePayments and sendEmails here (design: docs/booking-engine.md).
+// Every booking background job (docs/architecture.md → Background jobs). Week 6 adds reconcilePayments.
+const { holdJobs } = require('./holds');
 const { purgeJobs } = require('./purge');
 
-const bookingJobs = () => [...purgeJobs()];
+const bookingJobs = () => [...holdJobs(), ...purgeJobs()];
 
 module.exports = { bookingJobs };
