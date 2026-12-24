@@ -12,7 +12,7 @@ const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
 const { closeDb, withSystemContext } = require('@cbp/db');
-const { setup, sql, showableFilm } = require('./intSetup');
+const { setup, sql, showableFilm, NO_TAX } = require('./intSetup');
 const { suffix } = require('../../../scripts/integration/fixtures');
 const spec = require('../../../openapi/backoffice.json');
 
@@ -85,7 +85,7 @@ beforeAll(async () => {
     login,
     platform,
     tenants: [A, B],
-  } = await setup(2));
+  } = await setup(2, {}, { procedures: NO_TAX }));
   [geo] = await sql(
     `SELECT TOP 1 c.CityId, c.StateId, (SELECT TOP 1 CountryId FROM Master.State s WHERE s.StateId = c.StateId) AS CountryId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId,
             (SELECT TOP 1 Id FROM dbo.CensorRating WHERE IsActive = 1 ORDER BY Id) AS CensorRatingId
@@ -208,7 +208,7 @@ async function draftRowVersion() {
 async function bodyFor(method, specPath, url) {
   const p = specPath.replace(API, '');
   const parent = url.replace(
-    /\/(activate|deactivate|publish|copy|reset-password|release|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
+    /\/(activate|deactivate|publish|copy|reset-password|release|open|take-off-sale|close|cancel|sales|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
@@ -242,6 +242,7 @@ async function bodyFor(method, specPath, url) {
   if (p.endsWith('/release')) return {};
   if (p.endsWith('/reset-password'))
     return { rowVersion: await rowVersion(parent), newPassword: 'a passphrase for the matrix' };
+  if (p.endsWith('/sales')) return { rowVersion: await rowVersion(parent) };
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
     return { rowVersion: await rowVersion(parent), roleIds: [] };
@@ -420,7 +421,7 @@ describe('G11: every write is audited', () => {
       releaseDate: '2027-01-01',
       filmType: 'OTHERS',
     });
-    await create('/shows', { ...A.show, time: '18:00' });
+    await create('/shows', { ...A.show, time: '18:00', isSpecialShow: true });
     await create('/roles', {
       name: `audit_${suffix().replace(/-/g, '_')}`,
       permissions: { Masters: ['read'] },
@@ -447,6 +448,28 @@ describe('G11: every write is audited', () => {
       'masters/brands': brand.id,
       cinemas: cinema.id,
     });
+  });
+
+  test('shows: edit, open, sell, close and cancel', async () => {
+    const show = '/shows/{id}';
+    const act = async (name) =>
+      write('post', `${show}/${name}`, { rowVersion: await rv(`/shows/${ids.shows}`) });
+    await put(show);
+    await act('open');
+    await write('put', `${show}/sales`, { rowVersion: await rv(`/shows/${ids.shows}`), salesChannels: [] });
+    await act('take-off-sale');
+    await create('/shows/open', {
+      shows: [{ id: ids.shows, rowVersion: await rv(`/shows/${ids.shows}`) }],
+    });
+    const day = (n) => new Date(Date.parse(A.show.businessDate) + n * 864e5).toISOString().slice(0, 10);
+    await create('/shows/copy', { showIds: [ids.shows], dates: [day(1)] });
+    await create('/shows/copy-days', {
+      cinemaId: (await get(`/shows/${ids.shows}`)).body.cinemaId,
+      fromDate: A.show.businessDate,
+      dates: [day(2)],
+    });
+    await act('close');
+    await act('cancel');
   });
 
   test('screens: tabs, seat blocks, icon and the layout draft', async () => {

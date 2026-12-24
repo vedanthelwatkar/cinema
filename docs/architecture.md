@@ -63,7 +63,7 @@ empty placeholder (no `src`, marked `empty` in the coverage thresholds); its cod
 | Package | Contents |
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
-| `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
+| `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the workers' runner), constants |
 | `@cbp/booking-core` | **Not built yet (booking engine, roadmap):** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
@@ -78,20 +78,22 @@ even if the client scales out:
 | `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
 | `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
-| `closeShows` | backoffice worker (**not built**; comes with shows, roadmap) | 5 min | move shows past start+grace to CLOSED; show tax after Phase 1 |
-| `releaseHouseSeats` | backoffice worker (not built) | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats) |
+| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
+| `releaseHouseSeats` | backoffice worker | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
+| `purgeShowSeats` | backoffice worker | hourly | delete the `ShowSeat` rows of shows that ended more than 90 days ago (D105) |
 | `purgeIdempotencyKeys` | booking worker | hourly | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 
-Run as separate processes: `npm run worker -w services/booking` (the backoffice gets its own entry point with its first job). On the
+Run as separate processes: `npm run worker` (booking) and `npm run worker:backoffice`. On the
 server each is a Windows service (see Windows services below).
 
 How jobs are built (A5.7, A59, A73, D62):
 - `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
-  `src/jobs/*.js` with unit tests and integration tests; `src/jobs/runner.js` runs each on its
-  interval, never overlapping itself in one process, and logs each run (`job done` / `job failed`).
+  `src/jobs/*.js` with unit tests and integration tests. `@cbp/common/jobs` has what the workers share: the runner (each job on its
+  interval, never overlapping itself in one process, each run logged as `job done` / `job failed`, a failed
+  one tried again after 5 minutes at most) and the loop of batches. Stopping waits for the runs in progress, 15 s at most.
 - Purges delete `TOP (4000)` per batch (under SQL Server's ~5000-lock escalation point, so a batch
   never takes a table lock on IdempotencyKey), one short `withSystemContext` transaction per batch, on an
   index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email), at most 200 batches a
@@ -194,7 +196,7 @@ in-flight slot before its body arrives, so without buffering slow senders hold s
 `address:port` (IIS ARR) is fine: the services drop the port (D87).
 
 ### Windows services
-- One Windows service per process: the five APIs and the booking worker, through a service wrapper such
+- One Windows service per process: the five APIs and the two workers (booking, backoffice), through a service wrapper such
   as NSSM or WinSW (the client's choice). The service runs `node src/server.js` (worker: `node src/worker.js`)
   in the service's folder, **not** `npm start`: npm puts another process in between, which doesn't pass on
   the stop signal.
@@ -216,4 +218,4 @@ database checks → listen) and serves through `@cbp/common/http/startServer`:
 - `SIGTERM` / `SIGINT`: stop accepting connections, let in-flight requests finish, close idle
   keep-alive sockets, close the DB pool, exit 0; after a 15 s grace period, exit 1. The
   process manager's stop timeout should be longer than 15 s.
-- A config that fails validation exits 1 at boot (services and the booking worker).
+- A config that fails validation exits 1 at boot (services and the workers).

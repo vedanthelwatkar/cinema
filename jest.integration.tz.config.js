@@ -15,6 +15,8 @@ module.exports = {
   testMatch: [
     '<rootDir>/services/backoffice/tests/screens.int.test.js',
     '<rootDir>/services/backoffice/tests/cinemaSeatRules.int.test.js',
+    '<rootDir>/services/backoffice/tests/copyShows.int.test.js',
+    '<rootDir>/services/backoffice/tests/jobs.int.test.js',
     '<rootDir>/services/backoffice/tests/clientProcedures.int.test.js',
     '<rootDir>/services/booking/tests/purge.int.test.js',
     '<rootDir>/packages/db/tests/models.int.test.js',

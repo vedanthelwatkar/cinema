@@ -63,9 +63,16 @@ afterEach(() => {
   if (problems.length) throw new Error(`Unexpected warnings:\n${[...new Set(problems)].join('\n')}`);
 });
 
-// React queues its work with setImmediate. A file that ends with some still queued runs it after jsdom is
-// gone ("window is not defined"), which fails the whole run now and then. Let it finish first.
+// React queues its work with setImmediate, and takes that function when it is first loaded: after this file. Work
+// that runs after jsdom is gone ("window is not defined") fails the whole run now and then. So the end of a test file
+// lets the queued work finish, and what an animation or a timer queues after that is dropped.
 const immediate = globalThis.setImmediate;
+let over = false;
+globalThis.setImmediate = ((run: (...args: unknown[]) => void, ...args: unknown[]) =>
+  immediate(() => {
+    if (!over) run(...args);
+  })) as typeof setImmediate;
 afterAll(async () => {
   for (let i = 0; i < 5; i += 1) await new Promise<void>((resolve) => immediate(() => resolve()));
+  over = true;
 });

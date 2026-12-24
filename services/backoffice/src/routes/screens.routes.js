@@ -84,10 +84,10 @@ function subTable({ layouts, blocks, settings }) {
         schema: v.layouts.publish,
         operationId: 'publishScreenLayoutDraft',
         summary:
-          'Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion',
+          'Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion. Seat blocks that reach into its time are carried over by seat label',
         response: 'ScreenLayoutDetail',
         conflict:
-          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: a seat block of an older version runs into the new version’s time)',
+          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: details.seats are blocked and not in the new version; BLOCKED_SEATS_MOVED: details.moved lists { label, from: { x, y }, to: { x, y } } of the blocked seats and seats with a channel rule that are at another place: send exactly those labels as confirmMovedBlocks)',
         handler: (req) => layouts.publish(req.ctx, req.params.id, req.body),
       },
       {
@@ -100,7 +100,7 @@ function subTable({ layouts, blocks, settings }) {
           'Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion',
         response: 'ScreenLayoutDetail',
         conflict:
-          'STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SEATS_USED: a seat of it was blocked)',
+          'STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SHOWS_EXIST: a show uses it, SEATS_USED: a seat of it was blocked)',
         handler: (req) => layouts.unschedule(req.ctx, req.params.id, req.params.layoutId, req.body),
       },
       {
@@ -133,9 +133,9 @@ function subTable({ layouts, blocks, settings }) {
         schema: v.blocks.create,
         operationId: 'createSeatBlocks',
         summary:
-          'Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked',
+          'Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day (its own or its last show’s, whichever is later). Applies to the open shows in that time; heldSeats are blocked too, but a customer is buying them now. Writes seat status history. 409 OVERLAP lists the seats already blocked',
         response: 'SeatBlockList',
-        conflict: 'CONFLICT (NO_LAYOUT or OVERLAP)',
+        conflict: 'CONFLICT (NO_LAYOUT, OVERLAP, or SEATS_BOOKED with details.seats and details.shows)',
         handler: (req) => blocks.create(req.ctx, req.params.id, req.body),
       },
       {
@@ -144,7 +144,8 @@ function subTable({ layouts, blocks, settings }) {
         perm: [S, edit],
         schema: v.blocks.releaseMany,
         operationId: 'releaseSeatBlocks',
-        summary: 'Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history',
+        summary:
+          'Release 1–1,000 seat blocks of the screen now, all or none, with their copies on other layout versions; writes seat status history',
         response: 'SeatBlocksReleased',
         conflict: 'CONFLICT (RELEASED or ENDED: details.blockIds were already released, or have ended)',
         handler: (req) => blocks.releaseMany(req.ctx, req.params.id, req.body),
@@ -155,7 +156,8 @@ function subTable({ layouts, blocks, settings }) {
         perm: [S, edit],
         schema: v.blocks.release,
         operationId: 'releaseSeatBlock',
-        summary: 'Release (unblock) a seat block now; writes seat status history',
+        summary:
+          'Release (unblock) a seat block now, with its copies on other layout versions; writes seat status history',
         response: 'SeatBlock',
         conflict: 'CONFLICT (RELEASED or ENDED, with details.blockIds as for many)',
         handler: (req) => blocks.release(req.ctx, req.params.id, req.params.blockId),
@@ -249,6 +251,10 @@ const blockProps = {
   note: { type: 'string', nullable: true },
   releasedAtUtc: ndt,
   createdAtUtc: dt,
+  carriedFromId: {
+    ...nint,
+    description: 'the original block, when this one was carried to a new layout version; released together',
+  },
 };
 const ruleProps = {
   seatCategoryId: int,
@@ -265,7 +271,7 @@ const SCHEMAS = {
       enum: Object.values(LAYOUT_USAGE),
       nullable: true,
       description:
-        "on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
+        "on the cinema's business date today: IN_USE (also when over, while a future show uses it), or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
     },
   }),
   ScreenLayoutPage: pageOf('ScreenLayout'),
@@ -275,7 +281,14 @@ const SCHEMAS = {
     seats: { type: 'array', items: { $ref: '#/components/schemas/Seat' } },
   }),
   SeatBlock: obj(blockProps),
-  SeatBlockList: obj({ items: { type: 'array', items: { $ref: '#/components/schemas/SeatBlock' } } }),
+  SeatBlockList: obj({
+    items: { type: 'array', items: { $ref: '#/components/schemas/SeatBlock' } },
+    heldSeats: {
+      type: 'array',
+      items: obj({ showId: int, seatLabel: str }),
+      description: 'seats a customer was holding when they were blocked: that hold may still finish',
+    },
+  }),
   SeatBlockPage: pageOf('SeatBlock'),
   SeatBlocksReleased: obj({ released: int }),
   SeatStatusHistory: obj({

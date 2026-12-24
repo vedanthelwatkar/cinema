@@ -83,15 +83,16 @@ Foreign keys are composite with `TenantId`, like everywhere else (D20).
 - **A block covers a show** when it is unreleased, belongs to a seat of the show's layout version and
   its range overlaps `[StartsAtUtc, EndsAtUtc)`. Two blocks in a row can both cover one show. The row
   stores one of them: BROKEN before HOUSE before VIP, then the lowest id.
-- **Creating a block** updates the seats of every OPEN, not yet ended show it covers, in one UPDATE.
+- **Creating a block** updates the seats of every show it covers that is OPEN and not over, or CLOSED before its
+  start (its ticket holders still come), in one UPDATE.
   A BOOKED seat refuses the whole block (409 listing the bookings). A seat somebody is holding at
   that moment is blocked but the hold may still finish, because the customer may already have
   paid; the response lists those seats so staff can check them.
 - **Not beside a booking, checked by the update itself:** the block's UPDATE runs first and returns
   (`OUTPUT`) the sale state of every row it touched; if one is BOOKED, everything rolls back and the 409
   is built. A check before the update can miss a booking made in between.
-- **Releasing a block** never just clears the seat. For the rows with that `SeatBlockId` **in OPEN shows
-  that have not ended**, one UPDATE stores the next block that still covers the show, or NULL when
+- **Releasing a block** never just clears the seat. For the rows with that `SeatBlockId` **in those same
+  shows**, one UPDATE stores the next block that still covers the show, or NULL when
   there is none. Past shows keep what they had: they are history, and there can be a year of them.
 - **A seat can be under several blocks at once** as long as the reasons differ (built, D96): a house seat
   that breaks gets a BROKEN block beside its HOUSE block, and stays unsold when the house seats are released.
@@ -243,7 +244,7 @@ UPDATE ShowSeat
 - **1205 retry:** `withDeadlockRetry` sleeps only after the failed attempt has rolled back and
   returned its connection, with jitter, at most 3 attempts (already the case in `@cbp/db`).
 - **Shutdown:** the runner stops scheduling and waits for the batch in flight
-  (`services/booking/src/jobs/runner.js`).
+  (`@cbp/common/jobs`).
 
 ## The show row lock (D93)
 

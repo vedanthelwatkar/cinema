@@ -5,7 +5,7 @@
 // 202612101100-purge-indexes). Every batch first takes an application lock with LockTimeout 0:
 // if another worker instance holds it, this one skips the run instead of queueing (A60).
 // They run under withSystemContext: the rows belong to every tenant (and to platform users).
-const { withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
+const { runBatches } = require('@cbp/common/jobs');
 
 // Under 5000: SQL Server tries to escalate to a table lock at about 5000 locks on one object, and
 // a table lock on IdempotencyKey would stall every tenant's claims for the rest of the batch.
@@ -85,23 +85,9 @@ SELECT @r AS locked, @n AS deleted;`,
   },
 ];
 
-/**
- * Purge one table: batches until a batch comes back short, the lock is held elsewhere, or
- * maxBatches. @returns {Promise<{ deleted: number, batches: number, skipped: boolean }>}
- */
-async function purge(def, { batchSize = BATCH_SIZE, maxBatches = MAX_BATCHES } = {}) {
-  let deleted = 0;
-  for (let batches = 0; batches < maxBatches;) {
-    const [row] = await withSystemContext(`job:${def.name}`, () =>
-      getSequelize().query(def.sql, { replacements: { batch: batchSize }, type: QueryTypes.SELECT }),
-    );
-    if (row.locked < 0) return { deleted, batches, skipped: true };
-    batches += 1;
-    deleted += row.deleted;
-    if (row.deleted < batchSize) return { deleted, batches, skipped: false };
-  }
-  return { deleted, batches: maxBatches, skipped: false };
-}
+/** Purge one table. @returns {Promise<{ deleted: number, batches: number, skipped: boolean }>} */
+const purge = (def, { batchSize = BATCH_SIZE, maxBatches = MAX_BATCHES } = {}) =>
+  runBatches(def, { batchSize, maxBatches });
 
 /** The purge jobs for the runner: daily unless the purge says otherwise. */
 const purgeJobs = (opts) =>

@@ -11,12 +11,23 @@
 // The seats are read with LOCK.UPDATE, so two overlapping blocks of the same seat can't both
 // pass the overlap check.
 //
-// Week 4 (ShowSeat, D90, D97): a block is refused while bookings exist in its range (listing them),
-// and blocks are kept on ShowSeat beside the sale state (SeatBlockId, BlockReason), never as a sale
-// status: a hold, a booking and a block each change only their own columns. The table doesn't exist
-// yet; see the TODOs below and the test.todos in screens.routes.test.js.
-const { withTransaction, withTenant, getModels, getSequelize, QueryTypes, Op, LOCK } = require('@cbp/db');
+// Open shows (D90, D97): creating or releasing a block stores the block that now covers each seat on
+// ShowSeat, beside the sale state (showSeats.js). A booked seat refuses the whole block.
+// Publishing a layout copies its blocks to the new version (D92, screenLayouts.service.js). The copies
+// and their original (CarriedFromId) are one blocked chair: they are released together, and the history
+// is written on the original only.
+const {
+  withTransaction,
+  withDeadlockRetry,
+  withTenant,
+  getModels,
+  getSequelize,
+  QueryTypes,
+  Op,
+  LOCK,
+} = require('@cbp/db');
 const { isoOrNull } = require('@cbp/common/time');
+const { SEAT_SALE_STATUS } = require('@cbp/common/constants');
 const { audit } = require('@cbp/common/audit');
 const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { BLOCK_SORT } = require('../validators/screens.validators');
@@ -24,6 +35,10 @@ const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/c
 const { clockOfScreen } = require('./cinemaClock');
 const { lockScreen } = require('./screenLock');
 const { versionsInUse } = require('./layoutVersions');
+const { recalculateBlocks } = require('./showSeats');
+
+// Updating many seats of many shows can deadlock with a hold: run it again (D93).
+const inTransaction = (ctx, fn) => withDeadlockRetry(() => withTransaction(ctx, fn));
 
 const BLOCK_ATTRS = [
   'Id',
@@ -35,6 +50,7 @@ const BLOCK_ATTRS = [
   'Note',
   'ReleasedAtUtc',
   'CreatedAtUtc',
+  'CarriedFromId',
 ];
 
 // A53: up to 1000 seat ids go in as ONE JSON parameter (OPENJSON), not an IN list of up to 1000
@@ -73,36 +89,51 @@ SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
 
 // Releases of different blocks of one seat, and a new block on it, go one after the other, on the same
 // row lock as BLOCK_SEATS_SQL. Otherwise two releases at once each see the other block still there.
-const LOCK_BLOCKED_SEATS_SQL = `SELECT s.Id FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
+// @roots: the originals of the blocks asked for; every row of one blocked chair names the same one.
+const ROOTS_SQL = `DECLARE @roots TABLE (Id BIGINT NOT NULL PRIMARY KEY);
+INSERT INTO @roots (Id) SELECT DISTINCT ISNULL(b.CarriedFromId, b.Id) FROM dbo.SeatBlock b
+ WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId
+   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));`;
+// tenancy-check: allow ROOTS_SQL is the constant above, no value goes into the text
+const LOCK_BLOCKED_SEATS_SQL = `${ROOTS_SQL}
+SELECT s.Id FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
  WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId AND s.Id IN (
-   SELECT b.SeatId FROM dbo.SeatBlock b WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId
-      AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds)))
+   SELECT b.SeatId FROM dbo.SeatBlock b JOIN @roots r ON r.Id = ISNULL(b.CarriedFromId, b.Id)
+    WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL)
  ORDER BY s.Id;`;
 
 // Compare-and-set: only an unreleased block that has not ended, by the database's clock in the same
-// UPDATE (A40). The history rows go in with it: S9: a seat can be under blocks of different reasons,
-// and stays BLOCKED for as long as another unreleased one covers any of the same time.
-const RELEASE_BLOCKS_SQL = `DECLARE @done TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL, Reason VARCHAR(20) NOT NULL);
+// UPDATE (A40), with its original and copies (D92). One history row per chair goes in with it, on the
+// original. S9: a seat can be under blocks of different reasons, and stays BLOCKED for as long as another
+// unreleased one, on its seat in any layout version, covers any of the same time.
+// tenancy-check: allow ROOTS_SQL is the constant above, no value goes into the text
+const RELEASE_BLOCKS_SQL = `${ROOTS_SQL}
+DECLARE @done TABLE (Id BIGINT NOT NULL, RootId BIGINT NOT NULL);
 UPDATE b SET ReleasedAtUtc = SYSUTCDATETIME(), ReleasedBy = :userId
-OUTPUT INSERTED.Id, INSERTED.SeatId, INSERTED.Reason INTO @done
-  FROM dbo.SeatBlock b
+OUTPUT INSERTED.Id, ISNULL(INSERTED.CarriedFromId, INSERTED.Id) INTO @done
+  FROM dbo.SeatBlock b JOIN @roots r ON r.Id = ISNULL(b.CarriedFromId, b.Id)
  WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL
-   AND (b.ToUtc IS NULL OR b.ToUtc > SYSUTCDATETIME())
-   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));
+   AND (b.ToUtc IS NULL OR b.ToUtc > SYSUTCDATETIME());
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, ByUserId)
-SELECT :tenantId, :screenId, d.SeatId, d.Id, 'BLOCKED',
-       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o JOIN dbo.SeatBlock b ON b.TenantId = o.TenantId AND b.Id = d.Id
-             WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.SeatId = d.SeatId AND o.Id <> d.Id
-               AND o.ReleasedAtUtc IS NULL AND (o.ToUtc IS NULL OR o.ToUtc > SYSUTCDATETIME())
+SELECT :tenantId, :screenId, b.SeatId, b.Id, 'BLOCKED',
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o
+             WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.ReleasedAtUtc IS NULL
+               AND o.SeatId IN (SELECT x.SeatId FROM @done d JOIN dbo.SeatBlock x ON x.TenantId = :tenantId AND x.Id = d.Id
+                                 WHERE d.RootId = b.Id)
+               AND (o.ToUtc IS NULL OR o.ToUtc > SYSUTCDATETIME())
                AND (o.ToUtc IS NULL OR o.ToUtc > b.FromUtc) AND (b.ToUtc IS NULL OR o.FromUtc < b.ToUtc))
             THEN 'BLOCKED' ELSE 'AVAILABLE' END,
-       d.Reason, :userId FROM @done AS d;
-SELECT b.Id, b.ScreenId, b.SeatId, b.Reason, b.FromUtc, b.ToUtc, b.Note, b.ReleasedAtUtc, b.CreatedAtUtc, s.Label
+       b.Reason, :userId
+  FROM dbo.SeatBlock b WHERE b.TenantId = :tenantId AND b.Id IN (SELECT RootId FROM @done);
+SELECT b.Id, b.ScreenId, b.SeatId, b.Reason, b.FromUtc, b.ToUtc, b.Note, b.ReleasedAtUtc, b.CreatedAtUtc,
+       b.CarriedFromId, s.Label
   FROM @done AS d
   JOIN dbo.SeatBlock b ON b.TenantId = :tenantId AND b.Id = d.Id
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
  ORDER BY s.Label, b.Id;`;
 
+// Enough to name the shows in a 409; how many there are doesn't change the answer.
+const MAX_NAMED_SHOWS = 100;
 // A block may start a little in the past (the seat broke this morning), never long ago.
 const MAX_BACKDATE_MS = 24 * 60 * 60 * 1000;
 
@@ -118,6 +149,7 @@ function blockDto(r, label) {
     note: r.Note || null,
     releasedAtUtc: isoOrNull(r.ReleasedAtUtc),
     createdAtUtc: isoOrNull(r.CreatedAtUtc),
+    carriedFromId: r.CarriedFromId ? Number(r.CarriedFromId) : null,
   };
 }
 
@@ -162,6 +194,21 @@ function createSeatBlocks(screens) {
     });
   }
 
+  /** 409 naming the booked seats and the first shows they are booked for. Thrown, so the block is rolled back. */
+  async function bookedError(ctx, booked, labels) {
+    const showIds = [...new Set(booked.map((r) => r.ShowId))].slice(0, MAX_NAMED_SHOWS);
+    const shows = await m().Show.findAll({
+      where: withTenant(ctx, { Id: { [Op.in]: showIds } }),
+      attributes: ['Id', 'StartsAtUtc'],
+      order: [['StartsAtUtc', 'ASC']],
+    });
+    return new ConflictError(CODES.CONFLICT, 'Some of these seats are already booked in this period.', {
+      reason: 'SEATS_BOOKED',
+      seats: [...new Set(booked.map((r) => labels.get(Number(r.SeatId))))].sort(),
+      shows: shows.map((s) => ({ id: s.Id, startsAtUtc: isoOrNull(s.StartsAtUtc) })),
+    });
+  }
+
   async function create(ctx, screenId, input) {
     const fromUtc = new Date(input.fromUtc);
     const toUtc = input.toUtc ? new Date(input.toUtc) : null;
@@ -178,7 +225,7 @@ function createSeatBlocks(screens) {
     else if (toUtc && toUtc.getTime() <= now)
       bad.push({ path: 'body.toUtc', message: 'must be in the future', type: 'date.min' });
     if (bad.length) throw new ValidationError('Request validation failed.', bad);
-    return withTransaction(ctx, async () => {
+    return inTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       await lockScreen(ctx, screenId);
       // Second wall behind the screen lock: a publish X-locks this row.
@@ -265,9 +312,6 @@ function createSeatBlocks(screens) {
           },
         );
 
-      // TODO(Week 4, Show/ShowSeat, D90): refuse with 409 listing the bookings when a booked ShowSeat
-      // of this screen falls in [fromUtc, toUtc); then set SeatBlockId and BlockReason on the ShowSeat
-      // rows of the open shows in that range, in one UPDATE that leaves the sale status alone.
       const created = await getSequelize().query(INSERT_BLOCKS_SQL, {
         replacements: {
           tenantId: ctx.tenantId,
@@ -281,6 +325,17 @@ function createSeatBlocks(screens) {
         },
         type: QueryTypes.SELECT,
       });
+      // Update first, then look at the sale state it returns: a check before could miss a booking (D97).
+      const touched = await recalculateBlocks(ctx, screenId, {
+        seatIds: input.seatIds,
+        fromUtc,
+        toUtc,
+        touchAll: true,
+      });
+      // A HOUSE block doesn't cover a show whose house seats were released.
+      const covered = touched.filter((r) => input.reason !== 'HOUSE' || !r.HouseSeatsReleased);
+      const booked = covered.filter((r) => r.Status === SEAT_SALE_STATUS.BOOKED);
+      if (booked.length) throw await bookedError(ctx, booked, found);
       await audit(ctx, {
         action: 'SEATS_BLOCKED',
         entity: 'Screen',
@@ -309,6 +364,10 @@ function createSeatBlocks(screens) {
             found.get(Number(c.SeatId)),
           ),
         ),
+        // Blocked, but the hold may still finish: the customer may already have paid.
+        heldSeats: covered
+          .filter((r) => r.Status === SEAT_SALE_STATUS.HELD)
+          .map((r) => ({ showId: r.ShowId, seatLabel: found.get(Number(r.SeatId)) })),
       };
     });
   }
@@ -317,9 +376,10 @@ function createSeatBlocks(screens) {
    * Release blocks of a screen, all of them or none (D87). One block and many go through here, so
    * both answer and audit the same. 404 when any is unknown; otherwise 409 naming the ones that
    * weren't released: RELEASED when any was released before, ENDED when they only ran out.
+   * Their originals and copies on other layout versions go with them; only the blocks asked for are returned.
    */
   async function releaseBlocks(ctx, screenId, blockIds) {
-    return withTransaction(ctx, async () => {
+    return inTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       await lockScreen(ctx, screenId);
       const ids = JSON.stringify(blockIds);
@@ -327,14 +387,14 @@ function createSeatBlocks(screens) {
         replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids },
         type: QueryTypes.SELECT,
       });
-      const released = await getSequelize().query(RELEASE_BLOCKS_SQL, {
+      const all = await getSequelize().query(RELEASE_BLOCKS_SQL, {
         replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids, userId: ctx.userId },
         type: QueryTypes.SELECT,
       });
+      const asked = new Set(blockIds);
+      const released = all.filter((b) => asked.has(Number(b.Id)));
       if (released.length !== blockIds.length) throw await notReleased(ctx, screenId, blockIds, released);
-      // TODO(Week 4, ShowSeat, D90, D97): release each block's unreleased copies and original with it
-      // (CarriedFromId), then for the open shows they covered store the next block covering the show,
-      // or none, in SeatBlockId and BlockReason, in one UPDATE that leaves the sale status alone.
+      await recalculateBlocks(ctx, screenId, { seatIds: [...new Set(all.map((b) => Number(b.SeatId)))] });
       await audit(ctx, {
         action: 'SEATS_UNBLOCKED',
         entity: 'Screen',
@@ -393,9 +453,19 @@ function createSeatBlocks(screens) {
       // A49: keyset on (AtUtc, Id) DESC: a seek on IX_SeatStatusHistory_TenantId_SeatId_AtUtc at
       // any depth, and no COUNT. One extra row says whether there is a next page.
       const { cursor, pageSize } = query;
-      const where = { SeatId: seatId };
+      // A block carried from an older layout has its history on the original (D92).
+      const carried = await m().SeatBlock.findAll({
+        where: withTenant(ctx, { SeatId: seatId, CarriedFromId: { [Op.ne]: null } }),
+        attributes: ['CarriedFromId'],
+      });
+      const originals = carried.map((b) => Number(b.CarriedFromId));
+      const where = originals.length
+        ? { [Op.or]: [{ SeatId: seatId }, { SeatBlockId: { [Op.in]: originals } }] }
+        : { SeatId: seatId };
       if (cursor)
-        where[Op.or] = [{ AtUtc: { [Op.lt]: cursor.at } }, { AtUtc: cursor.at, Id: { [Op.lt]: cursor.id } }];
+        where[Op.and] = [
+          { [Op.or]: [{ AtUtc: { [Op.lt]: cursor.at } }, { AtUtc: cursor.at, Id: { [Op.lt]: cursor.id } }] },
+        ];
       const found = await m().SeatStatusHistory.findAll({
         where: withTenant(ctx, where),
         attributes: ['Id', 'SeatBlockId', 'OldStatus', 'NewStatus', 'Reason', 'Note', 'ByUserId', 'AtUtc'],

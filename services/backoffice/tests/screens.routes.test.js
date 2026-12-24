@@ -15,6 +15,8 @@ jest.mock('@cbp/db', () =>
     SeatBlock: {},
     SeatStatusHistory: {},
     Show: {},
+    ShowSeat: {},
+    SeatChannelRule: {},
     OnlineSeatRule: {},
     Cinema: {},
     SeatCategory: {},
@@ -31,6 +33,9 @@ const {
   INSERT_SEATS_SQL,
   SEAT_MAP_SQL,
   LAYOUT_BLOCKED_SQL,
+  CARRY_PROBLEMS_SQL,
+  CARRY_BLOCKS_SQL,
+  DELETE_COPIES_SQL,
 } = require('../src/services/screenLayouts.service');
 const {
   INSERT_BLOCKS_SQL,
@@ -41,6 +46,7 @@ const {
 } = require('../src/services/seatBlocks.service');
 const { CATEGORY_IN_USE_SQL } = require('../src/services/layoutVersions');
 const { SCREEN_CLOCK_SQL } = require('../src/services/cinemaClock');
+const { RECALCULATE_BLOCKS_SQL } = require('../src/services/showSeats');
 const { LOCK_SCREENS_SQL } = require('../src/services/screenLock');
 const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
 
@@ -123,11 +129,75 @@ function sqlHandler(sql, { replacements, bind }, models) {
     );
     return models.SeatBlock.rows
       .filter((b) => b.TenantId === p.tenantId && b.ScreenId === p.screenId && seatIds.has(b.SeatId))
+      .filter((b) => !b.CarriedFromId)
       .slice(0, 1)
       .map((b) => ({ Id: b.Id }));
   }
+  if (sql === CARRY_PROBLEMS_SQL || sql === CARRY_BLOCKS_SQL) {
+    const now = new Date();
+    const own = (r) => r.TenantId === p.tenantId && r.ScreenId === p.screenId;
+    const seatsOf = (id) => models.Seat.rows.filter((x) => own(x) && x.ScreenLayoutId === id);
+    const next = new Map(seatsOf(p.newLayoutId).map((n) => [n.Label, n]));
+    const reaching = (o) =>
+      models.SeatBlock.rows.filter(
+        (b) =>
+          own(b) &&
+          b.SeatId === o.Id &&
+          b.ReleasedAtUtc === null &&
+          (b.ToUtc === null || (b.ToUtc > p.startsAtUtc && b.ToUtc > now)),
+      );
+    if (sql === CARRY_PROBLEMS_SQL)
+      return seatsOf(p.oldLayoutId).flatMap((o) => {
+        const n = next.get(o.Label);
+        const blocked = reaching(o).length > 0;
+        const ruled = models.SeatChannelRule.rows.some((x) => own(x) && x.SeatLabel === o.Label);
+        const same = n && n.GridX === o.GridX && n.GridY === o.GridY;
+        if (same || !(blocked || (n && ruled))) return [];
+        const to = { ToX: n ? n.GridX : null, ToY: n ? n.GridY : null };
+        return [{ Label: o.Label, FromX: o.GridX, FromY: o.GridY, ...to }];
+      });
+    const copies = seatsOf(p.oldLayoutId).flatMap((o) =>
+      reaching(o).map((b) => ({
+        ...b,
+        SeatId: next.get(o.Label).Id,
+        FromUtc: b.FromUtc > p.startsAtUtc ? b.FromUtc : p.startsAtUtc,
+        CarriedFromId: b.CarriedFromId ?? b.Id,
+      })),
+    );
+    let id = Math.max(0, ...models.SeatBlock.rows.map((b) => b.Id));
+    for (const c of copies) models.SeatBlock.rows.push({ ...c, Id: (id += 1) });
+    return [{ carried: copies.length }];
+  }
+  if (sql === DELETE_COPIES_SQL) {
+    const own = new Set(models.Seat.rows.filter((x) => x.ScreenLayoutId === p.layoutId).map((x) => x.Id));
+    const keep = models.SeatBlock.rows.filter((b) => !(own.has(b.SeatId) && b.CarriedFromId));
+    const deleted = models.SeatBlock.rows.length - keep.length;
+    models.SeatBlock.rows.splice(0, models.SeatBlock.rows.length, ...keep);
+    return [{ deleted }];
+  }
+  if (sql === RECALCULATE_BLOCKS_SQL) {
+    const ids = new Set(JSON.parse(p.seatIds));
+    const rank = { BROKEN: 0, HOUSE: 1, VIP: 2 };
+    return models.ShowSeat.rows.flatMap((ss) => {
+      const sh = models.Show.rows.find((x) => x.Id === ss.ShowId);
+      if (sh.TenantId !== p.tenantId || sh.ScreenId !== p.screenId) return [];
+      if (sh.Status !== 'OPEN' && !(sh.Status === 'CLOSED' && sh.StartsAtUtc > new Date())) return [];
+      if (!ids.has(ss.SeatId) || (p.fromUtc && sh.EndsAtUtc <= p.fromUtc)) return [];
+      if (p.toUtc && sh.StartsAtUtc >= p.toUtc) return [];
+      const [cover] = models.SeatBlock.rows
+        .filter((b) => b.SeatId === ss.SeatId && b.ReleasedAtUtc === null)
+        .filter((b) => b.FromUtc < sh.EndsAtUtc && (b.ToUtc === null || b.ToUtc > sh.StartsAtUtc))
+        .filter((b) => b.Reason !== 'HOUSE' || !sh.HouseSeatsReleasedAtUtc)
+        .sort((a, b) => rank[a.Reason] - rank[b.Reason] || a.Id - b.Id);
+      if (p.touchAll !== 1 && (cover?.Id ?? null) === ss.SeatBlockId) return [];
+      Object.assign(ss, { SeatBlockId: cover?.Id ?? null, BlockReason: cover?.Reason ?? null });
+      return [{ ...ss, HouseSeatsReleased: sh.HouseSeatsReleasedAtUtc ? 1 : 0 }];
+    });
+  }
   if (sql === RELEASE_BLOCKS_SQL) {
-    const ids = new Set(JSON.parse(p.blockIds));
+    const asked = new Set(JSON.parse(p.blockIds));
+    const rootOf = (b) => b.CarriedFromId ?? b.Id;
+    const roots = new Set(models.SeatBlock.rows.filter((b) => asked.has(b.Id)).map(rootOf));
     const now = new Date();
     const hit = models.SeatBlock.rows.filter(
       (b) =>
@@ -135,10 +205,10 @@ function sqlHandler(sql, { replacements, bind }, models) {
         b.ScreenId === p.screenId &&
         b.ReleasedAtUtc === null &&
         (b.ToUtc === null || new Date(b.ToUtc) > now) &&
-        ids.has(b.Id),
+        roots.has(rootOf(b)),
     );
     for (const b of hit) Object.assign(b, { ReleasedAtUtc: now, ReleasedBy: p.userId });
-    for (const b of hit) {
+    for (const b of hit.filter((x) => !x.CarriedFromId)) {
       const still = models.SeatBlock.rows.some(
         (o) => o.SeatId === b.SeatId && o.Id !== b.Id && o.ReleasedAtUtc === null,
       );
@@ -177,7 +247,7 @@ function sqlHandler(sql, { replacements, bind }, models) {
   if (sql === INSERT_BLOCKS_SQL) {
     const out = [];
     for (const seatId of JSON.parse(p.seatIds)) {
-      const id = models.SeatBlock.rows.length + 1;
+      const id = Math.max(0, ...models.SeatBlock.rows.map((b) => b.Id)) + 1;
       models.SeatBlock.rows.push({
         Id: id,
         TenantId: p.tenantId,
@@ -286,6 +356,17 @@ function seats(n, extra = {}) {
     };
   });
 }
+/** An open show on a layout, two days from now. */
+const showOn = (s, layout, extra = {}) => ({
+  TenantId: 10,
+  ScreenId: s.id,
+  ScreenLayoutId: layout.id,
+  Status: 'OPEN',
+  StartsAtUtc: new Date(Date.now() + 2 * 864e5),
+  EndsAtUtc: new Date(Date.now() + 2 * 864e5 + 2 * 3600e3),
+  HouseSeatsReleasedAtUtc: null,
+  ...extra,
+});
 const draft = (p, id, body) => as(p, request(app).put(`${S}/${id}/layouts/draft`)).send(body);
 
 describe('screens (master)', () => {
@@ -640,25 +721,156 @@ describe('seat layouts', () => {
       expect((await block(s.id, { seatIds: [v2.seats[0].id], fromUtc, toUtc: null })).status).toBe(201);
     });
 
-    test('a block that ends before the new version starts does not stop the publish; one that reaches it does', async () => {
+    const publishSeats = async (id, list, effectiveFrom, extra = {}) => {
+      const now = M.ScreenLayout.rows.find((l) => l.ScreenId === id && l.Status === 'DRAFT');
+      const d = await draft(ADMIN_A, id, {
+        rowVersion: now ? now.RowVersion.toString('base64') : null,
+        grid: { rows: 2, cols: 40 },
+        seats: list,
+      });
+      expect(d.status).toBe(200);
+      const send = (more) =>
+        as(ADMIN_A, request(app).post(`${S}/${id}/layouts/draft/publish`)).send({
+          rowVersion: d.body.rowVersion,
+          effectiveFrom,
+          ...more,
+        });
+      return { send, res: await send(extra) };
+    };
+    const copiesOn = (l) => {
+      const label = new Map(l.seats.map((x) => [x.id, x.label]));
+      return M.SeatBlock.rows
+        .filter((b) => label.has(b.SeatId) && b.CarriedFromId)
+        .map((b) => [label.get(b.SeatId), b.FromUtc.toISOString(), b.CarriedFromId]);
+    };
+
+    test('publishing carries the blocks that reach the new version, from the later start, always naming the original (D92)', async () => {
       const s = await screen();
       const v1 = (await publishFrom(s.id, today)).body;
       const fromUtc = new Date().toISOString();
-      await block(s.id, { seatIds: [v1.seats[0].id], fromUtc, toUtc: startOf(10) });
-      const reach = await block(s.id, { seatIds: [v1.seats[1].id], fromUtc, toUtc: startOf(11) });
-      const d = await draft(ADMIN_A, s.id, {
-        rowVersion: null,
-        grid: { rows: 1, cols: 40 },
-        seats: seats(4),
+      const [a1, a2, a3] = v1.seats.map((x) => x.id);
+      await block(s.id, { seatIds: [a1], fromUtc, toUtc: startOf(10) }); // over by then: not carried
+      const open = (await block(s.id, { seatIds: [a2], fromUtc, toUtc: null, note: 'cushion' })).body
+        .items[0];
+      const late = (await block(s.id, { seatIds: [a3], fromUtc: startOf(20), toUtc: startOf(25) })).body
+        .items[0];
+      const written = M.SeatStatusHistory.rows.length;
+      const v2 = (await publishFrom(s.id, day(10))).body;
+      expect(copiesOn(v2)).toEqual([
+        ['A2', startOf(10), open.id],
+        ['A3', startOf(20), late.id],
+      ]);
+      const v3 = (await publishFrom(s.id, day(15))).body;
+      expect(copiesOn(v3)).toEqual([
+        ['A2', startOf(15), open.id],
+        ['A3', startOf(20), late.id],
+      ]);
+      expect(M.SeatStatusHistory.rows).toHaveLength(written);
+
+      // One blocked chair: releasing a copy releases all of them, with one history row on the original.
+      const list = (await as(ADMIN_A, request(app).get(`${S}/${s.id}/seat-blocks`))).body.items;
+      const copy = list.find((b) => b.carriedFromId === open.id && b.fromUtc === startOf(15));
+      const url = `${S}/${s.id}/seat-blocks`;
+      const done = await as(ADMIN_A, request(app).post(`${url}/${copy.id}/release`));
+      expect(done.body).toMatchObject({ id: copy.id, carriedFromId: open.id, note: 'cushion' });
+      const chair = M.SeatBlock.rows.filter((b) => [b.Id, b.CarriedFromId].includes(open.id));
+      expect(chair.map((b) => b.ReleasedAtUtc !== null)).toEqual([true, true, true]);
+      expect(M.SeatStatusHistory.rows).toHaveLength(written + 1);
+      expect(M.SeatStatusHistory.rows.at(-1)).toMatchObject({ SeatId: a2, SeatBlockId: open.id });
+      const again = await as(ADMIN_A, request(app).post(`${url}/${open.id}/release`));
+      expect(again.body.error.details).toEqual({ reason: 'RELEASED', blockIds: [open.id] });
+      // The new seat's history is read through the original, page by page too.
+      const H = `${S}/${s.id}/seats/${v3.seats[1].id}/history`;
+      const p1 = (await as(ADMIN_A, request(app).get(H).query({ pageSize: 1 }))).body;
+      const p2 = (await as(ADMIN_A, request(app).get(H).query({ pageSize: 1, cursor: p1.nextCursor }))).body;
+      expect([p1, p2].map((p) => p.items.map((h) => h.newStatus))).toEqual([['AVAILABLE'], ['BLOCKED']]);
+      expect(p2.nextCursor).toBeNull();
+      // Both rows of one chair in one request count once each.
+      const rest = list.filter((b) => [b.id, b.carriedFromId].includes(late.id)).map((b) => b.id);
+      const many = await as(ADMIN_A, request(app).post(`${url}/release`)).send({ blockIds: rest });
+      expect(many.body).toEqual({ released: 3 });
+      expect(M.SeatStatusHistory.rows).toHaveLength(written + 2);
+    });
+
+    test('a blocked label that disappears refuses the publish (409 ACTIVE_BLOCKS)', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      const fromUtc = new Date().toISOString();
+      await block(s.id, { seatIds: [v1.seats[1].id, v1.seats[3].id], fromUtc });
+      const { res } = await publishSeats(s.id, seats(3), day(10));
+      expect(res.status).toBe(409);
+      expect(res.body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A4'] });
+      expect(M.ScreenLayout.rows.find((l) => l.IsCurrent).Id).toBe(v1.id); // rolled back
+      expect(M.SeatBlock.rows).toHaveLength(2);
+    });
+
+    test('blocked seats and seats with a rule that moved must be confirmed by exactly their labels', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      await block(s.id, { seatIds: [v1.seats[1].id], fromUtc: new Date().toISOString() });
+      M.SeatChannelRule.rows.push({ TenantId: 10, CinemaId: 100, ScreenId: s.id, SeatLabel: 'A3' });
+      const shifted = seats(4).map((x) => ({ ...x, x: x.x + 1 })); // an aisle before A1
+      const { send, res } = await publishSeats(s.id, shifted, day(10));
+      expect(res.status).toBe(409);
+      expect(res.body.error.details).toEqual({
+        reason: 'BLOCKED_SEATS_MOVED',
+        moved: [
+          { label: 'A2', from: { x: 1, y: 0 }, to: { x: 2, y: 0 } },
+          { label: 'A3', from: { x: 2, y: 0 }, to: { x: 3, y: 0 } },
+        ],
       });
-      const publish = () =>
-        as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
-          rowVersion: d.body.rowVersion,
-          effectiveFrom: day(10),
-        });
-      expect((await publish()).body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A2'] });
-      await as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${reach.body.items[0].id}/release`));
-      expect((await publish()).status).toBe(200);
+      for (const labels of [[], ['A2'], ['A2', 'A4'], ['A2', 'A3', 'A4']])
+        expect((await send({ confirmMovedBlocks: labels })).body.error.details.reason).toBe(
+          'BLOCKED_SEATS_MOVED',
+        );
+      expect((await send({ confirmMovedBlocks: ['A2', 'A2'] })).status).toBe(400);
+      expect(M.SeatBlock.rows).toHaveLength(1);
+      const ok = await send({ confirmMovedBlocks: ['a3', 'a2'] });
+      expect(ok.status).toBe(200);
+      expect(copiesOn(ok.body).map(([label]) => label)).toEqual(['A2']);
+    });
+
+    test('taking a version back deletes the copies and keeps the originals; a show on it refuses (SHOWS_EXIST)', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      await block(s.id, { seatIds: [v1.seats[0].id], fromUtc: new Date().toISOString() });
+      const v2 = (await publishFrom(s.id, day(10))).body;
+      expect(M.SeatBlock.rows).toHaveLength(2);
+      M.Show.rows.push(showOn(s, v2, { Id: 1 }));
+      expect((await takeBack(s.id, v2)).body.error.details).toEqual({ reason: 'SHOWS_EXIST' });
+      expect(M.SeatBlock.rows).toHaveLength(2);
+      Object.assign(M.Show.rows[0], { Status: 'CANCELLED', ScreenLayoutId: null });
+      const back = await takeBack(s.id, v2);
+      expect(back.status).toBe(200);
+      expect(M.SeatBlock.rows).toEqual([
+        expect.objectContaining({ SeatId: v1.seats[0].id, ReleasedAtUtc: null }),
+      ]);
+      // Publishing it again carries the block again.
+      const again = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
+        rowVersion: back.body.rowVersion,
+        effectiveFrom: day(10),
+      });
+      expect(copiesOn(again.body)).toHaveLength(1);
+    });
+
+    test('a version whose days are over stays in use while a future show uses it, up to its last show', async () => {
+      const s = await screen();
+      const v1 = (await publishFrom(s.id, today)).body;
+      await publishFrom(s.id, day(1));
+      const row = () => M.ScreenLayout.rows.find((l) => l.Id === v1.id); // a rollback replaces it
+      Object.assign(row(), { EffectiveFromDate: day(-9), EffectiveToDate: day(-1) });
+      const usage = async () =>
+        (await as(ADMIN_A, request(app).get(`${S}/${s.id}/layouts`))).body.items.map((l) => l.usage);
+      const seatIds = [v1.seats[0].id];
+      const fromUtc = new Date().toISOString();
+      expect(await usage()).toEqual(['SCHEDULED', null]);
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: startOf(6) })).status).toBe(400);
+      row().LastShowDate = day(5); // the subquery; proved in screens.int.test.js
+      expect(await usage()).toEqual(['SCHEDULED', 'IN_USE']);
+      const late = await block(s.id, { seatIds, fromUtc, toUtc: startOf(7) });
+      expect(late.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
+      expect(late.body.error.details[0].message).toContain(day(5));
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: startOf(6) })).status).toBe(201);
     });
   });
 
@@ -1047,34 +1259,88 @@ describe('seat blocks and history', () => {
     expect(row.ReleasedAtUtc ?? null).toBeNull();
   });
 
-  test('publishing a new layout is refused while seat blocks are active (they point at the old seats)', async () => {
-    const { s, layout } = await published();
-    await block(ADMIN_A, s.id, {
-      seatIds: [layout.seats[1].id],
-      reason: 'BROKEN',
-      fromUtc: day(1),
-      toUtc: null,
-    });
-    const d = await draft(ADMIN_A, s.id, { rowVersion: null, grid: { rows: 1, cols: 40 }, seats: seats(6) });
-    const pub = await as(ADMIN_A, request(app).post(`${S}/${s.id}/layouts/draft/publish`)).send({
-      rowVersion: d.body.rowVersion,
-    });
-    expect(pub.status).toBe(409);
-    expect(pub.body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A2'] });
-    // Rolled back: v1 is still current.
-    expect(M.ScreenLayout.rows.find((l) => l.IsCurrent).Id).toBe(layout.id);
-    const hold = db.__log.find((l) => l.model === 'ScreenLayout' && l.hint === 'HOLDLOCK');
-    expect(hold).toBeTruthy();
-  });
+  describe('the open shows a block covers (D90, D97)', () => {
+    /** One open show (id 1), two days from now, with a row for each seat of the layout. */
+    async function withShow(extra) {
+      const { s, layout } = await published();
+      M.Show.rows.push(showOn(s, layout, { Id: 1, ...extra }));
+      for (const x of layout.seats)
+        M.ShowSeat.rows.push({
+          TenantId: 10,
+          ShowId: 1,
+          SeatId: x.id,
+          Status: 'AVAILABLE',
+          SeatBlockId: null,
+          BlockReason: null,
+        });
+      return { s, seatIds: layout.seats.map((x) => x.id) };
+    }
+    const soon = () => new Date(Date.now() + 864e5).toISOString();
+    const send = (s, seatIds, reason = 'BROKEN') =>
+      block(ADMIN_A, s.id, { seatIds, reason, fromUtc: soon(), toUtc: null });
+    const release = (s, made) =>
+      as(ADMIN_A, request(app).post(`${S}/${s.id}/seat-blocks/${made.body.items[0].id}/release`));
 
-  test.todo('Week 4: a block over a range with bookings is refused, listing the bookings (needs ShowSeat)');
-  test.todo(
-    'Week 4: blocking sets the block on affected future ShowSeat rows in one UPDATE; their sale status stays (D90)',
-  );
-  test.todo(
-    'Week 4: releasing a block stores the next block covering each future show, or none (D90, needs ShowSeat)',
-  );
-  test.todo('Week 4: publishing a layout leaves existing shows on their version; only new shows use it');
+    test('a booked seat refuses the whole block, naming the seats and shows', async () => {
+      const { s, seatIds } = await withShow();
+      M.ShowSeat.rows[1].Status = 'BOOKED';
+      const res = await send(s, seatIds.slice(0, 2));
+      expect(res.status).toBe(409);
+      expect(res.body.error.details).toEqual({
+        reason: 'SEATS_BOOKED',
+        seats: ['A2'],
+        shows: [{ id: 1, startsAtUtc: M.Show.rows[0].StartsAtUtc.toISOString() }],
+      });
+      expect(M.SeatBlock.rows).toHaveLength(0);
+      expect(M.SeatStatusHistory.rows).toHaveLength(0);
+      expect(M.ShowSeat.rows.every((x) => x.SeatBlockId === null)).toBe(true);
+    });
+
+    test('a held seat is blocked and listed; its sale state stays', async () => {
+      const { s, seatIds } = await withShow();
+      M.ShowSeat.rows[0].Status = 'HELD';
+      const res = await send(s, seatIds.slice(0, 2));
+      expect(res.status).toBe(201);
+      expect(res.body.heldSeats).toEqual([{ showId: 1, seatLabel: 'A1' }]);
+      expect(M.ShowSeat.rows.slice(0, 3).map((x) => [x.Status, x.BlockReason])).toEqual([
+        ['HELD', 'BROKEN'],
+        ['AVAILABLE', 'BROKEN'],
+        ['AVAILABLE', null],
+      ]);
+    });
+
+    test('releasing stores the next block that covers the show, or none', async () => {
+      const { s, seatIds } = await withShow();
+      const vip = await send(s, [seatIds[0]], 'VIP');
+      const broken = await send(s, [seatIds[0]]);
+      expect(vip.body.heldSeats).toEqual([]);
+      expect(M.ShowSeat.rows[0].BlockReason).toBe('BROKEN');
+      expect((await release(s, broken)).status).toBe(200);
+      expect(M.ShowSeat.rows[0]).toMatchObject({ BlockReason: 'VIP', SeatBlockId: vip.body.items[0].id });
+      await release(s, vip);
+      expect(M.ShowSeat.rows[0]).toMatchObject({ BlockReason: null, SeatBlockId: null });
+    });
+
+    test('a house block does not cover a show whose house seats were released, so a sold one does not refuse it', async () => {
+      const { s, seatIds } = await withShow({ HouseSeatsReleasedAtUtc: new Date() });
+      M.ShowSeat.rows[0].Status = 'BOOKED';
+      expect((await send(s, [seatIds[0]], 'HOUSE')).status).toBe(201);
+      expect((await send(s, [seatIds[0]])).body.error.details.reason).toBe('SEATS_BOOKED');
+      // The same when another block was put on the seat before it was sold.
+      M.ShowSeat.rows[1].Status = 'HELD';
+      expect((await send(s, [seatIds[1]], 'VIP')).status).toBe(201);
+      M.ShowSeat.rows[1].Status = 'BOOKED';
+      expect((await send(s, [seatIds[1]], 'HOUSE')).status).toBe(201);
+    });
+
+    test('a show closed before its start still has ticket holders; a running one is left alone once closed', async () => {
+      const { s, seatIds } = await withShow({ Status: 'CLOSED' });
+      M.ShowSeat.rows[0].Status = 'BOOKED';
+      expect((await send(s, [seatIds[0]])).body.error.details.reason).toBe('SEATS_BOOKED');
+      M.Show.rows[0].StartsAtUtc = new Date(Date.now() - 1000);
+      expect((await send(s, [seatIds[0]])).status).toBe(201);
+    });
+  });
 });
 
 describe('online seat rules', () => {

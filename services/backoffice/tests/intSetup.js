@@ -16,11 +16,27 @@ const PASSWORD = 'tenant admin passphrase';
 const sql = (text, replacements = {}) =>
   getSequelize().query(text, { replacements, type: QueryTypes.SELECT });
 
-/** @param {object} [extraEnv] e.g. the client procedures' names */
-async function setup(tenantCount = 2, extraEnv = {}) {
+/** Stands in for the client's tax procedure where a test only needs prices to be taxable: no tax at all. */
+const NO_TAX = {
+  hasTax: true,
+  hasRebate: false,
+  taxBreakup: async (ctx, { sellingPricePaise }) => ({
+    grossPaise: sellingPricePaise,
+    parts: [{ code: 'NET', amountPaise: sellingPricePaise }],
+    rebatePaise: 0,
+    receivablePaise: sellingPricePaise,
+  }),
+};
+
+/**
+ * @param {object} [extraEnv] e.g. the client procedures' names
+ * @param {object} [deps] app dependencies, e.g. { procedures: NO_TAX }
+ */
+async function setup(tenantCount = 2, extraEnv = {}, deps = {}) {
   initDb(testEnv(), { logger });
   const env = makeEnv(extraEnv);
   const app = createApp(env, {
+    ...deps,
     tokens,
     limits: {
       global: generous,
@@ -106,4 +122,4 @@ async function showableFilm(app, auth, screenIds, code) {
   };
 }
 
-module.exports = { setup, sql, showableFilm, logger, PASSWORD };
+module.exports = { NO_TAX, setup, sql, showableFilm, logger, PASSWORD };

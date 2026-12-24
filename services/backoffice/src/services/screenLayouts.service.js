@@ -18,7 +18,6 @@ const {
   QueryTypes,
   Op,
   LOCK,
-  literal,
   UniqueConstraintError,
 } = require('@cbp/db');
 const { staleWrite, NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
@@ -79,14 +78,56 @@ const SEAT_MAP_SQL = `SELECT l.Id, l.ScreenId, l.Version, l.Status, l.IsCurrent,
 /** 'YYYY-MM-DD' ± days, in calendar arithmetic (no time zone involved). */
 // Furthest a version may be scheduled ahead, as for tax versions (D48).
 const MAX_AHEAD_DAYS = 730;
-// A53: enough to name the seats in a 409; the number of blocks doesn't change the answer.
-const MAX_NAMED_SEATS = 100;
 
-// Any block ever made on a seat of this version (released ones too: history points at the seats).
+// Publishing carries the blocks of the version it replaces to the same labels of the new one (D92).
+// First what stands in the way: blocked labels the new version doesn't have, and blocked seats or seats
+// named in a SeatChannelRule that are at another place in it.
+const CARRY_PROBLEMS_SQL = `SELECT o.Label, o.GridX AS FromX, o.GridY AS FromY, n.GridX AS ToX, n.GridY AS ToY
+  FROM dbo.Seat o
+  LEFT JOIN dbo.Seat n ON n.TenantId = o.TenantId AND n.ScreenLayoutId = :newLayoutId AND n.Label = o.Label
+ CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock b
+         WHERE b.TenantId = o.TenantId AND b.ScreenId = o.ScreenId AND b.SeatId = o.Id AND b.ReleasedAtUtc IS NULL
+           AND (b.ToUtc IS NULL OR (b.ToUtc > :startsAtUtc AND b.ToUtc > SYSUTCDATETIME()))) THEN 1 ELSE 0 END AS Blocked) AS w
+ WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.ScreenLayoutId = :oldLayoutId
+   AND ((n.Id IS NULL AND w.Blocked = 1)
+     OR ((n.GridX <> o.GridX OR n.GridY <> o.GridY) AND (w.Blocked = 1 OR EXISTS (SELECT 1 FROM dbo.SeatChannelRule r
+           WHERE r.TenantId = o.TenantId AND r.ScreenId = o.ScreenId AND r.SeatLabel = o.Label))))
+ ORDER BY o.GridY, o.GridX;`;
+
+// The copies start at the later of the block's own start and the new version's. CarriedFromId is always
+// the first original. They write no SeatStatusHistory: it could never be removed when the version is taken back.
+const CARRY_BLOCKS_SQL = `INSERT INTO dbo.SeatBlock (TenantId, ScreenId, SeatId, Reason, FromUtc, ToUtc, Note, CreatedBy, CarriedFromId)
+SELECT b.TenantId, b.ScreenId, n.Id, b.Reason, CASE WHEN b.FromUtc > :startsAtUtc THEN b.FromUtc ELSE :startsAtUtc END,
+       b.ToUtc, b.Note, :userId, ISNULL(b.CarriedFromId, b.Id)
+  FROM dbo.Seat o
+  JOIN dbo.SeatBlock b ON b.TenantId = o.TenantId AND b.ScreenId = o.ScreenId AND b.SeatId = o.Id
+  JOIN dbo.Seat n ON n.TenantId = o.TenantId AND n.ScreenLayoutId = :newLayoutId AND n.Label = o.Label
+ WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.ScreenLayoutId = :oldLayoutId AND b.ReleasedAtUtc IS NULL
+   AND (b.ToUtc IS NULL OR (b.ToUtc > :startsAtUtc AND b.ToUtc > SYSUTCDATETIME()));
+SELECT @@ROWCOUNT AS carried;`;
+
+// Copies of this version's own seats; the originals carry on. Released copies too: nothing else names them.
+const DELETE_COPIES_SQL = `DELETE b FROM dbo.SeatBlock b JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
+ WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId AND b.CarriedFromId IS NOT NULL;
+SELECT @@ROWCOUNT AS deleted;`;
+
+/** The first instant of a business date: the earliest of its clock hours (a day starts on a full hour). */
+const startOfDay = (clock, businessDate) =>
+  new Date(
+    Math.min(
+      ...Array.from({ length: 24 }, (_, h) =>
+        clock.toUtc({ businessDate, time: `${String(h).padStart(2, '0')}:00` }),
+      ).filter(Boolean),
+    ),
+  );
+
+// Any block ever made on a seat of this version (released ones too: history points at the seats), except
+// copies carried from the version before.
 const LAYOUT_BLOCKED_SQL = `SELECT TOP 1 b.Id
   FROM dbo.SeatBlock b WITH (READCOMMITTEDLOCK)
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
- WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId;`;
+ WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId
+   AND b.CarriedFromId IS NULL;`;
 
 function layoutDto(r, seats) {
   return {
@@ -283,37 +324,48 @@ function createScreenLayouts(screens) {
     return null;
   }
 
-  /** Unreleased blocks that haven't ended, with a locking read. At most a full hall's worth matters. */
-  const activeBlocks = (ctx, where) =>
-    m().SeatBlock.findAll({
-      where: withTenant(ctx, {
-        ...where,
-        ReleasedAtUtc: null,
-        [Op.or]: [{ ToUtc: null }, { ToUtc: { [Op.gt]: new Date() } }],
-      }),
-      attributes: ['SeatId', 'ToUtc'],
-      // The longest-running first (an open-ended block has no end), so the cap can't hide one
-      // that reaches the new layout behind many that don't.
-      order: [
-        [literal('CASE WHEN ToUtc IS NULL THEN 0 ELSE 1 END'), 'ASC'],
-        ['ToUtc', 'DESC'],
-      ],
-      limit: MAX_NAMED_SEATS,
-      ...LOCK.COMMITTED,
-    });
-
-  async function activeBlocksError(ctx, blocks, message) {
-    const seats = await m().Seat.findAll({
-      where: withTenant(ctx, { Id: { [Op.in]: [...new Set(blocks.map((b) => b.SeatId))] } }),
-      attributes: ['Label'],
-    });
-    return new ConflictError(CODES.CONFLICT, message, {
-      reason: 'ACTIVE_BLOCKS',
-      seats: seats.map((x) => x.Label).sort(),
-    });
+  /**
+   * D92: copy the blocks of the replaced version that reach into the new one's time. Staff confirm the seats
+   * that are at another place now, by exactly their labels: a broken A5 must not become another chair unnoticed.
+   * @returns {Promise<{ carried: number, moved: object[] }>}
+   */
+  async function carryBlocks(ctx, screenId, { oldLayoutId, newLayoutId, startsAtUtc, confirmed }) {
+    const options = {
+      replacements: {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        screenId,
+        oldLayoutId,
+        newLayoutId,
+        startsAtUtc,
+      },
+      type: QueryTypes.SELECT,
+    };
+    const problems = await getSequelize().query(CARRY_PROBLEMS_SQL, options);
+    const gone = problems.filter((p) => p.ToX === null);
+    if (gone.length)
+      throw new ConflictError(
+        CODES.CONFLICT,
+        "Some blocked seats don't exist in the new layout. Release them or put the seats back.",
+        { reason: 'ACTIVE_BLOCKS', seats: gone.map((p) => p.Label) },
+      );
+    const moved = problems.map((p) => ({
+      label: p.Label,
+      from: { x: p.FromX, y: p.FromY },
+      to: { x: p.ToX, y: p.ToY },
+    }));
+    const ok = new Set(confirmed);
+    if (moved.length && (ok.size !== moved.length || moved.some((x) => !ok.has(x.label))))
+      throw new ConflictError(
+        CODES.CONFLICT,
+        'Some blocked seats are at another place in the new layout. Check them and confirm.',
+        { reason: 'BLOCKED_SEATS_MOVED', moved },
+      );
+    const [{ carried }] = await getSequelize().query(CARRY_BLOCKS_SQL, options);
+    return { carried, moved };
   }
 
-  async function publish(ctx, screenId, { rowVersion, effectiveFrom }) {
+  async function publish(ctx, screenId, { rowVersion, effectiveFrom, confirmMovedBlocks = [] }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
       await lockScreen(ctx, screenId);
@@ -372,21 +424,14 @@ function createScreenLayouts(screens) {
         },
       );
       if (n !== 1) throw staleWrite();
-      // Seat blocks point at the older versions' seats: refuse while one reaches into the new
-      // version's time (it would silently stop blocking anything there). Blocks that end before
-      // the new start stay (D87). The old current row is X-locked above, and seat-block create
-      // reads it with HOLDLOCK, so a block can't slip in meanwhile; a locking read here also sees
-      // blocks committed just before.
-      const active = await activeBlocks(ctx, { ScreenId: screenId });
-      const reaching = active.filter(
-        (b) => !b.ToUtc || clock.dateOf(new Date(b.ToUtc.getTime() - 1)) >= from,
-      );
-      if (reaching.length)
-        throw await activeBlocksError(
-          ctx,
-          reaching,
-          `Some seat blocks run into the new layout's time (from ${from}). Release them, or end them before it, then block the seats again on the new layout.`,
-        );
+      const { carried, moved } = latest
+        ? await carryBlocks(ctx, screenId, {
+            oldLayoutId: latest.Id,
+            newLayoutId: draft.Id,
+            startsAtUtc: startOfDay(clock, from),
+            confirmed: confirmMovedBlocks,
+          })
+        : { carried: 0, moved: [] };
       // Capacity follows the latest published version (read-only on the screen).
       await m().Screen.update(
         { Capacity: draft.SeatCount, UpdatedBy: ctx.userId },
@@ -396,10 +441,15 @@ function createScreenLayouts(screens) {
         action: 'LAYOUT_PUBLISHED',
         entity: 'ScreenLayout',
         entityId: draft.Id,
-        after: { screenId, version: draft.Version, seatCount: draft.SeatCount, effectiveFrom: from },
+        after: {
+          screenId,
+          version: draft.Version,
+          seatCount: draft.SeatCount,
+          effectiveFrom: from,
+          carriedBlocks: carried,
+          movedSeats: moved,
+        },
       });
-      // TODO(show creation; roadmap + test.todo in screens.routes.test.js): a show uses the version
-      // whose [effectiveFrom, effectiveTo] holds its business date (booking-engine.md).
       return seatMap(ctx, screenId, draft.Id);
     });
   }
@@ -407,11 +457,16 @@ function createScreenLayouts(screens) {
   /**
    * D87: take back a published version that hasn't started yet: it becomes the draft again (to
    * correct and publish, or to discard) and the version before it runs on without an end date.
-   * Only the latest version can be taken back. Once a seat of it was ever blocked, its seats are
-   * part of the history and can't be edited: publish a corrected version from the same date.
+   * Only the latest version can be taken back, and not while a show uses it. Once a seat of it was ever
+   * blocked, its seats are part of the history and can't be edited: publish a corrected version from the
+   * same date. Copies of the older version's blocks don't count and are deleted (D92).
    */
   async function unschedule(ctx, screenId, layoutId, { rowVersion }) {
-    return withTransaction(ctx, async () => {
+    const draftExists = () =>
+      new ConflictError(CODES.CONFLICT, 'Publish or discard the current draft first.', {
+        reason: 'DRAFT_EXISTS',
+      });
+    const work = async () => {
       await screens.findById(ctx, screenId, ['Id']);
       await lockScreen(ctx, screenId);
       const { today } = await clockOfScreen(ctx, screenId);
@@ -435,12 +490,8 @@ function createScreenLayouts(screens) {
       const from = isoDay(current.EffectiveFromDate);
       if (from <= today())
         throw new ConflictError(CODES.CONFLICT, 'This version is already in use.', { reason: 'IN_EFFECT' });
-      if (await draftOf(ctx, screenId, LOCK.UPDATE))
-        throw new ConflictError(CODES.CONFLICT, 'Publish or discard the current draft first.', {
-          reason: 'DRAFT_EXISTS',
-        });
-      // TODO(Week 4, Show/ShowSeat): refuse while a show uses this version.
-      // Update first, then look for blocks (locks.js): the update waits for a block being created on
+      if (await draftOf(ctx, screenId, LOCK.UPDATE)) throw draftExists();
+      // Update first, then look for shows and blocks (locks.js): the update waits for a block being created on
       // this version, whose shared lock an update lock alone doesn't wait for. A hit rolls it back.
       await m().ScreenLayout.update(
         {
@@ -466,8 +517,21 @@ function createScreenLayouts(screens) {
           ],
         },
       );
+      // Whatever its status: a cancelled show, or one taken off sale, has let go of its version.
+      const show = await m().Show.findOne({
+        where: withTenant(ctx, { ScreenLayoutId: layoutId }),
+        attributes: ['Id'],
+        ...LOCK.COMMITTED,
+      });
+      if (show)
+        throw new ConflictError(
+          CODES.CONFLICT,
+          'Shows use this version. Take them off sale or cancel them first.',
+          { reason: 'SHOWS_EXIST' },
+        );
+      const scope = { tenantId: ctx.tenantId, screenId, layoutId };
       const [used] = await getSequelize().query(LAYOUT_BLOCKED_SQL, {
-        replacements: { tenantId: ctx.tenantId, screenId, layoutId },
+        replacements: scope,
         type: QueryTypes.SELECT,
       });
       if (used)
@@ -476,6 +540,7 @@ function createScreenLayouts(screens) {
           'Seats of this version were blocked. Publish a corrected version from the same date instead.',
           { reason: 'SEATS_USED' },
         );
+      await getSequelize().query(DELETE_COPIES_SQL, { replacements: scope, type: QueryTypes.SELECT });
       const previous = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, Status: LAYOUT_STATUS.PUBLISHED }),
         attributes: ['Id', 'SeatCount'],
@@ -501,7 +566,14 @@ function createScreenLayouts(screens) {
         after: { status: LAYOUT_STATUS.DRAFT },
       });
       return seatMap(ctx, screenId, layoutId);
-    });
+    };
+    try {
+      return await withTransaction(ctx, work);
+    } catch (err) {
+      // A new draft saved after the look above: the filtered unique index lets one through.
+      if (err instanceof UniqueConstraintError) throw draftExists();
+      throw err;
+    }
   }
 
   async function discard(ctx, screenId, { rowVersion }) {
@@ -510,8 +582,8 @@ function createScreenLayouts(screens) {
       // Layout row first, then its seats: the order every layout write follows, so a discard
       // racing a save or a publish can't deadlock (R8, A6.11). saveDraft and discard read the
       // draft with LOCK.UPDATE; publish reads it plainly but its first statements are UPDATEs that
-      // X-lock the layout rows, and its only seat read (the labels for ACTIVE_BLOCKS) is a plain
-      // snapshot read that takes no lock, so it never holds a seat while waiting on a layout.
+      // X-lock the layout rows before it reads or refers to a seat (to carry the blocks), so it never
+      // holds a seat while waiting on a layout.
       const draft = await draftOf(ctx, screenId, LOCK.UPDATE);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
@@ -537,6 +609,9 @@ function createScreenLayouts(screens) {
 }
 
 module.exports = {
+  CARRY_PROBLEMS_SQL,
+  CARRY_BLOCKS_SQL,
+  DELETE_COPIES_SQL,
   LAYOUT_BLOCKED_SQL,
   createScreenLayouts,
   INSERT_SEATS_SQL,

@@ -115,26 +115,42 @@ async function namesOf(ctx, rows) {
 
 const paise = (v) => (v === null || v === undefined ? null : Number(v));
 
-async function loadPrices(ctx, showId) {
-  const rows = await m().ShowPrice.findAll({
-    where: withTenant(ctx, { ShowId: showId }),
-    attributes: ['SeatCategoryId', 'PricePaise', 'Price3dPaise'],
+/** show id → its rows of a child table: one query for any number of shows. */
+async function rowsByShow(ctx, model, showIds, options) {
+  const rows = await m()[model].findAll({
+    where: withTenant(ctx, { ShowId: { [Op.in]: showIds } }),
+    ...options,
+  });
+  const out = new Map(showIds.map((id) => [id, []]));
+  for (const r of rows) out.get(r.ShowId).push(r);
+  return out;
+}
+
+/** show id → its prices */
+async function pricesByShow(ctx, showIds) {
+  const rows = await rowsByShow(ctx, 'ShowPrice', showIds, {
+    attributes: ['ShowId', 'SeatCategoryId', 'PricePaise', 'Price3dPaise'],
     order: [['SeatCategoryId', 'ASC']],
   });
-  return rows.map((r) => ({
+  const dto = (r) => ({
     seatCategoryId: r.SeatCategoryId,
     pricePaise: paise(r.PricePaise),
     price3dPaise: paise(r.Price3dPaise),
-  }));
-}
-
-async function storedChannels(ctx, showId) {
-  const rows = await m().ShowSalesChannel.findAll({
-    where: withTenant(ctx, { ShowId: showId }),
-    attributes: ['SalesChannelId', 'IsOpen'],
   });
-  return new Map(rows.map((r) => [r.SalesChannelId, Boolean(r.IsOpen)]));
+  return new Map([...rows].map(([id, list]) => [id, list.map(dto)]));
 }
+const loadPrices = async (ctx, showId) => (await pricesByShow(ctx, [showId])).get(showId);
+
+/** show id → its channels (SalesChannelId → IsOpen) */
+async function channelsByShow(ctx, showIds) {
+  const rows = await rowsByShow(ctx, 'ShowSalesChannel', showIds, {
+    attributes: ['ShowId', 'SalesChannelId', 'IsOpen'],
+  });
+  return new Map(
+    [...rows].map(([id, list]) => [id, new Map(list.map((r) => [r.SalesChannelId, Boolean(r.IsOpen)]))]),
+  );
+}
+const storedChannels = async (ctx, showId) => (await channelsByShow(ctx, [showId])).get(showId);
 
 /** 404 when it doesn't exist, is another company's or in a cinema the caller can't see. */
 async function findShow(ctx, id, attributes = SHOW_ATTRS) {
@@ -203,68 +219,35 @@ async function findScreen(ctx, id) {
 }
 
 /**
+ * The clock of the cinema shows are saved in, or null when it is inactive. D105: the times come from its zone
+ * and day start. This shared lock makes a change of either wait for us and then see the shows (cinemaMasters).
+ */
+async function holdCinema(ctx, cinemaId) {
+  const cinema = await m().Cinema.findOne({
+    where: withTenant(ctx, { Id: cinemaId, IsActive: true }),
+    attributes: ['Id'],
+    ...LOCK.HOLD,
+  });
+  return cinema && clockOfCinema(ctx, cinemaId);
+}
+
+/**
  * The show's columns from the input: every rule checked, all problems of the fields in one 400.
  * Runs under the screen lock. `existing` = the draft being changed.
  */
 async function resolve(ctx, input, existing) {
   const screen = await findScreen(ctx, input.screenId);
-  // D105: the times come from the cinema's zone and day start. This shared lock makes a change of either
-  // wait for us and then see this show (cinemaMasters).
-  const cinema = await m().Cinema.findOne({
-    where: withTenant(ctx, { Id: screen.CinemaId, IsActive: true }),
-    attributes: ['Id'],
-    ...LOCK.HOLD,
-  });
-  if (!cinema) throw invalid([detail('screenId', 'is in an inactive cinema')]);
-  const clock = await clockOfCinema(ctx, screen.CinemaId);
-  const film = await rules.loadFilm(ctx, input.movieId);
+  const clock = await holdCinema(ctx, screen.CinemaId);
+  if (!clock) throw invalid([detail('screenId', 'is in an inactive cinema')]);
+  const refs = await rules.loadRefs(ctx, [input]);
+  const film = refs.films.get(input.movieId);
   if (!film) throw invalid([detail('movieId', 'does not exist or is inactive')]);
-
-  // Copied from the film when the film is chosen; a film edited later doesn't move a saved show.
-  const same = existing && existing.MovieId === film.Id ? existing : null;
-  const DurationMinutes = same ? same.DurationMinutes : film.DurationMinutes;
-  const IntervalMinutes =
+  const intervalMinutes =
     input.intervalMinutes ??
-    (same ? same.IntervalMinutes : await rules.filmInterval(ctx, film, screen.CinemaId));
-  const EndCreditMinutes =
-    input.endCreditMinutes === undefined ? (same || film).EndCreditMinutes : input.endCreditMinutes;
-
-  const problems = await rules.choiceProblems(ctx, input, film, same?.CensorRatingId);
-  const { start, problems: startProblems } = rules.startOf(input, film, clock, existing?.StartsAtUtc);
-  problems.push(...startProblems);
-  if (IntervalMinutes >= DurationMinutes)
-    problems.push(detail('intervalMinutes', 'must be shorter than the film', 'number.less'));
-  if ((EndCreditMinutes ?? 0) >= DurationMinutes)
-    problems.push(detail('endCreditMinutes', 'must be shorter than the film', 'number.less'));
-
-  return {
-    clock,
-    problems,
-    values: {
-      CinemaId: screen.CinemaId,
-      ScreenId: screen.Id,
-      MovieId: film.Id,
-      LanguageId: input.languageId,
-      MovieFormatId: input.movieFormatId,
-      SoundFormatId: input.soundFormatId,
-      CensorRatingId: input.censorRatingId ?? (same || film).CensorRatingId,
-      BusinessDate: input.businessDate,
-      StartsAtUtc: start,
-      // D97: the end credits are part of the film's length.
-      EndsAtUtc: start && rules.addMinutes(start, input.trailerMinutes + DurationMinutes + IntervalMinutes),
-      DurationMinutes,
-      IntervalMinutes,
-      EndCreditMinutes: EndCreditMinutes ?? null,
-      TrailerMinutes: input.trailerMinutes,
-      CleaningMinutes:
-        existing && existing.ScreenId === screen.Id ? existing.CleaningMinutes : screen.CleaningMinutes,
-      BookingOpensAtUtc: input.bookingOpensAtUtc ? new Date(input.bookingOpensAtUtc) : null,
-      BookingClosesMinutesBefore: input.bookingClosesMinutesBefore,
-      IsSpecialShow: input.isSpecialShow,
-      IsPaidPreview: input.isPaidPreview,
-      Remarks: input.remarks,
-    },
-  };
+    (existing && existing.MovieId === film.Id
+      ? existing.IntervalMinutes
+      : await rules.filmInterval(ctx, film, screen.CinemaId));
+  return { clock, ...rules.showFrom(input, existing, { screen, film, refs, clock, intervalMinutes }) };
 }
 
 /** The price changes of a save: [{ seatCategoryId, before, after }], unpriced = both columns null. */
@@ -302,12 +285,22 @@ async function savePrices(ctx, showId, changes) {
       SeatCategoryId: { [Op.in]: changes.map((c) => c.seatCategoryId) },
     }),
   });
+  await insertPrices(
+    ctx,
+    changes.map((c) => ({ showId, ...c })),
+    PRICE_SOURCE.MANUAL,
+  );
+}
+
+/** Prices of one or many shows with their history. @param {object[]} changes priceChanges() with a showId each */
+async function insertPrices(ctx, changes, source) {
+  if (!changes.length) return;
   const priced = changes.filter((c) => c.after.pricePaise !== null || c.after.price3dPaise !== null);
   if (priced.length)
     await m().ShowPrice.bulkCreate(
       priced.map((c) => ({
         TenantId: ctx.tenantId,
-        ShowId: showId,
+        ShowId: c.showId,
         SeatCategoryId: c.seatCategoryId,
         PricePaise: c.after.pricePaise,
         Price3dPaise: c.after.price3dPaise,
@@ -319,13 +312,13 @@ async function savePrices(ctx, showId, changes) {
   await m().PriceHistory.bulkCreate(
     changes.map((c) => ({
       TenantId: ctx.tenantId,
-      ShowId: showId,
+      ShowId: c.showId,
       SeatCategoryId: c.seatCategoryId,
       OldPricePaise: c.before.pricePaise,
       NewPricePaise: c.after.pricePaise,
       OldPrice3dPaise: c.before.price3dPaise,
       NewPrice3dPaise: c.after.price3dPaise,
-      Source: PRICE_SOURCE.MANUAL,
+      Source: source,
       ChangedByUserId: ctx.userId,
       ChangedAtUtc: at,
     })),
@@ -334,11 +327,18 @@ async function savePrices(ctx, showId, changes) {
 
 async function saveChannels(ctx, showId, wanted) {
   await m().ShowSalesChannel.destroy({ where: withTenant(ctx, { ShowId: showId }) });
-  if (wanted.length)
+  await insertChannels(
+    ctx,
+    wanted.map((w) => ({ showId, ...w })),
+  );
+}
+
+async function insertChannels(ctx, rows) {
+  if (rows.length)
     await m().ShowSalesChannel.bulkCreate(
-      wanted.map((w) => ({
+      rows.map((w) => ({
         TenantId: ctx.tenantId,
-        ShowId: showId,
+        ShowId: w.showId,
         SalesChannelId: w.salesChannelId,
         IsOpen: w.isOpen,
         CreatedBy: ctx.userId,
@@ -471,4 +471,25 @@ function priceHistory(ctx, id, { cursor, pageSize }) {
   });
 }
 
-module.exports = { list, get, create, update, priceHistory };
+module.exports = {
+  list,
+  get,
+  create,
+  update,
+  priceHistory,
+  // for copyShows.service.js and showSales.service.js: call inside its transaction
+  findShow,
+  detailOf,
+  loadPrices,
+  storedChannels,
+  priceChanges,
+  priceProblems,
+  savePrices,
+  saveChannels,
+  SHOW_ATTRS,
+  pricesByShow,
+  channelsByShow,
+  holdCinema,
+  insertPrices,
+  insertChannels,
+};

@@ -3,6 +3,8 @@
 const { MODULES, ACTIONS, SHOW_STATUS, PRICE_SOURCE } = require('@cbp/common/constants');
 const { routeTable, pageOf, cursorPageOf } = require('../http/routeTable');
 const service = require('../services/shows.service');
+const { copy, copyDays } = require('../services/copyShows.service');
+const { createShowSales } = require('../services/showSales.service');
 const { shows: v } = require('../validators/shows.validators');
 
 const { read, create, edit } = ACTIONS;
@@ -10,67 +12,158 @@ const S = MODULES.Schedules;
 const BASE = '/api/admin/shows';
 const OVERLAP = 'SHOW_OVERLAP (details.shows: the shows in the way)';
 
-const table = routeTable({
-  base: BASE,
-  tag: 'Shows',
-  routes: [
-    {
-      method: 'get',
-      path: '/',
-      perm: [S, read],
-      schema: v.list,
-      operationId: 'listShows',
-      summary: 'The schedule of one cinema for a range of business dates (day and week view), by start time',
-      response: 'ShowPage',
-      handler: (req) => service.list(req.ctx, req.query),
-    },
-    {
-      method: 'get',
-      path: '/:id',
-      perm: [S, read],
-      schema: v.get,
-      operationId: 'getShow',
-      summary: 'One show with its prices and sales channels',
-      response: 'ShowDetail',
-      handler: (req) => service.get(req.ctx, req.params.id),
-    },
-    {
-      method: 'post',
-      path: '/',
-      created: true,
-      perm: [S, create],
-      schema: v.create,
-      operationId: 'createShow',
-      summary:
-        'Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well',
-      response: 'ShowDetail',
-      conflict: OVERLAP,
-      handler: (req) => service.create(req.ctx, req.body),
-    },
-    {
-      method: 'put',
-      path: '/:id',
-      perm: [S, edit],
-      schema: v.update,
-      operationId: 'updateShow',
-      summary:
-        'Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well',
-      response: 'ShowDetail',
-      conflict: `STALE_WRITE, CONFLICT (NOT_DRAFT) or ${OVERLAP}`,
-      handler: (req) => service.update(req.ctx, req.params.id, req.body),
-    },
-    {
-      method: 'get',
-      path: '/:id/price-history',
-      perm: [MODULES.Pricing, read],
-      schema: v.priceHistory,
-      operationId: 'listShowPriceHistory',
-      summary: 'Price changes of a show, newest first (keyset: pass nextCursor back as cursor)',
-      response: 'PriceChangePage',
-      handler: (req) => service.priceHistory(req.ctx, req.params.id, req.query),
-    },
-  ],
-});
+const routes = (s) => [
+  {
+    method: 'get',
+    path: '/',
+    perm: [S, read],
+    schema: v.list,
+    operationId: 'listShows',
+    summary: 'The schedule of one cinema for a range of business dates (day and week view), by start time',
+    response: 'ShowPage',
+    handler: (req) => service.list(req.ctx, req.query),
+  },
+  {
+    method: 'get',
+    path: '/:id',
+    perm: [S, read],
+    schema: v.get,
+    operationId: 'getShow',
+    summary: 'One show with its prices and sales channels',
+    response: 'ShowDetail',
+    handler: (req) => service.get(req.ctx, req.params.id),
+  },
+  {
+    method: 'post',
+    path: '/',
+    created: true,
+    perm: [S, create],
+    schema: v.create,
+    operationId: 'createShow',
+    summary:
+      'Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well',
+    response: 'ShowDetail',
+    conflict: OVERLAP,
+    handler: (req) => service.create(req.ctx, req.body),
+  },
+  {
+    method: 'put',
+    path: '/:id',
+    perm: [S, edit],
+    schema: v.update,
+    operationId: 'updateShow',
+    summary:
+      'Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well',
+    response: 'ShowDetail',
+    conflict: `STALE_WRITE, CONFLICT (NOT_DRAFT) or ${OVERLAP}`,
+    handler: (req) => service.update(req.ctx, req.params.id, req.body),
+  },
+  {
+    method: 'get',
+    path: '/:id/price-history',
+    perm: [MODULES.Pricing, read],
+    schema: v.priceHistory,
+    operationId: 'listShowPriceHistory',
+    summary: 'Price changes of a show, newest first (keyset: pass nextCursor back as cursor)',
+    response: 'PriceChangePage',
+    handler: (req) => service.priceHistory(req.ctx, req.params.id, req.query),
+  },
+  {
+    method: 'post',
+    path: '/copy',
+    created: true,
+    perm: [S, create],
+    schema: v.copy,
+    operationId: 'copyShows',
+    summary:
+      'Copy shows of one cinema to other dates, screens or (one show) another time, as drafts with their prices and channels. The answer lists every copy as made or skipped with the reason',
+    response: 'CopyShowsResult',
+    handler: (req) => copy(req.ctx, req.body),
+  },
+  {
+    method: 'post',
+    path: '/copy-days',
+    created: true,
+    perm: [S, create],
+    schema: v.copyDays,
+    operationId: 'copyShowDays',
+    summary:
+      'Copy all shows of a cinema (or some of its screens) of one business date to other dates, as drafts; cancelled shows are left out. The answer is that of copying shows',
+    response: 'CopyShowsResult',
+    handler: (req) => copyDays(req.ctx, req.body),
+  },
+  {
+    method: 'post',
+    path: '/open',
+    perm: [S, edit],
+    schema: v.openMany,
+    operationId: 'openShows',
+    summary:
+      'Open up to 50 draft shows for sale, each on its own; the answer says which opened and why others did not',
+    response: 'OpenShowsResult',
+    handler: (req) => s.openMany(req.ctx, req.body),
+  },
+  {
+    method: 'post',
+    path: '/:id/open',
+    perm: [S, edit],
+    schema: v.open,
+    operationId: 'openShow',
+    summary:
+      'Open a draft show for sale: creates its seats from the layout of its date. 422 PRICES_MISSING or TAX_REFUSED (details.categories) when a price is missing or cannot be taxed',
+    response: 'ShowDetail',
+    conflict:
+      'STALE_WRITE or CONFLICT (NOT_DRAFT, SHOW_STARTED, NO_LAYOUT, REF_INACTIVE, or NOT_ALLOWED_NOW with details.problems)',
+    unprocessable: 'PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason',
+    handler: (req) => s.open(req.ctx, req.params.id, req.body),
+  },
+  {
+    method: 'post',
+    path: '/:id/take-off-sale',
+    perm: [S, edit],
+    schema: v.takeOffSale,
+    operationId: 'takeShowOffSale',
+    summary: 'Take an open show off sale to change it; only while no seat is held or sold',
+    response: 'ShowDetail',
+    conflict: 'STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)',
+    handler: (req) => s.takeOffSale(req.ctx, req.params.id, req.body),
+  },
+  {
+    method: 'post',
+    path: '/:id/close',
+    perm: [S, edit],
+    schema: v.close,
+    operationId: 'closeShow',
+    summary: 'Stop selling an open show',
+    response: 'ShowDetail',
+    conflict: 'STALE_WRITE or SHOW_NOT_OPEN',
+    handler: (req) => s.close(req.ctx, req.params.id, req.body),
+  },
+  {
+    method: 'post',
+    path: '/:id/cancel',
+    perm: [S, edit],
+    schema: v.cancel,
+    operationId: 'cancelShow',
+    summary: 'Cancel a show; only while no seat is held or sold',
+    response: 'ShowDetail',
+    conflict: 'STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD)',
+    handler: (req) => s.cancel(req.ctx, req.params.id, req.body),
+  },
+  {
+    method: 'put',
+    path: '/:id/sales',
+    perm: [S, edit],
+    schema: v.sales,
+    operationId: 'updateShowSales',
+    summary:
+      'Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well',
+    response: 'ShowDetail',
+    conflict: 'STALE_WRITE or SHOW_NOT_OPEN',
+    unprocessable: 'PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason',
+    handler: (req) => s.updateSales(req.ctx, req.params.id, req.body),
+  },
+];
 
 const int = { type: 'integer' };
 const nint = { type: 'integer', nullable: true };
@@ -137,9 +230,49 @@ const SCHEMAS = {
     changedAtUtc: dt,
   }),
   PriceChangePage: cursorPageOf('PriceChange'),
+  CopyShowsResult: obj({
+    items: {
+      type: 'array',
+      items: obj({
+        sourceShowId: int,
+        businessDate: { type: 'string', format: 'date' },
+        screenId: int,
+        time: str,
+        id: { ...nint, description: 'the new draft; null when skipped' },
+        error: {
+          type: 'object',
+          nullable: true,
+          required: ['code', 'message', 'details'],
+          properties: {
+            code: str,
+            message: str,
+            details: { nullable: true, description: 'what adding this show by hand would have answered' },
+          },
+        },
+      }),
+    },
+  }),
+  OpenShowsResult: obj({
+    items: {
+      type: 'array',
+      items: obj({
+        id: int,
+        opened: bool,
+        error: {
+          type: 'object',
+          nullable: true,
+          required: ['code', 'message', 'details'],
+          properties: { code: str, message: str, details: { type: 'object', nullable: true } },
+        },
+      }),
+    },
+  }),
 };
 
-const mountShows = (app, guards) => table.mount(app, guards);
-const showsOpenApi = () => ({ paths: table.openapi(), schemas: SCHEMAS });
+/** @param {{ procedures: object }} deps the client's procedures, for the tax check of prices */
+const table = ({ procedures }) =>
+  routeTable({ base: BASE, tag: 'Shows', routes: routes(createShowSales({ procedures })) });
+const mountShows = (app, { procedures, ...guards }) => table({ procedures }).mount(app, guards);
+const showsOpenApi = () => ({ paths: table({ procedures: { hasTax: false } }).openapi(), schemas: SCHEMAS });
 
 module.exports = { mountShows, showsOpenApi };

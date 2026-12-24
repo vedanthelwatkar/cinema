@@ -3813,6 +3813,69 @@
         ],
         "type": "object"
       },
+      "CopyShowsResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "businessDate": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "error": {
+                  "nullable": true,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "description": "what adding this show by hand would have answered",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "description": "the new draft; null when skipped",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "screenId": {
+                  "type": "integer"
+                },
+                "sourceShowId": {
+                  "type": "integer"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sourceShowId",
+                "businessDate",
+                "screenId",
+                "time",
+                "id",
+                "error"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Country": {
         "properties": {
           "createdAtUtc": {
@@ -6567,6 +6630,54 @@
         ],
         "type": "object"
       },
+      "OpenShowsResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "error": {
+                  "nullable": true,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "opened": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "opened",
+                "error"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "PaymentGateway": {
         "properties": {
           "code": {
@@ -7871,7 +7982,7 @@
             "type": "string"
           },
           "usage": {
-            "description": "on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
+            "description": "on the cinema's business date today: IN_USE (also when over, while a future show uses it), or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked",
             "enum": [
               "IN_USE",
               "SCHEDULED"
@@ -8177,6 +8288,11 @@
       },
       "SeatBlock": {
         "properties": {
+          "carriedFromId": {
+            "description": "the original block, when this one was carried to a new layout version; released together",
+            "nullable": true,
+            "type": "integer"
+          },
           "createdAtUtc": {
             "format": "date-time",
             "type": "string"
@@ -8231,12 +8347,32 @@
           "toUtc",
           "note",
           "releasedAtUtc",
-          "createdAtUtc"
+          "createdAtUtc",
+          "carriedFromId"
         ],
         "type": "object"
       },
       "SeatBlockList": {
         "properties": {
+          "heldSeats": {
+            "description": "seats a customer was holding when they were blocked: that hold may still finish",
+            "items": {
+              "properties": {
+                "seatLabel": {
+                  "type": "string"
+                },
+                "showId": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "showId",
+                "seatLabel"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SeatBlock"
@@ -8245,7 +8381,8 @@
           }
         },
         "required": [
-          "items"
+          "items",
+          "heldSeats"
         ],
         "type": "object"
       },
@@ -31319,6 +31456,15 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmMovedBlocks": {
+                    "items": {
+                      "pattern": "^[A-Z0-9-]{1,10}$",
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
                   "effectiveFrom": {
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "type": "string"
@@ -31368,10 +31514,10 @@
                 }
               }
             },
-            "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: a seat block of an older version runs into the new version’s time)"
+            "description": "STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: details.seats are blocked and not in the new version; BLOCKED_SEATS_MOVED: details.moved lists { label, from: { x, y }, to: { x, y } } of the blocked seats and seats with a channel rule that are at another place: send exactly those labels as confirmMovedBlocks)"
           }
         },
-        "summary": "Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)",
+        "summary": "Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion. Seat blocks that reach into its time are carried over by seat label (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -31507,7 +31653,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SEATS_USED: a seat of it was blocked)"
+            "description": "STALE_WRITE or CONFLICT (NOT_LATEST, IN_EFFECT, DRAFT_EXISTS, SHOWS_EXIST: a show uses it, SEATS_USED: a seat of it was blocked)"
           }
         },
         "summary": "Take back the latest published version before its first day: it becomes the draft again and the version before it runs on; send its rowVersion (Screens:edit)",
@@ -31872,10 +32018,10 @@
                 }
               }
             },
-            "description": "CONFLICT (NO_LAYOUT or OVERLAP)"
+            "description": "CONFLICT (NO_LAYOUT, OVERLAP, or SEATS_BOOKED with details.seats and details.shows)"
           }
         },
-        "summary": "Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)",
+        "summary": "Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day (its own or its last show’s, whichever is later). Applies to the open shows in that time; heldSeats are blocked too, but a customer is buying them now. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)",
         "tags": [
           "Screens"
         ]
@@ -31956,7 +32102,7 @@
             "description": "CONFLICT (RELEASED or ENDED: details.blockIds were already released, or have ended)"
           }
         },
-        "summary": "Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit)",
+        "summary": "Release 1–1,000 seat blocks of the screen now, all or none, with their copies on other layout versions; writes seat status history (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -32021,7 +32167,7 @@
             "description": "CONFLICT (RELEASED or ENDED, with details.blockIds as for many)"
           }
         },
-        "summary": "Release (unblock) a seat block now; writes seat status history (Screens:edit)",
+        "summary": "Release (unblock) a seat block now, with its copies on other layout versions; writes seat status history (Screens:edit)",
         "tags": [
           "Screens"
         ]
@@ -32436,6 +32582,246 @@
         ]
       }
     },
+    "/api/admin/shows/copy": {
+      "post": {
+        "operationId": "copyShows",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "dates": {
+                    "items": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "maxItems": 31,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "screenIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "showIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "time": {
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "showIds",
+                  "dates"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyShowsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Copy shows of one cinema to other dates, screens or (one show) another time, as drafts with their prices and channels. The answer lists every copy as made or skipped with the reason (Schedules:create)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/copy-days": {
+      "post": {
+        "operationId": "copyShowDays",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "dates": {
+                    "items": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "maxItems": 31,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "fromDate": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
+                  "screenIds": {
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "cinemaId",
+                  "fromDate",
+                  "dates"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyShowsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Copy all shows of a cinema (or some of its screens) of one business date to other dates, as drafts; cancelled shows are left out. The answer is that of copying shows (Schedules:create)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/open": {
+      "post": {
+        "operationId": "openShows",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "shows": {
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "rowVersion": {
+                          "pattern": "^[A-Za-z0-9+/]{11}=$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "rowVersion"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "shows"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenShowsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Open up to 50 draft shows for sale, each on its own; the answer says which opened and why others did not (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
     "/api/admin/shows/{id}": {
       "get": {
         "operationId": "getShow",
@@ -32698,6 +33084,238 @@
         ]
       }
     },
+    "/api/admin/shows/{id}/cancel": {
+      "post": {
+        "operationId": "cancelShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (SHOW_CANCELLED, SEATS_SOLD)"
+          }
+        },
+        "summary": "Cancel a show; only while no seat is held or sold (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}/close": {
+      "post": {
+        "operationId": "closeShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or SHOW_NOT_OPEN"
+          }
+        },
+        "summary": "Stop selling an open show (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}/open": {
+      "post": {
+        "operationId": "openShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or CONFLICT (NOT_DRAFT, SHOW_STARTED, NO_LAYOUT, REF_INACTIVE, or NOT_ALLOWED_NOW with details.problems)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason"
+          }
+        },
+        "summary": "Open a draft show for sale: creates its seats from the layout of its date. 422 PRICES_MISSING or TAX_REFUSED (details.categories) when a price is missing or cannot be taxed (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
     "/api/admin/shows/{id}/price-history": {
       "get": {
         "operationId": "listShowPriceHistory",
@@ -32758,6 +33376,218 @@
           }
         },
         "summary": "Price changes of a show, newest first (keyset: pass nextCursor back as cursor) (Pricing:read)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}/sales": {
+      "put": {
+        "operationId": "updateShowSales",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "prices": {
+                    "items": {
+                      "properties": {
+                        "price3dPaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "pricePaise": {
+                          "default": null,
+                          "maximum": 10000000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "seatCategoryId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "seatCategoryId"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "salesChannels": {
+                    "items": {
+                      "properties": {
+                        "isOpen": {
+                          "type": "boolean"
+                        },
+                        "salesChannelId": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "salesChannelId",
+                        "isOpen"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE or SHOW_NOT_OPEN"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason"
+          }
+        },
+        "summary": "Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/admin/shows/{id}/take-off-sale": {
+      "post": {
+        "operationId": "takeShowOffSale",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)"
+          }
+        },
+        "summary": "Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit)",
         "tags": [
           "Shows"
         ]

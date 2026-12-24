@@ -1,7 +1,8 @@
 'use strict';
-// What a show may be (docs/backoffice.md → Scheduling): the checks behind saving one. Each reads what it
-// needs once and returns 400 details; the caller holds the screen lock and one open transaction, so the
-// queries run one after the other (A32).
+// What a show may be (docs/backoffice.md → Scheduling): the checks behind saving one and copying many. What
+// they need is read first, for all the shows at once; the checks themselves are plain functions that return
+// 400 details. The caller holds the screen lock and one open transaction, so the queries run one after the
+// other (A32).
 const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { ConflictError, CODES } = require('@cbp/common/errors');
 const { isoDay, isoOrNull, addDays } = require('@cbp/common/time');
@@ -15,10 +16,17 @@ const MAX_AHEAD_DAYS = 730;
 const detail = (field, message, type = 'ref.invalid') => ({ path: `body.${field}`, message, type });
 const addMinutes = (date, n) => new Date(date.getTime() + n * MINUTE_MS);
 
-/** The film as a show needs it. LOCK.HOLD: it can't be deactivated until the show is saved. */
-const loadFilm = (ctx, movieId) =>
-  getModels().Movie.findOne({
-    where: withTenant(ctx, { Id: movieId, IsActive: true }),
+/**
+ * What the choices of some shows are checked against: a fixed number of queries for any number of shows.
+ * LOCK.HOLD: a film can't be deactivated until the shows are saved.
+ * @param {object[]} inputs show bodies
+ */
+async function loadRefs(ctx, inputs) {
+  const m = getModels();
+  const ids = (key) => ({ [Op.in]: [...new Set(inputs.map((i) => i[key]).filter((v) => v))] });
+  const MovieId = ids('movieId');
+  const films = await m.Movie.findAll({
+    where: withTenant(ctx, { Id: MovieId, IsActive: true }),
     attributes: [
       'Id',
       'DurationMinutes',
@@ -29,6 +37,40 @@ const loadFilm = (ctx, movieId) =>
     ],
     ...LOCK.HOLD,
   });
+  /** (parent, ref) → is it linked? */
+  const links = async (model, parent, ref, where) => {
+    if (!where[ref][Op.in].length) return () => false;
+    const rows = await m[model].findAll({ where: withTenant(ctx, where), attributes: [parent, ref] });
+    const pairs = new Set(rows.map((r) => `${r[parent]}:${r[ref]}`));
+    return (a, b) => pairs.has(`${a}:${b}`);
+  };
+  const MovieFormatId = ids('movieFormatId');
+  const filmLanguage = await links('MovieLanguage', 'MovieId', 'LanguageId', {
+    MovieId,
+    LanguageId: ids('languageId'),
+  });
+  const filmFormat = await links('MovieVideoFormat', 'MovieId', 'MovieFormatId', { MovieId, MovieFormatId });
+  const screenFormat = await links('ScreenFormat', 'ScreenId', 'MovieFormatId', {
+    ScreenId: ids('screenId'),
+    MovieFormatId,
+  });
+  const filmSound = await links('MovieSoundFormat', 'MovieId', 'SoundFormatId', {
+    MovieId,
+    SoundFormatId: ids('soundFormatId'),
+  });
+  const Id = ids('censorRatingId');
+  const ratings = Id[Op.in].length
+    ? await m.CensorRating.findAll({ where: { Id, IsActive: true }, attributes: ['Id'] })
+    : [];
+  return {
+    films: new Map(films.map((x) => [x.Id, x])),
+    ratings: new Set(ratings.map((r) => r.Id)),
+    filmLanguage,
+    filmFormat,
+    screenFormat,
+    filmSound,
+  };
+}
 
 /** The film's interval at this cinema: its own when it has one, else the film's. */
 async function filmInterval(ctx, film, cinemaId) {
@@ -43,33 +85,32 @@ async function filmInterval(ctx, film, cinemaId) {
  * Language, format, sound and rating against the film and the screen.
  * @param {number} ownRatingId the rating it has already (the film's, or the show's own): may be inactive by now
  */
-async function choiceProblems(ctx, input, film, ownRatingId) {
-  const m = getModels();
-  const linked = (model, where) => m[model].findOne({ where: withTenant(ctx, where), attributes: ['Id'] });
-  const { movieId: MovieId, movieFormatId: MovieFormatId } = input;
+function choiceProblems(input, film, refs, ownRatingId) {
+  const { movieId, movieFormatId, soundFormatId, censorRatingId } = input;
   const out = [];
-  if (!(await linked('MovieLanguage', { MovieId, LanguageId: input.languageId })))
+  if (!refs.filmLanguage(movieId, input.languageId))
     out.push(detail('languageId', 'is not a language of this film'));
-  if (!(await linked('MovieVideoFormat', { MovieId, MovieFormatId })))
+  if (!refs.filmFormat(movieId, movieFormatId))
     out.push(detail('movieFormatId', 'is not a format of this film'));
-  else if (!(await linked('ScreenFormat', { ScreenId: input.screenId, MovieFormatId })))
+  else if (!refs.screenFormat(input.screenId, movieFormatId))
     out.push(detail('movieFormatId', 'is not supported by this screen'));
-  if (
-    input.soundFormatId !== null &&
-    !(await linked('MovieSoundFormat', { MovieId, SoundFormatId: input.soundFormatId }))
-  )
+  if (soundFormatId !== null && !refs.filmSound(movieId, soundFormatId))
     out.push(detail('soundFormatId', 'is not a sound format of this film'));
   if (
-    input.censorRatingId !== undefined &&
-    ![film.CensorRatingId, ownRatingId].includes(input.censorRatingId)
-  ) {
-    const rating = await m.CensorRating.findOne({
-      where: { Id: input.censorRatingId, IsActive: true },
-      attributes: ['Id'],
-    });
-    if (!rating) out.push(detail('censorRatingId', 'does not exist or is inactive'));
-  }
+    censorRatingId !== undefined &&
+    ![film.CensorRatingId, ownRatingId].includes(censorRatingId) &&
+    !refs.ratings.has(censorRatingId)
+  )
+    out.push(detail('censorRatingId', 'does not exist or is inactive'));
   return out;
+}
+
+/** On or after the film's release date, unless it is a paid preview. */
+function releaseProblems({ businessDate, isPaidPreview }, film) {
+  const released = isoDay(film.ReleaseDate);
+  if (isPaidPreview || businessDate >= released) return [];
+  const message = `is before the film's release (${released}); only a paid preview may be`;
+  return [detail('businessDate', message, 'date.min')];
 }
 
 /**
@@ -86,61 +127,121 @@ function startOf(input, film, clock, saved) {
   if (moved && start <= new Date()) problems.push(detail('time', 'must be in the future', 'date.min'));
   if (input.businessDate > addDays(clock.today(), MAX_AHEAD_DAYS))
     problems.push(detail('businessDate', 'must be at most two years ahead', 'date.max'));
-  const released = isoDay(film.ReleaseDate);
-  if (!input.isPaidPreview && input.businessDate < released)
-    problems.push(
-      detail(
-        'businessDate',
-        `is before the film's release (${released}); only a paid preview may be`,
-        'date.min',
-      ),
-    );
+  problems.push(...releaseProblems(input, film));
   if (input.bookingOpensAtUtc && new Date(input.bookingOpensAtUtc) >= start)
     problems.push(detail('bookingOpensAtUtc', 'must be before the show starts', 'date.max'));
   return { start, problems };
 }
 
 /**
- * D91: two shows on a screen that aren't cancelled may not intersect, cleaning included, whatever their
- * business dates. The caller holds the screen lock, so nothing is saved between this read and the insert.
+ * The columns of a show from its input, with the 400 details of everything that is wrong with it.
+ * @param {object|null} existing the draft being changed
+ * @param {{ screen, film, refs, clock, intervalMinutes: number }} facts read under the screen lock
  */
-async function assertNoOverlap(ctx, { id = null, ScreenId, StartsAtUtc, EndsAtUtc, CleaningMinutes }) {
-  const m = getModels();
-  const busyUntil = addMinutes(EndsAtUtc, CleaningMinutes);
-  const near = await m.Show.findAll({
+function showFrom(input, existing, { screen, film, refs, clock, intervalMinutes }) {
+  // Copied from the film when the film is chosen; a film edited later doesn't move a saved show.
+  const same = existing && existing.MovieId === film.Id ? existing : null;
+  const { DurationMinutes } = same || film;
+  const EndCreditMinutes =
+    input.endCreditMinutes === undefined ? (same || film).EndCreditMinutes : input.endCreditMinutes;
+
+  const problems = choiceProblems(input, film, refs, same?.CensorRatingId);
+  const { start, problems: startProblems } = startOf(input, film, clock, existing?.StartsAtUtc);
+  problems.push(...startProblems);
+  if (intervalMinutes >= DurationMinutes)
+    problems.push(detail('intervalMinutes', 'must be shorter than the film', 'number.less'));
+  if ((EndCreditMinutes ?? 0) >= DurationMinutes)
+    problems.push(detail('endCreditMinutes', 'must be shorter than the film', 'number.less'));
+
+  return {
+    problems,
+    values: {
+      CinemaId: screen.CinemaId,
+      ScreenId: screen.Id,
+      MovieId: film.Id,
+      LanguageId: input.languageId,
+      MovieFormatId: input.movieFormatId,
+      SoundFormatId: input.soundFormatId,
+      CensorRatingId: input.censorRatingId ?? (same || film).CensorRatingId,
+      BusinessDate: input.businessDate,
+      StartsAtUtc: start,
+      // D97: the end credits are part of the film's length.
+      EndsAtUtc: start && addMinutes(start, input.trailerMinutes + DurationMinutes + intervalMinutes),
+      DurationMinutes,
+      IntervalMinutes: intervalMinutes,
+      EndCreditMinutes: EndCreditMinutes ?? null,
+      TrailerMinutes: input.trailerMinutes,
+      CleaningMinutes:
+        existing && existing.ScreenId === screen.Id ? existing.CleaningMinutes : screen.CleaningMinutes,
+      BookingOpensAtUtc: input.bookingOpensAtUtc ? new Date(input.bookingOpensAtUtc) : null,
+      BookingClosesMinutesBefore: input.bookingClosesMinutesBefore,
+      IsSpecialShow: input.isSpecialShow,
+      IsPaidPreview: input.isPaidPreview,
+      Remarks: input.remarks,
+    },
+  };
+}
+
+const busyUntil = (show) => addMinutes(show.EndsAtUtc, show.CleaningMinutes);
+
+/** Every show that isn't cancelled and could be in the way of one of these: one query. */
+function loadNearby(ctx, shows) {
+  const times = shows.map((s) => s.StartsAtUtc.getTime());
+  return getModels().Show.findAll({
     where: withTenant(ctx, {
-      ScreenId,
+      ScreenId: { [Op.in]: [...new Set(shows.map((s) => s.ScreenId))] },
       Status: { [Op.ne]: SHOW_STATUS.CANCELLED },
       // No show with its cleaning is a day long (CK_Show_Minutes), so this is the whole neighbourhood.
-      StartsAtUtc: { [Op.lt]: busyUntil, [Op.gt]: new Date(StartsAtUtc.getTime() - DAY_MS) },
+      StartsAtUtc: {
+        [Op.lt]: new Date(Math.max(...shows.map((s) => busyUntil(s).getTime()))),
+        [Op.gt]: new Date(Math.min(...times) - DAY_MS),
+      },
     }),
-    attributes: ['Id', 'MovieId', 'StartsAtUtc', 'EndsAtUtc', 'CleaningMinutes'],
+    attributes: ['Id', 'ScreenId', 'MovieId', 'StartsAtUtc', 'EndsAtUtc', 'CleaningMinutes'],
     order: [['StartsAtUtc', 'ASC']],
-  });
-  const hits = near.filter((s) => s.Id !== id && addMinutes(s.EndsAtUtc, s.CleaningMinutes) > StartsAtUtc);
-  if (!hits.length) return;
-  const films = await m.Movie.findAll({
-    where: withTenant(ctx, { Id: { [Op.in]: [...new Set(hits.map((h) => h.MovieId))] } }),
-    attributes: ['Id', 'Title'],
-  });
-  const title = new Map(films.map((x) => [x.Id, x.Title]));
-  throw new ConflictError(CODES.SHOW_OVERLAP, 'Another show is on this screen at that time.', {
-    shows: hits.map((h) => ({
-      id: h.Id,
-      movieTitle: title.get(h.MovieId),
-      startsAtUtc: isoOrNull(h.StartsAtUtc),
-      endsAtUtc: isoOrNull(h.EndsAtUtc),
-      cleaningMinutes: h.CleaningMinutes,
-    })),
   });
 }
 
 /**
- * The channels a show can be sold on, with its own choice: active channels that sell tickets, plus any the
- * show has a row for. isAvailable = it may be opened (the film is allowed on it too; no row = allowed).
- * @param {Map<number, boolean>} stored SalesChannelId → IsOpen
+ * D91: two shows on a screen that aren't cancelled may not intersect, cleaning included, whatever their
+ * business dates. The ones of `nearby` in the way of this show:
  */
-async function channelsOf(ctx, movieId, stored) {
+const overlapping = (show, nearby) =>
+  nearby.filter(
+    (s) => s.ScreenId === show.ScreenId && s.StartsAtUtc < busyUntil(show) && busyUntil(s) > show.StartsAtUtc,
+  );
+
+/** Shows in the way → their 409. Film titles in one query, whatever the number of shows. */
+async function overlapErrors(ctx, hits) {
+  const films = await getModels().Movie.findAll({
+    where: withTenant(ctx, { Id: { [Op.in]: [...new Set(hits.map((h) => h.MovieId))] } }),
+    attributes: ['Id', 'Title'],
+  });
+  const title = new Map(films.map((x) => [x.Id, x.Title]));
+  return (shows) =>
+    new ConflictError(CODES.SHOW_OVERLAP, 'Another show is on this screen at that time.', {
+      shows: shows.map((h) => ({
+        id: h.Id,
+        movieTitle: title.get(h.MovieId),
+        startsAtUtc: isoOrNull(h.StartsAtUtc),
+        endsAtUtc: isoOrNull(h.EndsAtUtc),
+        cleaningMinutes: h.CleaningMinutes,
+      })),
+    });
+}
+
+/** 409 when the show overlaps another. The caller holds the screen lock, so nothing is saved in between. */
+async function assertNoOverlap(ctx, { id = null, ...show }) {
+  const nearby = await loadNearby(ctx, [show]);
+  const hits = overlapping(
+    show,
+    nearby.filter((s) => s.Id !== id),
+  );
+  if (hits.length) throw (await overlapErrors(ctx, hits))(hits);
+}
+
+/** The company's sales channels, and which of them these films may not be sold on (no row = allowed). */
+async function loadChannels(ctx, movieIds) {
   const m = getModels();
   const channels = await m.SalesChannel.findAll({
     where: withTenant(ctx, {}),
@@ -148,10 +249,18 @@ async function channelsOf(ctx, movieId, stored) {
     order: [['Name', 'ASC']],
   });
   const refused = await m.MovieSalesChannel.findAll({
-    where: withTenant(ctx, { MovieId: movieId, IsAllowed: false }),
-    attributes: ['SalesChannelId'],
+    where: withTenant(ctx, { MovieId: { [Op.in]: [...new Set(movieIds)] }, IsAllowed: false }),
+    attributes: ['MovieId', 'SalesChannelId'],
   });
-  const notForFilm = new Set(refused.map((r) => r.SalesChannelId));
+  return { channels, refused: new Set(refused.map((r) => `${r.MovieId}:${r.SalesChannelId}`)) };
+}
+
+/**
+ * The channels a show can be sold on, with its own choice: active channels that sell tickets, plus any the
+ * show has a row for. isAvailable = it may be opened (the film is allowed on it too; no row = allowed).
+ * @param {Map<number, boolean>} stored SalesChannelId → IsOpen
+ */
+function channelsFrom({ channels, refused }, movieId, stored) {
   return channels.flatMap((c) => {
     const sells = c.IsActive && JSON.parse(c.AllowedModules).includes(SALES_MODULES.TICKETING);
     if (!sells && !stored.has(c.Id)) return [];
@@ -161,12 +270,15 @@ async function channelsOf(ctx, movieId, stored) {
         name: c.Name,
         code: c.Code,
         channelType: c.ChannelType,
-        isAvailable: Boolean(sells && !notForFilm.has(c.Id)),
+        isAvailable: Boolean(sells && !refused.has(`${movieId}:${c.Id}`)),
         isOpen: stored.get(c.Id) ?? false,
       },
     ];
   });
 }
+
+const channelsOf = async (ctx, movieId, stored) =>
+  channelsFrom(await loadChannels(ctx, [movieId]), movieId, stored);
 
 /**
  * The rows to save for a show's channels, or 400 details. A channel opened by this save must be available;
@@ -188,13 +300,18 @@ function chooseChannels(input, channels, { isNew, filmChanged }) {
 }
 
 module.exports = {
-  addMinutes,
   detail,
-  loadFilm,
+  loadRefs,
   filmInterval,
   choiceProblems,
-  startOf,
+  releaseProblems,
+  showFrom,
+  loadNearby,
+  overlapping,
+  overlapErrors,
   assertNoOverlap,
+  loadChannels,
+  channelsFrom,
   channelsOf,
   chooseChannels,
 };

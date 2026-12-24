@@ -263,7 +263,7 @@ out of scope = 404), D42.
   current version, effective from `effectiveFrom` (cinema business date; default today; not in
   the past, at most two years ahead, not before the current version's start; the previous version
   then ends the day before, or the same day when republished on its start date, and the higher
-  version wins on overlapping dates; scope v2); `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
+  version wins on overlapping dates; scope v2); `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs before it carries blocks to the seats, so none of them can deadlock another; A6.11); `GET /:id/layouts`
   lists versions, each with its `usage` on the cinema's business date today: `IN_USE`, `SCHEDULED` or null (a draft, over, or replaced
   from its own first day). `layoutVersions.js` is the one place that decides it, for this list, seat blocks and seat channel rules (D105); `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
@@ -275,10 +275,8 @@ out of scope = 404), D42.
   `label` is exactly `row + number` (what the ticket shows is where the seat is);
   WHEELCHAIR / COMPANION allowed. This route accepts a 300 KB JSON body (1,000 seats in the
   designer's shape are ~110–130 KB; every other route keeps 100 KB).
-- Publishing is refused while a seat block reaches into the new version's time (409 `ACTIVE_BLOCKS`
-  listing the seats): it points at the old version's seats and would silently stop blocking anything.
-  Blocks that end before the new version starts stay (D87). Otherwise: release, publish, block again
-  (Q23). Block creation reads the current layout with HOLDLOCK, so it can't race a publish.
+- Publishing carries the seat blocks that reach into the new version's time over by seat label ("Layout
+  changes and seat blocks" below). Blocks that end before the new version starts stay (D87).
   Seats are inserted with one `INSERT … SELECT FROM OPENJSON(:seats)` (one parameter: no
   2,100-parameter limit, fixed query count). At most one draft and one current version per
   screen (filtered unique indexes); published versions never change.
@@ -288,7 +286,7 @@ out of scope = 404), D42.
   `SEATS_USED` (its seats were blocked at some time, so history points at them: publish a corrected
   version from the same date instead).
 - Publishing a new version affects only shows opened after it: a show takes its layout version when
-  it opens (Scheduling). See "Layout changes and seat blocks" below for what Week 4 changes here.
+  it opens (Scheduling). See "Layout changes and seat blocks" below.
 - **Deactivating a screen** (Week 4, D94) is refused with 409 `IN_USE`, `usedBy: show`, while a future
   show uses it (Scheduling → What "future show" means), as planned for cinemas and movies. It takes the screen lock first, so
   a show can't be created on it at the same moment.
@@ -305,9 +303,11 @@ out of scope = 404), D42.
   over, with the `blockIds`; one audit row `SEATS_UNBLOCKED` lists them (D105); times need `Z` or an offset (never a server-local wall
   time), may start at most 24 h back and must end in the future;
   `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
-  range is refused, listing the bookings, and creating or releasing a block updates the block
-  state of the affected open shows' `ShowSeat` rows (single UPDATE; booking-engine.md → Block
-  state, D90) — **both wait for Show/ShowSeat (Week 4)**: TODOs in `seatBlocks.service.js` and `test.todo`s.
+  range is refused (409 `SEATS_BOOKED` with the seats and shows; the bookings themselves come with the booking
+  engine), and creating or releasing a block updates the block state of the affected open shows' (and of shows
+  closed before their start: their ticket holders still come)
+  `ShowSeat` rows (single UPDATE in `showSeats.js`; booking-engine.md → Block state, D90). Seats held at that
+  moment, also by a hold that just ran out (its payment may still be confirmed), are blocked and listed in `heldSeats`.
 - **Online seat rules**: `GET/PUT /:id/online-seat-rules { rowVersion, items }` per screen +
   seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
   cap % online (0–100), exactly one (CHECK).
@@ -372,14 +372,14 @@ already on the movie stay even if since deactivated. 400 details point at `body.
   The fields are provisional until Q32.
 - Distributor agreement PDF (`MovieDistributor.AgreementPath`) is not exposed yet (D45).
 
-### Layout changes and seat blocks (design for Week 4, D92; our proposed default until Q23 is answered)
-Today publishing is refused while a block reaches into the new version's time, so a hall with
-open-ended broken or house seats must put them back on sale to get a new layout. Once shows exist:
+### Layout changes and seat blocks (built in Week 4, D92; our proposed default until Q23 is answered)
+A hall with open-ended broken or house seats gets a new layout without putting them back on sale
+(`screenLayouts.service.js`, `seatBlocks.service.js`, `layoutVersions.js`):
 
 - **A version is in use** while its date range includes today or later, **or while a future show
   that isn't cancelled uses it**. Seats of a version in use can be blocked and released, so a show
   already on sale keeps its layout and its seats can still be blocked. A block may run to the end of
-  the version's range or of its last such show, whichever is later.
+  the version's range or of its last such show's business date, whichever is later.
 - **Publishing carries blocks over by seat label.** For every unreleased block **on the layout being
   replaced** (not on older ones: their blocks were carried when they were replaced) that reaches into
   the new version's time, one copy is made on the seat with the same label in the new version, with the
@@ -391,19 +391,22 @@ open-ended broken or house seats must put them back on sale to get a new layout.
     stops a second copy.
   - **Copies write no `SeatStatusHistory`.** The block and its release are recorded on the original only. That
     table refuses deletes and has foreign keys to the block and the seat, so a copy with a history row
-    could never be removed when the version is taken back. A seat's history is read through the original.
+    could never be removed when the version is taken back. A seat's history is read through the original:
+    `GET /:id/seats/:seatId/history` of a new seat includes the rows of the blocks carried to it.
+  - `GET /:id/seat-blocks` lists originals and copies; a copy names its original in `carriedFromId`.
 - **Never onto another chair unnoticed.** The designer keeps labels (frontend.md, F2), but Renumber, the
   seat number field and row labels can still move one to another chair: a broken A5 would go back on
   sale and its neighbour be blocked. So the **server** compares the blocked seats' grid positions in the
   two versions. When any differs, publish answers 409 `BLOCKED_SEATS_MOVED` listing each label with both
-  positions, and saves nothing; staff check the list and send again with `confirmMovedBlocks` holding
+  positions in `details.moved`, and saves nothing; staff check the list and send again with `confirmMovedBlocks` holding
   exactly those labels (an inserted aisle moves them too, and is confirmed the same way). Seats named
   in a `SeatChannelRule` are checked and listed with them. The list in the designer is only a help.
 - **Refused only for seats that disappear:** 409 `ACTIVE_BLOCKS` lists the blocked labels the new
   version doesn't have. Staff release those or put the seats back.
 - Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair,
   and one history row on the original.
-- **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). Copies
+- **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). A cancelled show, or
+  one taken off sale, has given up its layout version (D110), so nothing points at the seats when they are edited again. Copies
   made by the publish don't count as `SEATS_USED`; they are deleted with it and the originals carry on.
 - All of it runs under the screen lock (Scheduling → One lock per screen).
 
@@ -420,6 +423,12 @@ Tables: database.md → Scheduling & pricing.
 | `GET /:id` | the show with `prices` and `salesChannels` (every channel that sells tickets, with `isAvailable` and `isOpen`). Ticket prices are public, so reading them needs no `Pricing:read` |
 | `POST /`, `PUT /:id` | one save for the show, its prices and its channels. `prices` is the whole list; left out = unchanged. A `PUT` needs `rowVersion` and a draft (409 `NOT_DRAFT`) |
 | `GET /:id/price-history` | every price change, newest first (`Pricing:read`) |
+| `POST /:id/open`, `POST /open` | put one draft on sale, or up to 50 with a result for each |
+| `POST /:id/take-off-sale`, `/:id/close`, `/:id/cancel` | the other changes of state (One state, below) |
+| `POST /copy`, `POST /copy-days` | copy some shows, or whole business dates (Copying, below) |
+| `PUT /:id/sales` | prices and channels of a show that is OPEN; `PUT /:id` stays for drafts |
+
+All of the changes of state take the show's `rowVersion`, and every change needs `Schedules:edit` (`showSales.service.js`).
 
 - A clash is 409 `SHOW_OVERLAP` with the shows in the way in `details.shows`. A show can be planned at most two years ahead.
 - Left out on a new show: rating, interval and credits come from the film, and every channel the film may be sold on
@@ -481,7 +490,8 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 **Before the booking engine exists (Week 4, D105)** there are no hold, booking or refund tables to ask. Taking off sale and
 cancelling therefore look at `ShowSeat`: one seat that is HELD or BOOKED refuses both (409 `SEATS_SOLD`). Cancelling a show
 with bookings is built with the booking engine, and so is "never had a booking" (a cancelled booking
-leaves no trace in `ShowSeat`). Nothing can be sold in Week 4, so this loses nothing.
+leaves no trace in `ShowSeat`). Nothing can be sold in Week 4, so this loses nothing. Until then a cancelled show
+also gives up its seats, quotas and layout version, like one taken off sale (D110).
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
 time can't. To pause sales, close the channels.
@@ -491,10 +501,10 @@ and day start, a layout version in use): **not cancelled and not ended** (`Statu
 now`). A CLOSED show that hasn't ended still counts: people hold tickets for it (D97).
 
 **Opening** runs in one transaction: take the screen lock; check that the screen, cinema and film are
-still active; pick the layout version for the show's business date (D81) and store it in
+still active, and that the film and screen still allow its language, format, sound and date (409 `NOT_ALLOWED_NOW`); pick the layout version for the show's business date (D81) and store it in
 `ScreenLayoutId`; require a price **above 0 in the column the show sells at** (the 3D price for a 3D
 show) for every category in that layout, else 422 listing the ones missing; **check the tax of every price** (below); create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
-(booking-engine.md). Several shows can be opened at once, with a result per show.
+(booking-engine.md). Several shows can be opened at once, with a result per show; after 15 s no other one is started (`SERVICE_BUSY`).
 
 **Tax is checked before a price can sell (D105).** A price above 0 is not enough: the client's procedure refuses some
 prices and some states (Q50, Q51, Q56), and then every sale of the show would fail. So opening a show, and changing a price while it
@@ -543,6 +553,15 @@ worked out at the hold (tax-engine.md).
 - **Copy-paste a show, copy previous/next day** (all shows of a screen or cinema from date A to date(s)
   B), **bulk copy** (date range × selected screens). One transaction per target day, the overlap rule is
   checked again, and the result lists every show as created or skipped with the reason.
+- **Built** (`copyShows.service.js`): `POST /shows/copy { showIds, dates, screenIds?, time? }` copies shows of one cinema to
+  dates × optional screens, one show also to another time. `POST /shows/copy-days { cinemaId, fromDate, dates, screenIds? }` copies
+  a business date of a cinema or some of its screens, without cancelled shows. At most 200 copies and 31 dates. Wrong ids
+  or limits are 400 and nothing is made; after that every copy is listed with its new id, or with the error that adding it by
+  hand would give. After 15 s no other date is started (`SERVICE_BUSY`: send those again). Sending the same copy twice makes
+  nothing twice, because the slots are taken.
+- A copy keeps the interval, credits, trailers, rating, flags, remarks and booking window (online sales open as long before the
+  start as before); film length and cleaning time are today's. A channel is open where the source has it open and the
+  film may still be sold on it. Prices of inactive seat categories are left out.
 - Copies are always DRAFT. Prices are copied by seat category; a category the target screen has and the
   source doesn't is left blank, so the show can't open until it is priced.
 - **Against the client's mockups (D105, until Q38):** their form also has a status for the copies, "Overwrite" or "Create new" for
