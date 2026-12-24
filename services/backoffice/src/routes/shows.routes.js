@@ -125,7 +125,7 @@ const routes = (s) => [
     operationId: 'takeShowOffSale',
     summary: 'Take an open show off sale to change it; only while no seat is held or sold',
     response: 'ShowDetail',
-    conflict: 'STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)',
+    conflict: 'STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD, SHOW_ENDED)',
     handler: (req) => s.takeOffSale(req.ctx, req.params.id, req.body),
   },
   {

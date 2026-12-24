@@ -33611,7 +33611,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD)"
+            "description": "STALE_WRITE, SHOW_NOT_OPEN or CONFLICT (SEATS_SOLD, SHOW_ENDED)"
           }
         },
         "summary": "Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit)",

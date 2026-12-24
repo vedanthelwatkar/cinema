@@ -438,6 +438,24 @@ test('a half-typed date is neither saved as empty nor forgotten', async () => {
   await waitFor(() => expect(saved).toHaveBeenCalledWith({ at: null }));
 });
 
+test('a year typed with two digits is refused, not saved as no date', async () => {
+  const saved = vi.fn();
+  render(
+    <Form onFinish={saved}>
+      <Form.Item name="at" rules={[dateTimeRule]}>
+        <DateTimeInput timeZone="Asia/Kolkata" aria-label="Opens" />
+      </Form.Item>
+      <button type="submit">Save</button>
+    </Form>,
+  );
+  const input = screen.getByLabelText('Opens');
+  fireEvent.change(input, { target: { value: '0026-12-24T10:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Enter the whole date and time')).toBeInTheDocument();
+  expect(input).toHaveValue('0026-12-24T10:00');
+  expect(saved).not.toHaveBeenCalled();
+});
+
 test('without Tax:edit a draft is read-only', async () => {
   useAuth.setState({ me: { permissions: { Tax: ['read'] } } as never });
   vi.stubGlobal(

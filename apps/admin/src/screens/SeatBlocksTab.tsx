@@ -322,7 +322,7 @@ export function SeatBlocksTab({
           type="warning"
           showIcon
           closable={{ onClose: () => setElsewhere([]) }}
-          title="Seats with these labels are still on sale in shows that use another layout"
+          title="Seats with these labels are still on sale, or already sold, in shows that use another layout"
           description={`${otherLayoutsText(elsewhere)}. If they are the same chairs, choose that layout version above and block them there too.`}
           style={{ marginBottom: 12 }}
         />

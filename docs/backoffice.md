@@ -485,7 +485,7 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 | --- | --- |
 | → DRAFT | saved, not on sale, no `ShowSeat` rows; may lack prices |
 | DRAFT → OPEN | the **one moment** seats are created (below) |
-| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
+| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below), and at most 24 hours after its end (409 `SHOW_ENDED`, D111); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
 | DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails), at most 24 hours after its end (409 `SHOW_ENDED`, D111; a draft at any time); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
 

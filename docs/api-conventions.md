@@ -73,7 +73,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `SHOW_STARTED` | opening a show whose start has passed |
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
 | `SHOW_CANCELLED` | cancelling a show that is already cancelled |
-| `SHOW_ENDED` | cancelling an opened show more than 24 hours after its end (D111) |
+| `SHOW_ENDED` | cancelling an opened show, or taking it off sale, more than 24 hours after its end (D111) |
 | `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |

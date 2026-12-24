@@ -82,6 +82,17 @@ test('a show the film or screen no longer allows says which choice is wrong', as
   expect(await screen.findByText(/Film format is not supported by this screen/)).toBeInTheDocument();
 });
 
+test('a server fault gives the reference number for support', async () => {
+  serve('OPEN', (c) =>
+    c.path === `${BASE}/take-off-sale`
+      ? [500, { error: { code: 'INTERNAL', message: 'Something went wrong.', requestId: 'req-7' } }]
+      : undefined,
+  );
+  const drawer = await openShow();
+  await userEvent.click(drawer.getByRole('button', { name: 'Take off sale' }));
+  expect(await screen.findByText('Something went wrong. (ref req-7)')).toBeInTheDocument();
+});
+
 test('unsaved edits must be saved before a show is opened', async () => {
   serve('DRAFT');
   const drawer = await openShow();

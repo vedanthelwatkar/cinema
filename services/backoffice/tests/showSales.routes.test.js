@@ -281,6 +281,9 @@ describe('after it is open', () => {
       expect(refused(await act('cancel'), 409).details).toEqual({ reason: 'SHOW_ENDED' });
       expect(show()).toMatchObject({ Status, ScreenLayoutId: 12 });
     }
+    // nor by making it a draft first
+    show().Status = 'OPEN';
+    expect(refused(await act('take-off-sale'), 409).details).toEqual({ reason: 'SHOW_ENDED' });
     expect(ran).toEqual([]);
     ended(23);
     expect((await act('cancel')).body.status).toBe('CANCELLED');

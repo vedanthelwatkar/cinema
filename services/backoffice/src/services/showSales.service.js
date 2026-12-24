@@ -315,10 +315,18 @@ function createShowSales({ procedures }) {
     return { items: results };
   }
 
+  /** A show that was sold loses its seats to the purge job, and would then look as if nothing was sold (D111). */
+  const assertEndedRecently = (show, at, what) => {
+    if (at - show.EndsAtUtc > MAX_CANCEL_AFTER_END_MS)
+      throw conflict('SHOW_ENDED', `This show ended more than 24 hours ago and can no longer be ${what}.`);
+  };
+
   const takeOffSale = (ctx, id, { rowVersion }) =>
     underLock(ctx, id, rowVersion, async (show) => {
       if (show.Status !== SHOW_STATUS.OPEN)
         throw new ConflictError(CODES.SHOW_NOT_OPEN, 'This show is not on sale.');
+      // As a draft it could be cancelled at any time.
+      assertEndedRecently(show, new Date(), 'taken off sale');
       await change(ctx, show, {
         Status: SHOW_STATUS.DRAFT,
         ScreenLayoutId: null,
@@ -343,12 +351,7 @@ function createShowSales({ procedures }) {
       if (show.Status === SHOW_STATUS.CANCELLED)
         throw conflict('SHOW_CANCELLED', 'This show is already cancelled.');
       const at = new Date();
-      // A show that was sold loses its seats to the purge job, and would then look as if nothing was sold.
-      if (show.Status !== SHOW_STATUS.DRAFT && at - show.EndsAtUtc > MAX_CANCEL_AFTER_END_MS)
-        throw conflict(
-          'SHOW_ENDED',
-          'This show ended more than 24 hours ago and can no longer be cancelled.',
-        );
+      if (show.Status !== SHOW_STATUS.DRAFT) assertEndedRecently(show, at, 'cancelled');
       await change(ctx, show, { Status: SHOW_STATUS.CANCELLED, CancelledAtUtc: at, ScreenLayoutId: null });
       await clearSeats(ctx, id);
       return finish(ctx, 'SHOW_CANCELLED', show, { after: { cancelledAtUtc: isoOrNull(at) } });

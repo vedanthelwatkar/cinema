@@ -230,7 +230,10 @@ export function ShowDrawer({
       void afterSave('shows');
     } catch (err) {
       if (!refused(err))
-        void message.error(err instanceof ApiError ? refusalText(err, clock.timeZone) : describeError(err));
+        // a server fault keeps its reference number for support
+        void message.error(
+          err instanceof ApiError && err.status < 500 ? refusalText(err, clock.timeZone) : describeError(err),
+        );
     } finally {
       setSaving(false);
     }

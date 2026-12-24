@@ -5,7 +5,7 @@ import type { SyntheticEvent } from 'react';
 import { Input } from 'antd';
 import { tryZonedToUtc, utcToZoned } from './time';
 
-/** The form value while only a part is typed: not empty, and no time either. dateTimeRule refuses to save it. */
+/** The form value while what is typed is no time yet (a part, or year 0026): dateTimeRule refuses to save it. */
 export const INCOMPLETE = 'incomplete';
 /** Every form item with a DateTimeInput needs this rule. */
 export const dateTimeRule = {
@@ -36,7 +36,7 @@ export function DateTimeInput({
     const { value: text, validity } = e.currentTarget;
     // The browser gives no text for a half-typed date, only this flag.
     const half = text === '' && validity.badInput;
-    const utc = half ? INCOMPLETE : text ? tryZonedToUtc(text, timeZone) : null;
+    const utc = half ? INCOMPLETE : text ? (tryZonedToUtc(text, timeZone) ?? INCOMPLETE) : null;
     setTyped({ text, utc, timeZone });
     onChange?.(utc);
   };
