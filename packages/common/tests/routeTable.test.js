@@ -2,7 +2,8 @@
 // Routes without a module permission, and idempotent ones, in the router and in the spec.
 const express = require('express');
 const request = require('supertest');
-const { routeTable } = require('../src/http/routeTable');
+const Joi = require('joi');
+const { routeTable, pageOf, cursorPageOf } = require('../src/http/routeTable');
 const { errorHandler } = require('../src/errorHandler');
 
 const route = (extra) => ({
@@ -55,4 +56,70 @@ test('an idempotent route refuses a request without the header and leaves the an
   expect(res.status).toBe(400);
   expect(res.body.error.details[0].path).toBe('headers.idempotency-key');
   expect(handler).not.toHaveBeenCalled();
+});
+
+test('permissions, limits and bodies: in the router and in the spec', async () => {
+  const limiter = jest.fn((req, res, next) => next());
+  const id = Joi.number().integer().min(1).required();
+  const t = table(
+    route({ perm: ['Masters', 'read'], path: '/:id', schema: { params: { id } }, response: 'Thing' }),
+    route({
+      perm: ['Masters', ['create', 'edit']],
+      method: 'post',
+      created: true,
+      limit: true,
+      schema: { body: { name: Joi.string().required() } },
+      conflict: 'DUPLICATE',
+      unprocessable: 'UNPROCESSABLE',
+      handler: async (req) => ({ name: req.body.name }),
+    }),
+    route({
+      perm: ['Masters', 'delete'],
+      method: 'delete',
+      path: '/:id',
+      status: 204,
+      schema: { params: { id } },
+    }),
+    route({ perm: 'self', schema: { query: Joi.object({ a: id, b: Joi.string() }).or('a', 'b') } }),
+  );
+  const app = express();
+  app.use(express.json());
+  let permissions = { Masters: ['read', 'edit'] };
+  t.mount(app, {
+    authenticate: (req, res, next) => next(),
+    tenantContext: (req, res, next) => {
+      req.ctx = { tenantId: 1, principalType: 'staff', userId: 2, permissions };
+      next();
+    },
+    limiter,
+  });
+  app.use(errorHandler());
+  expect((await request(app).get('/t/5')).body).toEqual({ ok: true });
+  expect((await request(app).get('/t/x')).status).toBe(400);
+  expect(limiter).not.toHaveBeenCalled();
+  const made = await request(app).post('/t').send({ name: 'A' });
+  expect([made.status, made.body, limiter.mock.calls.length]).toEqual([201, { name: 'A' }, 1]);
+  expect((await request(app).delete('/t/5')).status).toBe(403);
+  permissions = { Masters: ['delete'] };
+  expect((await request(app).delete('/t/5')).status).toBe(204);
+
+  const paths = t.openapi();
+  expect(paths['/t/{id}'].get.parameters).toEqual([
+    { in: 'path', name: 'id', required: true, schema: { type: 'integer', minimum: 1 } },
+  ]);
+  expect(paths['/t/{id}'].delete.responses[204]).toEqual({ description: 'Done' });
+  expect(paths['/t'].post.summary).toBe('X (Masters:create or Masters:edit)');
+  expect(Object.keys(paths['/t'].post.responses)).toEqual(
+    expect.arrayContaining(['201', '409', '422', '429']),
+  );
+  expect(paths['/t'].post.requestBody.required).toBe(true);
+  expect(paths['/t'].get.parameters.map((p) => [p.name, p.required])).toEqual([
+    ['a', true],
+    ['b', false],
+  ]);
+});
+
+test('page schemas name their items', () => {
+  expect(pageOf('Thing').properties.items.items).toEqual({ $ref: '#/components/schemas/Thing' });
+  expect(cursorPageOf('Thing').required).toContain('nextCursor');
 });
