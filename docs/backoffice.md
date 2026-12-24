@@ -22,8 +22,8 @@ and drop anything the scope excludes.
     only in `POST /platform/tenants`.
   - Tenant branding API: logo upload (the `tenant-logo` upload entity stays disabled until
     then) and changing the colours (used by the `apps/web` theme).
-  - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking, cancellation
-    policy, business-day start hour default, booking-code prefix. The defaults are seeded
+  - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking,
+    business-day start hour default, booking-code prefix. The defaults are seeded
     at tenant creation and read by the services; nothing edits them yet.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /
@@ -413,8 +413,8 @@ Design for Week 4 (D90–D94); not built. Tables: database.md → Scheduling & p
 **Cinema scope on every route.** Show, screen and cinema ids, in the path or the body, go through
 `withTenant` + `cinemaScope(ctx, 'CinemaId')` before anything else happens. Outside the caller's
 cinemas an id in the path is 404; one in a body list (bulk copy, opening several) is refused exactly
-like an id that doesn't exist. Cancelling a show that has bookings creates refunds, so it needs
-`Refunds:edit` as well as `Schedules:edit`.
+like an id that doesn't exist. Cancelling a show that has bookings cancels them too, so it needs
+`Bookings:edit` as well as `Schedules:edit`. It creates no refunds (D107).
 
 - Day view per cinema (all screens × timeline) and week view, as in the schedule mockups.
 - **Create show:** screen, film, language (one of the film's), format, sound format, start time (cinema
@@ -430,7 +430,8 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
   belongs to the next one, so "00:30" in Friday's view is early Saturday. The answer carries both and `StartsAtUtc`.
 - **Booking window (D97, Q44):** `BookingOpensAtUtc` (empty = as soon as the show is open),
   `BookingClosesMinutesBefore` (customers and partners; 0 = until the start; the box office may sell until the closing
-  job) and `CancelCutoffMinutesBefore` (empty = the cancellation policy). The client's Add Show form has all three.
+  job). The client's Add Show form also has a cancellation cutoff: left out, because customers don't cancel in our app
+  (D107).
 - Format must be supported by both screen and film (3D only when both allow it); the film must be
   active and released by that date, **except for a paid preview**, which is by definition earlier (D97).
 - Sales channels per show (open/closed). Only an active channel that sells tickets (`TICKETING` in its
@@ -440,7 +441,7 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 - **Not in the past (D105):** a show can't be created, moved, copied to or opened at a start time that has passed
   (400 on the time, 409 `SHOW_STARTED` when opening).
 - **Defaults (D105, until Q44):** new shows get the numbers in the client's form: online sales close 10 minutes before
-  the start, cancelling closes 30 minutes before; both can be changed per show. The box office sells until the closing
+  the start; it can be changed per show. The box office sells until the closing
   job runs, 30 minutes after the start (one fixed number for now).
 - **Permissions (D105):** saving, opening, closing and copying shows need `Schedules`; typing or changing a price needs
   `Pricing:edit` as well, also in the same form. Copying a show copies its prices without it, since nothing new is decided.
@@ -454,11 +455,11 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 | DRAFT → OPEN | the **one moment** seats are created (below) |
 | OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
-| DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); bookings must be cancelled and refunded with it; order of steps in booking-engine.md (D93) |
+| DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
 
 **Before the booking engine exists (Week 4, D105)** there are no hold, booking or refund tables to ask. Taking off sale and
 cancelling therefore look at `ShowSeat`: one seat that is HELD or BOOKED refuses both (409 `SEATS_SOLD`). Cancelling a show
-with bookings, with its refunds, is built with the booking engine, and so is "never had a booking" (a cancelled booking
+with bookings is built with the booking engine, and so is "never had a booking" (a cancelled booking
 leaves no trace in `ShowSeat`). Nothing can be sold in Week 4, so this loses nothing.
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
@@ -545,7 +546,7 @@ worked out at the hold (tax-engine.md).
   templates use a tiny `{{var}}` replacer, not a full template engine).
 - Sent via `EmailOutbox` + worker (booking service), never inline in a request.
 - Templates: booking confirmed (with QR image + details), booking cancelled,
-  refund processed, voucher issued, customer password reset. Staff get no emails (D95).
+  payment returned because no ticket could be issued, voucher issued, customer password reset. Staff get no emails (D95).
 
 ## Uploads
 See tenancy-and-security.md → Uploads.

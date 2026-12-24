@@ -13,10 +13,10 @@ queue with a daily review (D78); the sections below are in build order.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
 - **Next:** show creation & schedule (needs the go-ahead), then the booking engine once the pricing approach
-  (Q33) and when the tax procedure is called (Q31) are agreed.
-- **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q31 when tax is calculated, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
-  Q34 icon limits, Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
-  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q42 online seat rule, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
+  (Q33) is agreed.
+- **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
+  Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
+  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
 
 ## Week plan (provisional)
 
@@ -30,8 +30,8 @@ that finishes early or waits for an answer moves the ones after it.
 | 2 | 11–17 Dec | Audit fixes finished (#12–#18) | — | done |
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
 | 4 | 25–31 Dec | Show creation & schedule | go-ahead; Q38 | not started |
-| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q31, Q33 | not started |
-| 6 | 8–14 Jan | Booking engine: payment, confirm, refunds; milestone demo | Q2 | not started |
+| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | not started |
+| 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | not started |
 | 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
 
@@ -100,7 +100,7 @@ that finishes early or waits for an answer moves the ones after it.
 - [ ] Show-dependent rules left as TODO + `test.todo` (A74): cinema, screen and movie deactivation refused while future shows exist; layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
 - [ ] House-seat auto-release job (minutes before show, by rule), in the back-office worker
 
-## Booking engine (after Q31 + Q33)
+## Booking engine (after Q33)
 Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settle in the design **before** the code:
 - [ ] D6: captured money always ends as a booking or a full refund, never neither
 - [ ] D7: the grace period really protects a customer who is paying
@@ -112,13 +112,13 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
-- [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), applyPaid, reconciliation job; refunds
+- [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), applyPaid, reconciliation job; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 
 ## Partner API & documentation
 - [ ] Partner + key management (admin), signing middleware, IP allow-list, per-key limits, request log
-- [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (confirm offline payment, ticket, check-in)
+- [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (confirm offline payment, ticket, check-in, cancel a box office, website or app booking, D107)
 - [ ] BMS/District adapters if their docs are available (Q10)
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
@@ -141,10 +141,9 @@ Kept for when the client schedules them; no work in Phase 1.
 - [ ] Tenant resolution by host; branding endpoint
 - [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`), TenantSetting edit
 - [ ] Customer sign-up/login/reset (email + password); the customer principal loader compares the token's `ver` with `Customer.TokenVersion` (TODO + `test.todo` in `@cbp/common/auth/principal`, A5.11)
-- [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings, cancel
-- [ ] Cancellation policy + refunds (gateway refund + polling job)
+- [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings (no cancelling, D107)
 - [ ] Vouchers: CRUD, bulk generate, redemption in booking-core under applock
-- [ ] Email templates, outbox, worker; confirmation/cancel/refund/reset emails
+- [ ] Email templates, outbox, worker; confirmation/cancel/reset emails; WhatsApp if the client wants it (D108)
 - [ ] Admin: bookings search/detail/staff cancel
 
 ### Inventory

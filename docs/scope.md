@@ -74,7 +74,8 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 - Seat hold and release with automatic expiry; seat status available, blocked, held, sold
 - No double booking across all channels (online, POS, BookMyShow, District)
 - Safe retries: repeating a request never creates a second booking or payment
-- One payment gateway (client's choice): confirmation and refunds
+- One payment gateway (client's choice): confirmation, and an automatic refund only when a payment got no ticket.
+  All other refunds are paid at the box office (D107)
 - Ticket price and full tax breakup saved on every booking line exactly as the tax procedure returns it
 - Partner API for BookMyShow / District / POS with secure keys, stable long-term
 - API documentation published as a URL with examples
@@ -94,7 +95,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 - POS application, customer website and mobile application
 - Reporting APIs, F&B and inventory
 - Dual display / second screen and self-ordering
-- Parked until Q35: vouchers, booking/cancellation emails, tenant branding (D79)
+- Vouchers, booking messages (email or WhatsApp), company logo and colours: needed, the client says when (Q35, D108)
 
 The `services/inventory` and `services/reporting` skeletons stay in the repo but get no feature work in
 Phase 1. The in-house tax engine is frozen (D75).

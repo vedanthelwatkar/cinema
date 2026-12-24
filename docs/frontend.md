@@ -39,7 +39,7 @@ Pages:
 6. Payment result: poll `GET /payments/:id/status` until final (handles reload/back
    button: the pending payment is looked up server-side, never guessed)
 7. Booking confirmation: booking code, QR, seats, add to calendar
-8. Account: sign up / login / forgot password; my bookings; cancel (shows refund amount first)
+8. Account: sign up / login / forgot password; my bookings. No cancelling: refunds are at the box office (D107)
 
 Seat map performance: render with plain DOM grid or canvas for > 400 seats;
 refresh availability every 15 s while on the page and immediately on a 409.
@@ -198,12 +198,12 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   Draft / Open / Closed / Cancelled, "Open" listing the categories still without a price,
   copy-paste day, bulk copy wizard with result list (copies are drafts)
 - Vouchers: list, form, bulk generate, usage
-- Bookings: search by code/phone/email, detail, staff cancel + refund
+- Bookings: search by code/phone/email, detail, staff cancel (no refund, D107)
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs
 - Settings: tenant branding, domains, payment gateway (write-only secrets),
-  email templates, cancellation policy
+  email templates
 - Platform (platform_admin only): tenants list, create tenant, shared lists
   (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and
   time zones, D100; cinema tiers, grades and territories, film territories and payment modes, D101; business hours and modules, D102; same list page as Masters)
