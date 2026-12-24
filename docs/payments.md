@@ -8,8 +8,10 @@ behind an adapter so the choice doesn't leak into booking logic.
 ```js
 createOrder({ tenantConfig, amountPaise, currency, receipt, customer, returnUrl, expiresAtUtc })
   -> { gatewayOrderId, checkoutPayload }      // same receipt again → the same order
-fetchOrderStatus({ tenantConfig, gatewayOrderId })
-  -> { status: 'PAID'|'PENDING'|'FAILED', amountPaise, gatewayPaymentId, method }
+fetchOrderStatus({ tenantConfig, gatewayOrderId, receipt })
+  -> { status: 'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, currency, method }], checkoutPayload }
+     // CLOSED = this ORDER can never be paid any more; a failed attempt alone is still PENDING.
+     // captures = every one of them: some gateways can take money twice for one order
 minOrderSeconds                               // the gateway's shortest order time
 verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid, eventId, gatewayOrderId, receipt, type, data }
 createRefund({ tenantConfig, gatewayPaymentId, amountPaise, refundRef })
@@ -23,7 +25,8 @@ provider's field names.
 ## Credentials
 Per tenant, in `PaymentGatewayConfig`, secrets encrypted with AES-256-GCM.
 No env-var fallback (a fallback is how money ends up in the wrong merchant
-account). Admin UI is write-only for secrets.
+account). A payment keeps the config that took it (`Payment.PaymentGatewayConfigId`): its status, webhook and refund always use that one. So a
+config with payments is deactivated and a new one added, never overwritten with another merchant. Admin UI is write-only for secrets.
 
 ## Flow
 
@@ -48,17 +51,17 @@ One `Payment` row per gateway order, always tied to a **hold** (the booking does
 | --- | --- |
 | CREATED | saved by us, the gateway order isn't confirmed yet |
 | PENDING | the order exists; the customer can pay |
-| FAILED, EXPIRED | the gateway said so. **Not final:** a late capture still counts |
+| FAILED, EXPIRED | the gateway says the **order** can't be paid any more; one failed attempt changes nothing. **Not final:** a late capture still counts |
 | CAPTURED | the gateway has the money. Final, and always with an `Outcome`: `BOOKED` or `REFUND_DUE` |
 
 **The rule that settles D6:** CAPTURED and its outcome are written in one statement, and a CHECK allows neither without the other
 (`BOOKED` needs a `BookingId`, `REFUND_DUE` comes with a `Refund` row in the same transaction). So "we have the money and nothing
-happened" can't be stored.
+happened" can't be stored. The time in between is covered by `CaptureSeenAtUtc` (`settle`, step 0).
 
 ### Starting a payment
 1. Transaction: shared lock on the show (still OPEN or CLOSED), the hold by its owner, then
    - a live payment (CREATED or PENDING) exists → continue with that one, never a second. A filtered unique index on the hold guarantees it;
-   - else extend the hold (booking-engine.md → While the customer pays) and insert `Payment` CREATED with the hold's `TotalPaise`. A retry after a
+   - else store the buyer's details on the hold, extend it (booking-engine.md → While the customer pays) and insert `Payment` CREATED with the hold's `TotalPaise`. A retry after a
      failed payment finds the hold already extended; with less than the gateway's shortest order time left it is 409 `HOLD_EXPIRED`.
 2. **After the commit**, `createOrder` with `receipt = Payment.PublicId` and an expiry `PAYMENT_SETTLE_SECONDS` before the hold ends. No lock is held while
    we wait for the gateway.
@@ -67,23 +70,36 @@ happened" can't be stored.
 If the process stops between 2 and 3, asking again calls `createOrder` with the same receipt; the adapter must then return the same order. The
 webhook carries the receipt too, so such a payment is found even without its order id.
 
+**With the idempotency code** this is the one flow that writes before its answer is stored, because the gateway may not be called inside a transaction: step 1 runs in its own
+transaction and may be repeated safely, step 2 has none, and step 3 runs inside `respondIdempotent`. When step 3 changes 0 rows (another
+request, or the webhook, was first), read the payment again and answer for the **stored** order, never for our own. For a repeat the checkout data comes from
+`fetchOrderStatus`; it isn't stored. An order of ours that lost this race is unknown to the customer, and `settle` finds it by receipt if it is ever paid.
+
+At boot: `PAYMENT_WINDOW_SECONDS − PAYMENT_SETTLE_SECONDS` must be at least the adapter's `minOrderSeconds` plus 60, or the service doesn't start. The default window goes up if the
+gateway needs it.
+
 ### One capture, one outcome: `settle(payment, facts)`
 The only way to CAPTURED. The status check after the redirect, the webhook and the reconciliation job all call it with what the **gateway** said.
 
-1. Not captured according to the gateway → only CREATED/PENDING → FAILED or EXPIRED; the hold stays, so the customer can try again.
+0. Captured → **first note it**, in a statement of its own: `CaptureSeenAtUtc`, `GatewayPaymentId`, `CapturedPaise`, `CapturedCurrency` and the order id, where none was noted yet.
+   Whatever goes wrong after this, we know that there is money.
+1. No capture: the order is still open → change nothing (a UPI payment may take minutes, and one failed attempt isn't the end). The order is closed →
+   CREATED/PENDING → FAILED or EXPIRED; the hold stays, so the customer can try again.
 2. Captured, and the amount and currency are exactly right → **transaction A**: the confirm (booking-engine.md → Confirm), whose last step sets CAPTURED and
    BOOKED. From **any** earlier status, FAILED and EXPIRED included.
 3. The confirm answers with one of its named reasons, or the amount is wrong → A has rolled back, then **transaction B**:
    `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'REFUND_DUE', OutcomeReason = … WHERE Id AND Status <> 'CAPTURED'` and, only with 1 row, insert
    `Refund` for the **captured** amount.
-4. 0 rows in A or B → somebody else has settled it: read and return that result.
+4. 0 rows in A or B → it is settled already: read and return that result.
+5. **Every capture counts.** A capture whose `GatewayPaymentId` isn't the noted one is a second payment on the same order. It gets a `Payment` row of its own (`DuplicateOfId` = the first
+   one, CAPTURED, `REFUND_DUE`, reason `DUPLICATE_CAPTURE`) and its `Refund`, in one transaction. `(TenantId, Provider, GatewayPaymentId)` is unique, so it happens once.
 
 - **A crash anywhere** leaves the payment not captured on our side. The webhook or the job runs `settle` again, and it ends the same way once.
 - **A second payment for one hold** (a slow UPI payment after a new try): the first to settle gets the booking, the other `ALREADY_BOOKED` and its
   money back.
 - `AMOUNT_MISMATCH` is refunded and logged at error level for staff. Never a ticket for a short payment. (Switch off gateway-side offers in the
   merchant dashboard.)
-- The browser's redirect is only a hint to ask the gateway.
+- The browser's redirect is only a hint to ask the gateway. `GET /payments/:id` doesn't ask once the payment is CAPTURED, and at most every 3 seconds before.
 
 ### Webhook
 - `POST /api/booking/webhooks/:provider/:tenantCode`, with `express.raw()` **before** `express.json()`; the signature is checked with that company's
@@ -91,12 +107,16 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - Store `PaymentWebhookEvent` (unique on company, provider and event id), run `settle`, then set `ProcessedAtUtc`.
 - **A repeated event is skipped only when `ProcessedAtUtc` is set.** Otherwise it is processed again: the first run may have crashed.
 - Always 200 once stored. A failure is logged and left for the job.
-- Unknown order → stored, 200, logged. The tenant is never guessed.
+- Unknown order → stored, marked processed, 200, logged at error level. The tenant is never guessed.
+- What the event says is only a reason to look: `settle` gets its facts from `fetchOrderStatus`.
 
-### Reconciliation job (`reconcilePayments`, every 2 min)
-- Webhook events stored but not processed for more than 1 minute → `settle` again.
-- Payments that aren't CAPTURED, **FAILED and EXPIRED included**, are asked at the gateway at 3 min, then with growing gaps, until 72 h after they were
-  created (`NextCheckAtUtc`, filtered index).
+### Reconciliation job (`reconcilePayments`, every 30 s)
+- Webhook events stored but not processed for more than 20 seconds → `settle` again.
+- Payments that aren't CAPTURED, **FAILED and EXPIRED included**, are asked at the gateway at 3 min, **always once 10 seconds after the order's end** (so a payment made
+  at the last moment still finds its hold, which lives 2 minutes longer), then with growing gaps, until 72 h after they were created (`NextCheckAtUtc`,
+  filtered index).
+- **A payment with `CaptureSeenAtUtc` never ages out.** It is tried until it is settled; from the fifth failure on every try is logged at error level, and staff see it in the
+  list of payments that need attention.
 - A payment is taken with a compare-and-set on `NextCheckAtUtc`, so two workers never ask about the same one, and the gateway is called with no transaction open.
 - Still CREATED after 15 min with no order at the gateway → EXPIRED.
 
@@ -107,7 +127,7 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 
 | Status | Next |
 | --- | --- |
-| PENDING | the job sends it: `createRefund` with `refundRef = Refund.PublicId` |
+| PENDING | the job sends it: `createRefund` with `refundRef` = `PublicId` and `Attempt` (`…-1`) |
 | SENT | the job asks `fetchRefundStatus` until it is final |
 | SUCCEEDED | done, final |
 | FAILED | logged at error level and listed for staff; "try again" (`Refunds:edit`, audited) puts it back to PENDING |
@@ -115,8 +135,8 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - The job (`sendRefunds`, every 1 min) takes both PENDING and SENT, so **a crash before or during sending loses nothing**. A row is taken with a compare-and-set
   on `NextAttemptAtUtc`, and growing gaps follow a failure.
 - A lost answer from the gateway is sent again with the same `refundRef`, which the gateway must treat as the same refund. An adapter whose gateway can't do
-  that has to look the refund up by reference before it sends. The same holds for "try again": a new reference is used only after the gateway
-  confirmed the old one failed (`Attempt` is part of the reference).
+  that has to look the refund up by reference before it sends. "Try again" raises `Attempt`, and so uses a new reference, only after the gateway
+  confirmed that the old one failed.
 
 ## Partner and POS payments
 They take the money themselves. Confirm writes a `Payment` directly as CAPTURED and BOOKED, with `Provider` `PARTNER` or `OFFLINE`, their reference and, at the
@@ -132,7 +152,10 @@ to another company's row can't be read.
 ## Tests
 - Signature good, bad, missing; a repeated event; an event repeated after a crash before `ProcessedAtUtc`; events out of order.
 - `settle` from 3 paths at once → one booking. FAILED, then captured → a booking while the hold lives, else a refund.
-- Two payments captured for one hold → one booking, one refund.
+- Two payments captured for one hold → one booking, one refund. Two captures on **one order** → the same.
+- A booking that keeps failing with an unexpected error → still tried after 72 h, and visible to staff.
+- A failed attempt, then success on the same order → a booking; a UPI payment still open at the redirect stays PENDING.
+- The company changes its merchant account → an earlier payment is still refunded from the old one.
 - Stop the process after every single step (order created, captured at the gateway, A rolled back, refund sent) → running again ends as one booking or one refund.
 - Wrong amount, too low and too high → refund of what was captured, no booking.
 - Lost webhook → the job confirms. Seats gone → one automatic full refund. Refund job on two workers → one refund at the gateway.

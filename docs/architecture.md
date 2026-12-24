@@ -76,7 +76,7 @@ even if the client scales out:
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |
 | `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
-| `reconcilePayments` | booking worker | 2 min | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h (D116) |
+| `reconcilePayments` | booking worker | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
 | `sendRefunds` | booking worker | 1 min | send refunds that are due and follow them until final (D8) |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more, or are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
@@ -137,7 +137,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
-| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
+| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
 | `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |

@@ -113,6 +113,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] F5: the tax adapter also returns the taxable base, so a booking line can store it
 - [ ] F11: values in raw SQL travel as parameters, not as text (`idempotency.js` first; all booking SQL)
 - [ ] Tables: guest session, partner, hold, hold seats, hold quota, booking, booking seats; foreign keys of `ShowSeat`; hold time only from the tenant setting (D115)
+- [ ] Guest session as a principal (D113): token with its own type check, `tenantContext` and `principalKeyOf` in `@cbp/common`, `guest:%` in the CHECK of
+  `IdempotencyKey`; the same places for the partner key in the partner API
 - [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`
 - [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
@@ -128,7 +130,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
 ## Hardening & handover
-- [ ] Load test (k6 or autocannon) against the agreed target: browse, seat map, hold, confirm; record results
+- [ ] Load test (k6 or autocannon) against the agreed target: browse (the show list counts free seats live from `ShowSeat`), seat map, hold, confirm; record results
 - [ ] End-to-end test in a real browser (Playwright, with the Edge or Chrome already installed) against the running services, with a demo company:
   masters, screens and layouts, movies, schedule (add, price, open, block seats, copy, close, cancel), then holding, paying for and confirming a booking
 - [ ] Query plan review for hot paths and reports; add missing indexes
