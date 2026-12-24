@@ -167,7 +167,7 @@ export function SeatBlocksTab({
       const made = res.data as SeatBlockList;
       setHeld(made.heldSeats);
       setElsewhere(made.otherLayouts);
-      void message.success(`${seatIds.length} seat(s) blocked`);
+      void message.success(`${made.items.length} seat(s) blocked`);
       setSelected(new Set());
       setNote('');
       setRange(['', '']);

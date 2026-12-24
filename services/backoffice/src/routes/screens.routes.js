@@ -87,7 +87,7 @@ function subTable({ layouts, blocks, settings }) {
           'Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion. Seat blocks that reach into its time are carried over by seat label',
         response: 'ScreenLayoutDetail',
         conflict:
-          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: details.seats are blocked and not in the new version; BLOCKED_SEATS_MOVED: details.moved lists { label, from: { x, y }, to: { x, y } } of the blocked seats and seats with a channel rule that are at another place: send exactly those labels as confirmMovedBlocks)',
+          'STALE_WRITE or CONFLICT (ACTIVE_BLOCKS: details.seats are blocked and not in the new version; COUPLE_HALF_BLOCKED: details.seats are couple seats whose other half is blocked; BLOCKED_SEATS_MOVED: details.moved lists { label, from: { x, y }, to: { x, y } } of the blocked seats and seats with a channel rule that are at another place: send exactly those labels as confirmMovedBlocks)',
         handler: (req) => layouts.publish(req.ctx, req.params.id, req.body),
       },
       {

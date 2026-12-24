@@ -68,8 +68,15 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) 
     cors({
       origin: (origin, cb) => cb(null, Boolean(origin) && allowed.has(origin)),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
-      exposedHeaders: ['X-Request-Id'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'Idempotency-Key',
+        'X-Request-Id',
+        'If-Match',
+        'If-None-Match',
+      ],
+      exposedHeaders: ['X-Request-Id', 'ETag', 'Retry-After', 'Idempotent-Replayed'],
       maxAge: 600,
     }),
   );

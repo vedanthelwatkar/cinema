@@ -86,7 +86,7 @@ even if the client scales out:
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
-| `purgeGuestSessions` | booking worker | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 30 days |
+| `purgeGuestSessions` | booking worker | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 90 days (D122) |
 
 Run as separate processes: `npm run worker` (booking) and `npm run worker:backoffice`. On the
 server each is a Windows service (see Windows services below).

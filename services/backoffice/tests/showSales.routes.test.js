@@ -212,6 +212,7 @@ describe('opening a show', () => {
     ['businessDate', () => (M.Movie.rows[0].ReleaseDate = addDays(DAY, 1))],
     ['movieFormatId', () => (M.ScreenFormat.rows.length = 0)],
     ['movieFormatId', () => (M.MovieVideoFormat.rows.length = 0)],
+    ['languageId', () => (M.MovieLanguage.rows.length = 0)],
   ])('a film or screen changed since the draft was saved refuses it (%s)', async (field, changeIt) => {
     changeIt();
     const res = await act('open');

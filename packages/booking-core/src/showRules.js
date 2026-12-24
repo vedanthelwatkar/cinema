@@ -23,7 +23,7 @@ const CHANNEL_SQL = `SELECT c.IsActive, c.ChannelType, c.AllowedModules, ISNULL(
   LEFT JOIN dbo.ShowSalesChannel sc ON sc.TenantId = c.TenantId AND sc.ShowId = $showId AND sc.SalesChannelId = c.SalesChannelId
  WHERE c.TenantId = $tenantId AND c.SalesChannelId = $salesChannelId;`;
 
-// Every category of the show: the price it sells at (the 3D one in a 3D show, D94) and this channel's quota row.
+// Every category with seats in the show (a price can be stored for more of them): the price it sells at (the 3D one in a 3D show, D94) and this channel's quota row.
 const CATEGORIES_SQL = `SELECT p.SeatCategoryId, CASE WHEN f.Is3D = 1 THEN p.Price3dPaise ELSE p.PricePaise END AS PricePaise,
        q.OpensAtUtc, q.LimitSeats, q.UsedSeats,
        CASE WHEN q.OpensAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS NotOpenYet
@@ -33,6 +33,7 @@ const CATEGORIES_SQL = `SELECT p.SeatCategoryId, CASE WHEN f.Is3D = 1 THEN p.Pri
   LEFT JOIN dbo.ShowOnlineQuota q ON q.TenantId = sh.TenantId AND q.ShowId = sh.Id
         AND q.SalesChannelId = $salesChannelId AND q.SeatCategoryId = p.SeatCategoryId
  WHERE sh.TenantId = $tenantId AND sh.Id = $showId
+   AND EXISTS (SELECT 1 FROM dbo.ShowSeat ss WHERE ss.TenantId = sh.TenantId AND ss.ShowId = sh.Id AND ss.SeatCategoryId = p.SeatCategoryId)
  ORDER BY p.SeatCategoryId;`;
 
 /** The show, locked against staff changes until the transaction ends; undefined when it doesn't exist. */

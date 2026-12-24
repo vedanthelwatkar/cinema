@@ -12,7 +12,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts only through `/api/admin/platform/*`: tenants (create, list, get) and the global masters |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
 | Guest buyer (D113) | guest session token (customer key pair, `typ = guest`, 24 h) | `GuestSession.TenantId`; must match the host's tenant |
-| Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
+| Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; unknown hosts are kept apart, so made-up ones can't push out real ones; A5.5, D122). The proxy should pass on only the companies' own addresses |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
 
 **Never** accept a tenant id from the request body, query string or a custom

@@ -311,6 +311,8 @@ out of scope = 404), D42.
   moment, also by a hold that just ran out (its payment may still be confirmed), are blocked and listed in `heldSeats`.
   Each layout version has its own seats, so shows opened on another version keep selling the same labels: `otherLayouts` names
   the versions and seats, and staff block them there too if it is the same chair (D111).
+  **A couple seat is blocked and released with its other half** (D122), also when only one was sent: half a pair can't be sold, so the
+  other half would look free and be refused. The answer and the audit row list both. An online or POS rule for one half closes both as well.
 - **Online seat rules**: `GET/PUT /:id/online-seat-rules { rowVersion, items }` per screen +
   seat category + **online** sales channel: release N minutes (1–1440) before the show **or**
   cap % online (0–100), exactly one (CHECK).
@@ -405,7 +407,8 @@ A hall with open-ended broken or house seats gets a new layout without putting t
   exactly those labels (an inserted aisle moves them too, and is confirmed the same way). Seats named
   in a `SeatChannelRule` are checked and listed with them. The list in the designer is only a help.
 - **Refused only for seats that disappear:** 409 `ACTIVE_BLOCKS` lists the blocked labels the new
-  version doesn't have. Staff release those or put the seats back.
+  version doesn't have. Staff release those or put the seats back. Refused too when single chairs became a pair and only one of
+  them is blocked: 409 `COUPLE_HALF_BLOCKED` lists the other halves (D122).
 - Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair,
   and one history row on the original.
 - **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). A show taken off sale, or

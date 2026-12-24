@@ -70,6 +70,8 @@ const showLayout = (ctx, seller, showId) =>
     });
     const categories = await rows(LAYOUT_CATEGORIES_SQL, at);
     const seats = await rows(LAYOUT_SEATS_SQL, at);
+    // Taken off sale since the show was read. An empty map would stay in the browser's cache.
+    if (!seats.length) throw new NotFoundError('Show not found.');
     const indexOf = new Map(categories.map((c, i) => [c.Id, i]));
     const pick = (test, value) => Object.fromEntries(seats.filter(test).map((s) => [Number(s.Id), value(s)]));
     return {

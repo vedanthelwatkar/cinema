@@ -106,6 +106,19 @@ SELECT b.TenantId, b.ScreenId, n.Id, b.Reason, CASE WHEN b.FromUtc > :startsAtUt
    AND (b.ToUtc IS NULL OR (b.ToUtc > :startsAtUtc AND b.ToUtc > SYSUTCDATETIME()));
 SELECT @@ROWCOUNT AS carried;`;
 
+// A pair is blocked whole (D122), but a chair that was single, or in another pair, can bring its block to one half
+// only. Answers the halves without the block the other one has.
+const COUPLE_HALVES_SQL = `SELECT n.Label
+  FROM dbo.Seat n
+  JOIN dbo.Seat p ON p.TenantId = n.TenantId AND p.ScreenLayoutId = n.ScreenLayoutId AND p.CoupleGroup = n.CoupleGroup AND p.Id <> n.Id
+ WHERE n.TenantId = :tenantId AND n.ScreenId = :screenId AND n.ScreenLayoutId = :newLayoutId
+   AND EXISTS (SELECT 1 FROM dbo.SeatBlock b
+         WHERE b.TenantId = p.TenantId AND b.ScreenId = p.ScreenId AND b.SeatId = p.Id AND b.ReleasedAtUtc IS NULL
+           AND NOT EXISTS (SELECT 1 FROM dbo.SeatBlock x
+                 WHERE x.TenantId = n.TenantId AND x.ScreenId = n.ScreenId AND x.SeatId = n.Id AND x.ReleasedAtUtc IS NULL
+                   AND x.Reason = b.Reason AND x.FromUtc = b.FromUtc AND (x.ToUtc = b.ToUtc OR (x.ToUtc IS NULL AND b.ToUtc IS NULL))))
+ ORDER BY n.GridY, n.GridX;`;
+
 // Copies of this version's own seats; the originals carry on. Released copies too: nothing else names them.
 const DELETE_COPIES_SQL = `DELETE b FROM dbo.SeatBlock b JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
  WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND s.ScreenLayoutId = :layoutId AND b.CarriedFromId IS NOT NULL;
@@ -362,6 +375,13 @@ function createScreenLayouts(screens) {
         { reason: 'BLOCKED_SEATS_MOVED', moved },
       );
     const [{ carried }] = await getSequelize().query(CARRY_BLOCKS_SQL, options);
+    const halves = carried ? await getSequelize().query(COUPLE_HALVES_SQL, options) : [];
+    if (halves.length)
+      throw new ConflictError(
+        CODES.CONFLICT,
+        'Some couple seats of the new layout would be blocked on one half only. Block these seats too, or release the other half.',
+        { reason: 'COUPLE_HALF_BLOCKED', seats: halves.map((s) => s.Label) },
+      );
     return { carried, moved };
   }
 
@@ -611,6 +631,7 @@ function createScreenLayouts(screens) {
 module.exports = {
   CARRY_PROBLEMS_SQL,
   CARRY_BLOCKS_SQL,
+  COUPLE_HALVES_SQL,
   DELETE_COPIES_SQL,
   LAYOUT_BLOCKED_SQL,
   createScreenLayouts,

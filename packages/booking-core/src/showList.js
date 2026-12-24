@@ -9,7 +9,7 @@ const { rows } = require('./query');
 const { channelSellsTickets, expiredQuota, saleProblem } = require('./showRules');
 
 // One statement per index: a cinema's day, or a film's day in every cinema. Both answer one row at least, so a
-// page past the end still has the total. The film index is by time, so the business date gets a range around it.
+// page past the end still has the total.
 const CINEMA_PAGE_SQL = `WITH m AS (
   SELECT sh.Id, sh.StartsAtUtc
     FROM dbo.Show sh
@@ -30,7 +30,6 @@ const FILM_PAGE_SQL = `WITH m AS (
     FROM dbo.Show sh
     JOIN dbo.ShowSalesChannel sc ON sc.TenantId = sh.TenantId AND sc.ShowId = sh.Id AND sc.SalesChannelId = $salesChannelId AND sc.IsOpen = 1
    WHERE sh.TenantId = $tenantId AND sh.MovieId = $movieId AND sh.BusinessDate = CAST($date AS DATE)
-     AND sh.StartsAtUtc >= DATEADD(DAY, -1, CAST($date AS DATETIME2(3))) AND sh.StartsAtUtc < DATEADD(DAY, 3, CAST($date AS DATETIME2(3)))
      AND sh.Status = 'OPEN' AND sh.EndsAtUtc > SYSUTCDATETIME()
      AND ($cinemaIds IS NULL OR EXISTS (SELECT 1 FROM OPENJSON($cinemaIds) WITH (Id INT '$') x WHERE x.Id = sh.CinemaId))
      AND NOT EXISTS (SELECT 1 FROM dbo.MovieSalesChannel mc

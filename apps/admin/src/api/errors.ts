@@ -35,6 +35,23 @@ export function serverFieldErrors(err: unknown): FieldError[] {
   return [...byField.values()];
 }
 
+/** Messages of a 400 about the request as a whole ("send this or that"), which belong to no field. */
+export function wholeRequestErrors(err: unknown): string[] {
+  if (!(err instanceof ApiError) || err.status !== 400 || !Array.isArray(err.details)) return [];
+  return (err.details as Detail[])
+    .filter((d) => d?.path === 'body' && typeof d.message === 'string')
+    .map((d) => String(d.message));
+}
+
+/** For a request without a form: the 400 details in one line; anything else as describeError. */
+export function problemText(err: unknown): string {
+  if (err instanceof ApiError && err.status === 400 && Array.isArray(err.details) && err.details.length)
+    return (err.details as Detail[])
+      .map((d) => `${String(d.path).replace(/^body\.?/, '')} ${String(d.message)}`.trim())
+      .join('; ');
+  return describeError(err);
+}
+
 export const isStale = (err: unknown): boolean => err instanceof ApiError && err.code === 'STALE_WRITE';
 
 export const STALE_MESSAGE =

@@ -61,6 +61,11 @@ test('a show list needs a real date and a cinema or a film', async () => {
     'date=2027-01-05',
     'cinemaId=1&date=2027-02-30',
     'cinemaId=1&date=today',
+    'movieId=1&date=0000-01-01',
+    'movieId=1&date=0001-01-01',
+    'movieId=1&date=1899-12-31',
+    'movieId=1&date=2100-01-01',
+    'movieId=1&date=9999-12-31',
     'cinemaId=x&date=2027-01-05',
     'movieId=1&date=2027-01-05&pageSize=51',
   ])

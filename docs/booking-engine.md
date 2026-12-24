@@ -282,9 +282,9 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
   buyers, so they may have many holds per show. Two first holds of one guest at the same moment meet at the unique index: the one that
   loses runs the claim again and then replaces the other (three times at most, then 409 `HOLD_IN_PROGRESS`).
 - **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in a
-  short transaction (the sweeper's steps) and tries once more, also when there was none to end: another buyer may just have done it. Only then 409.
+  short transactions of 500 (the sweeper's steps, until none is left, D122) and tries once more, also when there was none to end: another buyer may just have done it. Only then 409.
 - **Hoarding:** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
-  session over all shows, and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address). Two requests at the same moment may
+  session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address). Two requests at the same moment may
   pass a little over it, which is fine for a brake. The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in
   10 min per session.
 - A refused hold (409) is a stored answer: trying again needs a new `Idempotency-Key`.

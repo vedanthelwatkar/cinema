@@ -86,6 +86,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `OVERLAP` | a seat block overlaps an active one; a tax version or show-tax rule starts on or before the current one |
 | `SEATS_BOOKED` | blocking seats that are booked in that time, in an open show or one closed before its start (`details.seats`, `details.shows`: `id`, `startsAtUtc`) |
 | `ACTIVE_BLOCKS` | publishing a layout without a seat that is blocked in its time (`details.seats`: labels) |
+| `COUPLE_HALF_BLOCKED` | publishing a layout where only one half of a couple would be blocked (`details.seats`: the halves without the block) |
 | `BLOCKED_SEATS_MOVED` | publishing a layout where blocked seats, or seats with a channel rule, are at another place (`details.moved`: `label`, `from`, `to`); send exactly those labels as `confirmMovedBlocks` |
 | `NOT_LATEST` / `IN_EFFECT` / `SHOWS_EXIST` / `SEATS_USED` | taking back a layout version that isn't the latest / is already in use / is used by a show / has seats that were ever blocked, carried copies aside (D87, D92) |
 | `DRAFT_EXISTS` | a second draft tax policy for the same scope; taking back a layout version while the screen has a draft |

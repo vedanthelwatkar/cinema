@@ -53,6 +53,14 @@ describe('buildApp', () => {
     const ok = await request(a).get('/health').set('Origin', 'https://admin.example.test');
     expect(ok.headers['access-control-allow-origin']).toBe('https://admin.example.test');
     expect(ok.headers['access-control-allow-credentials']).toBe('true');
+    expect(ok.headers['access-control-expose-headers']).toBe(
+      'X-Request-Id,ETag,Retry-After,Idempotent-Replayed',
+    );
+    const preflight = await request(a)
+      .options('/health')
+      .set('Origin', 'https://admin.example.test')
+      .set('Access-Control-Request-Method', 'PUT');
+    expect(preflight.headers['access-control-allow-headers']).toMatch(/If-Match,If-None-Match/);
     const bad = await request(a).get('/health').set('Origin', 'https://evil.example.test');
     expect(bad.headers['access-control-allow-origin']).toBeUndefined();
   });
