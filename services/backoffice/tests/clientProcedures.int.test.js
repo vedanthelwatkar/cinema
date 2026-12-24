@@ -201,6 +201,7 @@ describe("tax breakup from the client's procedure (D104)", () => {
       ],
       netTicketPaise: 13299,
       roundingPaise: 0,
+      taxableBasePaise: 13636,
       rebatePaise: 0,
       receivablePaise: 15000,
     });

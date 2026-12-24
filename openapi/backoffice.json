@@ -9788,6 +9788,9 @@
           },
           "sellingPricePaise": {
             "type": "integer"
+          },
+          "taxableBasePaise": {
+            "type": "integer"
           }
         },
         "required": [
@@ -9796,6 +9799,7 @@
           "components",
           "netTicketPaise",
           "roundingPaise",
+          "taxableBasePaise",
           "rebatePaise",
           "receivablePaise"
         ],

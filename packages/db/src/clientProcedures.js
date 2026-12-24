@@ -100,7 +100,7 @@ function createClientProcedures(env) {
      * @param {object} _ctx
      * @param {{ gstStateCode: string, languageCode: string, sellingPricePaise: number,
      *   rebateApplicable: boolean }} input
-     * @returns {Promise<{ grossPaise: number, parts: { code: string, amountPaise: number }[],
+     * @returns {Promise<{ grossPaise: number, taxableBasePaise: number, parts: { code: string, amountPaise: number }[],
      *   rebatePaise: number, receivablePaise: number }>}
      */
     async taxBreakup(_ctx, input) {
@@ -122,6 +122,7 @@ function createClientProcedures(env) {
       const [row] = rows;
       return {
         grossPaise: toPaise(row.GrossAmount),
+        taxableBasePaise: toPaise(row.TaxableBase),
         parts: TAX_PARTS.map(([column, code]) => ({ code, amountPaise: toPaise(row[column]) })),
         rebatePaise: toPaise(row.RebateAmount),
         receivablePaise: toPaise(row.ReceivableAmount),

@@ -81,12 +81,13 @@ function requiredPrincipalKey(ctx) {
   return key;
 }
 
-const q = (sql, replacements, type = QueryTypes.SELECT) => getSequelize().query(sql, { replacements, type });
+// Values travel as parameters (`bind`), never as text in the statement (F11).
+const q = (sql, bind, type = QueryTypes.SELECT) => getSequelize().query(sql, { bind, type });
 
 const INSERT_SQL = `
 INSERT INTO dbo.IdempotencyKey (TenantId, PrincipalKey, Scope, [Key], RequestHash, Status, ExpiresAtUtc)
 OUTPUT INSERTED.Id AS id
-VALUES (:tenantId, :principalKey, :scope, :key, :hash, 'IN_PROGRESS', DATEADD(HOUR, :ttlHours, SYSUTCDATETIME()));`;
+VALUES ($tenantId, $principalKey, $scope, $key, $hash, 'IN_PROGRESS', DATEADD(HOUR, $ttlHours, SYSUTCDATETIME()));`;
 
 // R18/A46: JS strings bind as NVARCHAR; against these VARCHAR key columns that forces a
 // CONVERT_IMPLICIT scan under SQL_* collations. Each parameter is cast to VARCHAR one character
@@ -95,35 +96,35 @@ VALUES (:tenantId, :principalKey, :scope, :key, :hash, 'IN_PROGRESS', DATEADD(HO
 const SELECT_SQL = `
 SELECT Id, RequestHash, Status, ResponseCode, ResponseBody,
        CASE WHEN ExpiresAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS Expired,
-       CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
+       CASE WHEN Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - $staleSeconds, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Stale
 FROM dbo.IdempotencyKey
-WHERE TenantId = :tenantId
-  AND PrincipalKey = CAST(:principalKey AS VARCHAR(41))
-  AND Scope = CAST(:scope AS VARCHAR(151))
-  AND [Key] = CAST(:key AS VARCHAR(65));`;
+WHERE TenantId = $tenantId
+  AND PrincipalKey = CAST($principalKey AS VARCHAR(41))
+  AND Scope = CAST($scope AS VARCHAR(151))
+  AND [Key] = CAST($key AS VARCHAR(65));`;
 
 // Compare-and-set reclaim: deletes only if the row is STILL expired or abandoned at the time of
 // the delete. READCOMMITTEDLOCK makes it wait for a business transaction holding the row.
 const RECLAIM_SQL = `
 DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
-WHERE TenantId = :tenantId AND Id = :id
+WHERE TenantId = $tenantId AND Id = $id
   AND (ExpiresAtUtc <= SYSUTCDATETIME()
-       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - :staleSeconds, SYSUTCDATETIME())));`;
+       OR (Status = 'IN_PROGRESS' AND CreatedAtUtc <= DATEADD(SECOND, 0 - $staleSeconds, SYSUTCDATETIME())));`;
 
 // 5xx cleanup: never removes a row that another path already finalised.
 const RELEASE_SQL = `
 DELETE FROM dbo.IdempotencyKey WITH (READCOMMITTEDLOCK)
-WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+WHERE TenantId = $tenantId AND Id = $id AND Status = 'IN_PROGRESS';`;
 
 // First statement of the business transaction: pin the claim. 0 rows → our claim was
 // reclaimed as abandoned (or finalised elsewhere) and the handler must not run.
 const LOCK_SQL = `
 SELECT Id FROM dbo.IdempotencyKey WITH (UPDLOCK, ROWLOCK, READCOMMITTEDLOCK)
-WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+WHERE TenantId = $tenantId AND Id = $id AND Status = 'IN_PROGRESS';`;
 
 const DONE_SQL = `
-UPDATE dbo.IdempotencyKey SET Status = 'DONE', ResponseCode = :code, ResponseBody = :body
-WHERE TenantId = :tenantId AND Id = :id AND Status = 'IN_PROGRESS';`;
+UPDATE dbo.IdempotencyKey SET Status = 'DONE', ResponseCode = $code, ResponseBody = $body
+WHERE TenantId = $tenantId AND Id = $id AND Status = 'IN_PROGRESS';`;
 
 async function tryInsert(ctx, rec) {
   return withTransaction(ctx, async () => {

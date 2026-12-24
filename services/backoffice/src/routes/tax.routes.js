@@ -237,6 +237,8 @@ const SCHEMAS = {
     netTicketPaise: int,
     // Already inside netTicketPaise: what the procedure's own rounding left over.
     roundingPaise: int,
+    // The amount GST was charged on, as the procedure returned it.
+    taxableBasePaise: int,
     rebatePaise: int,
     receivablePaise: int,
   }),

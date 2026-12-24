@@ -5897,6 +5897,7 @@ export interface TaxBreakup {
   receivablePaise: number;
   roundingPaise: number;
   sellingPricePaise: number;
+  taxableBasePaise: number;
 }
 
 export type TaxPolicyDisplayStatus = typeof TaxPolicyDisplayStatus[keyof typeof TaxPolicyDisplayStatus];

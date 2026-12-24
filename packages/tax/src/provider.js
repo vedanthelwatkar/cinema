@@ -4,7 +4,7 @@
 // is never taxed by a stand-in; development loads made-up rates (scripts/db/load-test-tax-rates.js).
 //
 // A breakup is { provider, sellingPricePaise, components: [{ code, amountPaise }], netTicketPaise,
-// roundingPaise, rebatePaise, receivablePaise } whose components and net add up to the selling price
+// roundingPaise, taxableBasePaise (what GST was charged on), rebatePaise, receivablePaise } whose components and net add up to the selling price
 // exactly.
 const { TaxError } = require('./errors');
 
@@ -25,7 +25,7 @@ function fromProcedure(result, sellingPricePaise) {
     if (!Number.isSafeInteger(value) || value < 0) throw bad(`returned an invalid amount for ${what}`);
     return value;
   };
-  const { grossPaise, parts, rebatePaise, receivablePaise } = result;
+  const { grossPaise, parts, taxableBasePaise, rebatePaise, receivablePaise } = result;
   if (grossPaise !== sellingPricePaise) throw bad('answered for another price');
   const seen = new Set();
   let total = 0;
@@ -42,6 +42,8 @@ function fromProcedure(result, sellingPricePaise) {
   const netTicketPaise = parts.find((p) => p.code === NET).amountPaise + roundingPaise;
   if (Math.abs(roundingPaise) > Math.floor(nonZero / 2) || netTicketPaise < 0)
     throw bad('returned parts that do not add up to the selling price');
+  if (amount(taxableBasePaise, 'the taxable base') > sellingPricePaise)
+    throw bad('returned a taxable base above the selling price');
   amount(rebatePaise, 'the rebate');
   if (amount(receivablePaise, 'the receivable amount') !== sellingPricePaise - rebatePaise)
     throw bad('returned a receivable amount that is not the price less the rebate');
@@ -49,6 +51,7 @@ function fromProcedure(result, sellingPricePaise) {
     components: parts.filter((p) => p.code !== NET).map(({ code, amountPaise }) => ({ code, amountPaise })),
     netTicketPaise,
     roundingPaise,
+    taxableBasePaise,
     rebatePaise,
     receivablePaise,
   };

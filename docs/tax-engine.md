@@ -231,8 +231,7 @@ the latest `EffectiveFrom` wins.
 
 What a booking line keeps, all from the provider's answer and none of it from the frozen engine:
 - the amounts in paise: price, CGST, SGST, service charge, TMC, CESS, LBET, net, `RoundingPaise`, rebate, receivable;
-- `TaxableBasePaise`, the amount GST was charged on (the procedure returns it; our adapter drops it today and has
-  to pass it on before the booking tables are built);
+- `TaxableBasePaise`, the amount GST was charged on (the procedure returns it; the provider refuses one above the price);
 - what we asked with: state code, language code, rebate yes or no;
 - the provider's name and the date and time it was asked: the procedure uses the rates of that day, so together
   with the inputs they explain the amounts later.

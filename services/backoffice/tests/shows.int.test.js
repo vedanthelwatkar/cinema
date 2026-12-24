@@ -5,6 +5,7 @@ const request = require('supertest');
 const { closeDb, withTransaction, withSystemContext, getModels, withTenant } = require('@cbp/db');
 const { setup, sql, showableFilm } = require('./intSetup');
 const { migratorSequelize } = require('../../../scripts/integration/migrator');
+const { takeSeats } = require('../../../scripts/integration/fixtures');
 const { lockScreen, lockScreens } = require('../src/services/screenLock');
 
 let app;
@@ -169,6 +170,122 @@ describe('what the database refuses', () => {
     );
     await add({ SeatBlockId: block.id, BlockReason: 'HOUSE' });
     await expect(add({})).rejects.toThrow();
+  });
+
+  describe('holds and bookings', () => {
+    /** An opened show with every seat free. */
+    async function selling() {
+      const show = await createShow(opened());
+      await withTransaction(ctx, () =>
+        sql(
+          `INSERT INTO dbo.ShowSeat (ShowId, SeatId, TenantId, SeatCategoryId, Status, BlockedOnline, BlockedPos)
+           SELECT :show, Id, TenantId, SeatCategoryId, 'AVAILABLE', 0, 0 FROM dbo.Seat WHERE TenantId = :t AND ScreenLayoutId = :layout`,
+          { t: A.id, show: show.Id, layout: layout.id },
+        ),
+      );
+      return show;
+    }
+    const take = (show, seats, extra) =>
+      takeSeats(ctx, { showId: show.Id, seatIds: seats.map((s) => s.id), ...extra });
+    const change = (model, id, values) =>
+      withTransaction(ctx, () => getModels()[model].update(values, { where: withTenant(ctx, { Id: id }) }));
+    const copyOf = async (model, where, extra) => {
+      const row = await withTransaction(ctx, () =>
+        getModels()[model].findOne({ where: withTenant(ctx, where), raw: true }),
+      );
+      return withTransaction(ctx, () => {
+        const rest = { ...row };
+        delete rest.Id;
+        delete rest.PublicId;
+        return getModels()[model].create({ ...rest, ...extra });
+      });
+    };
+
+    test('a seat has one confirmed booking per show; a cancelled one makes room', async () => {
+      const show = await selling();
+      const [seat] = layout.seats;
+      const { bookingId } = await take(show, [seat], { booked: true });
+      const again = { ShowId: show.Id, SeatId: seat.id };
+      const other = await copyOf('SeatHold', { ShowId: show.Id }, { SeatCount: 1 });
+      const second = await copyOf(
+        'Booking',
+        { Id: bookingId },
+        { HoldId: other.Id, BookingCode: '0123456789' },
+      );
+      await expect(copyOf('BookingSeat', again, { BookingId: second.Id })).rejects.toThrow();
+      await change('Booking', bookingId, { Status: 'CANCELLED', CancelledAtUtc: new Date() });
+      await withTransaction(ctx, () =>
+        getModels().BookingSeat.update(
+          { Status: 'CANCELLED' },
+          { where: withTenant(ctx, { BookingId: bookingId }) },
+        ),
+      );
+      await copyOf('BookingSeat', again, { BookingId: second.Id, Status: 'CONFIRMED' });
+      // One hold makes one booking.
+      await expect(copyOf('Booking', { Id: bookingId }, { BookingCode: '9876543210' })).rejects.toThrow();
+    });
+
+    test('a seat points at a hold and a booking of its own show only', async () => {
+      const [one, two] = [await selling(), await selling()];
+      const [seat, free] = layout.seats;
+      const { holdId } = await take(one, [seat]);
+      const { bookingId } = await take(one, [free], { booked: true });
+      const point = (values) =>
+        withTransaction(ctx, () =>
+          getModels().ShowSeat.update(values, {
+            where: withTenant(ctx, { ShowId: two.Id, SeatId: seat.id }),
+          }),
+        );
+      await expect(point({ Status: 'HELD', HoldId: holdId, HoldExpiresAtUtc: new Date() })).rejects.toThrow(
+        'FK_ShowSeat_SeatHold',
+      );
+      await expect(point({ Status: 'BOOKED', BookingId: bookingId })).rejects.toThrow('FK_ShowSeat_Booking');
+    });
+
+    test('a guest has one active hold per show, one owner, and an end time only when ended', async () => {
+      const show = await selling();
+      const { holdId } = await take(show, [layout.seats[0]]);
+      await expect(copyOf('SeatHold', { Id: holdId }, {})).rejects.toThrow();
+      await copyOf('SeatHold', { Id: holdId }, { Status: 'EXPIRED', EndedAtUtc: new Date() });
+      await expect(change('SeatHold', holdId, { GuestSessionId: null })).rejects.toThrow('CK_SeatHold_Owner');
+      await expect(change('SeatHold', holdId, { Side: 'POS' })).rejects.toThrow('CK_SeatHold_Owner');
+      await expect(change('SeatHold', holdId, { Status: 'RELEASED' })).rejects.toThrow('CK_SeatHold_Ended');
+      await expect(change('SeatHold', holdId, { TotalPaise: 0 })).rejects.toThrow('CK_SeatHold_Totals');
+    });
+
+    test('the parts of a price add up, and the customer pays the price less the rebate', async () => {
+      const show = await selling();
+      const { holdId } = await take(show, [layout.seats[0]]);
+      const amounts = (values) =>
+        withTransaction(ctx, () =>
+          getModels().SeatHoldSeat.update(values, { where: withTenant(ctx, { HoldId: holdId }) }),
+        );
+      await expect(amounts({ CgstPaise: 1 })).rejects.toThrow('CK_SeatHoldSeat_Parts');
+      await expect(amounts({ TaxableBasePaise: 10001 })).rejects.toThrow('CK_SeatHoldSeat_Parts');
+      await expect(amounts({ RebatePaise: 100 })).rejects.toThrow('CK_SeatHoldSeat_Payable');
+      // The rounding is already inside the net price and isn't added again.
+      await amounts({
+        CgstPaise: 700,
+        NetPaise: 9300,
+        RoundingPaise: -1,
+        RebatePaise: 100,
+        PayablePaise: 9900,
+      });
+    });
+
+    test('another company sees nothing of them, and a booking code has the shape we print', async () => {
+      const show = await selling();
+      const { bookingId } = await take(show, [layout.seats[0]], { booked: true });
+      const seen = await withTransaction({ ...ctx, tenantId: B.id }, () =>
+        sql(
+          `SELECT (SELECT COUNT(*) FROM dbo.SeatHold) + (SELECT COUNT(*) FROM dbo.SeatHoldSeat) + (SELECT COUNT(*) FROM dbo.Booking)
+                + (SELECT COUNT(*) FROM dbo.BookingSeat) + (SELECT COUNT(*) FROM dbo.GuestSession) AS n`,
+        ),
+      );
+      expect(seen).toEqual([{ n: 0 }]);
+      for (const BookingCode of ['012345678', '01234567IL', '01234 6789', 'abcdefghjk'])
+        await expect(change('Booking', bookingId, { BookingCode })).rejects.toThrow('CK_Booking_BookingCode');
+    });
   });
 
   test('price history is append-only; a price is never negative', async () => {

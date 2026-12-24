@@ -689,7 +689,13 @@ describe('breakup from the active provider (D86, D104)', () => {
     { code: 'CGST', amountPaise: 1000 },
     { code: 'NET', amountPaise: 14000 },
   ];
-  const answer = { grossPaise: 15000, parts, rebatePaise: 0, receivablePaise: 15000 };
+  const answer = {
+    grossPaise: 15000,
+    parts,
+    taxableBasePaise: 14000,
+    rebatePaise: 0,
+    receivablePaise: 15000,
+  };
   const withProcedure = (taxBreakup, env) =>
     makeApp(env, {}, { procedures: { hasTax: true, hasRebate: false, taxBreakup } });
   const row = (model, id) => M[model].rows.find((r) => r.Id === id);
@@ -711,6 +717,7 @@ describe('breakup from the active provider (D86, D104)', () => {
       components: [parts[0]],
       netTicketPaise: 14000,
       roundingPaise: 0,
+      taxableBasePaise: 14000,
       rebatePaise: 0,
       receivablePaise: 15000,
     });

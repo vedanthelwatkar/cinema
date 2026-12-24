@@ -642,7 +642,10 @@ describe('D102: cinema types, sales channels, business hours and modules', () =>
       try {
         await h.runBypassed(
           qi,
-          `DELETE FROM dbo.ShowOnlineQuota; DELETE FROM dbo.ShowSalesChannel; DELETE FROM dbo.OnlineSeatRule; DELETE FROM dbo.MovieSalesChannel; UPDATE dbo.Cinema SET CinemaTypeId = NULL;
+          `UPDATE dbo.ShowSeat SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL, BookingId = NULL WHERE Status <> 'AVAILABLE';
+          DELETE FROM dbo.BookingSeat; DELETE FROM dbo.Booking; DELETE FROM dbo.SeatHoldQuota; DELETE FROM dbo.SeatHoldSeat; DELETE FROM dbo.SeatHold;
+          DELETE FROM dbo.PartnerCinema; DELETE FROM dbo.Partner;
+          DELETE FROM dbo.ShowOnlineQuota; DELETE FROM dbo.ShowSalesChannel; DELETE FROM dbo.OnlineSeatRule; DELETE FROM dbo.MovieSalesChannel; UPDATE dbo.Cinema SET CinemaTypeId = NULL;
           ${KEYS.map(([table, , fk]) => `ALTER TABLE dbo.${table} DROP CONSTRAINT ${fk};`).join('\n')}
           ALTER TABLE dbo.Cinema DROP CONSTRAINT FK_Cinema_CinemaBusinessHours;
           DROP INDEX IX_Cinema_CinemaBusinessHoursId ON dbo.Cinema;

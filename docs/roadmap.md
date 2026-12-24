@@ -110,9 +110,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] (design, D113–D117) D9: the booking and payment tables match the flow
 - [x] (design, D113–D117) D10: "correct past bookings" runs in batches, not in one huge transaction
 - [x] (design, D114) D11: the client's tax procedure isn't called while seats are locked (Q31)
-- [ ] F5: the tax adapter also returns the taxable base, so a booking line can store it
-- [ ] F11: values in raw SQL travel as parameters, not as text (`idempotency.js` first; all booking SQL)
-- [ ] Tables: guest session, partner, hold, hold seats, hold quota, booking, booking seats; foreign keys of `ShowSeat`; hold time only from the tenant setting (D115)
+- [x] F5: the tax adapter also returns the taxable base, so a booking line can store it
+- [x] F11: the idempotency SQL sends its values as parameters; all booking SQL is written that way from the start
+- [x] Tables (migration `202612301040-booking-tables`): guest session, partner, hold, hold seats, hold quota, booking, booking seats; foreign keys of `ShowSeat`; hold time only from the tenant setting (D115)
 - [ ] Guest session as a principal (D113): token with its own type check, `tenantContext` and `principalKeyOf` in `@cbp/common`, `guest:%` in the CHECK of
   `IdempotencyKey`; the same places for the partner key in the partner API
 - [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`

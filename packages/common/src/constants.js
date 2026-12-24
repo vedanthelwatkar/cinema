@@ -240,6 +240,18 @@ const SHOW_STATUS = Object.freeze({ DRAFT: 'DRAFT', OPEN: 'OPEN', CLOSED: 'CLOSE
 const SEAT_SALE_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', HELD: 'HELD', BOOKED: 'BOOKED' });
 const PRICE_SOURCE = Object.freeze({ MANUAL: 'MANUAL', COPY: 'COPY' });
 
+// Holds and bookings (docs/booking-engine.md; CHECKs in migration 202612301040-booking-tables).
+// Who sells: ONLINE = our website and app, BookMyShow, District; POS = the box office.
+const SALE_SIDES = Object.freeze({ ONLINE: 'ONLINE', POS: 'POS' });
+const PARTNER_TYPES = Object.freeze({ BMS: 'BMS', DISTRICT: 'DISTRICT', POS: 'POS', OTHER: 'OTHER' });
+const HOLD_STATUS = Object.freeze({
+  ACTIVE: 'ACTIVE',
+  CONVERTED: 'CONVERTED',
+  RELEASED: 'RELEASED',
+  EXPIRED: 'EXPIRED',
+});
+const BOOKING_STATUS = Object.freeze({ CONFIRMED: 'CONFIRMED', CANCELLED: 'CANCELLED' });
+
 // Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
 // FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
 // the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
@@ -288,6 +300,10 @@ module.exports = {
   SHOW_STATUS,
   SEAT_SALE_STATUS,
   PRICE_SOURCE,
+  SALE_SIDES,
+  PARTNER_TYPES,
+  HOLD_STATUS,
+  BOOKING_STATUS,
   FILM_TYPES,
   REBATE_BENEFITS,
   TAX_SCOPES,

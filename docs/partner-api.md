@@ -69,6 +69,7 @@ Rules:
 - `confirm` checks `amountPaise` equals our computed total for the hold; mismatch → 409
   `PRICE_MISMATCH` (prices changed or partner applied its own discount — we
   don't accept silently).
+- `partnerBookingRef` is at most 64 characters and case-sensitive.
 - Hold TTL per key (`HoldTtlSeconds`), else the company's setting `HOLD_TTL_SECONDS` (D115).
 - A partner sees and sells only the cinemas listed for it (`PartnerCinema`), unless it is allowed all; others → 404.
 - A partner can only act on its own holds/bookings (`PartnerId` check; others → 404). One exception: cancelling with

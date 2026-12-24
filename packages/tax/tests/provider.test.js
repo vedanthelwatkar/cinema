@@ -7,6 +7,7 @@ const GOOD = [part('CGST', 1144), part('SGST', 1144), part('NET', 12712)];
 const result = (over = {}) => ({
   grossPaise: 15000,
   parts: GOOD,
+  taxableBasePaise: 12712,
   rebatePaise: 0,
   receivablePaise: 15000,
   ...over,
@@ -23,6 +24,7 @@ test('NET is split off, the rebate carried', async () => {
     components: GOOD.slice(0, 2),
     netTicketPaise: 12712,
     roundingPaise: 0,
+    taxableBasePaise: 12712,
     rebatePaise: 1144,
     receivablePaise: 13856,
   });
@@ -62,6 +64,8 @@ test.each([
   ['a fraction', { parts: [part('CGST', 0.5), part('NET', 14999.5)] }],
   ['a blank code', { parts: [part('', 0), part('NET', 15000)] }],
   ['another price', { grossPaise: 14999 }],
+  ['a missing taxable base', { taxableBasePaise: null }],
+  ['a taxable base above the price', { taxableBasePaise: 15001 }],
   ['a missing rebate', { rebatePaise: null }],
   ['a rebate above the price', { rebatePaise: 15001, receivablePaise: -1 }],
   ['a receivable that ignores the rebate', { rebatePaise: 100 }],

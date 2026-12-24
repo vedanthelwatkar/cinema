@@ -23,6 +23,7 @@ const ctx = { tenantId: 10, cinemaIds: null };
 const show = { cinemaId: 1, movieId: 7, languageId: 2, showAtUtc: '2027-01-14T20:00:00Z' }; // 01:30 on the 15th
 const taxBreakup = jest.fn(async (_ctx, { sellingPricePaise: p }) => ({
   grossPaise: p,
+  taxableBasePaise: p - 100,
   parts: [
     { code: 'CGST', amountPaise: 100 },
     { code: 'NET', amountPaise: p - 100 },
