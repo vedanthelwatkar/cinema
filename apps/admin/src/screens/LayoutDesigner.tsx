@@ -32,6 +32,8 @@ import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { useAfterSave } from '../lib/afterSave';
 import { useUnsaved } from '../lib/unsaved';
+import { conflictText, MovedSeatsDialog, movedSeatsOf } from './MovedSeats';
+import type { MovedSeat } from './MovedSeats';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import type { Layout, Origins, SeatError, Tool } from './layoutModel';
@@ -309,21 +311,29 @@ export function LayoutDesigner({
   // Scope v2: a version applies from this cinema business date (blank = today, decided by the server).
   const [effectiveFrom, setEffectiveFrom] = useState<Dayjs | null>(null);
 
-  const publish = async () => {
+  // D92: blocked seats that are at another place in the draft; staff check them before it is published.
+  const [moved, setMoved] = useState<MovedSeat[] | null>(null);
+
+  const publish = async (confirmed?: MovedSeat[]) => {
     if (!draft) return;
     setBusy(true);
     try {
       await api.publishScreenLayoutDraft(screenId, {
         rowVersion: draft.rowVersion,
         ...(effectiveFrom ? { effectiveFrom: effectiveFrom.format('YYYY-MM-DD') } : {}),
+        ...(confirmed ? { confirmMovedBlocks: confirmed.map((s) => s.label) } : {}),
       });
+      setMoved(null);
       setEffectiveFrom(null);
       void message.success(`Layout v${draft.version} published`);
       void afterSave('screens', 'seat-blocks');
       if (!onScreenChanged(SCREEN_CHANGED)) await load();
     } catch (err) {
+      const list = movedSeatsOf(err);
+      setMoved(list);
+      if (list) return;
       if (isStale(err)) setStale(true);
-      else void message.error(describeError(err));
+      else void message.error(conflictText(err));
     } finally {
       setBusy(false);
     }
@@ -442,6 +452,14 @@ export function LayoutDesigner({
           title={STALE_MESSAGE}
           action={<Button onClick={() => void load()}>Reload</Button>}
           style={{ marginBottom: 12 }}
+        />
+      )}
+      {moved && (
+        <MovedSeatsDialog
+          seats={moved}
+          busy={busy}
+          onConfirm={() => void publish(moved)}
+          onClose={() => setMoved(null)}
         />
       )}
       <Space wrap style={{ marginBottom: 12 }}>

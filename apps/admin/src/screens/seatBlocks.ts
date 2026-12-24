@@ -1,7 +1,9 @@
 // Seat-block helpers (A84): which seats show as blocked on the map, and which days the period
 // picker offers, both independent of the browser's own time zone and of table paging.
-import type { ScreenLayout, SeatBlock } from '../api/generated/backoffice';
-import { tryZonedToUtc } from '../lib/time';
+import { describeError } from '../api/errors';
+import type { ScreenLayout, SeatBlock, SeatBlockList } from '../api/generated/backoffice';
+import type { ApiError } from '../api/http';
+import { formatDateTime, tryZonedToUtc } from '../lib/time';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -38,3 +40,21 @@ export function blockableVersions(versions: ScreenLayout[]): ScreenLayout[] {
 /** The version new shows use today (the higher one on the day two overlap); else the first to start. */
 export const versionToday = (versions: ScreenLayout[]): ScreenLayout | undefined =>
   versions.filter((v) => v.usage === 'IN_USE').sort((a, b) => b.version - a.version)[0] ?? versions[0];
+
+/** A 409 of blocking seats, with the seats (and the shows they are booked for) it names. */
+export function blockRefusal(err: ApiError, timeZone: string): string {
+  const d = err.details as
+    { reason?: string; seats?: string[]; shows?: { id: number; startsAtUtc: string }[] } | undefined;
+  const seats = d?.seats?.join(', ');
+  if (d?.reason === 'OVERLAP' && seats) return `Already blocked in this period: ${seats}`;
+  if (d?.reason !== 'SEATS_BOOKED' || !seats) return describeError(err);
+  const starts = [...new Set((d.shows ?? []).map((s) => formatDateTime(s.startsAtUtc, timeZone)))];
+  return `Nothing was blocked. Already booked: ${seats}${starts.length ? `, for the shows of ${starts.join('; ')}` : ''}`;
+}
+
+/** "A1, A2 (show 5); B1 (show 6)" */
+export function heldText(held: SeatBlockList['heldSeats']): string {
+  const byShow = new Map<number, string[]>();
+  for (const h of held) byShow.set(h.showId, [...(byShow.get(h.showId) ?? []), h.seatLabel]);
+  return [...byShow].map(([id, seats]) => `${seats.join(', ')} (show ${String(id)})`).join('; ');
+}

@@ -25,6 +25,7 @@ import type {
   ScreenLayoutDetail,
   ScreenLayoutPage,
   SeatBlock,
+  SeatBlockList,
   SeatBlockPage,
   SeatBlocksReleased,
   SeatStatusHistoryPage,
@@ -34,7 +35,14 @@ import { describeError } from '../api/errors';
 import { enumOptions } from '../lib/labels';
 import { formatDateTime, tryZonedToUtc } from '../lib/time';
 import { listAll } from '../masters/resources';
-import { blockableVersions, blockedCells, dayAllowed, versionToday } from './seatBlocks';
+import {
+  blockableVersions,
+  blockedCells,
+  blockRefusal,
+  dayAllowed,
+  heldText,
+  versionToday,
+} from './seatBlocks';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
 import { fromSeats, key } from './layoutModel';
@@ -70,6 +78,7 @@ export function SeatBlocksTab({
   const [pickerKey, setPickerKey] = useState(0);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [held, setHeld] = useState<SeatBlockList['heldSeats']>([]);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<{ label: string; data: SeatStatusHistoryPage } | null>(null);
 
@@ -129,6 +138,7 @@ export function SeatBlocksTab({
 
   const submit = async () => {
     setProblem(null);
+    setHeld([]);
     if (!selected.size || !range[0]) {
       setProblem('Pick seats on the map and a start time.');
       return;
@@ -142,13 +152,14 @@ export function SeatBlocksTab({
     }
     setSaving(true);
     try {
-      await api.createSeatBlocks(screenId, {
+      const res = await api.createSeatBlocks(screenId, {
         seatIds,
         reason: reason as api.CreateSeatBlocksBodyReason,
         fromUtc,
         toUtc,
         note: note || null,
       });
+      setHeld((res.data as SeatBlockList).heldSeats);
       void message.success(`${seatIds.length} seat(s) blocked`);
       setSelected(new Set());
       setNote('');
@@ -157,12 +168,7 @@ export function SeatBlocksTab({
       await reloadBlocks();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
-        const d = err.details as { reason?: string; seats?: string[] } | undefined;
-        setProblem(
-          d?.reason === 'OVERLAP' && d.seats
-            ? `Already blocked in this period: ${d.seats.join(', ')}`
-            : describeError(err),
-        );
+        setProblem(blockRefusal(err, timeZone));
       } else if (err instanceof ApiError && err.status === 400 && Array.isArray(err.details)) {
         setProblem(
           (err.details as { path?: string; message?: string }[])
@@ -294,6 +300,16 @@ export function SeatBlocksTab({
         </Space>
       )}
       {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
+      {held.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          closable={{ onClose: () => setHeld([]) }}
+          title="A customer is buying some of these seats right now"
+          description={`They are blocked, but that purchase may still finish: ${heldText(held)}.`}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       {layout && (
         <div style={{ overflow: 'auto', maxHeight: 560, marginBottom: 16 }}>
           <SeatCanvas
