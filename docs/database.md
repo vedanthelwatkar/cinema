@@ -349,6 +349,7 @@ state is a CHECK; money is BIGINT paise.
 - Index the exact predicates of hot queries. Known hot paths:
   - show listing: `Show (TenantId, CinemaId, BusinessDate, StartsAtUtc) INCLUDE (ScreenId, MovieId, Status)` (migration `202612301010-show-list-index`)
   - shows on sale, for the closing and house-seat jobs: filtered `Show (StartsAtUtc) WHERE Status = 'OPEN'` (migration `202612301020-open-shows-index`)
+  - a film's shows on one date in every cinema (public list): filtered `Show (TenantId, MovieId, BusinessDate, StartsAtUtc) INCLUDE (CinemaId, EndsAtUtc) WHERE Status = 'OPEN'` (migration `202612301050-film-shows-index`)
   - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
   - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; their seats are then found through `SeatHoldSeat` and the clustered key of `ShowSeat`, which has no index on hold, booking or expiry (D118)
