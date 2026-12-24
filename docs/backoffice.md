@@ -257,7 +257,8 @@ out of scope = 404), D42.
   (STANDARD/PREMIUM/IMAX/4DX/SCREENX/OTHER), description, width/height (m),
   `cleaningMinutes` 0–120 (default 15). `capacity` is read-only: the seat count of the
   **latest published** layout version, which may start in the future (D87). Supported formats: `GET/PUT /:id/formats { rowVersion, movieFormatIds }`
-  (MovieFormat master; saved as a whole list against the screen's rowVersion).
+  (MovieFormat master; saved as a whole list against the screen's rowVersion). A format can't be taken off
+  while an open or closed show on the screen that isn't over uses it (409 `IN_USE`, D111).
 - **Layout designer API**: `PUT /:id/layouts/draft` creates (`rowVersion: null`) or replaces
   the screen's one draft `ScreenLayout`; `POST /:id/layouts/draft/publish` makes it the
   current version, effective from `effectiveFrom` (cinema business date; default today; not in
@@ -293,7 +294,7 @@ out of scope = 404), D42.
 - **Seat blocks**: `POST /:id/seat-blocks { seatIds, reason BROKEN/HOUSE/VIP, fromUtc,
   toUtc|null, note }` blocks 1–1,000 seats of any published layout version in use or scheduled
   (each version has its own seats; 409 `NO_LAYOUT` without one). A block may not run past the last day
-  of its version, nor end before its first day, and a scheduled version replaced from its own first
+  of its version (or the end of the last show on it, if that is later), nor end before its first day, and a scheduled version replaced from its own first
   day can't be blocked: such a block would never apply (D87). Block each version's seats separately;
   an unreleased block **with the same reason** overlapping the range is 409 `OVERLAP` listing the seat
   labels (D96: a house seat can also be blocked as BROKEN; the history says BLOCKED until the last

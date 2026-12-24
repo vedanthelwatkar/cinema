@@ -528,10 +528,11 @@ describe('movie tabs', () => {
   });
 
   test('classification: what a show on sale uses stays on the film (D111)', async () => {
+    M.MovieFormat.rows.push(seed({ Id: 2, Code: '3D' }));
     const m = await movie();
     const save = (rowVersion, lists) =>
       put(ADMIN_A, m.id, 'classification', { ...empty.classification, rowVersion, ...lists });
-    const full = { languageIds: [1, 2], movieFormatIds: [1], soundFormatIds: [1] };
+    const full = { languageIds: [1, 2], movieFormatIds: [1, 2], soundFormatIds: [1] };
     let { rowVersion } = (await save(m.rowVersion, full)).body;
     M.Show.rows.push({
       Id: 1,
@@ -546,7 +547,7 @@ describe('movie tabs', () => {
     const change = (values) => Object.assign(M.Show.rows[0], values);
     for (const Status of ['OPEN', 'CLOSED']) {
       change({ Status });
-      for (const lists of [{ languageIds: [1] }, { soundFormatIds: [] }]) {
+      for (const lists of [{ languageIds: [1] }, { movieFormatIds: [2] }, { soundFormatIds: [] }]) {
         const res = await save(rowVersion, { ...full, ...lists });
         expect(res.status).toBe(409);
         expect(res.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });

@@ -428,6 +428,32 @@ describe('screens (master)', () => {
     });
     expect(old.body.error.details[0].path).toBe('body.movieFormatIds.1');
     expect((await as(ADMIN_B, request(app).get(`${S}/${s.id}/formats`))).status).toBe(404);
+
+    // D111: a format a show on sale uses stays; a draft or a show that is over doesn't hold it.
+    let { rowVersion } = put.body;
+    const save = async (movieFormatIds) => {
+      const res = await as(ADMIN_A, request(app).put(`${S}/${s.id}/formats`)).send({
+        rowVersion,
+        movieFormatIds,
+      });
+      if (res.status === 200) ({ rowVersion } = res.body);
+      return res;
+    };
+    M.Show.rows.push({ Id: 1, TenantId: 10, ScreenId: s.id, MovieFormatId: 2 });
+    const show = (Status, hours) =>
+      Object.assign(M.Show.rows[0], { Status, EndsAtUtc: new Date(Date.now() + hours * 36e5) });
+    for (const Status of ['OPEN', 'CLOSED']) {
+      show(Status, 5);
+      const used = await save([1]);
+      expect(used.status).toBe(409);
+      expect(used.body.error.details).toEqual({ reason: 'IN_USE', usedBy: 'show' });
+    }
+    expect((await save([2])).status).toBe(200);
+    show('DRAFT', 5);
+    expect((await save([1])).status).toBe(200);
+    expect((await save([1, 2])).status).toBe(200);
+    show('CLOSED', -1);
+    expect((await save([1])).status).toBe(200);
   });
 });
 
@@ -874,7 +900,12 @@ describe('seat layouts', () => {
       const late = await block(s.id, { seatIds, fromUtc, toUtc: startOf(7) });
       expect(late.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
       expect(late.body.error.details[0].message).toContain(day(5));
-      expect((await block(s.id, { seatIds, fromUtc, toUtc: startOf(6) })).status).toBe(201);
+      // its last show ends an hour after the next business day has begun
+      const ends = new Date(new Date(startOf(6)).getTime() + 36e5);
+      row().LastShowEndsAtUtc = ends;
+      const after = new Date(ends.getTime() + 1000).toISOString();
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: after })).status).toBe(400);
+      expect((await block(s.id, { seatIds, fromUtc, toUtc: ends.toISOString() })).status).toBe(201);
     });
   });
 

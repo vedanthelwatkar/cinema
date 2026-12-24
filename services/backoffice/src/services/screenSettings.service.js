@@ -6,7 +6,8 @@ const { withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { addedInactive } = require('./addedRefs');
-const { CHANNEL_TYPES } = require('@cbp/common/constants');
+const { assertNoFutureShows } = require('./futureShows');
+const { CHANNEL_TYPES, SHOW_STATUS } = require('@cbp/common/constants');
 const { rowVersionB64 } = require('../masters/createMasterService');
 
 /** @param {ReturnType<import('../masters/createMasterService').createMasterService>} screens */
@@ -36,6 +37,15 @@ function createScreenSettings(screens) {
       // Scope and rowVersion first (out of scope → 404 before anything is read).
       const newRowVersion = await screens.touch(ctx, screenId, rowVersion);
       const before = await loadFormats(ctx, screenId);
+      // As for a film's formats (D111); a draft is checked again when it is opened.
+      const removed = before.filter((id) => !movieFormatIds.includes(id));
+      if (removed.length)
+        await assertNoFutureShows(
+          ctx,
+          { ScreenId: screenId, MovieFormatId: { [Op.in]: removed } },
+          'A format you took off this screen',
+          { [Op.in]: [SHOW_STATUS.OPEN, SHOW_STATUS.CLOSED] },
+        );
       // Global master: only active formats can be added; ones already on the screen stay.
       const details = await addedInactive(
         ctx,

@@ -301,14 +301,18 @@ function createSeatBlocks(screens) {
           type: 'ref.invalid',
         }));
       if (missing.length) throw new ValidationError('Request validation failed.', missing);
-      // The same rule as publishing over a block: it may not run on after its layout ends.
+      // The same rule as publishing over a block: it may not run on after its layout ends, except to the end
+      // of the last show on it.
       const seatLayouts = new Set(seats.map((s) => s.ScreenLayoutId));
       const picked = versions.filter((v) => seatLayouts.has(v.id));
+      const lastDay = toUtc && clock.dateOf(new Date(toUtc.getTime() - 1));
+      const runsOn = (v) =>
+        v.to && (!toUtc || (lastDay > v.to && !(v.lastShowEndsAtUtc && toUtc <= v.lastShowEndsAtUtc)));
       const lastDate = picked
+        .filter(runsOn)
         .map((v) => v.to)
-        .filter(Boolean)
         .sort()[0];
-      if (lastDate && (!toUtc || clock.dateOf(new Date(toUtc.getTime() - 1)) > lastDate))
+      if (lastDate)
         throw new ValidationError('Request validation failed.', [
           {
             path: 'body.toUtc',
@@ -322,7 +326,7 @@ function createSeatBlocks(screens) {
         .filter(Boolean)
         .sort()
         .at(-1);
-      if (firstDate && toUtc && clock.dateOf(new Date(toUtc.getTime() - 1)) < firstDate)
+      if (firstDate && toUtc && lastDay < firstDate)
         throw new ValidationError('Request validation failed.', [
           {
             path: 'body.toUtc',

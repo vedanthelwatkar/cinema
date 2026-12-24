@@ -596,6 +596,13 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
     const over = await block(seat, 'BROKEN', { toUtc: at(33) });
     expect(over.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
     expect((await block(seat, 'BROKEN', { toUtc: at(31) })).status).toBe(201);
+    // A show that ends after the next business day has begun can be blocked to its end, not further.
+    await own(
+      'UPDATE dbo.Show SET EndsAtUtc = :end WHERE TenantId = :t AND ScreenLayoutId = :id AND EndsAtUtc > SYSUTCDATETIME()',
+      { end: at(33), id: v1.id },
+    );
+    expect((await block(seat, 'BROKEN', { fromUtc: at(32), toUtc: at(33, '00:31') })).status).toBe(400);
+    expect((await block(seat, 'BROKEN', { fromUtc: at(32), toUtc: at(33) })).status).toBe(201);
     await own(
       'UPDATE dbo.Show SET EndsAtUtc = DATEADD(HOUR, -1, SYSUTCDATETIME()), StartsAtUtc = DATEADD(HOUR, -3, SYSUTCDATETIME()) WHERE TenantId = :t AND ScreenLayoutId = :id',
       {

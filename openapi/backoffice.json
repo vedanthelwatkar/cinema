@@ -31159,7 +31159,7 @@
                 }
               }
             },
-            "description": "STALE_WRITE"
+            "description": "STALE_WRITE or CONFLICT (IN_USE: a show on sale uses the format)"
           }
         },
         "summary": "Replace the supported movie formats; send the screen rowVersion (Screens:edit)",

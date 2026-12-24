@@ -42,7 +42,7 @@ function subTable({ layouts, blocks, settings }) {
         operationId: 'replaceScreenFormats',
         summary: 'Replace the supported movie formats; send the screen rowVersion',
         response: 'ScreenFormats',
-        conflict: 'STALE_WRITE',
+        conflict: 'STALE_WRITE or CONFLICT (IN_USE: a show on sale uses the format)',
         handler: (req) => settings.replaceFormats(req.ctx, req.params.id, req.body),
       },
       {
