@@ -101,6 +101,9 @@ and only 3,100 of them a city, and some large cities are still missing (Q48).
 
 The shared cities list also takes `?ids=3,8` (up to 100): the names for one page of another list, in one request.
 
+Only tenant-wide staff change these lists, the seat category icons, the states of a film territory and brands (D105; 403 for
+staff limited to some cinemas, who may read them): every cinema uses them. Distributors and people wait for Q41.
+
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
 `services/backoffice/src/masters/tenantMasters.js`. Specifics:
@@ -114,7 +117,7 @@ Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
   (400 `any.reserved`). An ordinary channel that already holds a code a later release reserves
   stays editable as long as it keeps that code.
   `allowedModules` (D102) lists codes of active sales modules (400 `ref.invalid` otherwise; one retired later may
-  stay); it is required, so a save can't empty it by accident. The booking engine does not check it yet.
+  stay); it is required, so a save can't empty it by accident. Only a channel with `TICKETING` can be opened on a show (Scheduling).
 - `cinema-types`, `sales-channels`: codes take capital letters, digits and `_` only (the client's rule, D102). A new
   company starts with the client's five cinema types.
 - `seat-categories`: `colorHex` normalised to upper-case `#RRGGBB`; default sort `sortOrder`;
@@ -229,7 +232,7 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
   Empty screen/category/seat = the whole cinema; a seat label needs a screen and no category.
   The server checks that each screen belongs to this cinema, that newly used screens and
   categories are active, and that a newly added seat label is a seat of that screen in a published layout still in use or
-  scheduled (D87); 400 on the
+  scheduled (D87; `usage` under Screens below); 400 on the
   item's field. The same scope + side twice is a 400. Replaced in one transaction with the
   cinema's RowVersion compare-and-set; audited `SEAT_CHANNEL_RULES_REPLACED` (before/after).
 - **House-seat release rules** (D83): `GET`/`PUT /cinemas/:id/house-release-rules`
@@ -261,7 +264,8 @@ out of scope = 404), D42.
   the past, at most two years ahead, not before the current version's start; the previous version
   then ends the day before, or the same day when republished on its start date, and the higher
   version wins on overlapping dates; scope v2); `DELETE /:id/layouts/draft?rowVersion=` discards it (it locks the draft row before deleting its seats, layout before seats as every layout write does: save takes an update lock on the draft, publish X-locks the layout rows with its UPDATEs and reads seat labels only as an unlocked snapshot, so none of them can deadlock another; A6.11); `GET /:id/layouts`
-  lists versions; `GET /:id/layouts/:layoutId` returns one version with its seat map in one
+  lists versions, each with its `usage` on the cinema's business date today: `IN_USE`, `SCHEDULED` or null (a draft, over, or replaced
+  from its own first day). `layoutVersions.js` is the one place that decides it, for this list, seat blocks and seat channel rules (D105); `GET /:id/layouts/:layoutId` returns one version with its seat map in one
   query. Body: grid size + list of seats `{row, number, label, x, y, seatCategoryId, type,
   coupleGroup}` + aisles/gaps implied by empty cells.
   Validation (400 details on `body.seats.<i>.<field>`): 1–1,000 seats; unique labels;
@@ -296,9 +300,9 @@ out of scope = 404), D42.
   an unreleased block **with the same reason** overlapping the range is 409 `OVERLAP` listing the seat
   labels (D96: a house seat can also be blocked as BROKEN; the history says BLOCKED until the last
   one ends);
-  `POST /:id/seat-blocks/:blockId/release` ends one (409 `RELEASED` the second time, 409
-  `ENDED` once its range is over); `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,
-  all or none (409 `RELEASED` names those already released); times need `Z` or an offset (never a server-local wall
+  `POST /:id/seat-blocks/:blockId/release` ends one; `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,
+  all or none. Both run the same code: 409 `RELEASED` when one was released before, 409 `ENDED` when their time is only
+  over, with the `blockIds`; one audit row `SEATS_UNBLOCKED` lists them (D105); times need `Z` or an offset (never a server-local wall
   time), may start at most 24 h back and must end in the future;
   `GET /:id/seat-blocks?active=` lists them. Blocking a seat with existing bookings in that
   range is refused, listing the bookings, and creating or releasing a block updates the block
@@ -429,8 +433,17 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
   job) and `CancelCutoffMinutesBefore` (empty = the cancellation policy). The client's Add Show form has all three.
 - Format must be supported by both screen and film (3D only when both allow it); the film must be
   active and released by that date, **except for a paid preview**, which is by definition earlier (D97).
-- Sales channels per show (open/closed); channels the film isn't allowed on can't be opened.
+- Sales channels per show (open/closed). Only an active channel that sells tickets (`TICKETING` in its
+  `AllowedModules`) and that the film is allowed on can be opened; anything else is 400 on that channel.
+- **Remarks** (up to 300 characters, as in the client's form) are for staff only.
 - Flags for reporting: special show, paid preview.
+- **Not in the past (D105):** a show can't be created, moved, copied to or opened at a start time that has passed
+  (400 on the time, 409 `SHOW_STARTED` when opening).
+- **Defaults (D105, until Q44):** new shows get the numbers in the client's form: online sales close 10 minutes before
+  the start, cancelling closes 30 minutes before; both can be changed per show. The box office sells until the closing
+  job runs, 30 minutes after the start (one fixed number for now).
+- **Permissions (D105):** saving, opening, closing and copying shows need `Schedules`; typing or changing a price needs
+  `Pricing:edit` as well, also in the same form. Copying a show copies its prices without it, since nothing new is decided.
 
 ### One state (provisional, Q38)
 `Show.Status` is the only state; there is no separate "published" flag.
@@ -439,9 +452,14 @@ like an id that doesn't exist. Cancelling a show that has bookings creates refun
 | --- | --- |
 | → DRAFT | saved, not on sale, no `ShowSeat` rows; may lack prices |
 | DRAFT → OPEN | the **one moment** seats are created (below) |
-| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold; deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
+| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
 | DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails); bookings must be cancelled and refunded with it; order of steps in booking-engine.md (D93) |
+
+**Before the booking engine exists (Week 4, D105)** there are no hold, booking or refund tables to ask. Taking off sale and
+cancelling therefore look at `ShowSeat`: one seat that is HELD or BOOKED refuses both (409 `SEATS_SOLD`). Cancelling a show
+with bookings, with its refunds, is built with the booking engine, and so is "never had a booking" (a cancelled booking
+leaves no trace in `ShowSeat`). Nothing can be sold in Week 4, so this loses nothing.
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
 time can't. To pause sales, close the channels.
@@ -453,8 +471,16 @@ now`). A CLOSED show that hasn't ended still counts: people hold tickets for it 
 **Opening** runs in one transaction: take the screen lock; check that the screen, cinema and film are
 still active; pick the layout version for the show's business date (D81) and store it in
 `ScreenLayoutId`; require a price **above 0 in the column the show sells at** (the 3D price for a 3D
-show) for every category in that layout, else 422 listing the ones missing; create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
+show) for every category in that layout, else 422 listing the ones missing; **check the tax of every price** (below); create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
 (booking-engine.md). Several shows can be opened at once, with a result per show.
+
+**Tax is checked before a price can sell (D105).** A price above 0 is not enough: the client's procedure refuses some
+prices and some states (Q50, Q51, Q56), and then every sale of the show would fail. So opening a show, and changing a price while it
+is OPEN, ask the `TaxProvider` once per different price. Any refusal is 422 and lists each category with its
+price and reason (`TAX_RATE_NOT_FOUND`, `PRICE_BELOW_CHARGES`, …); nothing is saved. A draft may keep such a price, and the drawer shows
+the reason beside it. The check runs before the screen lock is taken, and the prices are compared again under
+the lock (changed meanwhile → 409 `STALE_WRITE`), so nobody waits on the procedure. It is a check only: the tax a customer pays is
+worked out at the hold (tax-engine.md).
 
 ### One lock per screen (D91)
 - **The overlap rule:** two shows on a screen that aren't cancelled may not intersect, comparing real
@@ -475,6 +501,10 @@ show) for every category in that layout, else 422 listing the ones missing; crea
 - Work on several screens (bulk copy, moving a show to another screen) takes the locks **in ascending
   screen id order**, so two of them can't deadlock.
 - The customer paths (hold, confirm, cancel a booking) never take it.
+- **A cinema's time zone or day start against a new show (D105):** the show's UTC times come from both, and a cinema edit takes no
+  screen lock. So creating, moving and opening a show read the cinema with `LOCK.HOLD` right after the screen lock, and keep it to the
+  end. The cinema edit does its compare-and-set first and then looks for future shows with `LOCK.COMMITTED` (409 `IN_USE`). Whichever
+  comes second waits and sees the other; checking first would let both through.
 
 ### Prices (D77, D94)
 - One price per seat category on the show (`ShowPrice`), plus a **3D price** column. A 3D show sells at
@@ -485,7 +515,7 @@ show) for every category in that layout, else 422 listing the ones missing; crea
 - Every change writes `PriceHistory` in the same transaction: old and new price, who, when, and whether
   it was typed or copied.
 - The drawer shows the tax parts from the `TaxProvider` (tax-engine.md); the server never prices
-  through the frozen in-house engine in production (D75).
+  through the frozen in-house engine (D75, D105).
 
 ### Copying
 - **Copy-paste a show, copy previous/next day** (all shows of a screen or cinema from date A to date(s)
@@ -493,6 +523,12 @@ show) for every category in that layout, else 422 listing the ones missing; crea
   checked again, and the result lists every show as created or skipped with the reason.
 - Copies are always DRAFT. Prices are copied by seat category; a category the target screen has and the
   source doesn't is left blank, so the show can't open until it is priced.
+- **Against the client's mockups (D105, until Q38):** their form also has a status for the copies, "Overwrite" or "Create new" for
+  a slot that is taken, and "Copy pricing from". We propose: copies stay drafts, then one button opens all that are priced; a taken slot is
+  skipped and reported, and Overwrite, if they need it, replaces drafts only, never a show that was on sale; "Copy pricing from"
+  fills a show's prices from another show of the same cinema.
+- **Limits (D105):** a request must finish within 30 s. One bulk copy makes at most 200 shows and one "open several" at most 50; more is 400,
+  and the admin sends the next part itself. Every show opened is its own transaction, so one refusal doesn't undo the others.
 - Show closing job: shows past start + grace → CLOSED. Show tax at closure comes after Phase 1.
 
 ## Vouchers

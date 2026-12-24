@@ -62,14 +62,16 @@ export function useVersionedTab<D extends { rowVersion: string }>(
       onError: (err: unknown) => string | null = describeError,
     ) => {
       setSaving(true);
+      // The record this save is for: the page may show another one when the answer comes.
+      const { record } = latest.current;
       try {
-        const data = await call(latest.current.record.rowVersion);
+        const data = await call(record.rowVersion);
         latest.current.fill(data);
         unsaved.clear();
-        latest.current.record.onSaved(data.rowVersion);
+        record.onSaved(data.rowVersion);
         void message.success('Saved');
       } catch (err) {
-        if (isStale(err)) latest.current.record.onStale();
+        if (isStale(err)) record.onStale();
         else {
           const rest = onError(err);
           if (rest) void message.error(rest);

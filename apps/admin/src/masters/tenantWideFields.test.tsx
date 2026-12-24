@@ -6,7 +6,7 @@ import { Form } from 'antd';
 import type { Me } from '../api/generated/backoffice';
 import { useAuth } from '../auth/store';
 import { FieldItem, TENANT_WIDE_ONLY_HELP, type FieldDef } from './fields';
-import { BRANDS, CINEMAS, COMPANIES, MOVIES } from './resources';
+import { BRANDS, CINEMAS, COMPANIES, DISTRIBUTORS, MASTERS_MENU, MOVIES, PEOPLE } from './resources';
 import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 
 const me = (tenantWide: boolean) => ({
@@ -64,17 +64,21 @@ test('the cinema form marks exactly the fields the server guards', () => {
   expect(marked).toEqual(['businessHoursId', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
 });
 
-test('companies are read-only to restricted staff; brands are not', () => {
-  const canEdit = (r: typeof COMPANIES) => {
-    const { result, unmount: done } = renderHook(() => useCanEditResource(r));
+test('every company-wide master is read-only to restricted staff; distributors and people are not (Q41)', () => {
+  const may = (r: typeof COMPANIES) => {
+    const { result, unmount: done } = renderHook(() => [useCanCreateResource(r), useCanEditResource(r)]);
     done();
     return result.current;
   };
-  const permissions: Me['permissions'] = { Masters: ['read', 'edit'] };
+  const all = ['read', 'create', 'edit'];
+  const permissions = { Masters: all, Movies: all } as Me['permissions'];
+  // Masters menu: company, brand, areas, territories, cinema types, seat categories, sales channels
+  expect(MASTERS_MENU).toHaveLength(7);
   useAuth.setState({ me: { ...me(false), permissions } });
-  expect([canEdit(COMPANIES), canEdit(BRANDS)]).toEqual([false, true]);
+  for (const r of MASTERS_MENU) expect([r.key, ...may(r)]).toEqual([r.key, false, false]);
+  for (const r of [DISTRIBUTORS, PEOPLE]) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
   useAuth.setState({ me: { ...me(true), permissions } });
-  expect(canEdit(COMPANIES)).toBe(true);
+  for (const r of MASTERS_MENU) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
 });
 
 test('D99: New follows the create right, saving a change follows the edit right', () => {

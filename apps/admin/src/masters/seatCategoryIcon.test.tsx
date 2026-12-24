@@ -1,13 +1,18 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
+import { useAuth } from '../auth/store';
 import { MASTERS_MENU } from './resources';
 import { MasterListPage } from './MasterListPage';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  useAuth.setState({ me: null });
+});
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
@@ -56,4 +61,41 @@ test('removing the icon keeps the open record; the next save goes to it with the
   await vi.waitFor(() => expect(puts).toHaveLength(1));
   expect(puts[0]!.url).toMatch(/seat-categories\/7$/);
   expect(puts[0]!.body).toMatchObject({ name: 'Gold', rowVersion: 'rv2' });
+});
+
+test('staff limited to some cinemas see the icon but cannot change it', async () => {
+  const resource = MASTERS_MENU.find((m) => m.key === 'seat-categories')!;
+  const row = {
+    id: 7,
+    name: 'Gold',
+    code: 'GOLD',
+    iconSha256: 'a'.repeat(64),
+    isActive: true,
+    rowVersion: 'r',
+  };
+  Object.assign(URL, { createObjectURL: () => 'blob:icon', revokeObjectURL: () => {} });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url.endsWith('/icon')
+        ? new Response('img', { status: 200 })
+        : json({ items: [row], page: 1, pageSize: 25, total: 1 }),
+    ),
+  );
+  useAuth.setState({
+    me: { permissions: { Masters: ['read', 'create', 'edit'] }, tenantWide: false } as never,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AntApp>
+        <MemoryRouter>
+          <MasterListPage resource={resource} />
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'View' }));
+  expect(await screen.findByAltText('Seat icon')).toBeInTheDocument();
+  for (const name of [/Remove/, /Replace/, 'Save', 'New seat category'])
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });

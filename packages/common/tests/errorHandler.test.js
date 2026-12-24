@@ -51,6 +51,29 @@ describe('client mistakes and deadlocks (D87)', () => {
   });
 });
 
+describe('D105: a database that is down is 503, not 500', () => {
+  const sequelize = require('sequelize');
+  test.each(['ConnectionRefusedError', 'HostNotFoundError', 'AccessDeniedError', 'ConnectionError'])(
+    '%s → 503 DB_UNAVAILABLE with Retry-After and nothing about the server',
+    async (name) => {
+      const res = await request(appThrowing(new sequelize[name](new Error('connect sql01:1433')))).get('/x');
+      expect([res.status, res.headers['retry-after']]).toEqual([503, '5']);
+      expect(res.body.error).toMatchObject({
+        code: 'SERVICE_BUSY',
+        details: { reason: 'DB_UNAVAILABLE' },
+      });
+      expect(JSON.stringify(res.body)).not.toContain('sql01');
+    },
+  );
+
+  test('a full pool stays DB_POOL; a connection lost during a statement stays 500 (it may have run)', async () => {
+    const full = new sequelize.ConnectionAcquireTimeoutError(new Error('x'));
+    expect((await request(appThrowing(full)).get('/x')).body.error.details.reason).toBe('DB_POOL');
+    const lost = new sequelize.DatabaseError(Object.assign(new Error('x'), { code: 'ESOCKET' }));
+    expect((await request(appThrowing(lost)).get('/x')).status).toBe(500);
+  });
+});
+
 describe('errorHandler', () => {
   test('AppError → its status and code with requestId', async () => {
     const res = await request(appThrowing(new NotFoundError())).get('/x');

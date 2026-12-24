@@ -14,6 +14,7 @@ import type {
 } from '../api/generated/backoffice';
 import { apiDownload } from '../api/http';
 import { describeError } from '../api/errors';
+import { cleanFileName } from '../lib/fileName';
 import { saveBlob } from '../lib/saveBlob';
 import { enumOptions } from '../lib/labels';
 import { useUploadTracker } from '../lib/GuardedForm';
@@ -84,7 +85,10 @@ function DocumentFile({ form, index, companyId }: { form: FormInstance; index: n
                     const body = res.data as { paths: { document?: string } };
                     form.setFieldValue(['items', index, 'filePath'], body.paths.document);
                     if (!form.getFieldValue(['items', index, 'fileName']))
-                      form.setFieldValue(['items', index, 'fileName'], (file as File).name ?? 'document.pdf');
+                      form.setFieldValue(
+                        ['items', index, 'fileName'],
+                        cleanFileName((file as File).name, 'document.pdf'),
+                      );
                     form.setFieldValue(['items', index, 'id'], undefined);
                     onSuccess?.(body);
                   })

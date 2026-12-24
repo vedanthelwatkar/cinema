@@ -318,13 +318,7 @@ describe('LayoutDesigner', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <AntApp>
           <MemoryRouter>
-            <LayoutDesigner
-              screenId={3}
-              categories={cats}
-              timeZone="Asia/Kolkata"
-              canEdit
-              onScreenChanged={() => false}
-            />
+            <LayoutDesigner screenId={3} categories={cats} canEdit onScreenChanged={() => false} />
           </MemoryRouter>
         </AntApp>
       </QueryClientProvider>,
@@ -356,13 +350,7 @@ describe('LayoutDesigner', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <AntApp>
           <MemoryRouter>
-            <LayoutDesigner
-              screenId={3}
-              categories={cats}
-              timeZone="Asia/Kolkata"
-              canEdit
-              onScreenChanged={() => false}
-            />
+            <LayoutDesigner screenId={3} categories={cats} canEdit onScreenChanged={() => false} />
           </MemoryRouter>
         </AntApp>
       </QueryClientProvider>,
@@ -433,13 +421,7 @@ describe('LayoutDesigner', () => {
       <QueryClientProvider client={qc}>
         <AntApp>
           <MemoryRouter>
-            <LayoutDesigner
-              screenId={3}
-              categories={cats}
-              timeZone="Asia/Kolkata"
-              canEdit
-              onScreenChanged={() => false}
-            />
+            <LayoutDesigner screenId={3} categories={cats} canEdit onScreenChanged={() => false} />
           </MemoryRouter>
         </AntApp>
       </QueryClientProvider>,

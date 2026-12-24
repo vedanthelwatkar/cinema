@@ -59,17 +59,6 @@ test('every $ref points to a defined schema or shared response (generated, annot
   expect([...refs].filter((r) => !known.has(r))).toEqual([]);
 });
 
-test('every documented operation is mounted and answers 401 without a token', async () => {
-  const app = makeApp();
-  const wrong = [];
-  for (const [m, p] of operations) {
-    const url = p.replace(/\{[^}]+\}/g, '1');
-    const res = await request(app)[m.toLowerCase()](url).set('Idempotency-Key', randomUUID());
-    if (res.status !== 401) wrong.push(`${m} ${p} → ${res.status}`);
-  }
-  expect(wrong).toEqual([]);
-});
-
 // ---- the merged spec (openapi/backoffice.json) is what the generated clients are built from:
 // route-table, master configs AND the jsdoc-annotated routes (auth, platform, uploads) (A6.10).
 const fs = require('node:fs');
@@ -81,17 +70,29 @@ const mergedOps = Object.entries(merged.paths).flatMap(([p, ops]) =>
 const isPublic = (op) => Array.isArray(op.security) && op.security.length === 0;
 
 test('A6.10: every protected operation in the merged spec documents 401/403 and answers 401', async () => {
-  const app = makeApp();
+  const protectedOps = mergedOps.filter(([, p, op]) => !isPublic(op) && p.startsWith('/api/admin/'));
+  // The generated routes are part of the merged spec, so this covers them too.
+  const inMerged = new Set(protectedOps.map(([m, p]) => `${m} ${p}`));
+  expect(operations.map(([m, p]) => `${m} ${p}`).filter((o) => !inMerged.has(o))).toEqual([]);
+
   const wrong = [];
-  for (const [m, p, op] of mergedOps) {
-    if (isPublic(op) || !p.startsWith('/api/admin/')) continue;
-    if (!op.responses[401] || !op.responses[403]) wrong.push(`${m} ${p} lacks 401/403`);
-    const url = p.replace(/\{[^}]+\}/g, '1');
-    const res = await request(app)[m.toLowerCase()](url).set('Idempotency-Key', randomUUID());
-    if (res.status !== 401) wrong.push(`${m} ${p} → ${res.status}`);
+  // One server for all requests, 20 at a time: supertest would otherwise open and close one each.
+  const server = makeApp().listen(0);
+  try {
+    for (let i = 0; i < protectedOps.length; i += 20)
+      await Promise.all(
+        protectedOps.slice(i, i + 20).map(async ([m, p, op]) => {
+          if (!op.responses[401] || !op.responses[403]) wrong.push(`${m} ${p} lacks 401/403`);
+          const url = p.replace(/\{[^}]+\}/g, '1');
+          const res = await request(server)[m.toLowerCase()](url).set('Idempotency-Key', randomUUID());
+          if (res.status !== 401) wrong.push(`${m} ${p} → ${res.status}`);
+        }),
+      );
+  } finally {
+    await new Promise((r) => server.close(r));
   }
   expect(wrong).toEqual([]);
-});
+}, 30000);
 
 test('A6.1: a value the server checks against a master table is not an enum in the contract', () => {
   const zone = merged.components.schemas.CreateTenantRequest.properties.defaultTimeZone;

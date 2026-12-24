@@ -19,6 +19,7 @@ npm install
 npm run keys:generate      # dev RS256 key pairs (staff, customer) into ./.keys (gitignored)
 npm run db:migrate
 npm run db:seed
+npm run db:test-tax-rates  # made-up tax rates, development only
 npm run dev                # all five API services; Ctrl-C stops them all
 npm run dev:web            # customer app  :5173 (separate terminal)
 npm run dev:admin          # admin app     :5174 (separate terminal)

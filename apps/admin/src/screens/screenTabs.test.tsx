@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import type { ReactNode } from 'react';
+import { blockableVersions, versionToday } from './seatBlocks';
 import type { ScreenLayout } from '../api/generated/backoffice';
-import { blockableVersions } from './seatBlocks';
 import { LayoutDesigner } from './LayoutDesigner';
 import { SeatBlocksTab } from './SeatBlocksTab';
 
@@ -30,6 +30,7 @@ const version = (o: Partial<ScreenLayout>): ScreenLayout => ({
   rowVersion: 'AAAAAAAAB9E=',
   createdAtUtc: '2020-01-01T00:00:00.000Z',
   updatedAtUtc: '2020-01-01T00:00:00.000Z',
+  usage: 'IN_USE',
   ...o,
 });
 const inUse = version({});
@@ -40,6 +41,7 @@ const scheduled = version({
   effectiveFrom: '2099-01-01',
   effectiveTo: null,
   rowVersion: 'AAAAAAAAB9I=',
+  usage: 'SCHEDULED',
 });
 const seat = (id: number) => ({
   id,
@@ -71,7 +73,9 @@ function serve(posts: Record<string, unknown>, blocks: unknown[] = []) {
       const method = init.method ?? 'GET';
       calls.push({ url, method, body: init.body ? JSON.parse(init.body as string) : undefined });
       const path = url.split('?')[0]!.replace('/api/admin/screens/3', '');
-      if (method !== 'GET') return path in posts ? json(200, posts[path]) : json(404, {});
+      const post = posts[path];
+      if (method !== 'GET')
+        return post instanceof Response ? post.clone() : path in posts ? json(200, post) : json(404, {});
       if (path === '/layouts')
         return json(200, { items: [scheduled, inUse], page: 1, pageSize: 100, total: 2 });
       if (path === '/layouts/1') return json(200, { ...inUse, seats: [seat(11)] });
@@ -99,7 +103,6 @@ describe('LayoutDesigner', () => {
       <LayoutDesigner
         screenId={3}
         categories={CATS}
-        timeZone={TZ}
         canEdit={o.canEdit ?? true}
         onScreenChanged={o.onScreenChanged ?? (() => true)}
       />,
@@ -149,14 +152,24 @@ describe('SeatBlocksTab', () => {
     );
 
   test('versions in use or scheduled are offered, oldest first', () => {
-    const past = version({ id: 9, effectiveTo: '2020-12-31' });
-    const draft = version({ id: 8, status: 'DRAFT', effectiveFrom: null, effectiveTo: null });
-    expect(blockableVersions([scheduled, draft, past, inUse], '2026-12-22').map((v) => v.id)).toEqual([1, 2]);
-    // replaced from its own first day: no show will use it
-    const from = scheduled.effectiveFrom;
-    const v2 = { ...scheduled, effectiveTo: from };
-    const v3 = version({ id: 3, version: 3, effectiveFrom: from, effectiveTo: null });
-    expect(blockableVersions([v2, v3, inUse], '2026-12-22').map((v) => v.id)).toEqual([1, 3]);
+    const past = version({ id: 9, effectiveTo: '2020-12-31', usage: null });
+    const draft = version({ id: 8, status: 'DRAFT', effectiveFrom: null, effectiveTo: null, usage: null });
+    expect(blockableVersions([scheduled, draft, past, inUse]).map((v) => v.id)).toEqual([1, 2]);
+    // The server decides, by the cinema's business day: at 02:00 a version that starts on this calendar
+    // day is still scheduled, and the one before it is the version in use.
+    const from = new Date().toISOString().slice(0, 10);
+    const tonight = version({
+      id: 3,
+      version: 3,
+      effectiveFrom: from,
+      effectiveTo: null,
+      usage: 'SCHEDULED',
+    });
+    expect(versionToday(blockableVersions([tonight, inUse]))?.id).toBe(1);
+    // both in use on the day one replaces the other: the higher one
+    expect(versionToday(blockableVersions([inUse, version({ id: 4, version: 4 })]))?.id).toBe(4);
+    expect(versionToday([scheduled])?.id).toBe(2);
+    expect(versionToday([])).toBeUndefined();
   });
 
   test("opens on the version in use, names its last day, and can switch to the scheduled one's seats", async () => {
@@ -189,6 +202,17 @@ describe('SeatBlocksTab', () => {
       body: { blockIds: [5, 6] },
     });
     expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument();
+  });
+
+  test('blocks that cannot be released any more leave the selection, so the rest can be', async () => {
+    const error = { code: 'CONFLICT', message: 'Gone', details: { reason: 'RELEASED', blockIds: [6] } };
+    serve({ '/seat-blocks/release': json(409, { error }) }, [block(5), block(6)]);
+    tab();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select A5' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select A6' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Release 2 selected' }));
+    await confirmPopup();
+    expect(await screen.findByRole('button', { name: 'Release 1 selected' })).toBeInTheDocument();
   });
 
   test('box office sees the blocks and their history, with nothing to change', async () => {

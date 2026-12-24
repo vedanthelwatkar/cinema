@@ -5,7 +5,7 @@
 // The server decides who may change whom (self, cinema scope, roles beyond your own, last
 // tenant admin); the UI only shows its answer.
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   App as AntApp,
@@ -25,6 +25,7 @@ import {
 import * as api from '../api/generated/backoffice';
 import type { RoleRef, RoleRefList, RolePage, User, UserDetail, UserPage } from '../api/generated/backoffice';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { useAfterSave } from '../lib/afterSave';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { refs } from '../masters/resources';
 import { useAuth } from '../auth/store';
@@ -409,7 +410,7 @@ export function UsersPage() {
   const canEdit = useCan('Users', 'edit');
   const canCreate = useCan('Users', 'create');
   const canReadRoles = useCan('Roles', 'read');
-  const qc = useQueryClient();
+  const afterSave = useAfterSave();
   const params = userListParams(sp);
   const list = useQuery({
     queryKey: ['users', 'list', params],
@@ -493,11 +494,7 @@ export function UsersPage() {
         ]}
       />
       {open !== null && (
-        <UserDrawer
-          id={open}
-          onClose={() => setOpen(null)}
-          onChanged={() => void qc.invalidateQueries({ queryKey: ['users'] })}
-        />
+        <UserDrawer id={open} onClose={() => setOpen(null)} onChanged={() => void afterSave('users')} />
       )}
     </>
   );

@@ -65,7 +65,7 @@ empty placeholder (no `src`, marked `empty` in the coverage thresholds); its cod
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, constants |
 | `@cbp/booking-core` | **Not built yet (booking engine, roadmap):** availability, hold/release, confirm, cancel, price + tax computation, voucher apply |
-| `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup. Unit-tested heavily |
+| `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
 ## Background jobs
 
@@ -80,7 +80,7 @@ even if the client scales out:
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice worker (**not built**; comes with shows, roadmap) | 5 min | move shows past start+grace to CLOSED; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice worker (not built) | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats) |
-| `purgeIdempotencyKeys` | booking worker | daily | delete expired keys (24 h TTL) |
+| `purgeIdempotencyKeys` | booking worker | hourly | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
@@ -110,6 +110,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | --- | --- |
 | `NODE_ENV` | `development` / `test` / `production`; required, no default (A2.5) |
 | `PORT` | per service |
+| `HOST` | the address to listen on. Production default `127.0.0.1`: only the reverse proxy on the same machine reaches the service. Set it when the proxy is on another machine; then the firewall must keep everyone else out. Elsewhere empty = every address |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login. **Planned** (Week 7, reporting service); not in `@cbp/common/env` yet |
@@ -133,7 +134,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
-| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded); empty = not connected (tax-engine.md → Client procedures) |
+| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
 | `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
@@ -167,7 +168,7 @@ Gateway credentials are **per tenant, in the database, encrypted** — never env
   never starve file reads; it must be set in the environment before the process starts. Other
   services keep the default.
 - **Shedding:** 503 `SERVICE_BUSY` with `Retry-After` and `details.reason` `IN_FLIGHT`,
-  `DB_POOL` or `DEADLINE`; the client retries with the same `Idempotency-Key`.
+  `DB_POOL`, `DEADLINE`, … (api-conventions.md); the client retries with the same `Idempotency-Key`.
 - Pool statistics for the Week 8 load test are read from the load-test harness (SQL Server DMVs),
   not exposed by the services.
 

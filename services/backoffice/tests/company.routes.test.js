@@ -214,6 +214,25 @@ describe('F10: a company belongs to every cinema it operates', () => {
     expect(db.__models.Company.rows).toEqual(before);
   });
 
+  test('D105: the same for its brands', async () => {
+    const c = await createCompany();
+    const brand = (await as(ADMIN_A, request(app).post(B)).send({ companyId: c.id, name: 'G', code: 'G' }))
+      .body;
+    const before = structuredClone(db.__models.Brand.rows);
+    const input = { companyId: c.id, name: 'H', code: 'H' };
+    const { rowVersion } = brand;
+    await restricted(async () => {
+      expect((await as(MGR_A, request(app).get(`${B}/${brand.id}`))).status).toBe(200);
+      const refused = [
+        await as(MGR_A, request(app).post(B)).send(input),
+        await as(MGR_A, request(app).put(`${B}/${brand.id}`)).send({ ...input, rowVersion }),
+        await as(MGR_A, request(app).post(`${B}/${brand.id}/deactivate`)).send({ rowVersion }),
+      ];
+      expect(refused.map((r) => r.status)).toEqual([403, 403, 403]);
+    });
+    expect(db.__models.Brand.rows).toEqual(before);
+  });
+
   test.each(['gst', 'contacts', 'documents'])('the %s tab too; a tenant-wide user may', async (tab) => {
     const c = await createCompany();
     await restricted(async () => {

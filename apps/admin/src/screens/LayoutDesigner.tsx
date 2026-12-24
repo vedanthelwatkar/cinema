@@ -30,7 +30,7 @@ import * as api from '../api/generated/backoffice';
 import type { Seat, ScreenLayout, ScreenLayoutDetail, ScreenLayoutPage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
-import { todayIn } from '../lib/time';
+import { useAfterSave } from '../lib/afterSave';
 import { useUnsaved } from '../lib/unsaved';
 import { SeatCanvas } from './SeatCanvas';
 import type { Category } from './useCategories';
@@ -136,18 +136,17 @@ function CommitNumber(p: {
 export function LayoutDesigner({
   screenId,
   categories,
-  timeZone,
   canEdit,
   onScreenChanged,
 }: {
   screenId: number;
   categories: Category[];
-  timeZone: string;
   canEdit: boolean;
   /** the screen itself changed (capacity); true when the page reloads everything, this tab too */
   onScreenChanged: (message: string) => boolean;
 }) {
   const { message } = AntApp.useApp();
+  const afterSave = useAfterSave();
   const [versions, setVersions] = useState<ScreenLayout[]>([]);
   const [draft, setDraft] = useState<ScreenLayoutDetail | null>(null);
   const [layout, setLayout] = useState<Layout>(() => emptyLayout());
@@ -320,6 +319,7 @@ export function LayoutDesigner({
       });
       setEffectiveFrom(null);
       void message.success(`Layout v${draft.version} published`);
+      void afterSave('screens', 'seat-blocks');
       if (!onScreenChanged(SCREEN_CHANGED)) await load();
     } catch (err) {
       if (isStale(err)) setStale(true);
@@ -330,14 +330,13 @@ export function LayoutDesigner({
   };
 
   // The latest version, while it hasn't started: it can become a draft again (D87).
-  const scheduled = versions.find(
-    (v) => v.isCurrent && v.effectiveFrom !== null && v.effectiveFrom > todayIn(timeZone),
-  );
+  const scheduled = versions.find((v) => v.isCurrent && v.usage === 'SCHEDULED');
   const takeBack = async (v: ScreenLayout) => {
     setBusy(true);
     try {
       await api.unscheduleScreenLayout(screenId, v.id, { rowVersion: v.rowVersion });
       void message.success(`Layout v${v.version} is a draft again`);
+      void afterSave('screens', 'seat-blocks');
       if (!onScreenChanged(SCREEN_CHANGED)) await load();
     } catch (err) {
       if (isStale(err)) setStale(true);

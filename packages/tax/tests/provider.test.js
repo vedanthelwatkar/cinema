@@ -1,5 +1,5 @@
 'use strict';
-const { createTaxProvider, calculate } = require('../src');
+const { createTaxProvider } = require('../src');
 
 const input = { sellingPricePaise: 15000 };
 const part = (code, amountPaise) => ({ code, amountPaise });
@@ -13,10 +13,9 @@ const result = (over = {}) => ({
 });
 const from = (over) => createTaxProvider({ procedure: async () => result(over) }).breakup({}, input);
 
-test('the procedure wins over the in-house engine; NET is split off, the rebate carried', async () => {
-  const inHouse = jest.fn();
+test('NET is split off, the rebate carried', async () => {
   const answer = result({ rebatePaise: 1144, receivablePaise: 13856 });
-  const p = createTaxProvider({ procedure: async () => answer, inHouse });
+  const p = createTaxProvider({ procedure: async () => answer });
   expect(p.kind).toBe('PROCEDURE');
   expect(await p.breakup({}, input)).toEqual({
     provider: 'PROCEDURE',
@@ -27,7 +26,6 @@ test('the procedure wins over the in-house engine; NET is split off, the rebate 
     rebatePaise: 1144,
     receivablePaise: 13856,
   });
-  expect(inHouse).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -84,29 +82,9 @@ test("the procedure's refusal of a ticket becomes a TaxError; a fault stays what
   await expect(failing(fault)).rejects.toBe(fault);
 });
 
-test('in-house: every part listed, adding up to the price, with and without LBET', async () => {
-  const india = { slabs: [{ fromPaise: 0, toPaise: null, cgstBp: 900, sgstBp: 900 }] };
-  const state = {
-    components: [{ componentType: 'SERVICE_CHARGE', amountPaise: 900, amountBasis: 'GROSS' }],
-    lbet: { enabled: true, rateMode: 'FIXED', fixedRateBp: 850, method: 'INCLUSIVE' },
-  };
-  for (const s of [state, null]) {
-    const inHouse = async () =>
-      calculate({ ...input, filmType: 'OTHERS', languageId: null, india, state: s });
-    const out = await createTaxProvider({ inHouse }).breakup({}, input);
-    expect(out).toMatchObject({
-      provider: 'IN_HOUSE',
-      roundingPaise: 0,
-      rebatePaise: null,
-      receivablePaise: null,
-    });
-    expect(out.components.some((c) => c.code === 'LBET')).toBe(s !== null);
-    expect(out.components.reduce((n, c) => n + c.amountPaise, out.netTicketPaise)).toBe(15000);
-  }
-});
-
-test('no source: refused, never a guess', async () => {
+test('no procedure: refused, never a guess', async () => {
   const p = createTaxProvider({});
   expect(p.kind).toBe('NONE');
+  expect(p.assertConnected).toThrow(expect.objectContaining({ code: 'TAX_NOT_CONFIGURED' }));
   await expect(p.breakup({}, input)).rejects.toMatchObject({ code: 'TAX_NOT_CONFIGURED' });
 });

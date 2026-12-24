@@ -79,6 +79,11 @@ export interface FieldDef {
   /** select only: pick several values (the value is an array) */
   multiple?: boolean;
   /**
+   * Locked while this switch of the same form is on: the server then fills the field itself, and
+   * what was typed would be lost.
+   */
+  lockedWhile?: string;
+  /**
    * F10: only staff with access to every cinema may change it (the server refuses others with
    * 403); shown read-only to the rest. Cosmetic, like useCan.
    */
@@ -476,6 +481,7 @@ function control(field: FieldDef, readOnly: boolean) {
 /** One labelled Form.Item for a field; `name` may be a path inside a Form.List. */
 export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string | number)[] }) {
   const readOnly = !useFieldEditable(f);
+  const locked = Form.useWatch(f.lockedWhile ?? '__none__', Form.useFormInstance()) === true;
   return (
     <Form.Item
       name={name ?? f.name}
@@ -500,7 +506,7 @@ export function FieldItem({ field: f, name }: { field: FieldDef; name?: (string 
           : []),
       ]}
     >
-      {control(f, readOnly)}
+      {control(f, readOnly || locked)}
     </Form.Item>
   );
 }

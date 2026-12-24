@@ -8,12 +8,14 @@
 //       (any error stops), compare its objects with the file, drop it
 // Connects as DB_ADMIN_USER / DB_ADMIN_PASSWORD (a login allowed to create databases) on DB_HOST:DB_PORT.
 // Refuses names not ending in _pipe / _scratch and hosts other than this machine (scripts/db/guards.js).
-// Existing logins are reused; only the database users are created in the new database.
+// Existing logins are reused (a login that doesn't exist yet needs its password: DB_SYSTEM_PASSWORD for
+// cbp_system); only the database users are created in the new database.
 const fs = require('node:fs');
 const path = require('node:path');
 const { Sequelize } = require('sequelize');
 
 const { scratchDbProblems, encryptOption } = require('./guards');
+const { batches, loginBatches } = require('./loginBatches');
 
 const [action, name] = process.argv.slice(2);
 const env = process.env;
@@ -49,36 +51,6 @@ function connect(database) {
     },
   });
 }
-
-// create-logins.sql is written for sqlcmd: drop the :setvar lines, substitute $(DbName) and the
-// password placeholders (used only if a login doesn't exist yet), and split the batches on GO.
-function loginBatches(db) {
-  const file = path.join(__dirname, '..', '..', 'packages/db/scripts/create-logins.sql');
-  const pw = {
-    app: env.DB_PASSWORD,
-    migrator: env.DB_MIGRATION_PASSWORD,
-    reporting: env.DB_REPORTING_PASSWORD || env.DB_PASSWORD,
-    // Never the app password: a login that can set Bypass must have its own secret. Unset,
-    // the placeholder stays and create-logins.sql skips the cbp_system login.
-    system: env.DB_SYSTEM_PASSWORD,
-  };
-  const sql = fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((l) => !l.startsWith(':setvar'))
-    .join('\n')
-    .replaceAll('$(DbName)', db)
-    .replace(/<strong-password-(app|migrator|reporting|system)>/g, (m, k) =>
-      k === 'system' && !pw[k] ? m : (pw[k] || '').replaceAll("'", "''"),
-    );
-  return batches(sql);
-}
-
-const batches = (sql) =>
-  sql
-    .split(/^\s*GO\s*$/im)
-    .map((b) => b.trim())
-    .filter(Boolean);
 
 const COUNT_SQL = `SELECT (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) AS tables,
   (SELECT COUNT(*) FROM sys.triggers WHERE is_ms_shipped = 0 AND parent_class = 1) AS triggers,
@@ -134,7 +106,7 @@ async function main() {
   }
   const db = connect(name);
   try {
-    for (const batch of loginBatches(name)) await db.query(batch);
+    for (const batch of loginBatches(name, env)) await db.query(batch);
   } finally {
     await db.close();
   }

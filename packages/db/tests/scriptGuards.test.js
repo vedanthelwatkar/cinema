@@ -1,7 +1,13 @@
 'use strict';
 // Safety rules of the high-privilege database scripts (scripts/db/guards.js): scratch-db.js drops
 // databases as an admin login, and the integration suite rewrites its database (A95, A104).
-const { scratchDbProblems, encryptOption, integrationDbProblem } = require('../../../scripts/db/guards');
+const {
+  scratchDbProblems,
+  encryptOption,
+  integrationDbProblem,
+  testTaxRatesProblems,
+} = require('../../../scripts/db/guards');
+const { loginBatches } = require('../../../scripts/db/loginBatches');
 
 const ENV = {
   DB_HOST: 'localhost',
@@ -51,6 +57,17 @@ describe('scratch-db', () => {
     ]);
   });
 
+  test('the login script becomes plain T-SQL: no sqlcmd lines or variables, passwords filled in', () => {
+    const sql = loginBatches('cbp_pipe', { ...ENV, DB_PASSWORD: "a'b" });
+    for (const batch of sql) expect(batch).not.toMatch(/^:|^GO$|\$\(/m);
+    expect(sql.join('\n')).toContain("CREATE LOGIN cbp_app WITH PASSWORD = N'a''b'");
+    // Without its password the placeholder stays, so the script itself refuses to create the login.
+    expect(sql.join('\n')).toContain("(N'cbp_system', N'<strong-password-system>')");
+    expect(loginBatches('cbp_pipe', { ...ENV, DB_SYSTEM_PASSWORD: 's' }).join('\n')).not.toMatch(
+      /<strong-password-[a-z]+>/,
+    );
+  });
+
   test('TLS is on unless DB_ENCRYPT is false', () => {
     expect(encryptOption({})).toBe(true);
     expect(encryptOption({ DB_ENCRYPT: 'true' })).toBe(true);
@@ -71,4 +88,20 @@ describe('integration database name', () => {
       expect(integrationDbProblem({ DB_NAME, INTEGRATION_ALLOW_ANY_DB: 'true' })).toBeNull();
     },
   );
+});
+
+describe('made-up tax rates', () => {
+  const dev = { NODE_ENV: 'development', DB_HOST: 'localhost' };
+  test('development and test on this machine are allowed', () => {
+    expect(testTaxRatesProblems(dev)).toEqual([]);
+    expect(testTaxRatesProblems({ ...dev, NODE_ENV: 'test', DB_HOST: '127.0.0.1' })).toEqual([]);
+  });
+
+  test.each(['production', '', undefined, 'staging', 'Development'])('refuses NODE_ENV %p', (NODE_ENV) => {
+    expect(testTaxRatesProblems({ ...dev, NODE_ENV }).join()).toMatch(/NODE_ENV/);
+  });
+
+  test.each(['sql-prod', '10.0.0.5', '', undefined])('refuses host %p', (DB_HOST) => {
+    expect(testTaxRatesProblems({ ...dev, DB_HOST }).join()).toMatch(/not this machine/);
+  });
 });

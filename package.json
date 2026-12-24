@@ -14,6 +14,7 @@
   "scripts": {
     "db:migrate": "npm run migrate -w packages/db",
     "db:seed": "npm run seed -w packages/db",
+    "db:test-tax-rates": "node scripts/db/load-test-tax-rates.js",
     "db:export": "node scripts/db/export-schema.js",
     "dev": "node scripts/dev.js",
     "pipe": "node scripts/bash.js scripts/pipe.sh",

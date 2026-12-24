@@ -72,6 +72,7 @@ jest.mock('@cbp/db', () => {
   const module = { exports: null };
   module.exports = {
     __tx: tx,
+    isDbUnavailable: () => false,
     isDeadlock: (err) => Boolean(err && err.parent && err.parent.number === 1205),
     // A4.20: a fresh transaction, never the one open around the caller.
     withDetachedTransaction: (ctx, fn) => tx.exit(() => module.exports.withTransaction(ctx, fn)),

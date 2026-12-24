@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { withTransaction, withDeadlockRetry, withTenant, getModels, Op, LOCK } = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
 const { NotFoundError, invalid, staleWrite } = require('@cbp/common/errors');
+const { assertTenantWide } = require('./tenantWide');
 
 const version = (stateIds) =>
   crypto.createHash('sha256').update(stateIds.join(',')).digest().subarray(0, 8).toString('base64');
@@ -38,6 +39,7 @@ function createFilmTerritoryStates() {
       withTransaction(ctx, async () => {
         const { State, FilmTerritoryState } = getModels();
         const before = await load(ctx, id, LOCK.HOLD);
+        assertTenantWide(ctx, 'Film territories apply to every cinema'); // D105, after the 404
         if (version(before) !== rowVersion) throw staleWrite();
         if (stateIds.length) {
           const found = await State.findAll({

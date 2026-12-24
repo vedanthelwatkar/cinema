@@ -5,7 +5,7 @@
 // The stored format stays bcrypt (bcryptjs in the workers): no rehash migration.
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
-const { AppError, CODES } = require('../errors');
+const { ServiceBusyError } = require('../errors');
 
 const WORKER = path.join(__dirname, 'hashWorker.js');
 const settings = { threads: 2, maxQueue: 64 };
@@ -65,7 +65,7 @@ function pump() {
 function run(op, password, hashOrCost) {
   if (queue.length >= settings.maxQueue)
     return Promise.reject(
-      new AppError(503, CODES.SERVICE_BUSY, 'Too many sign-ins at once. Try again shortly.'),
+      new ServiceBusyError('Too many sign-ins at once. Try again shortly.', { reason: 'HASH_QUEUE' }),
     );
   return new Promise((resolve, reject) => {
     queue.push({ id: nextId++, op, password, hashOrCost, resolve, reject });

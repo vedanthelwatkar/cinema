@@ -49,4 +49,18 @@ function integrationDbProblem(env) {
   );
 }
 
-module.exports = { scratchDbProblems, encryptOption, integrationDbProblem };
+/**
+ * Problems that stop load-test-tax-rates.js: made-up tax rates must never reach real tickets. NODE_ENV
+ * must say development or test outright (unset is refused, not assumed), and the database must be on
+ * this machine.
+ */
+function testTaxRatesProblems(env) {
+  const problems = [];
+  if (!['development', 'test'].includes(env.NODE_ENV))
+    problems.push(`NODE_ENV must be development or test, not "${env.NODE_ENV || ''}"`);
+  if (!LOOPBACK.has(String(env.DB_HOST || '').toLowerCase()))
+    problems.push(`DB_HOST "${env.DB_HOST || ''}" is not this machine`);
+  return problems;
+}
+
+module.exports = { scratchDbProblems, encryptOption, integrationDbProblem, testTaxRatesProblems };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,7 +8,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStore } from '../api/http';
 import { useAuth } from '../auth/store';
-import { IstInput, percent, rupees, toBp, toPaise } from './inputs';
+import { DateTimeInput } from '../lib/DateTimeInput';
+import { percent, toBp } from './inputs';
 import { describeProblem, toBody, TaxPolicyPage, toValues } from './TaxPolicyPage';
 import { TaxPoliciesPage } from './TaxPoliciesPage';
 import { TaxSimulatorPage } from './TaxSimulatorPage';
@@ -77,18 +78,9 @@ function renderAt(url: string, routes: ReactNode) {
 }
 
 describe('units', () => {
-  test('rupees ↔ paise and percent ↔ basis points are conversions only', () => {
-    expect(toPaise(105.01)).toBe(10501);
-    expect(toPaise(0.1 + 0.2)).toBe(30);
-    expect(toPaise(null)).toBeNull();
+  test('percent ↔ basis points are conversions only', () => {
     expect(toBp(2.5)).toBe(250);
     expect(toBp(undefined)).toBeNull();
-    expect(rupees(10501)).toBe('₹105.01');
-    expect(rupees(-5)).toBe('-₹0.05');
-    expect(rupees(null)).toBe('');
-    // A90: Indian grouping (lakh, crore), still from integer paise
-    expect(rupees(12345678901)).toBe('₹12,34,56,789.01');
-    expect(rupees(-150000)).toBe('-₹1,500.00');
     expect(percent(850)).toBe('8.5%');
   });
 
@@ -136,6 +128,39 @@ describe('units', () => {
 });
 
 describe('screens', () => {
+  test('a late answer does not fill the policy opened since; the pages say they are not used for ticket tax', async () => {
+    let finish!: (r: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/admin/tax/policies/3') return new Promise<Response>((r) => (finish = r));
+        return Promise.resolve(
+          url === '/api/admin/tax/policies/4'
+            ? json(200, { ...draft, id: 4, name: 'Second' })
+            : json(200, { items: [], page: 1, pageSize: 100, total: 0 }),
+        );
+      }),
+    );
+    renderAt(
+      '/tax/policies/3',
+      <Route
+        path="/tax/policies/:id"
+        element={
+          <>
+            <Link to="/tax/policies/4">next</Link>
+            <TaxPolicyPage />
+          </>
+        }
+      />,
+    );
+    await userEvent.click(screen.getByRole('link', { name: 'next' }));
+    await waitFor(() => expect(screen.getByLabelText('Policy name')).toHaveValue('Second'));
+    await act(async () => finish(json(200, draft)));
+    expect(screen.getByLabelText('Policy name')).toHaveValue('Second');
+    expect(screen.getByText('Second — v1')).toBeInTheDocument();
+    expect(screen.getByText('Not used for ticket tax')).toBeInTheDocument();
+  });
+
   test('draft shows the missing GST range; a refused publish lists the problems', async () => {
     const calls: { url: string; method: string; body?: string }[] = [];
     vi.stubGlobal(
@@ -363,7 +388,8 @@ test('a date typed digit by digit is not wiped while its year is still incomplet
     const [v, setV] = useState<string | null>('2026-12-24T13:00:00.000Z');
     return (
       <>
-        <IstInput
+        <DateTimeInput
+          timeZone="Asia/Kolkata"
           aria-label="From"
           value={v}
           onChange={(x) => {

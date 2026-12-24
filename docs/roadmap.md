@@ -69,7 +69,7 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Seat rules (D83): block online only / block POS only per cinema, screen, category or seat; house-seat release rules by minutes, day of week and date range; cinema setting to show broken seats to customers (broken seats are seat blocks with reason BROKEN and from/to dates); every change audited. Applying them to ShowSeat comes with show save
 - [x] Film: censor certificate upload (private document, D84)
 - [x] Film: rebate tab (state-wise) with the Yes/No past-bookings prompt calling the rebate procedure (stub until Q32)
-- [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; frozen in-house engine for dev/tests, D75); the client's `Calculate_Movie_Tax` and its rate table connected (D104)
+- [x] `ClientProcedures` adapter (procedure names from env, bind-only calls, fake procedures in the integration DB) and `TaxProvider` seam (client procedure; the in-house engine is frozen, D75, D105); the client's `Calculate_Movie_Tax` and its rate table connected (D104)
 - [x] Review fixes (D87): session grace and per-IP limits, layout take-back, block and seat rules, bulk release, admin app edit safety, restore check of the schema backup
 - [x] API docs published as a URL per service, with request/response examples and a draft partner guide (D85)
 
@@ -84,11 +84,13 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Second review (D96, D97): refused saves always show why, exact label changes and Undo in the designer, login 429, films changed by head office only, private folder for PDFs, masked personal data, audited downloads; the design below corrected before its first migration
 
 ## Show creation & schedule (needs the go-ahead)
-- [ ] Groundwork: one business-day helper (business date + time → UTC, D97), shared money inputs in the admin app, React lint rules
+- [x] Fixes from the review before Week 4 (D105): one rule for the layout version of a date, one cinema clock, shared tax rules for tickets, company-wide lists, shared money inputs, startup and database-outage behaviour
+- [ ] Groundwork: business date + time → UTC (D97; the cinema clock has the other direction), React lint rules
+- [ ] Tax check of every price when a show opens or an open show's price changes (D105)
 - [ ] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
 - [ ] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
 - [ ] Back-office worker process (`services/backoffice/src/worker.js`, none exists yet) with the show closing job and the house-seat job
-- [ ] Time zone and business-day start locked while a cinema has future shows (D89)
+- [ ] Time zone and business-day start locked while a cinema has future shows (D89, race rule D105)
 - [ ] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check on real times under the screen lock, which seat blocks and layout publish/take-back take too (D91)
 - [ ] Price per seat category + 3D column on the show; tax via `TaxProvider`; PriceHistory on every change (D77)
 - [ ] Sales channels per show; special show / paid preview flags
@@ -127,6 +129,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Security pass: reviewer agents, `npm audit`, cross-tenant test sweep, headers, CORS, rate limits
 - [ ] OpenAPI complete for all services; partner signing examples
 - [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, IIS + ARR config, Windows services, folder permissions, backups note
+- [ ] Back-office worker deletes `ShowSeat` rows 90 days after the show (D105)
 - [ ] Seed/demo data script for client testing
 - [ ] Handover; client testing begins; bug-fix loop
 - [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12; EXECUTE narrowed, `cbp_system`, append-only triggers done in PR-3); check query plans for the R18 casts on the client's server; fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21). Done in the audit PRs: R16 (TenantKey FKs), R18 casts + collation check, R19, the movie reactivation lock order (A4.19) and `withDeadlockRetry` (A34)

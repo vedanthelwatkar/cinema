@@ -2,7 +2,7 @@
 // Standard error body: { error: { code, message, details?, requestId } }.
 // Never leaks stacks, SQL text or internal ids; unknown errors are logged and become 500 INTERNAL.
 const { AppError, ServiceBusyError, CODES } = require('./errors');
-const { isDeadlock } = require('@cbp/db');
+const { isDeadlock, isDbUnavailable } = require('@cbp/db');
 const { logger } = require('./logger');
 
 function joiDetails(joiError) {
@@ -44,6 +44,15 @@ function toAppError(err) {
   // with a retryable 503 instead of a 500.
   if (err && err.name === 'SequelizeConnectionAcquireTimeoutError') {
     return new ServiceBusyError('The service is busy. Try again shortly.', { reason: 'DB_POOL' });
+  }
+  // The database is down, restarting or refuses our login: no connection was made, so the step that
+  // failed did nothing and the request can be sent again (D105).
+  if (err && isDbUnavailable(err)) {
+    return new ServiceBusyError(
+      'The service is temporarily unavailable. Try again shortly.',
+      { reason: 'DB_UNAVAILABLE' },
+      5,
+    );
   }
   // multer
   if (err && err.name === 'MulterError') {

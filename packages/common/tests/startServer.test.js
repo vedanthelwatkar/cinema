@@ -46,6 +46,26 @@ test('timeouts: request from env, headers at most the request timeout, keep-aliv
   await new Promise((r) => server.once('close', r));
 });
 
+test('D105: HOST decides the address it listens on', async () => {
+  const start = async (env) => {
+    const proc = new EventEmitter();
+    const exited = new Promise((r) => (proc.exit = r));
+    const server = startServer({
+      app: express(),
+      env: { PORT: 0, HTTP_REQUEST_TIMEOUT_MS: 30000, ...env },
+      logger,
+      proc,
+    });
+    await listening(server);
+    const { address } = server.address();
+    proc.emit('SIGTERM');
+    await exited;
+    return address;
+  };
+  expect(await start({ HOST: '127.0.0.1' })).toBe('127.0.0.1');
+  expect(await start({})).not.toBe('127.0.0.1');
+});
+
 test('SIGTERM lets the in-flight request finish, then closes the DB and exits 0', async () => {
   let release;
   const { server, proc, onShutdown, arrived, exited } = setup((req, res) => {

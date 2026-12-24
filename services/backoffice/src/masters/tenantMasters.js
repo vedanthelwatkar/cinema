@@ -9,6 +9,7 @@ const {
   SYSTEM_SALES_CHANNELS,
 } = require('@cbp/common/constants');
 const { ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
+const { assertTenantWide } = require('../services/tenantWide');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
@@ -44,6 +45,7 @@ const channelType = () => ({
 });
 const uniques = (t) => ({ [`UQ_${t}_TenantId_Code`]: 'code', [`UQ_${t}_TenantId_Name`]: 'name' });
 
+/** Every list here is shared by all cinemas of the company, so only a tenant-wide user changes it (D105). */
 function simple({
   key,
   model,
@@ -53,6 +55,7 @@ function simple({
   name = nameField(),
   code = codeField(),
   about = description(),
+  beforeWrite,
   ...rest
 }) {
   return defineMaster({
@@ -63,6 +66,11 @@ function simple({
     defaultSort,
     fields: { name, code, ...fields, description: about },
     unique: uniques(model),
+    // Every write, activate and deactivate too; after the 404 lookup.
+    beforeWrite: async (ctx, input, info) => {
+      assertTenantWide(ctx, 'This list belongs to every cinema');
+      if (beforeWrite) await beforeWrite(ctx, input, info);
+    },
     ...rest,
   });
 }

@@ -118,8 +118,8 @@ integration() {
       # Fresh throwaway database, as in CI: leftovers in a long-lived test database (e.g. from
       # migration re-runs in the tests) would otherwise end up in the schema export unnoticed.
       export DB_NAME="${DB_NAME}_pipe"
-      node scripts/db/scratch-db.js drop "$DB_NAME" && node scripts/db/scratch-db.js create "$DB_NAME" || exit 1
       trap 'node scripts/db/scratch-db.js drop "$DB_NAME"' EXIT
+      node scripts/db/scratch-db.js drop "$DB_NAME" && node scripts/db/scratch-db.js create "$DB_NAME" || exit 1
       echo "Using a fresh database, $DB_NAME (dropped afterwards)."
     else
       echo "DB_ADMIN_USER / DB_ADMIN_PASSWORD not set in .env.integration: using $DB_NAME as it is."

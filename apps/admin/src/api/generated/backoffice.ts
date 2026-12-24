@@ -4882,6 +4882,18 @@ export const ScreenLayoutStatus = {
   PUBLISHED: 'PUBLISHED',
 } as const;
 
+/**
+ * on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
+ * @nullable
+ */
+export type ScreenLayoutUsage = typeof ScreenLayoutUsage[keyof typeof ScreenLayoutUsage] | null;
+
+
+export const ScreenLayoutUsage = {
+  IN_USE: 'IN_USE',
+  SCHEDULED: 'SCHEDULED',
+} as const;
+
 export interface ScreenLayout {
   createdAtUtc: string;
   /**
@@ -4905,6 +4917,11 @@ export interface ScreenLayout {
   seatCount: number;
   status: ScreenLayoutStatus;
   updatedAtUtc: string;
+  /**
+     * on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
+     * @nullable
+     */
+  usage: ScreenLayoutUsage;
   version: number;
 }
 
@@ -5629,17 +5646,14 @@ export type TaxBreakupProvider = typeof TaxBreakupProvider[keyof typeof TaxBreak
 
 export const TaxBreakupProvider = {
   PROCEDURE: 'PROCEDURE',
-  IN_HOUSE: 'IN_HOUSE',
 } as const;
 
 export interface TaxBreakup {
   components: TaxBreakupComponentsItem[];
   netTicketPaise: number;
   provider: TaxBreakupProvider;
-  /** @nullable */
-  rebatePaise: number | null;
-  /** @nullable */
-  receivablePaise: number | null;
+  rebatePaise: number;
+  receivablePaise: number;
   roundingPaise: number;
   sellingPricePaise: number;
 }
@@ -48538,7 +48552,7 @@ export const getGetTaxBreakupUrl = () => {
 }
 
 /**
- * @summary Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read)
+ * @summary Tax breakup of one ticket from the client's tax procedure; 422 when it is not connected or cannot tax the ticket (Tax:read)
  */
 export const getTaxBreakup = async (getTaxBreakupBody: GetTaxBreakupBody, options?: Parameters<typeof apiFetch>[1]): Promise<getTaxBreakupResponse> => {
 
@@ -48589,7 +48603,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GetTaxBreakupMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type GetTaxBreakupMutationVariables = {data: GetTaxBreakupBody}
 
-    /** @summary Tax breakup of one ticket from the active tax provider: the client's tax procedure once connected, else the in-house engine (never in production) (Tax:read) */
+    /** @summary Tax breakup of one ticket from the client's tax procedure; 422 when it is not connected or cannot tax the ticket (Tax:read) */
 export const useGetTaxBreakup = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getTaxBreakup>>, TError,GetTaxBreakupMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

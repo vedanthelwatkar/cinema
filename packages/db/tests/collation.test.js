@@ -29,11 +29,12 @@ describe('A4.3: database collation', () => {
     await expect(assertCollation({ strict: false })).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/SQL_\* collation/));
   });
-  test('an unreachable database never blocks the boot', async () => {
+  test('outside production an unreachable database skips the check', async () => {
     withDb(async () => {
       throw new Error('ECONNREFUSED');
     });
-    await expect(assertCollation({ strict: true })).resolves.toBeUndefined();
+    await expect(assertCollation({ strict: true })).rejects.toThrow('ECONNREFUSED');
+    await expect(assertCollation({ strict: false })).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/skipped/), expect.anything());
   });
 });
@@ -76,5 +77,56 @@ describe('boot login check (A4.1, D51)', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/Bypass/));
     state.set(pool({ u: 'cbp_app', o: 0 }), logger, pool({ u: 'cbp_system', o: 0 }));
     await expect(assertDatabase({ strict: true })).resolves.toBeUndefined();
+  });
+
+  describe('D105: production waits for the database instead of starting without its checks', () => {
+    const {
+      ConnectionRefusedError,
+      ConnectionAcquireTimeoutError,
+      AccessDeniedError,
+      DatabaseError,
+    } = require('sequelize');
+    const good = pool({ u: 'cbp_app', o: 0 });
+    const failing = (err, times) => {
+      let left = times;
+      return { query: async (sql) => (left-- > 0 ? Promise.reject(err) : good.query(sql)) };
+    };
+    const refused = new ConnectionRefusedError(new Error('ECONNREFUSED'));
+    const denied = new AccessDeniedError(new Error('Login failed for user'));
+
+    test('not up yet: tries again until it answers', async () => {
+      const wait = jest.fn(async () => {});
+      state.set(failing(refused, 7), logger);
+      await expect(assertDatabase({ strict: true, wait })).resolves.toBeUndefined();
+      expect(wait).toHaveBeenCalledTimes(7);
+      expect(logger.warn).toHaveBeenCalledWith('waiting for the database', expect.anything());
+    });
+    test('a silent server (no connection in time) is waited for too, and a long wait becomes an error', async () => {
+      state.set(failing(new ConnectionAcquireTimeoutError(new Error('timeout')), 13), logger);
+      await expect(assertDatabase({ strict: true, wait: async () => {} })).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledTimes(13); // 12 waits, and the trace flag
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+    test('a wrong password stops the boot after a few tries', async () => {
+      const wait = jest.fn(async () => {});
+      state.set(failing(denied, Infinity), logger);
+      await expect(assertDatabase({ strict: true, wait })).rejects.toThrow(/refused the login/);
+      expect(wait).toHaveBeenCalledTimes(3);
+    });
+    test('a login refused only while the database recovers still starts', async () => {
+      state.set(failing(denied, 2), logger);
+      await expect(assertDatabase({ strict: true, wait: async () => {} })).resolves.toBeUndefined();
+    });
+    test('any other failure of the checks stops the boot at once', async () => {
+      const wait = jest.fn(async () => {});
+      state.set(failing(new DatabaseError(new Error('permission denied')), Infinity), logger);
+      await expect(assertDatabase({ strict: true, wait })).rejects.toThrow('permission denied');
+      expect(wait).not.toHaveBeenCalled();
+    });
+    test('elsewhere the service starts without the checks', async () => {
+      state.set(failing(denied, Infinity), logger);
+      await expect(assertDatabase({ strict: false })).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/skipped/), expect.anything());
+    });
   });
 });

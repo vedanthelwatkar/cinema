@@ -28,17 +28,13 @@ export function dayAllowed(day: string, timeZone: string, nowMs: number): boolea
   return end === null || Date.parse(end) >= nowMs - DAY;
 }
 
-/**
- * Layout versions whose seats can be blocked (in use on `today` or scheduled), oldest first; not
- * a scheduled one that a later version replaces from its own first day (no show will use it). UX
- * only, by calendar day: the server goes by the cinema's business day.
- */
-export function blockableVersions(versions: ScreenLayout[], today: string): ScreenLayout[] {
-  const published = versions.filter((v) => v.status === 'PUBLISHED');
-  const replaced = (v: ScreenLayout) =>
-    (v.effectiveFrom ?? '') > today &&
-    published.some((n) => n.version > v.version && n.effectiveFrom === v.effectiveFrom);
-  return published
-    .filter((v) => (v.effectiveTo === null || v.effectiveTo >= today) && !replaced(v))
-    .sort((a, b) => (a.effectiveFrom ?? '').localeCompare(b.effectiveFrom ?? ''));
+/** The versions the server says are in use or scheduled (their seats can be blocked), oldest first. */
+export function blockableVersions(versions: ScreenLayout[]): ScreenLayout[] {
+  return versions
+    .filter((v) => v.usage !== null)
+    .sort((a, b) => (a.effectiveFrom ?? '').localeCompare(b.effectiveFrom ?? '') || a.version - b.version);
 }
+
+/** The version new shows use today (the higher one on the day two overlap); else the first to start. */
+export const versionToday = (versions: ScreenLayout[]): ScreenLayout | undefined =>
+  versions.filter((v) => v.usage === 'IN_USE').sort((a, b) => b.version - a.version)[0] ?? versions[0];

@@ -2,7 +2,7 @@
 // signed-in user doesn't hold are greyed (the server refuses granting beyond your own rights).
 // Delete is refused by the server while any user holds the role.
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   App as AntApp,
@@ -21,6 +21,7 @@ import * as api from '../api/generated/backoffice';
 import type { Role, RolePage } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
+import { useAfterSave } from '../lib/afterSave';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { useAuth } from '../auth/store';
 import { useCanTenantWide } from '../auth/useCan';
@@ -67,7 +68,7 @@ export function PermissionGrid({
 }
 
 export function RolesPage() {
-  const qc = useQueryClient();
+  const afterSave = useAfterSave();
   const { message } = AntApp.useApp();
   const mine = useAuth((s) => s.me?.permissions) as Record<string, string[]> | undefined;
   const canEdit = useCanTenantWide('Roles', 'edit');
@@ -93,7 +94,7 @@ export function RolesPage() {
     setProblem(null);
     form.setFieldsValue({ name: r === 'new' ? '' : r.name });
   };
-  const refresh = () => qc.invalidateQueries({ queryKey: ['roles'] });
+  const refresh = () => afterSave('roles');
   const isSystem = editing !== null && editing !== 'new' && editing.isSystem;
   const readOnly = isSystem || !(editing === 'new' ? canCreate : canEdit);
   const close = () => {

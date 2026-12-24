@@ -66,6 +66,9 @@ Foreign keys are composite with `TenantId`, like everywhere else (D20).
   backoffice.md → Scheduling), in that transaction, with a single `INSERT … SELECT` over the seats
   of the layout version for the show's business date. A draft show has no rows. "Published" in
   older text means opened.
+- **How long the rows stay (D105):** they are needed while the show can sell, be cancelled or be refunded. After that
+  `BookingSeat` holds who sat where. The back-office worker deletes the rows of shows that ended more than 90 days ago, in small batches.
+  Without that the table grows by an estimated 55 GB a year at 300 cinemas.
 - Publishing another layout later does not affect open shows (they point at their version).
 - Seat-map read = one query on the clustered key: `WHERE TenantId = @t AND ShowId = @showId`.
   Seats whose hold has expired are reported as AVAILABLE even before the
@@ -104,6 +107,7 @@ Foreign keys are composite with `TenantId`, like everywhere else (D20).
 
 | Setting | Question it answers | Checked |
 | --- | --- | --- |
+| `SalesChannel` | is the channel active, and does it sell tickets (`TICKETING` in `AllowedModules`)? | when it is opened on the show, and at hold |
 | `MovieSalesChannel` | may this film be sold on this channel? | when the show is saved, and at hold |
 | `ShowSalesChannel` | is this show open on this channel? | at hold |
 | `SeatCategory.ShowOnline` | is this category offered online at all? | copied into `BlockedOnline` when the show opens |
@@ -117,7 +121,8 @@ the online settings (`ShowOnline`, `BlockedOnline`, `OnlineSeatRule`).
 (our reading, Q42). By percentage it needs a counter that is safe under load, never a count in
 JS. **Both kinds are fixed when the show opens** (D97), in one row per channel and category:
 `ShowOnlineQuota (ShowId, SalesChannelId, SeatCategoryId, OpensAtUtc, LimitSeats, UsedSeats)`, with the
-limit rounded down; a rule changed later applies to shows opened after it, like the other rules.
+limit rounded down (the percentage is of **all** seats of the category in the show's layout, blocked ones included, so the
+limit doesn't depend on what is broken that day; D105); a rule changed later applies to shows opened after it, like the other rules.
 
 - **Taking:** one conditional UPDATE **inside the hold's transaction**, before the seats are claimed
   (`UsedSeats = UsedSeats + @n … WHERE TenantId = @t AND ShowId = @showId AND … AND (OpensAtUtc IS NULL OR OpensAtUtc <= SYSUTCDATETIME())
@@ -151,8 +156,8 @@ for size from the start:
 
 Input: `showId`, `seatIds[]` (1..10), channel, principal. Server checks first
 (in one round-trip where possible):
-- show exists in tenant, `Status = 'OPEN'`, not started (or within
-  allowed late-sale window), channel open (`ShowSalesChannel`), movie allowed on
+- show exists in tenant, `Status = 'OPEN'`, inside its booking window (online and partners until it closes, the box
+  office until the closing job; backoffice.md → Scheduling), channel active and selling tickets, channel open (`ShowSalesChannel`), movie allowed on
   channel (`MovieSalesChannel`)
 - online seat rules (`OnlineSeatRule`) for web/partner channels
 - seat count ≤ max per booking; couple seats must be taken together
@@ -213,8 +218,8 @@ UPDATE ShowSeat
 
 ### Expiry sweeper (`releaseExpiredHolds`, every 30 s)
 - Under `sp_getapplock('job:releaseExpiredHolds')`.
-- In batches of 500: set expired HELD seats back to AVAILABLE, mark their holds
-  EXPIRED — **except** holds with a payment in progress that is younger than
+- In batches of 500: mark expired holds EXPIRED, then set their seats back to AVAILABLE (that order: Worker guardrails
+  below) — **except** holds with a payment in progress that is younger than
   `HOLD_PAYMENT_GRACE_SECONDS` (default 120), so a customer who is paying at
   minute 7:59 isn't cut off.
 - The hold UPDATE above already treats expired holds as free, so the sweeper is
@@ -308,11 +313,12 @@ payment in full. Log + audit. This is rare because of the payment grace window.
 ## Pricing at hold time
 `booking-core/pricing.js`: the seat's price is the show's `ShowPrice` for its category (the 3D price
 when the show's format is 3D, backoffice.md → Prices). The tax breakup comes from the **`TaxProvider`**
-(tax-engine.md, D75): in production that is the client's procedure, and the in-house engine is for
-development and tests only. The hold stores the price and the breakup exactly as returned, and confirm
+(tax-engine.md, D75, D105): the client's procedure, in development too. It is called at the hold, **before** the transaction that
+claims the seats, once per different price, so no seat is locked while the procedure runs (D105). Inside the transaction the price is read
+again; when it changed meanwhile the hold is 409 `PRICE_MISMATCH`. The hold stores the price and the breakup exactly as returned, and confirm
 copies them to the booking. All in paise; nothing in booking-core rounds or splits tax itself.
-The procedure uses the rates of the day it is called, not of the show (Q52), so whether it is called when the
-price is saved, at the hold, or both is settled with Q31 before the engine is built. Voucher discounts are parked (D79).
+The procedure uses the rates of the day it is called, not of the show (Q52): opening a show only checks that a
+price can be taxed, the hold decides the amounts. Voucher discounts are parked (D79).
 
 ## Tests that must exist
 - 200 concurrent holds on the same seat → exactly 1 succeeds (integration, real SQL Server).
