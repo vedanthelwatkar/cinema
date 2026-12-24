@@ -184,3 +184,41 @@ test.each([
   // jsdom ends no animations, so the closed question stays in the page: it is on its way out
   await waitFor(() => expect(ask.className).toMatch(/-leave/));
 });
+
+const sold = (c: Call): [number, unknown] | undefined => {
+  if (c.path !== `${BASE}/cancel`) return undefined;
+  return (c.body as { cancelBookings?: boolean }).cancelBookings
+    ? [200, { ...detail, status: 'CANCELLED' }]
+    : refuse(409, 'CONFLICT', { reason: 'HAS_BOOKINGS', bookings: 3 });
+};
+async function cancelShow() {
+  const drawer = await openShow();
+  await userEvent.click(drawer.getByRole('button', { name: 'Cancel show' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Yes, cancel the show' }));
+  return drawer;
+}
+
+test('a show with bookings asks once more, with their number, and then cancels them too', async () => {
+  const calls = serve('OPEN', sold);
+  const drawer = await cancelShow();
+  await screen.findByText(/3 bookings will be cancelled with the show.*box office/);
+  expect(writes(calls)).toHaveLength(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel show and bookings' }));
+  await drawer.findByText('Only a draft can be changed.');
+  expect(writes(calls)[1]!.body).toEqual({ rowVersion: show.rowVersion, cancelBookings: true });
+});
+
+test('without the right to cancel bookings there is only the refusal', async () => {
+  useAuth.setState({
+    me: {
+      permissions: { Schedules: ['read', 'edit'], Bookings: ['read'] },
+      tenantWide: true,
+      isPlatformAdmin: false,
+    } as never,
+  });
+  const calls = serve('OPEN', sold);
+  await cancelShow();
+  await waitFor(() => expect(document.querySelector('.ant-message-error')).not.toBeNull());
+  expect(screen.queryByText('Cancel the bookings too?')).toBeNull();
+  expect(writes(calls)).toHaveLength(1);
+});

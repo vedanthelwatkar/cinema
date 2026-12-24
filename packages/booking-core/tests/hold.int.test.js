@@ -309,7 +309,7 @@ describe('prices and staff changes', () => {
     expect(await t.seatStates(show.id)).toEqual({});
   });
 
-  test('cancelling a show waits for a hold in progress, and then sees its seat', async () => {
+  test('cancelling a show waits for a hold in progress, and then ends it', async () => {
     const show = await t.openShow();
     let cancelled;
     const web = await t.partner('ONLINE');
@@ -327,8 +327,9 @@ describe('prices and staff changes', () => {
         return out;
       }),
     );
-    expect((await cancelled).code).toContain('SEATS_SOLD');
-    expect(await t.seatStates(show.id)).toEqual({ A1: made.id });
+    expect((await cancelled).code).toBe('NONE');
+    expect((await t.booking.getHold(t.ctx, web, made.id)).status).toBe('RELEASED');
+    expect(await t.seatStates(show.id)).toEqual({});
   });
 
   test('quote refuses to run inside a transaction, claim outside one', async () => {

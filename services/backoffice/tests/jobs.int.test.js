@@ -3,6 +3,7 @@
 // looks only at the shows it made.
 const request = require('supertest');
 const { closeDb, withTransaction, withSystemContext, getModels, withTenant } = require('@cbp/db');
+const { als } = require('@cbp/db/cls');
 const { runBatches } = require('@cbp/common/jobs');
 const { setup, sql, showableFilm } = require('./intSetup');
 const { lockScreen } = require('../src/services/screenLock');
@@ -181,6 +182,23 @@ test('closeShows: open shows that started 30 minutes ago, once, with an audit ro
   const rows = await auditOf(due, 'SHOW_CLOSED');
   expect(rows).toEqual([{ TenantId: A.id, UserId: null, AfterJson: '{"status":"CLOSED"}' }]);
 });
+
+test('closeShows never waits for a buyer: the show is left for the next run', async () => {
+  const [busy, free] = [await openShow(-31 * MINUTE), await openShow(-31 * MINUTE)];
+  const run = () => runBatches(CLOSE_SHOWS, { batchSize: 500, maxBatches: 1 });
+  await withTransaction(ctx, async () => {
+    // The shared lock a hold or confirm keeps until it commits.
+    await sql('SELECT Status FROM dbo.Show WITH (HOLDLOCK, ROWLOCK) WHERE TenantId = :t AND Id = :busy', {
+      t: A.id,
+      busy,
+    });
+    await als.exit(run); // on its own connection
+    const status = async (id) => (await als.exit(() => readShow(id))).Status;
+    expect([await status(busy), await status(free)]).toEqual(['OPEN', 'CLOSED']);
+  });
+  await run();
+  expect((await readShow(busy)).Status).toBe('CLOSED');
+}, 20000);
 
 test('purgeShowSeats: only the seats and quotas of shows that ended more than 90 days ago; the show stays', async () => {
   const closed = { Status: 'CLOSED' };

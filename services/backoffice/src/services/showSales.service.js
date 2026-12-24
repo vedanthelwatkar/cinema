@@ -2,9 +2,9 @@
 // A show's state and what may change while it sells (docs/backoffice.md → One state, D90, D94, D97, D105, D110).
 //   POST /shows/:id/open            DRAFT → OPEN: picks the layout, checks prices and tax, creates the seats
 //   POST /shows/open                the same for up to 50 shows, each in its own transaction
-//   POST /shows/:id/take-off-sale   OPEN → DRAFT, only while no seat is held or sold
+//   POST /shows/:id/take-off-sale   OPEN → DRAFT, only if it never had a booking and has no active hold
 //   POST /shows/:id/close           OPEN → CLOSED
-//   POST /shows/:id/cancel          DRAFT, OPEN or CLOSED → CANCELLED, only while no seat is held or sold
+//   POST /shows/:id/cancel          DRAFT, OPEN or CLOSED → CANCELLED; its bookings too, when asked to
 //   PUT  /shows/:id/sales           prices and channels of an OPEN show
 // The tax of the prices is asked before the screen lock, so nobody waits on the client's procedure. Every price
 // save gives the show a new rowVersion, so comparing that under the lock compares the prices too.
@@ -23,13 +23,15 @@ const {
   invalid,
   staleWrite,
   ConflictError,
+  ForbiddenError,
   UnprocessableError,
   CODES,
 } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { isoDay, isoOrNull } = require('@cbp/common/time');
-const { SHOW_STATUS, LAYOUT_STATUS, SEAT_SALE_STATUS, HOLD_STATUS } = require('@cbp/common/constants');
-const { endExpiredHolds } = require('@cbp/booking-core');
+const { SHOW_STATUS, LAYOUT_STATUS, HOLD_STATUS, MODULES, ACTIONS } = require('@cbp/common/constants');
+const { holds } = require('@cbp/common/auth/middleware');
+const { endExpiredHolds, countBookings, endShowSales } = require('@cbp/booking-core');
 const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rowVersionB64 } = require('../masters/createMasterService');
 const { lockScreens } = require('./screenLock');
@@ -127,28 +129,27 @@ async function sellingPrices(ctx, show, layoutId, prices) {
   return out;
 }
 
+const clearSeats = (ctx, showId) =>
+  query(CLEAR_SEATS_SQL, { tenantId: ctx.tenantId, showId }, QueryTypes.RAW);
+
 /**
- * Drop the seats of a show nobody holds a seat of (409 SEATS_SOLD otherwise). After the show's own update.
- * Holds that ran out end first: one left ACTIVE would later give its places back to quota rows that are gone, or
- * to the new ones of a show opened again.
+ * 409 unless a show may become a draft again: it never had a booking (one that was cancelled counts, D111) and
+ * nobody is buying a seat. After the show's own update. Holds that ran out end here: one left ACTIVE would later
+ * give its places back to the new quota rows of the show opened again.
  */
-async function clearSeats(ctx, showId) {
+async function assertNeverSold(ctx, showId) {
+  const { total } = await countBookings(ctx, showId);
+  if (total)
+    throw conflict('HAS_BOOKINGS', 'Tickets of this show were sold, so it cannot be taken off sale.', {
+      bookings: total,
+    });
   await endExpiredHolds(ctx, showId);
   const held = await m().SeatHold.findOne({
     where: withTenant(ctx, { ShowId: showId, Status: HOLD_STATUS.ACTIVE }),
     attributes: ['Id'],
     ...LOCK.COMMITTED,
   });
-  const sold = await m().ShowSeat.findOne({
-    where: withTenant(ctx, {
-      ShowId: showId,
-      Status: { [Op.in]: [SEAT_SALE_STATUS.HELD, SEAT_SALE_STATUS.BOOKED] },
-    }),
-    attributes: ['SeatId'],
-    ...LOCK.COMMITTED,
-  });
-  if (held || sold) throw conflict('SEATS_SOLD', 'Seats of this show are sold or being bought.');
-  await query(CLEAR_SEATS_SQL, { tenantId: ctx.tenantId, showId }, QueryTypes.RAW);
+  if (held) throw conflict('SEATS_SOLD', 'Seats of this show are being bought at this moment.');
 }
 
 /** @param {{ procedures: { hasTax: boolean, taxBreakup: Function } }} deps */
@@ -164,7 +165,7 @@ function createShowSales({ procedures }) {
         cinemaId: show.CinemaId,
         movieId: show.MovieId,
         languageId: show.LanguageId,
-        showAtUtc: show.StartsAtUtc,
+        businessDate: isoDay(show.BusinessDate),
       });
       for (const price of new Set(prices.map((p) => p.pricePaise)))
         try {
@@ -344,6 +345,7 @@ function createShowSales({ procedures }) {
         OpenedAtUtc: null,
         HouseSeatsReleasedAtUtc: null,
       });
+      await assertNeverSold(ctx, id);
       await clearSeats(ctx, id);
       return finish(ctx, 'SHOW_TAKEN_OFF_SALE', show);
     });
@@ -356,17 +358,42 @@ function createShowSales({ procedures }) {
       return finish(ctx, 'SHOW_CLOSED', show);
     });
 
-  /** Nothing is sold on it (Week 4, D105), so its seats and its hold on the layout version go too. */
-  const cancel = (ctx, id, { rowVersion }) =>
-    underLock(ctx, id, rowVersion, async (show) => {
+  /**
+   * Bookings are only cancelled when asked for, by a user who may. A show that ever had one keeps its seats and
+   * layout version (D111); any other gives them up (D110).
+   */
+  async function cancel(ctx, id, { rowVersion, cancelBookings }) {
+    if (cancelBookings && !holds(ctx, MODULES.Bookings, ACTIONS.edit))
+      throw new ForbiddenError('You may not cancel bookings.');
+    return underLock(ctx, id, rowVersion, async (show) => {
       if (show.Status === SHOW_STATUS.CANCELLED)
         throw conflict('SHOW_CANCELLED', 'This show is already cancelled.');
       const at = new Date();
       if (show.Status !== SHOW_STATUS.DRAFT) assertEndedRecently(show, at, 'cancelled');
-      await change(ctx, show, { Status: SHOW_STATUS.CANCELLED, CancelledAtUtc: at, ScreenLayoutId: null });
-      await clearSeats(ctx, id);
-      return finish(ctx, 'SHOW_CANCELLED', show, { after: { cancelledAtUtc: isoOrNull(at) } });
+      // The update first: it waits for every purchase under way, and only then are the bookings counted (D93).
+      await change(ctx, show, { Status: SHOW_STATUS.CANCELLED, CancelledAtUtc: at });
+      const { total, confirmed } = await countBookings(ctx, id);
+      if (confirmed && !cancelBookings)
+        throw conflict('HAS_BOOKINGS', `This show has confirmed bookings: ${confirmed}.`, {
+          bookings: confirmed,
+        });
+      const ended = await endShowSales(ctx, id, { by: `staff:${ctx.userId}`, reason: 'Show cancelled' });
+      if (!total) {
+        await clearSeats(ctx, id);
+        await m().Show.update(
+          { ScreenLayoutId: null },
+          { where: withTenant(ctx, { Id: id }), fields: ['ScreenLayoutId'] },
+        );
+      }
+      return finish(ctx, 'SHOW_CANCELLED', show, {
+        after: {
+          cancelledAtUtc: isoOrNull(at),
+          bookingsCancelled: ended.bookings,
+          holdsEnded: ended.holds,
+        },
+      });
     });
+  }
 
   /** Prices (for new holds) and channels of a show on sale. A price can't be emptied or set to 0. */
   async function updateSales(ctx, id, { rowVersion, ...input }) {

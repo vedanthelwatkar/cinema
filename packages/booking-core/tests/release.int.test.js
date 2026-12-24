@@ -101,6 +101,24 @@ describe('holds that ran out', () => {
     expect((await sweep()).expired).toBe(0);
   });
 
+  test('one run ends the holds of two companies, each with its own seats and quota', async () => {
+    const other = await coreSetup();
+    const held = [];
+    for (const c of [t, other]) {
+      const show = await c.openShow();
+      await c.quota(show.id, c.gold, { limit: 5 });
+      const input = { showId: show.id, seatIds: c.ids('A1', 'A2') };
+      const old = await c.booking.hold(c.ctx, await c.partner('ONLINE'), input);
+      await c.runOut(old.id);
+      held.push([c, show]);
+    }
+    expect((await sweep()).expired).toBe(2);
+    for (const [c, show] of held) {
+      expect(await c.seatStates(show.id)).toEqual({});
+      expect(await c.used(show.id, c.gold)).toBe(0);
+    }
+  }, 60000);
+
   test('2 of its 3 seats were taken by others: 1 seat freed, 3 places given back', async () => {
     const show = await t.openShow();
     await t.quota(show.id, t.gold, { limit: 10 });

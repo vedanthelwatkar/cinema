@@ -9,6 +9,7 @@ const { getHold } = require('./holdView');
 const { showLayout, showStatus } = require('./availability');
 const { listShows } = require('./showList');
 const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
+const { countBookings, endShowSales } = require('./cancelShow');
 
 /** @param {{ procedures: { hasTax: boolean, taxBreakup: Function } }} deps createClientProcedures(env) */
 function createBooking({ procedures }) {
@@ -25,4 +26,4 @@ function createBooking({ procedures }) {
   };
 }
 
-module.exports = { createBooking, RELEASE_EXPIRED_HOLDS, endExpiredHolds };
+module.exports = { createBooking, RELEASE_EXPIRED_HOLDS, endExpiredHolds, countBookings, endShowSales };

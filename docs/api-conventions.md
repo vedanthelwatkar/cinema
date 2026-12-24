@@ -69,7 +69,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | Reason | When |
 | --- | --- |
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
-| `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, Week 5) |
+| `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, D121) |
 | `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running (Week 5) |
 | `TOO_MANY_HELD`, `HOLD_IN_PROGRESS` | a guest, or the guests of one IP address in a show, would hold too many seats at once; one guest sent several holds for a show at the same moment (Week 5) |
 | `QUOTA`, `NOT_OPEN_YET` | with code `SEATS_UNAVAILABLE`: the channel's share of a seat category is used up; the category opens later on this channel (`details.categories`: `seatCategoryId`, `opensAtUtc`). Without a reason, `details.seats` lists the seats that are gone |
@@ -78,7 +78,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
 | `SHOW_CANCELLED` | cancelling a show that is already cancelled |
 | `SHOW_ENDED` | cancelling an opened show, or taking it off sale, more than 24 hours after its end (D111) |
-| `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked; holds that ran out don't count |
+| `SEATS_SOLD` | taking a show off sale while somebody is buying a seat; holds that ran out don't count |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |

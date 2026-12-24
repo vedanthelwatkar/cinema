@@ -408,8 +408,8 @@ A hall with open-ended broken or house seats gets a new layout without putting t
   version doesn't have. Staff release those or put the seats back.
 - Releasing a block releases its unreleased copies and its original with it: staff see one blocked chair,
   and one history row on the original.
-- **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). A cancelled show, or
-  one taken off sale, has given up its layout version (D110), so nothing points at the seats when they are edited again. Copies
+- **Taking a version back** is also refused while a show uses it (409, `reason: SHOWS_EXIST`). A show taken off sale, or
+  cancelled without ever having a booking, has given up its layout version (D110), so nothing points at the seats when they are edited again. Copies
   made by the publish don't count as `SEATS_USED`; they are deleted with it and the originals carry on.
 - All of it runs under the screen lock (Scheduling → One lock per screen).
 
@@ -486,15 +486,14 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 | --- | --- |
 | → DRAFT | saved, not on sale, no `ShowSeat` rows; may lack prices |
 | DRAFT → OPEN | the **one moment** seats are created (below) |
-| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (Week 4: no seat that is HELD or BOOKED, below), and at most 24 hours after its end (409 `SHOW_ENDED`, D111); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
+| OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (below), and at most 24 hours after its end (409 `SHOW_ENDED`, D111); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
 | OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
 | DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails), at most 24 hours after its end (409 `SHOW_ENDED`, D111; a draft at any time); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
 
-**Before the booking engine exists (Week 4, D105)** there are no hold, booking or refund tables to ask. Taking off sale and
-cancelling therefore look at `ShowSeat`: one seat that is HELD or BOOKED refuses both (409 `SEATS_SOLD`). Cancelling a show
-with bookings is built with the booking engine, and so is "never had a booking" (a cancelled booking
-leaves no trace in `ShowSeat`). Nothing can be sold in Week 4, so this loses nothing. Until then a cancelled show
-also gives up its seats, quotas and layout version, like one taken off sale (D110).
+**Seats held or sold (D111, D121).** Both ask `Booking` and `SeatHold`, never `ShowSeat`, which forgets a cancelled booking. Taking off sale:
+409 `HAS_BOOKINGS` if the show ever had a booking, 409 `SEATS_SOLD` while somebody is buying. Cancelling ends the holds; with confirmed
+bookings it is 409 `HAS_BOOKINGS` with their number until the request says `cancelBookings: true`, which needs `Bookings:edit`. A cancelled
+show that never had a booking gives up its seats, quotas and layout version (D110); any other keeps them.
 
 While OPEN, prices (for new holds) and channels can change; screen, film, language, format and
 time can't. To pause sales, close the channels.

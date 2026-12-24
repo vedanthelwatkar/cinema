@@ -219,7 +219,7 @@ export function ShowDrawer({
   };
 
   /** Open, take off sale, close, cancel: the drawer stays and shows the show as it is now. */
-  const run = async (call: ShowCall, done: string) => {
+  const run = async (call: ShowCall, done: string, answered?: (err: unknown) => boolean) => {
     if (!loaded || !show) return;
     setPriced(null);
     setSaving(true);
@@ -229,7 +229,7 @@ export function ShowDrawer({
       void message.success(done);
       void afterSave('shows');
     } catch (err) {
-      if (!refused(err))
+      if (!answered?.(err) && !refused(err))
         // a server fault keeps its reference number for support
         void message.error(
           err instanceof ApiError && err.status < 500 ? refusalText(err, clock.timeZone) : describeError(err),

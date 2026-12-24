@@ -173,11 +173,11 @@ test('an opened show has every seat of its layout with the rules, the strongest 
   expect(await seatRows(show.id)).toHaveLength(0);
 });
 
-test('a sold seat keeps the show; everything of the refused change is undone', async () => {
+test('a sold seat keeps the show on sale; everything of the refused change is undone', async () => {
   const open = ok(await act(await draft(), 'open'));
   await takeSeats(ctx, { showId: open.id, seatIds: [seats[0].id], booked: true });
   for (const name of ['take-off-sale', 'cancel'])
-    expect(ok(await act(open, name), 409).error.details).toEqual({ reason: 'SEATS_SOLD' });
+    expect(ok(await act(open, name), 409).error.details).toEqual({ reason: 'HAS_BOOKINGS', bookings: 1 });
   expect(await get(`/shows/${open.id}`)).toEqual(open);
   expect(ok(await act(open, 'close')).status).toBe('CLOSED');
 });

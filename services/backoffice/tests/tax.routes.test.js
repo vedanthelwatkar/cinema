@@ -27,6 +27,7 @@ jest.mock('@cbp/common/audit', () => ({ audit: jest.fn(async () => {}) }));
 const request = require('supertest');
 const db = require('@cbp/db');
 const { audit } = require('@cbp/common/audit');
+const { isTaxFacts, taxFacts } = require('./fakeTaxFacts');
 const { makeApp, bearer, refused, withPrincipal, ADMIN_A, ADMIN_B, BOX_A } = require('./helpers');
 
 const BASE = '/api/admin/tax';
@@ -700,6 +701,10 @@ describe('breakup from the active provider (D86, D104)', () => {
     makeApp(env, {}, { procedures: { hasTax: true, hasRebate: false, taxBreakup } });
   const row = (model, id) => M[model].rows.find((r) => r.Id === id);
   beforeEach(() => {
+    db.__setSql((sql, { bind }) => {
+      if (!isTaxFacts(sql)) throw new Error(`unexpected query: ${sql.slice(0, 80)}`);
+      return taxFacts(M, bind);
+    });
     row('State', 18).GstStateCode = '32';
     M.TimeZone.rows.push(seed({ Id: 3, IanaName: 'Asia/Kolkata' }));
     Object.assign(row('Cinema', 100), { TimeZoneId: 3, BusinessDayStartHour: 6 });

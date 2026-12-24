@@ -23,6 +23,7 @@ interface Refusal {
 interface Details {
   reason?: string;
   column?: string;
+  bookings?: number;
   shows?: OverlapShow[];
   problems?: { field: string; message: string }[];
   categories?: { seatCategoryId: number; name: string; pricePaise?: number; taxReason?: string }[];
@@ -35,6 +36,10 @@ export const overlapOf = (err: unknown): OverlapShow[] | null =>
 
 export const overlapText = (s: OverlapShow, timeZone: string): string =>
   `${s.movieTitle}: ${formatDateTime(s.startsAtUtc, timeZone)} to ${formatDateTime(s.endsAtUtc, timeZone)}, then ${String(s.cleaningMinutes)} minutes of cleaning`;
+
+/** How many bookings stand in the way of cancelling a show, or null for any other error. */
+export const bookingsOf = (err: unknown): number | null =>
+  err instanceof ApiError && detailsOf(err).reason === 'HAS_BOOKINGS' ? (detailsOf(err).bookings ?? 0) : null;
 
 /** Someone changed the show's status meanwhile: what is on screen no longer fits. */
 export const statusChanged = (err: unknown): boolean =>
