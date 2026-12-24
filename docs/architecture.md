@@ -76,7 +76,8 @@ even if the client scales out:
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |
 | `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
-| `reconcilePayments` | booking worker | 2 min | ask gateway about PENDING payments older than N min |
+| `reconcilePayments` | booking worker | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
+| `sendRefunds` | booking worker | 1 min | send refunds that are due and follow them until final (D8) |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more, or are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice worker | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
@@ -136,13 +137,13 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
-| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice: the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
+| `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
 | `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the customer email worker (not built yet; staff get no emails, D95) |
-| `HOLD_TTL_SECONDS` | default 480 (8 min); partner may override per key |
+| `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | Week 6: how long a hold lives once payment starts (900), and how much earlier the gateway order ends (120). The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |

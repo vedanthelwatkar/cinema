@@ -1,5 +1,7 @@
 # Booking engine
 
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables exist (Week 4), the rest is being built.
+
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + worker).
 `services/partner` calls the same `booking-core` functions.
 
@@ -60,7 +62,9 @@ Three details that are easy to lose (D97):
   `BookingId` or `HoldExpiresAtUtc`: **every query passes `ShowId`** (a hold and a booking belong to
   one show) and uses the clustered key. The expiry sweeper starts from `SeatHold`, not from here.
 
-Foreign keys are composite with `TenantId`, like everywhere else (D20).
+Foreign keys are composite with `TenantId`, like everywhere else (D20). `HoldId` and `BookingId` get theirs with the booking tables, as
+`(TenantId, ShowId, HoldId)` and `(TenantId, ShowId, BookingId)`: a seat can only point at a hold or booking of its own show. Holds aren't deleted in
+Phase 1; a purge of old ones that never became a booking and never had a payment can come later (Q39).
 
 - **One moment of creation:** the rows are written when a show is **opened** (DRAFT → OPEN,
   backoffice.md → Scheduling), in that transaction, with a single `INSERT … SELECT` over the seats
@@ -125,6 +129,9 @@ JS. **Both kinds are fixed when the show opens** (D97), in one row per channel a
 limit rounded down (the percentage is of **all** seats of the category in the show's layout, blocked ones included, so the
 limit doesn't depend on what is broken that day; D105); a rule changed later applies to shows opened after it, like the other rules.
 
+- **Which rows count:** after the show is locked, the hold reads the quota rows of its channel and categories (they are fixed while the show is on sale). No row →
+  no rule. `OpensAtUtc` in the future → 409. `LimitSeats` NULL → nothing to count: no UPDATE and no `SeatHoldQuota` row, so buyers don't queue for a row that
+  limits nothing. Only rows with a limit are updated, and each must update exactly 1 row.
 - **Taking:** one conditional UPDATE **inside the hold's transaction**, before the seats are claimed
   (`UsedSeats = UsedSeats + @n … WHERE TenantId = @t AND ShowId = @showId AND … AND (OpensAtUtc IS NULL OR OpensAtUtc <= SYSUTCDATETIME())
   AND (LimitSeats IS NULL OR UsedSeats + @n <= LimitSeats)`). 0 rows where a quota row exists is 409
@@ -137,207 +144,308 @@ limit doesn't depend on what is broken that day; D105); a rule changed later app
 - A confirm keeps the places (they are now sold); cancelling the booking gives them back once, with its
   compare-and-set from CONFIRMED.
 
-### Customer seat-map payload (design, A58; built in Week 4)
-The backoffice layout read repeats the layout's columns on every seat row (one query, fine for
-an admin screen). The customer seat map is the hottest read in the system, so it is shaped
-for size from the start:
-- **Two parts, one round trip:** one batch returns two result sets: (1) show + layout metadata
-  once (grid size, categories with colours and prices, legend); (2) the seats as compact rows
-  (`SeatId, GridX, GridY, CategoryId, Status`, plus `Label` only where it isn't derivable from
-  row + number). Nothing from the layout is repeated per seat.
-- **Compact JSON:** `{ show, layout, categories: [...], seats: [[id, x, y, categoryIdx, s], …] }`
-  with `s` a one-letter status; a 400-seat map is ~10 KB before compression.
-- **Status-only refresh:** the client polls `GET …/seat-status` (same seat order, status letters
-  only) instead of the whole map; the layout part is static for a published show and cacheable
-  by the browser for the show's life (`ETag` = show id + layout version).
-- **Compression:** gzip/brotli is the reverse proxy's job (IIS/ARR or nginx in front); the
-  services don't compress. The Week 8 deploy checklist confirms it is on.
+### Customer seat map: size
+The hottest read in the system, so it is small from the start: compact rows (`[id, x, y, categoryIdx]`, a label only where it can't be
+worked out from row and number), no layout column repeated per seat, and the status as one letter per seat in the same order. **Both are `ORDER BY SeatId`**, the order of the `ShowSeat` key; the designer's own query
+sorts by grid position, and mixing the two would put a status on the wrong chair. The page loads the
+layout once and then asks only for the status (Reading availability, below). A 400-seat map is about 10 KB before
+compression, which is the reverse proxy's job.
+
+## Who is buying (D113)
+
+`booking-core` never looks at a request. Every call gets a **seller**, built by the service from the signed-in
+principal and never from the body:
+
+`{ side: 'ONLINE' | 'POS', salesChannelId, partnerId | guestSessionId | customerId, cinemaIds, holdTtlSeconds }`
+
+`cinemaIds` limits a partner to the cinemas in `PartnerCinema` (`null` = all, only when `Partner.AllCinemas` is on; an empty list = none). It is
+checked for holding, confirming, reading and cancelling: a POS key of one cinema must not sell or cancel at another. For guests and customers the
+service sets `ctx.cinemaIds = null` itself: undefined means "no cinema", and the tax lookup would refuse every hold.
+
+| Caller | Principal | Side and channel |
+| --- | --- | --- |
+| BookMyShow, District | partner key (Week 7) | ONLINE, the partner's own channel |
+| The client's POS | partner key of type POS | POS, the partner's own channel |
+| Our website and app | a **guest session**; a customer once sign-up exists (after Phase 1) | ONLINE, the company's `WEB` channel (`APP` when the app is built) |
+
+- **Guest session:** `POST /api/booking/sessions` on the company's web address stores a `GuestSession` row and returns a
+  token (customer key pair, `typ = guest`, 24 h). It is only a way to own a hold, a payment and a booking; name, mobile
+  and email are sent with the start of the payment and kept on the **hold** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`), because the
+  booking may be made by a webhook or a job, with nobody there to ask. Starting again with other details replaces them until the money is captured.
+  Sign-up later links sessions to a `Customer`; nothing in the engine changes.
+- The token gets its own sign and verify functions (`aud` and `typ` `guest`, 24 h, no `tokenVersion`), so it can never pass as a customer or staff token. It is
+  refused on another company's web address and for a company that isn't active. New sessions are limited per IP address, and a daily job deletes sessions that ran out
+  and own no hold. How a guest finds the
+  ticket after the token has run out is decided with Q59.
+- `principalKeyOf` gives `guest:<id>`, so idempotency works for guests too (its CHECK gets `guest:%`).
+- The side comes from the channel's `ChannelType`: `OFFLINE` sells as POS, `ONLINE` as online. A partner of type POS must be on an OFFLINE channel and
+  every other type on an ONLINE one, checked when the partner is saved: a wrong pair would give BookMyShow the rights of the box office.
+
+## Prices and tax: before any lock (D11, D105, D114)
+
+A hold has two steps, and only the second one holds locks:
+
+1. **Quote** (its own transaction): read the show, the categories of the asked seats and their `ShowPrice` (the 3D price when
+   the format is 3D), then ask the client's procedure once per different price (`@cbp/tax/ticket`).
+2. **Claim** (below). With the show locked it reads the prices again. Different from the quote → everything rolls back
+   and the hold starts again once with a new quote; different again → 409 `PRICE_MISMATCH`. `Show.OpenedAtUtc` is compared as well: a show taken off
+   sale, changed and opened again may have the same price and another tax.
+
+**How this fits the idempotency code**, in this order and no other:
+
+```js
+const quote = await booking.quote(ctx, seller, input);            // own transaction, ended before the next line
+await withDeadlockRetry(() =>                                     // outermost: it refuses to run inside a transaction
+  respondIdempotent(req, res, 201, () => booking.claim(ctx, seller, input, quote))); // opens the transaction
+// claim THROWS on a changed price, so everything rolls back; the controller helper then quotes and claims once more
+```
+
+`quote` throws when a transaction is already open: called inside one it would silently run under the locks. The helper lives in
+`booking-core`, so the booking and partner services can't get the order wrong. The `IdempotencyKey` row is the first lock of every such request.
+
+The hold stores per seat the price and the breakup exactly as returned, and confirm copies them. Nothing in `booking-core`
+rounds or splits tax. What each seat keeps is listed in tax-engine.md → Snapshot, plus:
+- `PricePaise` (gross, the show's price), `RebatePaise`, and **`PayablePaise` = what the customer pays** = the procedure's
+  receivable amount: price less rebate, equal to the price without one (F5; Q54 asks the client to confirm).
+- `SeatHold.TotalPaise` is the sum of `PayablePaise`. Payments and partners are checked against it.
+
+A total of 0 is refused (422 `ZERO_TOTAL`): only a voucher may make a ticket free, and vouchers are parked (D79).
+
+The rates are those of the day of the quote (Q52). **Q33 (pricing approach) changes only step 1:** whatever rule the client agrees on ends in
+one price per seat at quote time; the claim, the stored amounts and the confirm stay as they are.
 
 ## Hold
 
-Input: `showId`, `seatIds[]` (1..10), channel, principal. Server checks first
-(in one round-trip where possible):
-- show exists in tenant, `Status = 'OPEN'`, inside its booking window (online and partners until it closes, the box
-  office until the closing job; backoffice.md → Scheduling), channel active and selling tickets, channel open (`ShowSalesChannel`), movie allowed on
-  channel (`MovieSalesChannel`)
-- online seat rules (`OnlineSeatRule`) for web/partner channels
-- seat count ≤ max per booking; couple seats must be taken together
-- customer has no other ACTIVE hold for the same show (release the old one first)
+Input: `showId`, `seatIds[]`, the seller, an `Idempotency-Key`. Seat ids are sorted and must be different.
 
-These first checks only give a quick answer. **What decides is read after the show is locked** (D97):
-channel, booking window and price are read again in the transaction, because staff may change them in between.
+**Quick answers first**, in the quote's transaction (they decide nothing, except the two that can't change):
+- the show exists for this tenant and, for partners, in a cinema they may use: else 404;
+- at most `MAX_SEATS_PER_BOOKING` seats (tenant setting), all of the show's layout version;
+- a couple seat is taken with every seat of its `CoupleGroup`: else 422 `COUPLE_SEATS`. The groups and the layout
+  version can't change while the show is on sale, so checking them here is safe.
 
-Then, in one transaction (`withTransaction`, READ COMMITTED):
+**The claim**, one transaction, retried on a deadlock (`withDeadlockRetry`, outermost). All SQL uses `bind` (F11); the seat ids
+travel as one JSON parameter read with `OPENJSON`, never as text in the statement.
 
 ```sql
--- 0. shared lock on the show, kept to the end (D93); not OPEN any more → 409 SHOW_NOT_OPEN
-SELECT Status FROM Show WITH (HOLDLOCK, ROWLOCK) WHERE TenantId = @t AND Id = @showId;
---    then read ShowSalesChannel, the booking window and ShowPrice: they are the ones charged
--- 1. create hold
-INSERT INTO SeatHold (TenantId, PublicId, ShowId, Channel, CustomerId, PartnerId, ExpiresAtUtc, Status)
-VALUES (@t, @publicId, @showId, @channel, @customerId, @partnerId, DATEADD(second, @ttl, SYSUTCDATETIME()), 'ACTIVE');
---    online channels: take the quota (above), and save on the hold how many places it took
--- 2. claim seats atomically
-UPDATE ShowSeat
-   SET Status = 'HELD', HoldId = @holdId,
-       HoldExpiresAtUtc = DATEADD(second, @ttl, SYSUTCDATETIME()),
-       UpdatedAtUtc = SYSUTCDATETIME()
- WHERE TenantId = @t AND ShowId = @showId
-   AND SeatId IN (@seatIds)              -- bound parameters, never string-built
-   AND (Status = 'AVAILABLE'
-        OR (Status = 'HELD' AND HoldExpiresAtUtc < SYSUTCDATETIME()))
-   AND SeatBlockId IS NULL               -- no seat block, and not closed on the buyer's side (D90)
-   AND ((@online = 1 AND BlockedOnline = 0) OR (@online = 0 AND BlockedPos = 0));
--- 3. if @@ROWCOUNT <> number of seats → ROLLBACK, 409 SEATS_UNAVAILABLE
+-- 0. The show, with a shared lock kept to the end (D93), and everything staff can change meanwhile.
+--    Status is read on purpose: it isn't in the (TenantId, Id) index, so the row itself gets locked.
+SELECT sh.Status, sh.StartsAtUtc, sh.EndsAtUtc, … FROM Show sh WITH (HOLDLOCK, ROWLOCK)
+ WHERE sh.TenantId = $tenantId AND sh.Id = $showId;
+--    then, in new statements: channel rules, booking window, ShowPrice. These are the ones that count.
+-- 1. A guest's or customer's own earlier hold for this show ends (Release, step 1). First the UPDATE, which
+--    locks the hold; then, in a new statement, look for a live payment: found → ROLLBACK, 409 PAYMENT_IN_PROGRESS.
+-- 2. INSERT SeatHold (ACTIVE), SeatHoldSeat (one per seat, with price and tax)
+-- 3. online: the quota, one pass in SeatCategoryId order: per category the new places less those of the earlier hold;
+--    INSERT SeatHoldQuota with the new number. Two passes (give back, then take) would cross with other buyers.
+-- 4. the earlier hold's seats become AVAILABLE (Release, step 3)
+-- 5. claim the seats
+UPDATE ss
+   SET Status = 'HELD', HoldId = $holdId, HoldExpiresAtUtc = $expiresAtUtc, UpdatedAtUtc = SYSUTCDATETIME()
+  FROM OPENJSON($seatIds) WITH (SeatId BIGINT '$') x
+  JOIN ShowSeat ss WITH (ROWLOCK, FORCESEEK (PK_ShowSeat (ShowId, SeatId))) ON ss.ShowId = $showId AND ss.SeatId = x.SeatId
+ WHERE ss.TenantId = $tenantId
+   AND (ss.Status = 'AVAILABLE' OR (ss.Status = 'HELD' AND ss.HoldExpiresAtUtc < SYSUTCDATETIME()))
+   AND ss.SeatBlockId IS NULL
+   AND (($online = 1 AND ss.BlockedOnline = 0) OR ($online = 0 AND ss.BlockedPos = 0))
+OPTION (LOOP JOIN, MAXDOP 1);
+-- 6. rows updated <> seats asked → ROLLBACK, 409 SEATS_UNAVAILABLE
 ```
 
-- One UPDATE statement takes row locks in key order, so two holds racing for
-  overlapping seats serialise; the loser updates fewer rows and rolls back.
-- Deadlock (error 1205) → retry the whole transaction up to 3 times with jitter:
-  `withDeadlockRetry(() => withTransaction(ctx, fn))` from `@cbp/db`. It wraps the outermost
-  transaction only (it refuses to run inside one) and waits after the failed attempt has rolled
-  back and released its connection.
-- Response: `holdId` (public), `expiresAtUtc`, price + tax breakup (computed now,
-  stored on the hold so the price shown is the price charged).
-- Never `SELECT` status and then `UPDATE` — that is the race we are preventing.
+**What step 0 checks, for every channel:**
+
+| Check | Online and partners | Box office |
+| --- | --- | --- |
+| `Status = 'OPEN'` and `EndsAtUtc > now` | 409 `SHOW_NOT_OPEN` | same |
+| `BookingOpensAtUtc` reached | 409 `SHOW_NOT_OPEN` | same (Q44) |
+| before `StartsAtUtc − BookingClosesMinutesBefore` | 409 `SHOW_NOT_OPEN` | not checked: sells until the closing job |
+| channel active, sells `TICKETING`, open on the show (`ShowSalesChannel`), film allowed (`MovieSalesChannel`) | 409 `CHANNEL_CLOSED` | same |
+
+The channel rule is the one opening a show uses; it moves to a shared package so there is one copy.
+
+- `$expiresAtUtc` is worked out once by the database and written to the hold and its seats, so the two never differ.
+- FORCESEEK on the named key and LOOP JOIN keep the statement on the asked seats only. A scan would briefly lock the whole show's rows, and the other index
+  (`IX_ShowSeat_Seat`) would visit every show that ever used the seat.
+- **The same for every other UPDATE of `ShowSeat`** (release, sweeper, payment start, confirm, cancel a booking). It has no index on `HoldId` or `BookingId`, so
+  `WHERE HoldId = …` alone would read, lock and wait on all seats of the show. Each one starts from the seats in `SeatHoldSeat` (or `BookingSeat`) and joins
+  `ShowSeat` by its key with the same hints. The conditions below come on top. Only cancelling a whole show touches all its rows.
+  Seats are normally taken in the same order; when two holds still cross, one is the deadlock victim and runs again.
+- The refused seats in the 409 are read after the rollback, for the message only.
+- **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (480). The
+  environment variable of that name goes.
+- **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except
+  when it has a live payment**: 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
+  release it explicitly and start over; a payment that still arrives is refunded. Partners and the POS serve many
+  buyers, so they may have many holds per show. Two first holds of one guest at the same moment meet at the unique index: the one that
+  loses runs the claim again and then replaces the other.
+- **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in a
+  short transaction (the sweeper's steps) and tries once more; only then 409.
+- **Hoarding:** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
+  session over all shows, and for guests at most 40 per IP address and show (setting; many phones share one address). Two requests at the same moment may
+  pass a little over it, which is fine for a brake. The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in
+  10 min per session.
+- A refused hold (409) is a stored answer: trying again needs a new `Idempotency-Key`.
+- Response: public hold id, `expiresAtUtc`, per seat label, category, price and breakup, and the total.
 
 ### Release
-- Customer/partner releases explicitly, or a new hold for the same show replaces it.
-- **Own holds only:** release and confirm find the hold by `PublicId` with `TenantId` and the caller
-  (`CustomerId = ctx.customerId`, or `PartnerId = ctx.partnerId`); anybody else's is 404. RLS separates
-  tenants, not two customers or two partners of one tenant. Both get a test. A confirm started by a
-  verified payment takes the hold from the payment row instead.
-- **The hold first, and only while it is ACTIVE** (D97), in one transaction:
-  1. `UPDATE SeatHold SET Status='RELEASED' WHERE TenantId=@t AND Id=@holdId AND Status='ACTIVE'`.
-     0 rows → **stop, touch nothing else**: a payment has just confirmed it (CONVERTED), or it was already
-     released or expired. The answer is the hold's state as it is now, so a repeat is harmless.
-  2. Give back its quota places.
-  3. `UPDATE ShowSeat SET Status='AVAILABLE', HoldId=NULL, HoldExpiresAtUtc=NULL WHERE TenantId=@t AND ShowId=@s AND HoldId=@holdId AND Status='HELD'`.
+Asked for by its owner, or part of a new hold that replaces it. One transaction:
 
-  Releasing without looking at the status would turn a CONVERTED hold into a RELEASED one; a repeated
-  confirm would then find no booking and refund a valid ticket.
+0. The shared lock on the show, as in every path.
+1. `UPDATE SeatHold SET Status = 'RELEASED' … WHERE TenantId AND Id AND Status = 'ACTIVE'`. **0 rows → stop, touch nothing else.**
+   The answer is the hold as it is now (CONVERTED, RELEASED, EXPIRED), so a repeat is harmless.
+2. Give back its quota places (`SeatHoldQuota`), by the stored number.
+3. `UPDATE ShowSeat SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`, from the hold's
+   `SeatHoldSeat` rows.
+
+**Own holds only:** found by `PublicId`, `TenantId` and the owner (partner, guest session or customer). Anybody else's is 404. RLS separates
+companies, not two buyers of one company, so both get a test.
 
 ### Expiry sweeper (`releaseExpiredHolds`, every 30 s)
-- Under `sp_getapplock('job:releaseExpiredHolds')`.
-- In batches of 500: mark expired holds EXPIRED, then set their seats back to AVAILABLE (that order: Worker guardrails
-  below) — **except** holds with a payment in progress that is younger than
-  `HOLD_PAYMENT_GRACE_SECONDS` (default 120), so a customer who is paying at
-  minute 7:59 isn't cut off.
-- The hold UPDATE above already treats expired holds as free, so the sweeper is
-  housekeeping, not correctness.
+Housekeeping, not correctness: the claim already treats an expired seat as free. Under
+`sp_getapplock('job:releaseExpiredHolds')` with no waiting, in batches of 500, one short transaction each, at most 20 a run:
 
-### Worker guardrails (design, A60; built with the Week 4 jobs)
-- **Locks never queue:** periodic jobs take `sp_getapplock` with `@LockTimeout = 0` and
-  `@LockOwner = 'Transaction'`; an instance that doesn't get it skips the run (the purge jobs
-  already work this way, D62). Show-level locks taken by request paths (schedule changes) use
-  `@LockTimeout = 5000` and answer 503 `SERVICE_BUSY` past it.
-- **Small batches that skip what's busy, per hold, never per seat:** each batch first
-  compare-and-sets the holds: `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status =
-  'EXPIRED' OUTPUT INSERTED.TenantId, INSERTED.Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now` (grace-window
-  holds excluded), then frees their seats in the same transaction: `UPDATE ShowSeat …
-  FROM ShowSeat JOIN those ON TenantId, ShowId and HoldId WHERE Status = 'HELD'` (`ShowId` is in the
-  `OUTPUT` too), and gives back each hold's quota places (the job runs for every
-  tenant with RLS bypassed, so the join carries the tenant). A hold a confirm has locked is skipped whole (the
-  confirm wins; the sweeper comes back in 30 s); READPAST is never applied to `ShowSeat`
-  directly, where it could skip one seat of a hold and free another, failing the confirm's
-  count check and forcing a refund. One short transaction per batch, at most 20 batches a run.
-- **1205 retry:** `withDeadlockRetry` sleeps only after the failed attempt has rolled back and
-  returned its connection, with jitter, at most 3 attempts (already the case in `@cbp/db`).
-- **Shutdown:** the runner stops scheduling and waits for the batch in flight
-  (`@cbp/common/jobs`).
+1. `UPDATE TOP (500) SeatHold WITH (READPAST, ROWLOCK) SET Status = 'EXPIRED' OUTPUT TenantId, ShowId, Id WHERE Status = 'ACTIVE' AND ExpiresAtUtc < now`.
+2. Give back their quota places, grouped per quota row.
+3. Free their seats, joined on `TenantId`, `ShowId` **and** `HoldId`, only where still `HELD`.
+
+- READPAST skips a hold that a confirm or release has locked, whole; the next run sees it. It is never used on
+  `ShowSeat`: skipping one seat of a hold would break the confirm's count.
+- It runs for every company with RLS bypassed, so every join carries `TenantId`.
+- Each batch runs in `withDeadlockRetry`: it touches quota rows of several shows.
+- It takes no lock on `Show`: a show can't leave OPEN or CLOSED under it in a way that matters, because cancelling ends the holds itself
+  with the same compare-and-set.
+- There is no grace period any more. A customer who is paying is protected by a longer hold (next).
+
+### While the customer pays (D7, D115)
+The old grace period only stopped the sweeper; another buyer could still take the seat. Instead, **starting a payment extends the
+hold, once**, on both tables, in the transaction that creates the payment (payments.md → Starting a payment):
+
+- `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 900). `PaymentStartedAtUtc` is set with it; a hold
+  that has it is never extended again, so nobody keeps seats by starting payments over and over.
+- Only while the show isn't over and the hold is ACTIVE, not expired, and **all** its seats still carry its id (rowcount); else 409 `HOLD_EXPIRED`.
+- The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 120) **before** the hold, so a payment made at the last
+  second still finds its seats when the message about it is a little late. The gateway's own shortest order time decides the final
+  numbers (Q2).
 
 ## The show row lock (D93)
 
-Hold and confirm start by reading the show row with a shared lock that lasts until they commit
-(`LOCK.HOLD`; a plain read takes no lock under RCSI). Many holds and confirms share it, so they
-don't wait for each other. **Cancelling a show** takes the exclusive side, in this order:
+Hold, payment start, release, confirm and cancelling a booking start by reading the show row with a shared lock that lasts until they
+commit. They share it, so they don't wait for each other. **Cancelling a show, taking it off sale, closing it, and changing its prices or
+channels** update the show row first. So each side either comes first and is seen, or waits and then sees the other.
 
-1. `UPDATE Show SET Status = 'CANCELLED' WHERE … AND Status = @expected`. It waits for every
-   hold and confirm already running, and every later one waits for it.
-2. Only then look for confirmed bookings. Whatever had confirmed is now visible.
-3. Bookings exist and the request didn't ask to cancel them: 409 with their number, and everything
-   rolls back, step 1 included. If it did: cancel them in this transaction,
-   without refunds: the customers get their money at the box office (D107). A cancel that goes through also
-   releases the show's active holds.
+**Every one of these transactions runs in `withDeadlockRetry`, outermost**, not only the hold.
 
-So a booking either exists before the cancel and is cancelled with it, or finds the show cancelled
-and is never made. It is the parent/child lock the masters already use (`packages/db/src/locks.js`).
-Taking a show off sale and closing it use the same order. Lock order everywhere: screen lock
-(backoffice.md), `Show`, `SeatHold`, `ShowOnlineQuota`, `ShowSeat` (D97). Hold and confirm never take the screen lock.
+**Lock order, everywhere:** screen lock (backoffice.md) → `Show` → `SeatHold` → `Booking`, `BookingSeat` → `ShowOnlineQuota` →
+`ShowSeat` → `Payment` → `Refund`. Hold and confirm never take the screen lock.
+
+### Cancelling a show
+1. `UPDATE Show SET Status = 'CANCELLED' … WHERE Status = @expected`. The layout version stays for now (today's code clears it here; step 5 decides). It waits for every hold and confirm already running, and every later
+   one waits for it.
+2. Then look for CONFIRMED bookings. There are some and the request didn't say `cancelBookings: true` → 409 `HAS_BOOKINGS` with their
+   number, and step 1 rolls back too. With `cancelBookings` the user needs `Bookings:edit` as well.
+3. End its ACTIVE holds (RELEASED). A payment that still arrives for one is refunded automatically.
+4. Cancel its bookings and their `BookingSeat` rows with set-based statements, and set `ShowSeat` rows that are HELD or BOOKED to AVAILABLE and `UsedSeats` to 0. No refunds: customers get their money at the box office (D107).
+5. A show that never had a booking gives up its seats, quotas and layout version, as today (D110). **One that ever had a booking, cancelled
+   ones included, keeps them** (D111); who had which seat is in `BookingSeat`.
+
+### Taking a show off sale
+Same first step. Refused with 409 `HAS_BOOKINGS` when a `Booking` of **any** status exists for the show, and with 409 `SEATS_SOLD` while a hold is
+ACTIVE and not expired. It asks `Booking` and `SeatHold`, not `ShowSeat`, whose rows forget a cancelled booking and are purged after 90 days
+(D111). Expired holds are ended in the same transaction.
 
 ## Confirm
 
-Triggered by verified payment (payments.md), or directly for partner/POS
-channels that collect payment themselves.
+Started by a verified payment (payments.md), or by a partner or the POS that took the money itself. One transaction:
 
-One transaction, after the shared lock on the show row. **First look at the hold:** already CONVERTED →
-return its booking as it is now, whatever happened to the show since (a retry never refunds twice).
-Otherwise only an OPEN or CLOSED show confirms (CLOSED: a hold taken before it closed). **Show
-CANCELLED, or back to DRAFT:** no booking is made; the payment is refunded in full exactly as when the
-seats are gone (below). The block state is not checked: the hold was allowed.
-1. `UPDATE SeatHold SET Status='CONVERTED' WHERE TenantId=@t AND Id=@holdId AND Status='ACTIVE'` —
-   0 rows → read it again: converted by a parallel confirm (return that booking: idempotent), else
-   released or expired. What a captured payment does then is still to be settled before the
-   booking engine is built (review D6): it must end as a booking or a full refund, never neither.
-2. Insert `Booking` (Status CONFIRMED) and one `BookingSeat` per seat with the
-   price/tax snapshot from the hold.
-3. `UPDATE ShowSeat SET Status='BOOKED', BookingId=@b, HoldId=NULL, HoldExpiresAtUtc=NULL
-    WHERE TenantId=@t AND ShowId=@s AND HoldId=@holdId AND Status='HELD'` — rowcount must equal seat
-   count. Note: no expiry condition here: a held seat whose hold expired but was
-   not yet re-claimed by someone else can still be confirmed.
-4. `BookingSeat` has filtered unique index
-   `UQ_BookingSeat_Show_Seat ON BookingSeat (ShowId, SeatId) WHERE Status='CONFIRMED'`.
-   A violation here means something above is broken: roll back, alert, refund.
-5. Voucher redemption RESERVED → USED. Queue confirmation email (outbox) in the same transaction.
+0. The shared lock on the show. Only OPEN or CLOSED confirms (CLOSED: the hold was taken before it closed). CANCELLED is `SHOW_CANCELLED`; DRAFT is
+   `HOLD_ENDED` (it was taken off sale, which ended the hold).
+1. `UPDATE SeatHold SET Status = 'CONVERTED' WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
+   seats nobody took can still become a booking.
+2. Insert `Booking` (CONFIRMED) and one `BookingSeat` per `SeatHoldSeat`, amounts copied.
+3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
+   From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
+4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.
+5. The confirmation message goes in the outbox once messages are built (D108).
 
-### Payment arrives but seats are gone
-If step 3 updates fewer rows (hold expired **and** another customer took the seat):
-roll back, mark booking attempt `FAILED_SEATS_LOST`, and **auto-refund** the
-payment in full. Log + audit. This is rare because of the payment grace window.
+The quota places stay used; the block state is not checked, because the hold was allowed.
 
-## Cancel
+**0 rows in step 1 means:**
+- the hold is CONVERTED **by this same payment or partner reference** → return that booking (a retry);
+- CONVERTED **by another payment** → this is a second payment for the same seats: refund it. Returning the booking here
+  would hide that the customer paid twice;
+- RELEASED or EXPIRED → no booking is possible.
 
-- **Not in the customer app (D107).** A ticket is cancelled at the box office: the POS calls the partner API
-  (partner-api.md → POS usage), also for a ticket bought on our website or app. BookMyShow and District cancel their
-  own bookings the same way. A reason is required, and it is audited.
-- Transaction: `Booking CONFIRMED → CANCELLED` (compare-and-set), BookingSeats →
-  CANCELLED, quota places given back, ShowSeat BOOKED → AVAILABLE where `ShowId = @s AND BookingId = @b`
-  (the block state stays), voucher USED →
-  RELEASED or kept as used (decided with vouchers, Q35).
-- **No `Refund` is created and no money moves on our side:** the box office pays the customer. The only refund we
-  make is for a payment that got no ticket (above; payments.md → Refunds).
-- Partial cancellation (some seats): out of scope unless the client asks — whole
-  booking only.
+**When no booking is possible** (`HOLD_ENDED`, `SEATS_LOST`, `SHOW_CANCELLED`, `ALREADY_BOOKED`, `AMOUNT_MISMATCH`) the transaction rolls back
+completely and the money is settled as "refund due" (payments.md → One capture, one outcome). Only these named reasons lead to a refund. A deadlock, a time-out
+or a bug is not one of them: nothing is stored and it is tried again.
+For a partner or the POS there is no money on our side: they get 409 (`HOLD_EXPIRED` or `SHOW_NOT_OPEN`) and settle with their customer.
 
-## Booking reference & ticket
-- `Booking.PublicId` (UUID) used in URLs; `BookingCode` = 10-char Crockford base32
-  for humans (unique per tenant). Internal integer ids never leave the API.
-- Ticket payload for QR: `BookingCode` + HMAC so the POS can verify offline-ish.
+**Last safety net:** `UQ_BookingSeat_Show_Seat ON BookingSeat (ShowId, SeatId) WHERE Status = 'CONFIRMED'`. Hitting it means something above is
+broken: roll back, log at error level, settle as `SEATS_LOST`.
 
-## Pricing at hold time
-`booking-core/pricing.js`: the seat's price is the show's `ShowPrice` for its category (the 3D price
-when the show's format is 3D, backoffice.md → Prices). The tax breakup comes from the **`TaxProvider`**
-(tax-engine.md, D75, D105): the client's procedure, in development too. It is called at the hold, **before** the transaction that
-claims the seats, once per different price, so no seat is locked while the procedure runs (D105). Inside the transaction the price is read
-again; when it changed meanwhile the hold is 409 `PRICE_MISMATCH`. The hold stores the price and the breakup exactly as returned, and confirm
-copies them to the booking. All in paise; nothing in booking-core rounds or splits tax itself.
-The procedure uses the rates of the day it is called, not of the show (Q52): opening a show only checks that a
-price can be taxed, the hold decides the amounts. Voucher discounts are parked (D79).
+**Partner and POS confirm:** the partner sends `amountPaise` (must equal the hold's total, else 409 `PRICE_MISMATCH`), its own reference
+(unique per partner, so one sale can't be recorded twice under two keys; the same reference on **another** hold is 409 `DUPLICATE`) and, at the box office, a payment mode from the client's list
+(`Master.PaymentMode`: active, `AllowOffline`; a reference number where the mode asks for one).
+
+## Cancel a booking
+
+- **Not in the customer app (D107).** The box office cancels through the partner API (partner-api.md → POS usage). BookMyShow and District cancel
+  their own. A reason is required, and it is audited.
+- One transaction after the shared lock on the show: `Booking` CONFIRMED → CANCELLED (compare-and-set; 0 rows → return it as it is, touch
+  nothing), its `BookingSeat` rows → CANCELLED, quota places given back as stored in `SeatHoldQuota` for `Booking.HoldId` (the channel that **sold** it, not
+  the one that cancels), `ShowSeat` BOOKED → AVAILABLE where `BookingId` matches (the block state
+  stays).
+- No `Refund` and no money on our side. Whole bookings only.
+- **Until when (our proposal):** BookMyShow and District until the show starts; the box office until 24 hours after its end, like cancelling a show (D111). A
+  ticket that was checked in (`Booking.CheckedInAtUtc`) can't be cancelled. Later is 422 `CANCELLATION_WINDOW_CLOSED`.
+
+## Booking reference and ticket
+- `PublicId` (UUID) in URLs; `BookingCode` = 10 random Crockford base32 characters, unique per tenant (made again on the rare
+  clash; told apart from the other unique indexes by the index name). Internal ids never leave the API.
+- QR: `BookingCode` + a truncated HMAC with a random per-tenant key, stored encrypted like the gateway secrets, so a scanner can reject a made-up code. Whether the ticket is still valid
+  is always asked from the server.
+
+## Reading availability
+
+| Read | Answer |
+| --- | --- |
+| shows of a cinema or film on a date, for this channel | film, language, format, times, censor rating, price per category, and per show how many seats are left (never more than the channel's quota still allows); one page of shows, counted in one grouped query |
+| layout of a show | grid, categories with icon and colour, seats with label and position. Never changes for a show on sale: `ETag` of show and layout version |
+| status of a show | one letter per seat in the layout's order, prices per category, and per category whether it is open on this channel (`opensAtUtc`, sold out by quota). `Cache-Control: no-store` |
+
+- **Prices are not in the cached part:** they can change while a show is on sale.
+- Only shows this channel may sell are listed; any other show is 404 for a partner.
+- A buyer sees `available`, `taken`, or `broken` (only with `Cinema.ShowBrokenSeatsOnline`). Held, sold and blocked look the same, and
+  nobody learns who holds a seat.
+- An expired hold counts as available in the read, as in the claim. A read never decides a sale.
+
+## Correcting past bookings after a rebate change (D10, D117)
+Not built until the client's procedure is known (Q32); today the option is refused. Then: saving the rebate only **queues** a
+`RebateCorrection` row in the same transaction, and a job does the work in batches of 500 bookings, one short transaction each, remembering how far it
+came. When it reaches the end and no hold of the film from before the save is ACTIVE any more, it looks once more at bookings confirmed since the rebate was saved: their
+hold was priced with the old rows. The procedure's contract changes from "one film" to "one film and a range of bookings".
 
 ## Tests that must exist
-- 200 concurrent holds on the same seat → exactly 1 succeeds (integration, real SQL Server).
-- Overlapping multi-seat holds → no partial claims.
-- Expired hold re-claim; confirm-after-expiry-but-unclaimed; payment-after-seats-lost → refund.
-- Confirm called twice / concurrently → one booking.
-- Cancel twice → the second changes nothing: the seat, which may be sold again by then, stays as it is; no refund
-  is created either time (D107).
-- Cross-tenant: tenant B can't hold tenant A's show (404).
-- Block state (D90): a seat blocked while held or booked stays blocked after expiry, release and
-  cancel; releasing one of two covering blocks keeps the seat blocked; a seat blocked online is
-  sold at the box office and the other way round; every row of the "which setting wins" table.
-- Quota (D97): a hold of 3 expires after 2 of its seats were re-claimed → 3 places come back, once,
-  also when release, sweeper and cancel race; a hold that fails on its seats uses no place.
-- Release racing confirm → the booking stays, a repeated confirm returns it, no refund.
-- Block 100 seats across 70 open shows while another cinema sells → its holds don't wait.
-- Cancel show racing hold and confirm (D93): never a confirmed booking on a cancelled show; a
-  payment that got no ticket is refunded once.
+Integration tests on a real SQL Server, unless noted.
+- 200 holds at once on one seat → exactly 1 succeeds. Overlapping holds of several seats → never a partial claim, never two owners.
+- An expired hold is claimed by somebody else; its first owner confirms → no booking, refund due; the new owner's hold is untouched.
+- Confirm after expiry with the seats still free → booking. Confirm twice, and from 3 paths at once → one booking.
+- **Two payments captured for one hold → one booking and one refund.**
+- Payment started just before the hold ends → another buyer can't take the seats; starting it again doesn't extend further.
+- Release racing confirm, sweeper racing confirm, sweeper racing release → one of them wins whole; the quota comes back exactly once.
+- A hold of 3 expires after 2 of its seats were claimed by others → 1 seat freed, 3 quota places back.
+- Cancel show racing hold and confirm → never a confirmed booking on a cancelled show.
+- Cancel a booking twice, the seat sold again in between → the new booking keeps its seat.
+- A show with only a cancelled booking can't be taken off sale and keeps its seats when cancelled.
+- Block state (D90): blocked while held or booked stays blocked after expiry, release and cancel; every row of the "which setting wins" table.
+- Each row of the step 0 table, for each side; the price changed between quote and claim; the channel closed between them.
+- Couple seats: half a pair is refused.
+- Another company's show, hold or booking → 404. Another partner's, guest's or customer's hold in the same company → 404.
+- Blocking 100 seats across 70 shows while another cinema sells → its holds don't wait.
+- The box office key of cinema 1 can't hold, confirm, read or cancel at cinema 2.
+- Quote inside a transaction throws; the same key sent twice during a price change gives one hold.
+- Booking made by the webhook alone has the buyer's name, mobile and email.
+- An expired, unswept hold that fills the quota doesn't stop the next buyer.
+- Two buyers in the same show: a confirm, release or sweep of one never waits for the seats of the other.
+- A film rule without a limit makes no quota write; every seat's letter belongs to the same seat in the layout.
+- Query counts: a hold of 1 seat and of 10 seats run the same number of statements at one price.

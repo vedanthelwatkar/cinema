@@ -23,7 +23,7 @@ and drop anything the scope excludes.
   - Tenant branding API: logo upload (the `tenant-logo` upload entity stays disabled until
     then) and changing the colours (used by the `apps/web` theme).
   - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking,
-    business-day start hour default, booking-code prefix. The defaults are seeded
+    business-day start hour default. The defaults are seeded
     at tenant creation and read by the services; nothing edits them yet.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /

@@ -54,10 +54,10 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 401 | no/invalid credentials | `UNAUTHENTICATED` |
 | 403 | authenticated but not permitted (same tenant) | `FORBIDDEN`, `ACCOUNT_INACTIVE` |
 | 404 | missing **or other tenant's** | `NOT_FOUND` |
-| 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
+| 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `HOLD_EXPIRED`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); Week 4+: `HOLD_EXPIRED`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay (Week 5); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
 | 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
@@ -69,6 +69,8 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | Reason | When |
 | --- | --- |
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
+| `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, Week 5) |
+| `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running (Week 5) |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |
 | `SHOW_STARTED` | opening a show whose start has passed |
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
@@ -173,6 +175,8 @@ Implementation (`@cbp/common/idempotency`), modelled on a proven pattern:
    - optional-key handlers that write in more than one outermost transaction are not
      protected between them: the deadline can refuse the second after the first committed, and
      the retry runs the first again. Keep such writes in one transaction or require the key.
+   - **One allowed exception: starting a payment** (payments.md). Its first transaction commits before the gateway is called; it is
+     safe to repeat because a hold has at most one live payment (unique index) and is extended only once.
    The scope is `METHOD + mount path + route pattern` (`routerBase`, else `baseUrl`).
 
 **Timeouts must stay well under the abandon threshold.** Work done between the claim and
@@ -182,7 +186,7 @@ the key. The retry would then run the handler, and the first request would be re
 its lock: no double write, but wasted work. So `HTTP_REQUEST_TIMEOUT_MS`,
 `DB_REQUEST_TIMEOUT_MS` and `OUTBOUND_TIMEOUT_MS` are each validated at boot to be at most
 ⅓ of `IDEMPOTENCY_STALE_SECONDS` (`@cbp/common/env`). A config that breaks this fails the boot.
-Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`) + route.
+Keys are scoped per tenant + principal (`staff:<id>`, `customer:<id>`, `partner:<id>`, from Week 5 `guest:<id>`) + route.
 The header must be a UUID (400 otherwise); the key is compared lower-cased.
 
 ## Validation

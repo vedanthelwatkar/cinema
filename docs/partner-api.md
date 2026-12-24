@@ -62,14 +62,15 @@ Two layers, both in memory per process (no Redis):
 | DELETE | `/holds/:holdId` | release |
 | POST | `/holds/:holdId/confirm` | `{ partnerBookingRef, customer: {name?, email?, mobile?}, amountPaise }` → booking |
 | GET | `/bookings/:bookingCode` | status |
-| POST | `/bookings/:bookingCode/cancel` | per partner cancellation rules |
+| POST | `/bookings/:bookingCode/cancel` | until the show starts; box office: booking-engine.md → Cancel a booking |
 | GET | `/changes?since=` | shows created/changed/cancelled since a cursor (for partners who sync) |
 
 Rules:
 - `confirm` checks `amountPaise` equals our computed total for the hold; mismatch → 409
   `PRICE_MISMATCH` (prices changed or partner applied its own discount — we
   don't accept silently).
-- Hold TTL per key (`HoldTtlSeconds`), default from env.
+- Hold TTL per key (`HoldTtlSeconds`), else the company's setting `HOLD_TTL_SECONDS` (D115).
+- A partner sees and sells only the cinemas listed for it (`PartnerCinema`), unless it is allowed all; others → 404.
 - A partner can only act on its own holds/bookings (`PartnerId` check; others → 404). One exception: cancelling with
   a POS key (below).
 - Partner bookings are recorded with `Channel = partner.SalesChannel`,
@@ -84,7 +85,7 @@ cancelled by them, or their system would still show it as valid. The booking is 
 once. The box office pays the customer; we move no money.
 
 The client's POS uses a key of type POS. Extra endpoints for POS keys only:
-- `POST /holds/:holdId/confirm` with `paymentMode` CASH/CARD/UPI + reference.
+- `POST /holds/:holdId/confirm` with `paymentModeCode` from the client's list (`Master.PaymentMode`) + reference where that mode asks for one.
 - `GET /bookings/:bookingCode/ticket` — print data.
 - `POST /bookings/:bookingCode/checkin` — mark seats as admitted (idempotent).
 - Inventory POS endpoints (menu, sales) are served by `services/inventory` with the

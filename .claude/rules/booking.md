@@ -17,14 +17,17 @@ paths:
   409 `SEATS_UNAVAILABLE`.
 - Hold and confirm first take a shared lock on the `Show` row (`LOCK.HOLD`), kept to commit. Cancelling
   a show updates the show first, then looks for bookings (D93). Lock order: screen lock, `Show`,
-  `SeatHold`, `ShowSeat`.
+  `SeatHold`, `Booking`/`BookingSeat`, `ShowOnlineQuota`, `ShowSeat`, `Payment`, `Refund`.
+- Price and tax are worked out before the claim, never while seats are locked (D114). Starting a payment extends the
+  hold once (D115).
 - Release and confirm find a hold by `TenantId` and its own customer or partner; anybody else's is 404.
 - Never SELECT seat status and then UPDATE based on it.
 - Confirm flips HELD → BOOKED only `WHERE TenantId AND ShowId AND HoldId = @holdId`. A cancelled or
   draft show is never confirmed: the payment is refunded in full.
 - Never drop/relax `UQ_BookingSeat_Show_Seat` (filtered on Status='CONFIRMED').
 - Every state change is compare-and-set on the expected status.
-- `applyPaid()` is the only PENDING → PAID path; exact amount match in paise.
+- `settle()` is the only path to CAPTURED, from any earlier status, and always writes BOOKED or REFUND_DUE with it
+  (D116); exact amount match in paise. A second payment for one hold is refunded.
 - Amounts are computed server-side from the hold; clients never send prices (partners send
   `amountPaise` only so we can reject a mismatch).
 - Webhook route needs the raw body, mounted before `express.json()`.
