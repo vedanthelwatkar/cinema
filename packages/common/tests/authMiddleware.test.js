@@ -60,7 +60,7 @@ describe('authenticate', () => {
     const r = req({ headers: { authorization: `Bearer ${JWT}` } });
     expect(await run(mw, r)).toBeUndefined();
     expect(tokens.verifyAccess).toHaveBeenCalledWith(JWT, 'staff');
-    expect(loadPrincipal).toHaveBeenCalledWith({ sub: '3' });
+    expect(loadPrincipal).toHaveBeenCalledWith({ sub: '3' }, r);
     expect(r.principal).toBe(principal);
     expect(r.principalType).toBe('staff');
   });

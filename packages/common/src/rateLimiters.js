@@ -116,7 +116,7 @@ const loginLimiter = (opts = {}) =>
 /** The principal a request runs as (`staff:5`, `customer:9`, `partner:2`), else its IP. */
 function principalKey(req) {
   // ipKeyGenerator groups an IPv6 client's /56, so rotating addresses doesn't reset the count.
-  return principalKeyOf(req.ctx) || `ip:${ipKeyGenerator(req.ip)}`;
+  return principalKeyOf(req.ctx) || `ip:${addressKey(req)}`;
 }
 
 /**
@@ -144,7 +144,24 @@ const userWriteLimiter = (opts = {}) =>
     ...opts,
   });
 
+/** New guest sessions / hour per IP (D113). Generous: a phone network puts many people behind one address. */
+const guestSessionLimiter = (opts = {}) => limiter({ windowMs: 60 * MIN, limit: 300, ...opts });
+
+/** 20 seat holds / 10 minutes per buyer. Mount after authenticate + tenantContext. */
+const holdLimiter = (opts = {}) =>
+  limiter({ windowMs: 10 * MIN, limit: 20, keyGenerator: principalKey, ...opts });
+
+/** 300 public show lists / minute per IP: each one counts the free seats of a page of shows. */
+const browseLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
+
+/** One key per client address; an IPv6 client's whole /56 counts as one. */
+const addressKey = (req) => ipKeyGenerator(req.ip);
+
 module.exports = {
+  guestSessionLimiter,
+  holdLimiter,
+  browseLimiter,
+  addressKey,
   globalLimiter,
   authLimiter,
   loginLimiter,

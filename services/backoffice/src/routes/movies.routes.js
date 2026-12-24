@@ -16,12 +16,12 @@ const {
 const { createMasterService } = require('../masters/createMasterService');
 const { createMasterRouter } = require('../masters/createMasterRouter');
 const { MOVIE } = require('../masters/movieMasters');
-const { routeTable } = require('../http/routeTable');
+const { routeTable } = require('@cbp/common/http/routeTable');
 const { createMovieTabs } = require('../services/movieTabs.service');
 const { createMovieCertificate } = require('../services/movieCertificate.service');
 const { createMovieRebates } = require('../services/movieRebates.service');
 const { sendPdf } = require('../http/sendPdf');
-const { err } = require('../masters/openapi');
+const { err } = require('@cbp/common/http/joiOpenApi');
 const v = require('../validators/movies.validators');
 
 const M = MODULES.Movies;

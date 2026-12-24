@@ -3,7 +3,7 @@
 // from one table each (http/routeTable.js); rules live in services/users.service.js and
 // services/roles.service.js (docs/backoffice.md → Tenant & users, D41).
 const { MODULES, ACTIONS, USER_STATUS } = require('@cbp/common/constants');
-const { routeTable, pageOf } = require('../http/routeTable');
+const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { createUsersService } = require('../services/users.service');
 const { createRolesService } = require('../services/roles.service');
 const v = require('../validators/users.validators');

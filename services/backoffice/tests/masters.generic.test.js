@@ -333,7 +333,7 @@ describe('foreignKeyError (R6 backstop)', () => {
 
 describe('toOpenApi states the same constraints as the validator (A3.5, A77)', () => {
   const Joi = require('joi');
-  const { toOpenApi: spec } = require('../src/masters/fields');
+  const { toOpenApi: spec } = require('@cbp/common/http/joiOpenApi');
   test('array min, exact length and unique', () => {
     expect(spec(Joi.array().items(Joi.number()).min(1).max(5).unique())).toMatchObject({
       minItems: 1,

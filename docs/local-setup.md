@@ -131,10 +131,13 @@ With `npm run dev` running:
 [inventory](http://localhost:4003/api/inventory/docs),
 [reports](http://localhost:4004/api/reports/docs),
 [partner](http://localhost:4005/api/partner/docs).
-Only the back office has real endpoints so far.
+The back office has real endpoints; booking has shows, seat maps and holds, without a screen yet.
+
+The booking service finds the company by the web address: `npm run dev:company` gives the demo company `localhost`.
+A `services/booking/.env` made before 2026-12-24 needs one more line to hold seats: `TAX_PROCEDURE=dbo.Calculate_Movie_Tax`.
 
 ## Not built yet
 
 These menu entries say "This screen arrives in a later milestone": Dashboard, Pricing, Vouchers, Bookings, Inventory,
 Purchasing, Partners, Settings and Tenants. The customer booking app (<http://localhost:5173>) is an empty shell.
-Booking, payment, the partner API, inventory and reports follow the [roadmap](roadmap.md).
+Payment, the partner API, inventory and reports follow the [roadmap](roadmap.md).

@@ -11,12 +11,14 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Staff user | email + password → JWT (aud `staff`) | `User.TenantId` in token, re-checked against DB each request |
 | Platform admin | same, `User.IsPlatformAdmin = 1`, `TenantId` NULL (D20) | none; acts only through `/api/admin/platform/*`: tenants (create, list, get) and the global masters |
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
-| Guest buyer (Week 5, D113) | guest session token (customer key pair, `typ = guest`, 24 h) | `GuestSession.TenantId`; must match the host's tenant |
+| Guest buyer (D113) | guest session token (customer key pair, `typ = guest`, 24 h) | `GuestSession.TenantId`; must match the host's tenant |
 | Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; A5.5) |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
 
 **Never** accept a tenant id from the request body, query string or a custom
-header. A customer token used on another tenant's domain is rejected (401).
+header. A customer or guest token used on another tenant's domain is rejected (401).
+The booking service reads the company from the address the request was sent to, so the reverse proxy must pass the
+original `Host` on (IIS ARR: `preserveHostHeader` on); `X-Forwarded-Host` is ignored. Without it every company's website answers 404.
 
 ## Request tenant context
 
@@ -339,7 +341,9 @@ row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
 | Refresh, logout per IP | `SESSION_REQUESTS_PER_IP_PER_15MIN`: 3000 / 15 min |
 | Login per account and IP (IPv6 by /56) | 5 failures, then a doubling delay up to 15 min (memory); a retry while waiting is 429 with `Retry-After` and doesn't count (D58, D96) |
 | Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
-| Seat hold per customer | 20 / 10 min |
+| New guest sessions per IP (D120) | `GUEST_SESSIONS_PER_IP_PER_HOUR`: 300 / hour |
+| Public show list per IP (D120) | 300 / min, 50 shows a page |
+| Seat hold per guest session | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 | User create, update and set password per staff member (D55) | 30 / hour |

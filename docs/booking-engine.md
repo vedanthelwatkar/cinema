@@ -1,6 +1,6 @@
 # Booking engine
 
-**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119) exist; routes, payment and confirm are being built.
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), and the website's routes with guest sessions (D120) exist; payment and confirm are being built.
 
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + worker).
 `services/partner` calls the same `booking-core` functions.
@@ -413,11 +413,13 @@ broken: roll back, log at error level, settle as `SEATS_LOST`.
 | Read | Answer |
 | --- | --- |
 | shows of a cinema or film on a date, for this channel | film, language, format, times, censor rating, price per category, and per show how many seats are left (never more than the channel's quota still allows); one page of shows, counted in one grouped query |
-| layout of a show | grid, categories with icon and colour, seats with label and position. Never changes for a show on sale: `ETag` of show and layout version |
+| layout of a show | grid, categories with icon and colour, seats with label and position. The seats never change for a show on sale, a category's name or colour can: kept by the browser for 5 minutes, then asked again with the answer's `ETag` |
 | status of a show | one letter per seat in the layout's order (`A` available, `T` taken, `B` broken), prices per category, and per category whether it is open on this channel (`opensAtUtc`, sold out by quota). `Cache-Control: no-store` |
 
 - **Prices are not in the cached part:** they can change while a show is on sale.
 - Only shows this channel may sell are listed; any other show is 404 for a partner.
+- Reading needs no guest session: anyone on the company's web address sees shows and seats (D120). A session starts when somebody wants to hold.
+- A category that opens later on this channel counts 0 seats left and says when it opens. The list is asked by cinema, by film or both, always for one business date.
 - A buyer sees `available`, `taken`, or `broken` (only with `Cinema.ShowBrokenSeatsOnline`). Held, sold and blocked look the same, and
   nobody learns who holds a seat.
 - An expired hold counts as available in the read, as in the claim. A read never decides a sale.

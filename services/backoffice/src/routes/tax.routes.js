@@ -11,12 +11,12 @@ const {
   TAX_POLICY_STATUS,
   TAX_DISPLAY_STATUS,
 } = require('@cbp/common/constants');
-const { routeTable, pageOf } = require('../http/routeTable');
+const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { createTaxService } = require('../services/tax.service');
 const { createTaxBreakup } = require('../services/taxBreakup.service');
 const { PROVIDERS } = require('@cbp/tax');
 const v = require('../validators/tax.validators');
-const { toOpenApi } = require('../masters/fields');
+const { toOpenApi } = require('@cbp/common/http/joiOpenApi');
 const Joi = require('joi');
 
 const T = MODULES.Tax;

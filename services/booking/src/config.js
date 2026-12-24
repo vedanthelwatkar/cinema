@@ -13,6 +13,8 @@ function loadConfig(source) {
       parts.db,
       parts.jwtVerify,
       parts.customerKeys,
+      parts.guestSessions,
+      parts.clientProcedures,
       parts.sessions,
       parts.credentials,
       parts.smtp,

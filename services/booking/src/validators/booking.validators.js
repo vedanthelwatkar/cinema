@@ -1,0 +1,45 @@
+'use strict';
+const Joi = require('joi');
+const { DEFAULT_PAGE_SIZE } = require('@cbp/common/pagination');
+
+const MAX_INT = 2147483647;
+// Smaller than other lists: anyone may ask, and the free seats of every show on the page are counted.
+const MAX_SHOWS_PER_PAGE = 50;
+const id = Joi.number().integer().min(1).max(MAX_INT);
+const showId = { showId: id.required() };
+const holdId = { holdId: Joi.string().guid({ separator: '-', wrapper: false }).required() };
+
+module.exports = {
+  listShows: {
+    query: Joi.object({
+      cinemaId: id,
+      movieId: id,
+      date: Joi.string()
+        .pattern(/^\d{4}-\d{2}-\d{2}$/)
+        .custom((v, helpers) => {
+          const d = new Date(`${v}T00:00:00Z`);
+          return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v)
+            ? v
+            : helpers.error('any.invalid');
+        })
+        .required(),
+      // A company has far fewer than 100 pages of shows on one day.
+      page: Joi.number().integer().min(1).max(100).default(1),
+      pageSize: Joi.number().integer().min(1).max(MAX_SHOWS_PER_PAGE).default(DEFAULT_PAGE_SIZE),
+    }).or('cinemaId', 'movieId'),
+  },
+  oneShow: { params: showId },
+  oneHold: { params: holdId },
+  hold: {
+    body: {
+      ...showId,
+      // The company's own limit (MAX_SEATS_PER_BOOKING) is at most 50 and is checked by the engine.
+      seatIds: Joi.array()
+        .items(Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER))
+        .min(1)
+        .max(50)
+        .unique()
+        .required(),
+    },
+  },
+};

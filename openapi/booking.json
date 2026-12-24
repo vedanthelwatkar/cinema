@@ -120,6 +120,452 @@
           "error"
         ],
         "type": "object"
+      },
+      "GuestSession": {
+        "properties": {
+          "expiresAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expiresAtUtc"
+        ],
+        "type": "object"
+      },
+      "HeldSeat": {
+        "properties": {
+          "breakup": {
+            "properties": {
+              "cessPaise": {
+                "type": "integer"
+              },
+              "cgstPaise": {
+                "type": "integer"
+              },
+              "lbetPaise": {
+                "type": "integer"
+              },
+              "netPaise": {
+                "type": "integer"
+              },
+              "serviceChargePaise": {
+                "type": "integer"
+              },
+              "sgstPaise": {
+                "type": "integer"
+              },
+              "tmcPaise": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "netPaise",
+              "cgstPaise",
+              "sgstPaise",
+              "serviceChargePaise",
+              "tmcPaise",
+              "cessPaise",
+              "lbetPaise"
+            ],
+            "type": "object"
+          },
+          "category": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "pricePaise": {
+            "type": "integer"
+          },
+          "rebatePaise": {
+            "type": "integer"
+          },
+          "seatCategoryId": {
+            "type": "integer"
+          },
+          "seatId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seatId",
+          "label",
+          "seatCategoryId",
+          "category",
+          "pricePaise",
+          "rebatePaise",
+          "payablePaise",
+          "breakup"
+        ],
+        "type": "object"
+      },
+      "Hold": {
+        "properties": {
+          "expiresAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/HeldSeat"
+            },
+            "type": "array"
+          },
+          "showId": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "CONVERTED",
+              "RELEASED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "totalPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "showId",
+          "status",
+          "expiresAtUtc",
+          "totalPaise",
+          "seats"
+        ],
+        "type": "object"
+      },
+      "ShowLayout": {
+        "properties": {
+          "categories": {
+            "items": {
+              "properties": {
+                "colorHex": {
+                  "type": "string"
+                },
+                "iconSha256": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "colorHex",
+                "iconSha256"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "couples": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "by seat id: seats with the same number are sold together",
+            "example": {
+              "1202": 1,
+              "1203": 1
+            },
+            "type": "object"
+          },
+          "grid": {
+            "properties": {
+              "cols": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "type": "object"
+          },
+          "layoutId": {
+            "type": "integer"
+          },
+          "seatTypes": {
+            "additionalProperties": {
+              "enum": [
+                "NORMAL",
+                "WHEELCHAIR",
+                "COMPANION",
+                "COUPLE"
+              ],
+              "type": "string"
+            },
+            "description": "by seat id, only for seats that are not NORMAL",
+            "example": {
+              "1201": "WHEELCHAIR"
+            },
+            "type": "object"
+          },
+          "seats": {
+            "description": "one row per seat: [seatId, x, y, index in categories, label]",
+            "example": [
+              [
+                1201,
+                0,
+                0,
+                0,
+                "A1"
+              ]
+            ],
+            "items": {
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "showId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "showId",
+          "layoutId",
+          "grid",
+          "categories",
+          "seats",
+          "seatTypes",
+          "couples"
+        ],
+        "type": "object"
+      },
+      "ShowOnSale": {
+        "properties": {
+          "bookingOpensAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "properties": {
+                "colorHex": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "opensAtUtc": {
+                  "description": "set while the category is not open on this channel yet",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "pricePaise": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "seatCategoryId": {
+                  "type": "integer"
+                },
+                "seatsLeft": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "seatCategoryId",
+                "name",
+                "colorHex",
+                "pricePaise",
+                "opensAtUtc",
+                "seatsLeft"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "censorRating": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "minAge": {
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "code",
+              "minAge"
+            ],
+            "type": "object"
+          },
+          "cinema": {
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "timeZone"
+            ],
+            "type": "object"
+          },
+          "endsAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "movie": {
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "type": "object"
+          },
+          "onSale": {
+            "description": "whether seats can be held now",
+            "type": "boolean"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "seatsLeft": {
+            "description": "what this channel may still sell",
+            "type": "integer"
+          },
+          "startsAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cinema",
+          "screen",
+          "movie",
+          "language",
+          "format",
+          "censorRating",
+          "businessDate",
+          "startsAtUtc",
+          "endsAtUtc",
+          "bookingOpensAtUtc",
+          "onSale",
+          "seatsLeft",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "ShowStatus": {
+        "properties": {
+          "categories": {
+            "items": {
+              "properties": {
+                "opensAtUtc": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "pricePaise": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "seatCategoryId": {
+                  "type": "integer"
+                },
+                "soldOut": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "seatCategoryId",
+                "pricePaise",
+                "opensAtUtc",
+                "soldOut"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "layoutId": {
+            "type": "integer"
+          },
+          "onSale": {
+            "description": "false for example before booking opens; the show is OPEN",
+            "type": "boolean"
+          },
+          "seats": {
+            "description": "letter n is seat n of the layout: A can be had, T taken, B broken",
+            "example": "AATB",
+            "type": "string"
+          },
+          "showId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "showId",
+          "layoutId",
+          "onSale",
+          "seats",
+          "categories"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -136,6 +582,420 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/booking/holds": {
+      "post": {
+        "operationId": "holdSeats",
+        "parameters": [
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "seatIds": {
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "showId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "showId",
+                  "seatIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "UNPROCESSABLE (details.reason COUPLE_SEATS, TAX_UNAVAILABLE or ZERO_TOTAL)"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      }
+    },
+    "/api/booking/holds/{holdId}": {
+      "delete": {
+        "operationId": "releaseHold",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          }
+        },
+        "summary": "Give the seats back; a hold that has ended already is answered as it is (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      },
+      "get": {
+        "operationId": "getHold",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One of the guest’s own holds (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      }
+    },
+    "/api/booking/sessions": {
+      "post": {
+        "operationId": "startGuestSession",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [],
+        "summary": "Start buying without an account: a token for holding seats, valid for 24 hours (no sign-in)",
+        "tags": [
+          "Sessions"
+        ]
+      }
+    },
+    "/api/booking/shows": {
+      "get": {
+        "operationId": "listShows",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cinemaId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "movieId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ShowOnSale"
+                      },
+                      "type": "array"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [],
+        "summary": "Shows on sale on a business date by start time, with prices and seats left; send cinemaId, movieId or both (no sign-in)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/booking/shows/{showId}/layout": {
+      "get": {
+        "operationId": "getShowLayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "showId",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowLayout"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [],
+        "summary": "The seat map of a show without prices or availability; answers 304 to a matching If-None-Match (no sign-in)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
+    "/api/booking/shows/{showId}/status": {
+      "get": {
+        "operationId": "getShowStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "showId",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [],
+        "summary": "Which seats can be had now, one letter per seat in the order of the layout, and the prices (no sign-in)",
+        "tags": [
+          "Shows"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "responses": {

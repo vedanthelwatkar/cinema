@@ -66,6 +66,7 @@ const KINDS = [
   ['layoutCategories', /c\.IconSha256/],
   ['layoutSeats', /s\.GridX/],
   ['status', /STRING_AGG/],
+  ['expiredQuota', /AS Seats\s+FROM OPENJSON\(\$showIds\)/],
 ];
 const kindOf = (sql) => KINDS.find(([, re]) => re.test(sql))?.[0] ?? sql;
 
@@ -119,6 +120,7 @@ beforeEach(() => {
       },
     ],
     categories: [category()],
+    expiredQuota: [],
     held: [{ BySession: 0, ByAddress: 0 }],
     asked: [seat(11), seat(12)],
     endOwnHold: [],

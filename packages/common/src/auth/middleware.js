@@ -8,17 +8,22 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 /**
  * @param {object} o
  * @param {{ verifyAccess: Function }} o.tokens
- * @param {string} [o.audience] 'staff' | 'customer'
- * @param {(claims) => Promise<object>} o.loadPrincipal reloads the principal from the DB
+ * @param {string} [o.audience] 'staff' | 'customer' | 'guest'
+ * @param {(claims, req) => Promise<object>} o.loadPrincipal reloads the principal from the DB
  */
 function authenticate({ tokens, audience = PRINCIPAL_TYPES.STAFF, loadPrincipal }) {
   if (!tokens || !loadPrincipal) throw new Error('authenticate(): tokens and loadPrincipal are required');
+  // A guest session has claims of its own, so neither kind of token is ever read as the other.
+  const read =
+    audience === PRINCIPAL_TYPES.GUEST
+      ? (token) => tokens.verifyGuest(token)
+      : (token) => tokens.verifyAccess(token, audience);
   return async function authenticateMiddleware(req, res, next) {
     try {
       const m = BEARER.exec(req.get('authorization') || '');
       if (!m) throw new UnauthenticatedError();
-      const claims = tokens.verifyAccess(m[1], audience);
-      req.principal = await loadPrincipal(claims);
+      const claims = read(m[1]);
+      req.principal = await loadPrincipal(claims, req);
       req.principalType = audience;
       next();
     } catch (err) {
@@ -36,6 +41,7 @@ function tenantContext() {
       tenantId: p.tenantId,
       principalType: req.principalType,
       userId: p.userId,
+      guestSessionId: p.guestSessionId,
       isPlatformAdmin: Boolean(p.isPlatformAdmin),
       roles: p.roles,
       permissions: p.permissions,

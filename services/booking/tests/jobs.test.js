@@ -61,6 +61,7 @@ describe('purge (A5.7, A59)', () => {
       'purgeRefreshTokens',
       'purgePasswordResetTokens',
       'purgeEmailOutbox',
+      'purgeGuestSessions',
     ]);
     for (const { sql } of PURGES) {
       expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
@@ -71,7 +72,7 @@ describe('purge (A5.7, A59)', () => {
     // the links into the batch are cleared before its rows go (self-FK)
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
-    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, 24 * HOUR, 24 * HOUR, 24 * HOUR]);
+    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(4).fill(24 * HOUR)]);
     expect(bookingJobs().map((j) => j.name)).toEqual(['releaseExpiredHolds', ...PURGES.map((p) => p.name)]);
   });
 

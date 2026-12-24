@@ -7,7 +7,7 @@ const { NotFoundError } = require('@cbp/common/errors');
 const { SHOW_STATUS, SEAT_TYPES, SALE_SIDES } = require('@cbp/common/constants');
 const { isoOrNull } = require('@cbp/common/time');
 const { rows } = require('./query');
-const { ownerOf, findShow } = require('./seller');
+const { findShow } = require('./seller');
 const rules = require('./showRules');
 
 // ShowSeat decides which seats there are, in both statements: the same rows, so the same order and number.
@@ -34,9 +34,8 @@ const STATUS_SQL = `SELECT STRING_AGG(CAST(CASE
   FROM dbo.ShowSeat ss
  WHERE ss.TenantId = $tenantId AND ss.ShowId = $showId;`;
 
-/** A show this seller may sell; any other, and one that isn't on sale or is over, is 404. */
+/** A show this seller may sell; any other, and one that isn't on sale or is over, is 404. Reading needs no buyer. */
 async function findSellable(ctx, seller, showId) {
-  ownerOf(seller);
   const show = await findShow(ctx, seller, showId, [
     'Id',
     'CinemaId',
@@ -112,6 +111,7 @@ const showStatus = (ctx, seller, showId) =>
       showBroken: !online || cinema.ShowBrokenSeatsOnline ? 1 : 0,
     });
     const categories = await rules.loadCategories(ctx, seller, showId);
+    const expired = await rules.expiredQuota(ctx, seller, [showId]);
     return {
       showId,
       layoutId: show.ScreenLayoutId,
@@ -121,7 +121,7 @@ const showStatus = (ctx, seller, showId) =>
         seatCategoryId,
         pricePaise: c.pricePaise,
         opensAtUtc: c.notOpenYet ? isoOrNull(c.opensAtUtc) : null,
-        soldOut: c.limitSeats !== null && c.usedSeats >= c.limitSeats,
+        soldOut: c.limitSeats !== null && c.usedSeats - expired(showId, seatCategoryId) >= c.limitSeats,
       })),
     };
   });

@@ -86,6 +86,7 @@ even if the client scales out:
 | `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
+| `purgeGuestSessions` | booking worker | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 30 days |
 
 Run as separate processes: `npm run worker` (booking) and `npm run worker:backoffice`. On the
 server each is a Windows service (see Windows services below).
@@ -122,6 +123,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `DB_POOL_ACQUIRE_MS`, `DB_POOL_IDLE_MS`, `DB_CONNECT_TIMEOUT_MS` | 5000 / 60000 / 10000: no connection within the acquire time → 503 `SERVICE_BUSY` + `Retry-After` (A5.2) |
 | `MAX_IN_FLIGHT_REQUESTS` | per process, 200 (booking, partner: 400); more get 503 before their body is read |
 | `MAX_IN_FLIGHT_PER_IP` | of those, at most this many from one IP; default half of `MAX_IN_FLIGHT_REQUESTS` (D87) |
+| `GUEST_SESSIONS_PER_IP_PER_HOUR` | booking only, 300: new guest sessions per IP address and hour (D120) |
 | `RATE_LIMIT_PER_IP_PER_MIN` | per process, 300 (backoffice 3000, booking 1200, partner 6000); see tenancy-and-security.md → Rate limiting (A44) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | TLS to SQL Server; defaults `true` / `false` |
 | `JWT_STAFF_PRIVATE_KEY_PATH` | backoffice only (it mints staff tokens) (A2.3) |

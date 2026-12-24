@@ -1,9 +1,61 @@
 'use strict';
+// Booking Express app factory (no listen). Mounts:
+//   /api/booking/sessions — buying without an account
+//   /api/booking/shows    — shows on sale, seat map (anyone on the company's web address)
+//   /api/booking/holds    — holding seats (guest session)
+const { createClientProcedures } = require('@cbp/db');
+const { createBooking } = require('@cbp/booking-core');
 const { buildApp } = require('@cbp/common/http/buildApp');
+const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
+const { tenantContext } = require('@cbp/common/auth/middleware');
+const { guestSessionLimiter, holdLimiter, browseLimiter } = require('@cbp/common/rateLimiters');
+const { createGuestSessions } = require('./services/guestSessions.service');
+const { createBookingService } = require('./services/booking.service');
+const { visitor, guest } = require('./http/principals');
+const { sessionsTable, showsTable, holdsTable } = require('./routes/booking.routes');
 
-/** Express app factory (no listen). Routes arrive with this service's roadmap week. */
-function createApp(env) {
-  return buildApp({ env, docs: { service: 'booking', base: '/api/booking' }, mount: () => {} });
+/**
+ * @param {object} env validated config (src/config.js)
+ * @param {object} [deps] test seams: tokens, procedures, resolveHost, loadPrincipal, booking, limits
+ */
+function createApp(env, deps = {}) {
+  const tokens =
+    deps.tokens ||
+    createTokenService({
+      audiences: {
+        customer: readAudienceKeys({
+          privateKeyPath: env.JWT_CUSTOMER_PRIVATE_KEY_PATH,
+          publicKeyPath: env.JWT_CUSTOMER_PUBLIC_KEY_PATH,
+          previousPublicKeyPath: env.JWT_CUSTOMER_PREVIOUS_PUBLIC_KEY_PATH,
+        }),
+      },
+      issuer: env.JWT_ISSUER,
+      accessTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
+    });
+  const booking = createBookingService({
+    booking: deps.booking || createBooking({ procedures: deps.procedures || createClientProcedures(env) }),
+  });
+  const sessions = createGuestSessions({ tokens, encryptionKey: env.CREDENTIALS_ENCRYPTION_KEY });
+  const limits = deps.limits || {};
+  const anyone = { authenticate: visitor(deps.resolveHost), tenantContext: tenantContext() };
+  const buyer = {
+    authenticate: guest({ tokens, resolveHost: deps.resolveHost, loadPrincipal: deps.loadPrincipal }),
+    tenantContext: tenantContext(),
+  };
+
+  return buildApp({
+    env,
+    docs: { service: 'booking', base: '/api/booking' },
+    limits,
+    mount(app) {
+      sessionsTable(sessions).mount(app, {
+        ...anyone,
+        limiter: guestSessionLimiter({ limit: env.GUEST_SESSIONS_PER_IP_PER_HOUR, ...limits.sessions }),
+      });
+      showsTable(booking).mount(app, { ...anyone, limiter: browseLimiter(limits.browse) });
+      holdsTable(booking).mount(app, { ...buyer, limiter: holdLimiter(limits.holds) });
+    },
+  });
 }
 
 module.exports = { createApp };

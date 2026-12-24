@@ -146,8 +146,8 @@ function createQuote({ procedures }) {
       ]);
       // A draft was never announced, so it isn't there; nor is anything told about a show of another channel.
       if (show.Status === SHOW_STATUS.DRAFT) throw new NotFoundError('Show not found.');
-      rules.assertOnSale(show, seller.side, new Date());
       await rules.assertChannelSells(ctx, seller, { showId, movieId: show.MovieId });
+      rules.assertOnSale(show, seller.side, new Date());
       const settings = await loadSettings(ctx);
       const ids = sortedIds(seatIds, settings.MAX_SEATS_PER_BOOKING);
       const seats = await rows(SEATS_SQL, {

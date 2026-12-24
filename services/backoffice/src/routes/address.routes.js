@@ -1,7 +1,7 @@
 'use strict';
 // GET /api/admin/address/pincodes/:pin — the client's address lists, read by any signed-in staff
 // user like the other shared lists (D103).
-const { routeTable, pageOf } = require('../http/routeTable');
+const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { createPincodes } = require('../services/pincodes.service');
 const { pincodeAreas } = require('../validators/address.validators');
 

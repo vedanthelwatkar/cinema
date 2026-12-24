@@ -52,7 +52,8 @@ async function main() {
         code: 'demo',
         name: 'Demo Cinemas',
         defaultTimeZone: 'Asia/Kolkata',
-        domains: [],
+        // The booking service finds the company by the web address of the request (apps/web on localhost).
+        domains: ['localhost'],
         admin: { email: ADMIN, name: 'Demo Admin', password },
       },
       { env },
