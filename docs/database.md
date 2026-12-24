@@ -181,7 +181,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
 - `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
-- `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, IsActive); one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
+- `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, WebhookSecretOldEncrypted, IsActive); unique `(TenantId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
 
 ### Users & access
 - `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), EditVersion (D87) — admin edits are compare-and-set on EditVersion, which every admin edit bumps; ROWVERSION also moves on each login)
@@ -298,7 +298,7 @@ Built in Week 5, except the last three (Week 6) and `Customer` (after Phase 1). 
 state is a CHECK; money is BIGINT paise.
 - Every `PublicId` is unique per tenant: all requests find their row by it. `SeatId` on the hold and booking seats has **no** foreign key to `Seat`: the label is
   copied and the claim proves the seat is the show's, while a key would stop a layout version from ever being edited again after one expired hold.
-- `GuestSession` INT (PublicId, IpHash, ExpiresAtUtc): the buyer on our website until sign-up exists (D113)
+- `GuestSession` INT (PublicId, IpHash, ExpiresAtUtc; `(ExpiresAtUtc)` for the clean-up job): the buyer on our website until sign-up exists (D113)
 - `Partner` (Name, Type BMS/DISTRICT/POS/OTHER, SalesChannelId, AllCinemas, IsActive) and `PartnerCinema` (PartnerId, CinemaId): made now because holds and bookings point at it; its keys come in Week 7
 - `SeatHold` BIGINT (PublicId, ShowId, SalesChannelId, Side, PartnerId / GuestSessionId (exactly one, CHECK), Status ACTIVE/CONVERTED/RELEASED/EXPIRED,
   ExpiresAtUtc, PaymentStartedAtUtc, SeatCount, TotalPaise, CustomerName, CustomerMobile, CustomerEmail, EndedAtUtc). Indexes: `(ExpiresAtUtc) WHERE Status = 'ACTIVE'` for the sweeper;
@@ -306,19 +306,20 @@ state is a CHECK; money is BIGINT paise.
   `(TenantId, GuestSessionId) WHERE Status = 'ACTIVE' AND GuestSessionId IS NOT NULL` for the seats a guest holds; unique `(TenantId, ShowId, Id)` for the keys of
   `ShowSeat` and `Booking`
 - `SeatHoldSeat` (HoldId, SeatId, SeatLabel, SeatCategoryId, **amounts**): the price shown is the price charged. PK (HoldId, SeatId)
-- `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97)
+- `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
 - `Booking` BIGINT (PublicId, BookingCode unique per tenant, ShowId, HoldId **unique**, SalesChannelId, Side, PartnerId / GuestSessionId, PartnerRef (unique per
-  partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, ConfirmedAtUtc, CancelledAtUtc,
+  partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
   CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
   WHERE Status = 'CONFIRMED'` is the last safety net against double booking; index `(TenantId, BookingId)`
 - **amounts**, the same columns on both seat tables: PricePaise, CgstPaise, SgstPaise, ServiceChargePaise, TmcPaise, CessPaise, LbetPaise, NetPaise,
   RoundingPaise, TaxableBasePaise, RebatePaise, PayablePaise, GstStateCode, LanguageCode, RebateApplicable, TaxProvider, TaxedAtUtc (tax-engine.md →
-  Snapshot). CHECK: the parts add up to the price, and payable = price less rebate
+  Snapshot). CHECK: `Cgst + Sgst + ServiceCharge + Tmc + Cess + Lbet + Net = Price`, and payable = price less rebate. `NetPaise` already contains the
+  rounding; `RoundingPaise` (signed) only says how much, and is **not** added again
 - `Payment` BIGINT (PublicId, HoldId, BookingId, Provider, PaymentGatewayConfigId, GatewayOrderId, GatewayPaymentId, DuplicateOfId, Currency, AmountPaise, CapturedPaise,
-  CapturedCurrency, CaptureSeenAtUtc, OrderExpiresAtUtc, FailedTries, PaymentModeId, Reference, Status
+  CapturedCurrency, CaptureSeenAtUtc, OrderRequestedAtUtc, OrderExpiresAtUtc, FailedTries, PaymentModeId, Reference, Status
   CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, NextCheckAtUtc). CHECK: an outcome exactly when CAPTURED, a booking exactly
-  when BOOKED. Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; `(TenantId, HoldId)`; unique `(TenantId, Provider, GatewayOrderId) WHERE
+  when BOOKED. Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; `(TenantId, HoldId)`; `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique `(TenantId, Provider, GatewayOrderId) WHERE
   GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116)
 - `PaymentWebhookEvent` (Provider, EventId, Payload, ReceivedAtUtc, ProcessedAtUtc); unique `(TenantId, Provider, EventId)`; `(ReceivedAtUtc) WHERE ProcessedAtUtc IS NULL`
 - `Refund` (PublicId, PaymentId **unique**, AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED, Attempt, GatewayRefundId, NextAttemptAtUtc, Reason): only for a payment that

@@ -68,6 +68,7 @@ checks. Nothing in the database stops the app logins from writing this table, as
 code does.
 
 ### Rebate correction (our proposal until Q32 is answered)
+The procedure must be created with `SET QUOTED_IDENTIFIER ON` and `SET ANSI_NULLS ON`: `BookingSeat` has a filtered index, and SQL Server refuses to update such a table otherwise.
 
 Parameters `@TenantId, @MovieId, @RequestedBy` (user id); it recomputes every past booking of the movie from
 its current `dbo.MovieRebate` rows (none left = no rebate) and returns one row, `CorrectedBookings`: how many

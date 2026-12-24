@@ -85,7 +85,7 @@ cancelled by them, or their system would still show it as valid. The booking is 
 once. The box office pays the customer; we move no money.
 
 The client's POS uses a key of type POS. Extra endpoints for POS keys only:
-- `POST /holds/:holdId/confirm` with `paymentMode` CASH/CARD/UPI + reference.
+- `POST /holds/:holdId/confirm` with `paymentModeCode` from the client's list (`Master.PaymentMode`) + reference where that mode asks for one.
 - `GET /bookings/:bookingCode/ticket` — print data.
 - `POST /bookings/:bookingCode/checkin` — mark seats as admitted (idempotent).
 - Inventory POS endpoints (menu, sales) are served by `services/inventory` with the

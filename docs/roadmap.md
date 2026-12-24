@@ -116,6 +116,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Guest session as a principal (D113): token with its own type check, `tenantContext` and `principalKeyOf` in `@cbp/common`, `guest:%` in the CHECK of
   `IdempotencyKey`; the same places for the partner key in the partner API
 - [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`
+- [ ] From the design reviews: `closeShows` skips shows a buyer has locked (`XLOCK` beside `READPAST`; today it waits for them); cancelling a show keeps its layout version until the
+  bookings were looked at, and needs `Bookings:edit` to cancel bookings; the tax lookup of a show in fewer queries, with the show's own business date
 - [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
