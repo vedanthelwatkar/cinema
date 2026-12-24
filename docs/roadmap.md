@@ -12,7 +12,7 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** show creation & schedule (needs the go-ahead), then the booking engine once the pricing approach
+- **Next:** show creation & schedule (in progress), then the booking engine once the pricing approach
   (Q33) is agreed.
 - **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
   Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
@@ -29,7 +29,7 @@ that finishes early or waits for an answer moves the ones after it.
 | 1 | 4–10 Dec 2026 | Foundation; back office: masters, company, cinema, screens, layouts, movies, tax engine | — | done, except the client's screens & fields freeze |
 | 2 | 11–17 Dec | Audit fixes finished (#12–#18) | — | done |
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
-| 4 | 25–31 Dec | Show creation & schedule | go-ahead; Q38 | not started |
+| 4 | 25–31 Dec | Show creation & schedule | Q38 | in progress |
 | 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | not started |
 | 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | not started |
 | 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
@@ -83,11 +83,12 @@ that finishes early or waits for an answer moves the ones after it.
 
 - [x] Second review (D96, D97): refused saves always show why, exact label changes and Undo in the designer, login 429, films changed by head office only, private folder for PDFs, masked personal data, audited downloads; the design below corrected before its first migration
 
-## Show creation & schedule (needs the go-ahead)
+## Show creation & schedule
 - [x] Fixes from the review before Week 4 (D105): one rule for the layout version of a date, one cinema clock, shared tax rules for tickets, company-wide lists, shared money inputs, startup and database-outage behaviour
-- [ ] Groundwork: business date + time → UTC (D97; the cinema clock has the other direction), React lint rules
+- [x] Groundwork: show tables (migration `202612301000-shows`), business date + time → UTC (D97)
+- [ ] React lint rules, with the schedule screens
 - [ ] Tax check of every price when a show opens or an open show's price changes (D105)
-- [ ] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
+- [x] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
 - [ ] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
 - [ ] Back-office worker process (`services/backoffice/src/worker.js`, none exists yet) with the show closing job and the house-seat job
 - [ ] Time zone and business-day start locked while a cinema has future shows (D89, race rule D105)

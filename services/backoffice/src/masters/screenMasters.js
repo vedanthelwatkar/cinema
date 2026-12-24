@@ -18,12 +18,15 @@ const {
 } = require('@cbp/db');
 const { MODULES, SCREEN_TYPES, CHANNEL_TYPES } = require('@cbp/common/constants');
 const { CATEGORY_IN_USE_SQL } = require('../services/layoutVersions');
+const { lockScreen } = require('../services/screenLock');
 const { defineMaster } = require('./defineMaster');
 const f = require('./fields');
 
 const meters = () => Joi.number().positive().max(999.99).precision(2);
 
 async function screenRules(ctx, input, { op, existing }) {
+  // Before the compare-and-set, so before any row lock: no show or block is being saved meanwhile (D91).
+  if (op === 'deactivate') await lockScreen(ctx, existing.Id);
   if (op !== 'create' && op !== 'update') return;
   // checkRefs already proved the cinema is an active one of this tenant (LOCK.HOLD).
   if (!inCinemaScope(ctx, input.cinemaId))

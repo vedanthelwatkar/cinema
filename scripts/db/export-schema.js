@@ -83,7 +83,7 @@ async function main() {
     await q(`SELECT DB_NAME() AS name, collation_name AS collation, is_read_committed_snapshot_on AS rcsi,
                                snapshot_isolation_state AS si FROM sys.databases WHERE database_id = DB_ID()`);
   const tables = await q(`
-    SELECT t.object_id AS id, s.name AS sch, t.name AS tbl
+    SELECT t.object_id AS id, s.name AS sch, t.name AS tbl, t.lock_escalation_desc AS escalation
       FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
      WHERE t.is_ms_shipped = 0
      ORDER BY s.name, t.name`);
@@ -231,6 +231,8 @@ async function main() {
       );
     }
     out.push(`CREATE TABLE ${full(t.sch, t.tbl)} (`, lines.join(',\n'), ');');
+    if (t.escalation !== 'TABLE')
+      out.push(`ALTER TABLE ${full(t.sch, t.tbl)} SET (LOCK_ESCALATION = ${t.escalation});`);
     for (const x of indexesByTable.get(t.id) || []) {
       if (x.pk || x.uq) continue;
       const keys = x.keys.map((k) => `${br(k.col)}${k.desc ? ' DESC' : ''}`).join(', ');

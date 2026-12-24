@@ -30,6 +30,7 @@ const { LAYOUT_STATUS } = require('@cbp/common/constants');
 const { rowVersionOf, rowVersionB64 } = require('../masters/createMasterService');
 const { layoutProblems } = require('./layoutRules');
 const { clockOfScreen } = require('./cinemaClock');
+const { lockScreen } = require('./screenLock');
 const { versionsInUse } = require('./layoutVersions');
 
 const LAYOUT_ATTRS = [
@@ -319,6 +320,7 @@ function createScreenLayouts(screens) {
   async function publish(ctx, screenId, { rowVersion, effectiveFrom }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
+      await lockScreen(ctx, screenId);
       const draft = await draftOf(ctx, screenId);
       if (!draft) throw new NotFoundError();
       if (!Buffer.from(rowVersion, 'base64').equals(rowVersionOf(plain(draft)))) throw staleWrite();
@@ -415,6 +417,7 @@ function createScreenLayouts(screens) {
   async function unschedule(ctx, screenId, layoutId, { rowVersion }) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
+      await lockScreen(ctx, screenId);
       const { today } = await clockOfScreen(ctx, screenId);
       // The same row first as publish and seat-block create.
       const current = await m().ScreenLayout.findOne({

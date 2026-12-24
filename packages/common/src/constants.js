@@ -230,9 +230,15 @@ const SEAT_BLOCK_REASONS = Object.freeze({ BROKEN: 'BROKEN', HOUSE: 'HOUSE', VIP
 // SeatChannelRule.BlockFor (D83; CHECK in migration 202612221100-seat-channel-house-rules):
 // ONLINE = not sold on the web app or partner channels, POS = not sold at the box office / POS.
 const SEAT_CHANNEL_BLOCKS = Object.freeze({ ONLINE: 'ONLINE', POS: 'POS' });
-// Seat status in SeatStatusHistory (maintenance view; ShowSeat has its own lifecycle, Week 4).
+// Seat status in SeatStatusHistory (maintenance view; ShowSeat has its own, SEAT_SALE_STATUS).
 const SEAT_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', BLOCKED: 'BLOCKED' });
 const MAX_LAYOUT_SEATS = 1000;
+
+// Shows (docs/backoffice.md → Scheduling; CHECKs in migration 202612301000-shows).
+const SHOW_STATUS = Object.freeze({ DRAFT: 'DRAFT', OPEN: 'OPEN', CLOSED: 'CLOSED', CANCELLED: 'CANCELLED' });
+// ShowSeat.Status: the sale state only; a block is stored beside it (D90).
+const SEAT_SALE_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', HELD: 'HELD', BOOKED: 'BOOKED' });
+const PRICE_SOURCE = Object.freeze({ MANUAL: 'MANUAL', COPY: 'COPY' });
 
 // Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
 // FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
@@ -279,6 +285,9 @@ module.exports = {
   SEAT_CHANNEL_BLOCKS,
   SEAT_STATUS,
   MAX_LAYOUT_SEATS,
+  SHOW_STATUS,
+  SEAT_SALE_STATUS,
+  PRICE_SOURCE,
   FILM_TYPES,
   REBATE_BENEFITS,
   TAX_SCOPES,

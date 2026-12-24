@@ -22,6 +22,7 @@ const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/paginat
 const { BLOCK_SORT } = require('../validators/screens.validators');
 const { NotFoundError, ValidationError, ConflictError, CODES } = require('@cbp/common/errors');
 const { clockOfScreen } = require('./cinemaClock');
+const { lockScreen } = require('./screenLock');
 const { versionsInUse } = require('./layoutVersions');
 
 const BLOCK_ATTRS = [
@@ -179,7 +180,8 @@ function createSeatBlocks(screens) {
     if (bad.length) throw new ValidationError('Request validation failed.', bad);
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
-      // HOLDLOCK: a concurrent publish (which X-locks this row) waits for us, then sees our block.
+      await lockScreen(ctx, screenId);
+      // Second wall behind the screen lock: a publish X-locks this row.
       const current = await m().ScreenLayout.findOne({
         where: withTenant(ctx, { ScreenId: screenId, IsCurrent: true }),
         attributes: ['Id'],
@@ -319,6 +321,7 @@ function createSeatBlocks(screens) {
   async function releaseBlocks(ctx, screenId, blockIds) {
     return withTransaction(ctx, async () => {
       await screens.findById(ctx, screenId, ['Id']);
+      await lockScreen(ctx, screenId);
       const ids = JSON.stringify(blockIds);
       await getSequelize().query(LOCK_BLOCKED_SEATS_SQL, {
         replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids },
