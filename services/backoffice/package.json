@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "test": "jest",
     "gen:spec": "node ../../scripts/gen-spec.js backoffice",
-    "platform:create-admin": "node scripts/create-platform-admin.js"
+    "platform:create-admin": "node scripts/create-platform-admin.js",
+    "dev:company": "node scripts/create-dev-company.js"
   },
   "dependencies": {
     "@cbp/common": "*",

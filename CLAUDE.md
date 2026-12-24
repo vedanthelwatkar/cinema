@@ -98,6 +98,8 @@ its own model or table.
 
 ```bash
 npm install                      # all workspaces
+npm run dev:setup                # new machine: .env files, token keys, upload folders (docs/local-setup.md)
+npm run dev:company              # development only: a demo company and its two sign-ins
 npm run db:migrate               # packages/db: sequelize-cli db:migrate
 npm run db:seed                  # platform master data (countries, states, statuses...)
 npm run db:test-tax-rates        # development only: made-up rates for the client's tax procedure
@@ -224,6 +226,7 @@ however small. Detail and the "why" live in the linked docs.
 | Doc | Read before touching |
 | --- | --- |
 | [docs/scope.md](docs/scope.md) | anything — what we're building and what's out |
+| [docs/local-setup.md](docs/local-setup.md) | starting it locally; checklist of what is built |
 | [docs/architecture.md](docs/architecture.md) | service boundaries, shared packages, env vars, jobs |
 | [docs/database.md](docs/database.md) | models, migrations, naming, indexes, entity list |
 | [docs/tenancy-and-security.md](docs/tenancy-and-security.md) | auth, roles, RLS, rate limits, uploads |

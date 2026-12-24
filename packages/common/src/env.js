@@ -62,11 +62,10 @@ const parts = {
     // (no CORS or encryption-key checks, debug logging).
     NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
     PORT: Joi.number().integer().min(1).max(65535).required(),
-    // The address to listen on. Production: this machine only, because the reverse proxy (IIS) runs on it
-    // and the ports must not be reachable directly; set it if the proxy is on another machine.
-    HOST: Joi.string()
-      .ip({ cidr: 'forbidden' })
-      .when('NODE_ENV', { is: 'production', then: Joi.string().default('127.0.0.1') }),
+    // The address to listen on: this machine only. In production the reverse proxy (IIS) runs on it and the
+    // ports must not be reachable directly (set it if the proxy is on another machine); in development
+    // nobody else on the office network may reach a developer's services (D106).
+    HOST: Joi.string().ip({ cidr: 'forbidden' }).default('127.0.0.1'),
     LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'http', 'debug').default('info'),
     // Number of trusted reverse-proxy hops (req.ip). Node ports must not be exposed directly.
     TRUST_PROXY: Joi.number().integer().min(0).max(5).default(1),

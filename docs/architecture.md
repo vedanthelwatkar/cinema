@@ -110,7 +110,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | --- | --- |
 | `NODE_ENV` | `development` / `test` / `production`; required, no default (A2.5) |
 | `PORT` | per service |
-| `HOST` | the address to listen on. Production default `127.0.0.1`: only the reverse proxy on the same machine reaches the service. Set it when the proxy is on another machine; then the firewall must keep everyone else out. Elsewhere empty = every address |
+| `HOST` | the address to listen on. Default `127.0.0.1`: only this machine (in production the reverse proxy) reaches the service. Set it when the proxy is on another machine; then the firewall must keep everyone else out |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | app login (RLS applies) |
 | `DB_SYSTEM_USER`, `DB_SYSTEM_PASSWORD` | system login `cbp_system` for `withSystemContext` (RLS Bypass counts only for it, D51); required in production |
 | `DB_REPORTING_USER`, `DB_REPORTING_PASSWORD` | reporting only: read-only login. **Planned** (Week 7, reporting service); not in `@cbp/common/env` yet |
