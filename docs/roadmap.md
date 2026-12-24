@@ -4,7 +4,7 @@ Tick boxes as work lands. Each item = route + validator + service + tests +
 OpenAPI + (where relevant) admin screen. Scope: [scope.md](scope.md) (v2, D73). Work runs as a topic
 queue with a daily review (D78); the sections below are in build order.
 
-## Where we are (2026-12-23)
+## Where we are (2026-12-24)
 
 - **On master:** the foundation, the back office (masters, company/brand, cinema, users & roles, screens,
   layouts and designer, seat blocks and rules, movies, tax engine), the audit fixes (#12–#18), all of the
@@ -12,8 +12,8 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** show creation & schedule (in progress), then the booking engine once the pricing approach
-  (Q33) is agreed.
+- **Next:** the booking engine, design first (D113–D117). The pricing approach (Q33) is still open; it only changes how the
+  price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
   Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
   Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
@@ -29,8 +29,8 @@ that finishes early or waits for an answer moves the ones after it.
 | 1 | 4–10 Dec 2026 | Foundation; back office: masters, company, cinema, screens, layouts, movies, tax engine | — | done, except the client's screens & fields freeze |
 | 2 | 11–17 Dec | Audit fixes finished (#12–#18) | — | done |
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
-| 4 | 25–31 Dec | Show creation & schedule | Q38 | in progress |
-| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | not started |
+| 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
+| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | started 24 Dec: design |
 | 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | not started |
 | 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
@@ -104,18 +104,20 @@ that finishes early or waits for an answer moves the ones after it.
 
 ## Booking engine (after Q33)
 Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settle in the design **before** the code:
-- [ ] D6: captured money always ends as a booking or a full refund, never neither
-- [ ] D7: the grace period really protects a customer who is paying
-- [ ] D8: refunds can't be lost or paid twice
-- [ ] D9: the booking and payment tables match the flow
-- [ ] D10: "correct past bookings" runs in batches, not in one huge transaction
-- [ ] D11: the client's tax procedure isn't called while seats are locked (Q31); F5: the tax adapter returns what the booking line stores
-- [ ] F11: values in raw SQL travel as parameters, not as text
+- [x] (design, D113–D117) D6: captured money always ends as a booking or a full refund, never neither
+- [x] (design, D113–D117) D7: the grace period really protects a customer who is paying
+- [x] (design, D113–D117) D8: refunds can't be lost or paid twice
+- [x] (design, D113–D117) D9: the booking and payment tables match the flow
+- [x] (design, D113–D117) D10: "correct past bookings" runs in batches, not in one huge transaction
+- [x] (design, D114) D11: the client's tax procedure isn't called while seats are locked (Q31)
+- [ ] F5: the tax adapter also returns the taxable base, so a booking line can store it
+- [ ] F11: values in raw SQL travel as parameters, not as text (`idempotency.js` first; all booking SQL)
+- [ ] Tables: guest session, partner, hold, hold seats, hold quota, booking, booking seats; foreign keys of `ShowSeat`; hold time only from the tenant setting (D115)
 - [ ] From the Week 4 reviews (D111): cancelling and taking off sale look at the bookings, not only at `ShowSeat`, and a show that ever had a booking keeps its seats and layout version; a hold checks again that its channel may sell the film, and no channel sells a show that is over; `SeatHold` names its channel by `SalesChannelId`, like the quotas; foreign keys for `ShowSeat.HoldId` and `BookingId`
 - [ ] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [ ] booking-core: add `src/index.js` (and `main`) and drop `"empty": true` for it in `.github/coverage-thresholds.json` (A8.8); availability, seat map query (categories + icons, broken seats per setting), hold, release, expiry sweeper; covering Seat index once the ShowSeat join is known (A51); hold/confirm in `withDeadlockRetry`
 - [ ] Concurrency test: 200 parallel holds on one seat → 1 winner
-- [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), applyPaid, reconciliation job; automatic refund only when a payment got no ticket (D107)
+- [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 

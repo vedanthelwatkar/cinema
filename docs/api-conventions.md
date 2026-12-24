@@ -69,6 +69,8 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | Reason | When |
 | --- | --- |
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
+| `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, Week 5) |
+| `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running (Week 5) |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |
 | `SHOW_STARTED` | opening a show whose start has passed |
 | `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
