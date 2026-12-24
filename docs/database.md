@@ -254,7 +254,7 @@ references its parents through composite `(TenantId, Id)` FKs; global refs are p
 ### Scheduling & pricing
 Design for Week 4 (D90–D94), not built. All tenant-owned with RLS and composite `(TenantId, …)` FKs.
 There is no `PriceCard` table (D77).
-- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, CancelCutoffMinutesBefore NULL, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, Remarks NVARCHAR(300) NULL, RowVersion)
+- `Show` (CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, SoundFormatId NULL, CensorRatingId, ScreenLayoutId NULL until opened, BusinessDate `DATE`, StartsAtUtc, EndsAtUtc, DurationMinutes (the film's length when saved), IntervalMinutes (the cinema's own, else the film's), EndCreditMinutes, TrailerMinutes default 0, CleaningMinutes (copied from the screen), BookingOpensAtUtc NULL, BookingClosesMinutesBefore, Status DRAFT/OPEN/CLOSED/CANCELLED (the only state, provisional until Q38), IsSpecialShow, IsPaidPreview, OpenedAtUtc, HouseSeatsReleasedAtUtc, CancelledAtUtc, Remarks NVARCHAR(300) NULL, RowVersion)
   - CHECKs: `EndsAtUtc > StartsAtUtc`; `Status IN ('DRAFT','CANCELLED') OR (ScreenLayoutId IS NOT NULL AND OpenedAtUtc IS NOT NULL)`; `Status <> 'DRAFT' OR (ScreenLayoutId IS NULL AND OpenedAtUtc IS NULL AND HouseSeatsReleasedAtUtc IS NULL)`: a show taken off sale keeps nothing from the time it was open (D97)
   - FK (TenantId, CinemaId, ScreenId) → `UQ_Screen_TenantId_CinemaId_Id`, (TenantId, ScreenId, ScreenLayoutId) → ScreenLayout: the database checks that screen, cinema and layout belong together
   - overlap: checked under `sp_getapplock('screen:{TenantId}:{ScreenId}')` on real times, across business dates (D91; backoffice.md → One lock per screen); index `(TenantId, ScreenId, StartsAtUtc) INCLUDE (EndsAtUtc, CleaningMinutes, Status)`
@@ -301,8 +301,7 @@ There is no `PriceCard` table (D77).
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatCategoryId, PricePaise, tax breakup columns as in tax-engine.md → Snapshot, Status CONFIRMED/CANCELLED)
 - `Payment` (BookingId, Provider, GatewayOrderId UNIQUE, GatewayPaymentId, AmountPaise, Status, Method, RawStatus, AtUtc)
 - `PaymentWebhookEvent` (Provider, EventId UNIQUE, Payload, SignatureValid, ProcessedAtUtc)
-- `Refund` (PaymentId, AmountPaise, GatewayRefundId, Status, Reason)
-- `CancellationPolicy` (TenantId, MinutesBeforeShow, RefundPercent, FeePaise)
+- `Refund` (only for a payment that got no ticket, one per payment, D107; PaymentId unique, AmountPaise, GatewayRefundId, Status, Reason)
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
 ### Vouchers

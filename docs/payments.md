@@ -72,7 +72,10 @@ web app            booking service                     gateway
 - Catches lost webhooks and closed browsers.
 
 ## Refunds
-- Created as `Refund` PENDING inside the cancel transaction.
+- **Only for money that got no ticket (D107):** the seats were gone, or the show was cancelled, before the confirm.
+  A booking that was confirmed is never refunded here, whoever cancels it: the customer goes to the box office.
+- Created as `Refund` PENDING, for the full amount, in the transaction that marks the attempt as failed. One per
+  payment (unique index), so a repeated webhook can't pay twice.
 - After commit, `createRefund` with `refundRef = Refund.PublicId` (gateway-side
   idempotency). Store `GatewayRefundId`, status.
 - Refund job polls PENDING refunds until final.

@@ -70,13 +70,19 @@ Rules:
   `PRICE_MISMATCH` (prices changed or partner applied its own discount — we
   don't accept silently).
 - Hold TTL per key (`HoldTtlSeconds`), default from env.
-- A partner can only act on its own holds/bookings (`PartnerId` check; others → 404).
+- A partner can only act on its own holds/bookings (`PartnerId` check; others → 404). One exception: cancelling with
+  a POS key (below).
 - Partner bookings are recorded with `Channel = partner.SalesChannel`,
   `Payment.Provider = 'PARTNER'`, and the partner's reference.
 - Webhooks **to** partners (show cancelled, etc.) are out of scope unless the
   partner's spec requires them — note in decisions.md if requested.
 
 ## POS usage
+**Cancelling at the box office (D107):** a POS key may cancel a confirmed booking made at the box office or on our own
+website and app, for the cinemas the key is allowed to use; any other booking is 404. A BookMyShow or District ticket is
+cancelled by them, or their system would still show it as valid. The booking is cancelled and its seats are free at
+once. The box office pays the customer; we move no money.
+
 The client's POS uses a key of type POS. Extra endpoints for POS keys only:
 - `POST /holds/:holdId/confirm` with `paymentMode` CASH/CARD/UPI + reference.
 - `GET /bookings/:bookingCode/ticket` — print data.

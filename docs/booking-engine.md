@@ -255,10 +255,11 @@ don't wait for each other. **Cancelling a show** takes the exclusive side, in th
    hold and confirm already running, and every later one waits for it.
 2. Only then look for confirmed bookings. Whatever had confirmed is now visible.
 3. Bookings exist and the request didn't ask to cancel them: 409 with their number, and everything
-   rolls back, step 1 included. If it did: cancel them and create their refunds in this
-   transaction. A cancel that goes through also releases the show's active holds.
+   rolls back, step 1 included. If it did: cancel them in this transaction,
+   without refunds: the customers get their money at the box office (D107). A cancel that goes through also
+   releases the show's active holds.
 
-So a booking either exists before the cancel and is refunded with it, or finds the show cancelled
+So a booking either exists before the cancel and is cancelled with it, or finds the show cancelled
 and is never made. It is the parent/child lock the masters already use (`packages/db/src/locks.js`).
 Taking a show off sale and closing it use the same order. Lock order everywhere: screen lock
 (backoffice.md), `Show`, `SeatHold`, `ShowOnlineQuota`, `ShowSeat` (D97). Hold and confirm never take the screen lock.
@@ -295,13 +296,15 @@ payment in full. Log + audit. This is rare because of the payment grace window.
 
 ## Cancel
 
-- Customer: allowed until `CancellationPolicy.MinutesBeforeShow`; refund = policy
-  percent minus fee. Staff: any time before show, reason required, audited.
+- **Not in the customer app (D107).** A ticket is cancelled at the box office: the POS calls the partner API
+  (partner-api.md → POS usage), also for a ticket bought on our website or app. BookMyShow and District cancel their
+  own bookings the same way. A reason is required, and it is audited.
 - Transaction: `Booking CONFIRMED → CANCELLED` (compare-and-set), BookingSeats →
   CANCELLED, quota places given back, ShowSeat BOOKED → AVAILABLE where `ShowId = @s AND BookingId = @b`
   (the block state stays), voucher USED →
-  RELEASED if policy says so, create `Refund` (PENDING), queue email.
-- Refund is sent to the gateway **after commit**; see payments.md.
+  RELEASED or kept as used (decided with vouchers, Q35).
+- **No `Refund` is created and no money moves on our side:** the box office pays the customer. The only refund we
+  make is for a payment that got no ticket (above; payments.md → Refunds).
 - Partial cancellation (some seats): out of scope unless the client asks — whole
   booking only.
 
@@ -325,7 +328,8 @@ price can be taxed, the hold decides the amounts. Voucher discounts are parked (
 - Overlapping multi-seat holds → no partial claims.
 - Expired hold re-claim; confirm-after-expiry-but-unclaimed; payment-after-seats-lost → refund.
 - Confirm called twice / concurrently → one booking.
-- Cancel twice → one refund.
+- Cancel twice → the second changes nothing: the seat, which may be sold again by then, stays as it is; no refund
+  is created either time (D107).
 - Cross-tenant: tenant B can't hold tenant A's show (404).
 - Block state (D90): a seat blocked while held or booked stays blocked after expiry, release and
   cancel; releasing one of two covering blocks keeps the seat blocked; a seat blocked online is
@@ -334,5 +338,5 @@ price can be taxed, the hold decides the amounts. Voucher discounts are parked (
   also when release, sweeper and cancel race; a hold that fails on its seats uses no place.
 - Release racing confirm → the booking stays, a repeated confirm returns it, no refund.
 - Block 100 seats across 70 open shows while another cinema sells → its holds don't wait.
-- Cancel show racing hold and confirm (D93): never a confirmed booking on a cancelled show without
-  a refund.
+- Cancel show racing hold and confirm (D93): never a confirmed booking on a cancelled show; a
+  payment that got no ticket is refunded once.
