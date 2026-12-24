@@ -117,6 +117,7 @@ npm run test:integration:tz      # the time-sensitive integration tests again un
 npm run typecheck | npm run build  # every workspace that has the script
 npm run keys:generate            # dev RS256 key pairs into ./.keys (gitignored)
 npm run worker                   # booking background worker
+npm run worker:backoffice        # back-office worker: closes shows, releases house seats, deletes old show seats
 npm run platform:create-admin    # first platform_admin user
 npm run gen:spec && npm run gen:api   # regenerate OpenAPI + frontend clients
 ```

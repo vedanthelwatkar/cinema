@@ -87,19 +87,20 @@ that finishes early or waits for an answer moves the ones after it.
 - [x] Fixes from the review before Week 4 (D105): one rule for the layout version of a date, one cinema clock, shared tax rules for tickets, company-wide lists, shared money inputs, startup and database-outage behaviour
 - [x] Groundwork: show tables (migration `202612301000-shows`), business date + time → UTC (D97)
 - [ ] React lint rules, with the schedule screens
-- [ ] Tax check of every price when a show opens or an open show's price changes (D105)
+- [x] Tax check of every price when a show opens or an open show's price changes (D105)
 - [x] **Screen lock in every week 3 service that needs it (D91):** seat block create, single release and bulk release, layout publish, layout take-back, screen deactivation
-- [ ] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
-- [ ] Back-office worker process (`services/backoffice/src/worker.js`, none exists yet) with the show closing job and the house-seat job
+- [x] Take off sale, close and cancel a show (with quota and house-seat clean-up, D97)
+- [x] Back-office worker process (`services/backoffice/src/worker.js`) with the show closing job and the house-seat job
 - [x] Time zone and business-day start locked while a cinema has future shows (D89, race rule D105)
 - [x] Show add/edit: one language from the film's allowed languages; 3D only when screen and film allow it; sound, censor, interval, credits copied from the film and editable per show; overlap check on real times under the screen lock, which seat blocks and layout publish/take-back take too (D91)
 - [x] Price per seat category + 3D column on the show; PriceHistory on every change (D77); the tax check is its own item above
 - [x] Sales channels per show; special show / paid preview flags
-- [ ] Copying to a screen with different categories leaves prices blank; the show cannot open until priced (Q38)
-- [ ] Open show → ShowSeat bulk insert (D90, D94), applying seat rules, house seats and broken seats
-- [ ] Copy/paste a show, copy previous/next day, bulk copy (result list); day and week view by screen
-- [ ] Show-dependent rules left as TODO + `test.todo` (A74; the deactivation refusals are done): layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
-- [ ] House-seat auto-release job (minutes before show, by rule), in the back-office worker
+- [x] Copying to a screen with different categories leaves prices blank; the show cannot open until priced (Q38)
+- [x] Open show → ShowSeat bulk insert (D90, D94), applying seat rules, house seats and broken seats
+- [x] Copy/paste a show, copy previous/next day, bulk copy (result list): API
+- [ ] Schedule screens: day and week view by screen, show form, sales actions, copying
+- [x] Show-dependent rules (A74): layout version by show date; seat blocks carried over on publish (D92); seat block create/release updates open shows' block state; block refused (409) when a booked seat falls in range
+- [x] House-seat auto-release job (minutes before show, by rule), in the back-office worker
 
 ## Booking engine (after Q33)
 Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settle in the design **before** the code:
@@ -125,12 +126,14 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 
 ## Hardening & handover
 - [ ] Load test (k6 or autocannon) against the agreed target: browse, seat map, hold, confirm; record results
+- [ ] End-to-end test in a real browser (Playwright, with the Edge or Chrome already installed) against the running services, with a demo company:
+  masters, screens and layouts, movies, schedule (add, price, open, block seats, copy, close, cancel), then holding, paying for and confirming a booking
 - [ ] Query plan review for hot paths and reports; add missing indexes
 - [ ] Orphaned-upload cleanup job (D33)
 - [ ] Security pass: reviewer agents, `npm audit`, cross-tenant test sweep, headers, CORS, rate limits
 - [ ] OpenAPI complete for all services; partner signing examples
 - [ ] `docs/deploy.md`: DB setup, logins, migrations, keys, IIS + ARR config, Windows services, folder permissions, backups note
-- [ ] Back-office worker deletes `ShowSeat` rows 90 days after the show (D105)
+- [x] Back-office worker deletes `ShowSeat` rows 90 days after the show (D105)
 - [ ] Seed/demo data script for client testing
 - [ ] Handover; client testing begins; bug-fix loop
 - [ ] Deferred from the pre-Week-4 review (2026-12-08): verify `create-logins.sql` grants least privilege on a fresh server (R12; EXECUTE narrowed, `cbp_system`, append-only triggers done in PR-3); check query plans for the R18 casts on the client's server; fewer round-trips in user/role writes (R20); document file checks before the Company lock (R21). Done in the audit PRs: R16 (TenantKey FKs), R18 casts + collation check, R19, the movie reactivation lock order (A4.19) and `withDeadlockRetry` (A34)

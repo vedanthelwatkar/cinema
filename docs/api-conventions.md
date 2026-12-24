@@ -57,7 +57,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure); Week 4+: `HOLD_EXPIRED`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); Week 4+: `HOLD_EXPIRED`, `CANCELLATION_WINDOW_CLOSED`, `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
 | 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
@@ -69,14 +69,20 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | Reason | When |
 | --- | --- |
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's time zone or day start, while a show that isn't cancelled or over uses it |
-| `NOT_DRAFT` | changing a show that isn't a draft |
+| `NOT_DRAFT` | changing or opening a show that isn't a draft |
+| `SHOW_STARTED` | opening a show whose start has passed |
+| `NOT_ALLOWED_NOW` | opening a show whose language, format, sound or release date the film or the screen no longer allows (`details.problems`: `field`, `message`) |
+| `SHOW_CANCELLED` | cancelling a show that is already cancelled |
+| `SEATS_SOLD` | taking a show off sale or cancelling it while a seat is held or booked |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |
-| `NO_LAYOUT` | blocking seats on a screen with no published layout |
+| `NO_LAYOUT` | blocking seats on a screen with no published layout; opening a show on a date without one |
 | `OVERLAP` | a seat block overlaps an active one; a tax version or show-tax rule starts on or before the current one |
-| `ACTIVE_BLOCKS` | publishing a layout while an active seat block runs into the new layout's time (`details.seats`) |
-| `NOT_LATEST` / `IN_EFFECT` / `SEATS_USED` | taking back a layout version that isn't the latest / is already in use / has seats that were ever blocked (D87) |
+| `SEATS_BOOKED` | blocking seats that are booked in that time, in an open show or one closed before its start (`details.seats`, `details.shows`: `id`, `startsAtUtc`) |
+| `ACTIVE_BLOCKS` | publishing a layout without a seat that is blocked in its time (`details.seats`: labels) |
+| `BLOCKED_SEATS_MOVED` | publishing a layout where blocked seats, or seats with a channel rule, are at another place (`details.moved`: `label`, `from`, `to`); send exactly those labels as `confirmMovedBlocks` |
+| `NOT_LATEST` / `IN_EFFECT` / `SHOWS_EXIST` / `SEATS_USED` | taking back a layout version that isn't the latest / is already in use / is used by a show / has seats that were ever blocked, carried copies aside (D87, D92) |
 | `DRAFT_EXISTS` | a second draft tax policy for the same scope; taking back a layout version while the screen has a draft |
 | `BACKDATED` | a tax version or show-tax rule that starts in the past |
 | `BASIS_CHANGE` | publishing a tax version whose date basis (SHOW/SALE) differs from the current one (D46) |

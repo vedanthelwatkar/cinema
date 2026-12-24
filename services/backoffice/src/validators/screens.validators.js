@@ -20,6 +20,12 @@ const formats = {
   },
 };
 
+const seatLabel = () =>
+  Joi.string()
+    .trim()
+    .uppercase()
+    .pattern(/^[A-Z0-9-]{1,10}$/, 'seat label (A-Z, 0-9, -)');
+
 const seat = Joi.object({
   row: Joi.string()
     .trim()
@@ -27,11 +33,7 @@ const seat = Joi.object({
     .pattern(/^[A-Z]{1,3}$/, 'row label (A-ZZZ)')
     .required(),
   number: Joi.number().integer().min(1).max(999).required(),
-  label: Joi.string()
-    .trim()
-    .uppercase()
-    .pattern(/^[A-Z0-9-]{1,10}$/, 'seat label (A-Z, 0-9, -)')
-    .required(),
+  label: seatLabel().required(),
   x: Joi.number().integer().min(0).max(99).required(),
   y: Joi.number().integer().min(0).max(99).required(),
   seatCategoryId: f.id().required(),
@@ -64,7 +66,18 @@ const layouts = {
       seats: Joi.array().items(seat).min(1).max(MAX_LAYOUT_SEATS).required(),
     },
   },
-  publish: { params: screenParam, body: { rowVersion: f.rowVersion(), effectiveFrom: f.isoDate() } },
+  publish: {
+    params: screenParam,
+    body: {
+      rowVersion: f.rowVersion(),
+      effectiveFrom: f.isoDate(),
+      confirmMovedBlocks: Joi.array()
+        .items(seatLabel())
+        .max(MAX_LAYOUT_SEATS)
+        .unique()
+        .description('after 409 BLOCKED_SEATS_MOVED: exactly the labels it listed'),
+    },
+  },
   unschedule: { params: layoutParam, body: { rowVersion: f.rowVersion() } },
   discard: { params: screenParam, query: { rowVersion: f.rowVersion() } },
 };

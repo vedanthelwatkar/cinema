@@ -4,9 +4,9 @@
 // filtered unique indexes keep one draft and one current version; the seat map is one query;
 // seat blocks write history; another tenant sees nothing.
 const request = require('supertest');
-const { closeDb, getSequelize, withSystemContext } = require('@cbp/db');
+const { closeDb, getSequelize, withSystemContext, withTransaction } = require('@cbp/db');
 const { startQueryCounter } = require('@cbp/db/test/queryCounter');
-const { setup, sql } = require('./intSetup');
+const { setup, sql, showableFilm } = require('./intSetup');
 const { BLOCK_SEATS_SQL, LOCK_BLOCKED_SEATS_SQL } = require('../src/services/seatBlocks.service');
 
 let app;
@@ -366,4 +366,242 @@ test('S9: a house seat can break; its history says AVAILABLE once, after the las
     spy.mockRestore();
   }
   expect(await statuses()).toEqual(['AVAILABLE', 'BLOCKED', 'BLOCKED', 'BLOCKED']);
+});
+
+describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
+  let S;
+  let ctx;
+  let film;
+  let v1;
+  let v2;
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  const get = async (path) => (await as(A.auth, request(app).get(path))).body;
+  const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const at = (n, time = '00:30') => `${date(n)}T${time}:00.000Z`; // 00:30Z is 06:00 at the cinema
+  const own = (text, values = {}) => withTransaction(ctx, () => sql(text, { t: A.id, ...values }));
+  const block = (seat, reason = 'BROKEN', extra = {}) =>
+    post('/seat-blocks', { seatIds: [seat.id], reason, fromUtc: at(1), toUtc: null, ...extra });
+  const row = async (show, seat) =>
+    (
+      await own(
+        'SELECT Status, SeatBlockId, BlockReason FROM dbo.ShowSeat WHERE TenantId = :t AND ShowId = :show AND SeatId = :seat',
+        { show, seat: seat.id },
+      )
+    )[0];
+  const copies = (layout) =>
+    own(
+      `SELECT s.Label, b.CarriedFromId, b.FromUtc, b.ReleasedAtUtc FROM dbo.SeatBlock b
+         JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
+        WHERE b.TenantId = :t AND s.ScreenLayoutId = :l AND b.CarriedFromId IS NOT NULL ORDER BY s.Label`,
+      { l: layout.id },
+    );
+  const saveDraft = async (list) => {
+    const now = (await get(`${S}/layouts`)).items.find((l) => l.status === 'DRAFT');
+    const res = await as(A.auth, request(app).put(`${S}/layouts/draft`)).send({
+      rowVersion: now ? now.rowVersion : null,
+      grid: { rows: 1, cols: 40 },
+      seats: list,
+    });
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  /** An open show on a layout, `n` days from now at 15:30 cinema time, with a row for every seat. */
+  async function onSale(layout, n) {
+    const [show] = await own(
+      `INSERT INTO dbo.Show (TenantId, CinemaId, ScreenId, MovieId, LanguageId, MovieFormatId, CensorRatingId, ScreenLayoutId,
+              BusinessDate, StartsAtUtc, EndsAtUtc, DurationMinutes, IntervalMinutes, CleaningMinutes, Status, OpenedAtUtc)
+       OUTPUT INSERTED.Id AS id
+       SELECT :t, sc.CinemaId, sc.Id, m.Id, :language, :format, m.CensorRatingId, :layout, :day, :starts, :ends, 120, 15, 15,
+              'OPEN', SYSUTCDATETIME()
+         FROM dbo.Screen sc JOIN dbo.Movie m ON m.TenantId = sc.TenantId AND m.Id = :movie
+        WHERE sc.TenantId = :t AND sc.Id = :screen`,
+      {
+        language: film.languageId,
+        format: film.movieFormatId,
+        movie: film.movieId,
+        screen: film.screenId,
+        layout: layout.id,
+        day: date(n),
+        starts: new Date(at(n, '10:00')),
+        ends: new Date(at(n, '12:15')),
+      },
+    );
+    await own(
+      `INSERT INTO dbo.ShowSeat (ShowId, SeatId, TenantId, SeatCategoryId, Status, BlockedOnline, BlockedPos)
+       SELECT :show, s.Id, s.TenantId, s.SeatCategoryId, 'AVAILABLE', 0, 0 FROM dbo.Seat s
+        WHERE s.TenantId = :t AND s.ScreenLayoutId = :layout`,
+      { show: show.id, layout: layout.id },
+    );
+    return show.id;
+  }
+
+  beforeAll(async () => {
+    ctx = { tenantId: A.id, userId: A.adminId, cinemaIds: null, requestId: 'screens-test' };
+    const res = await as(A.auth, request(app).post('/api/admin/screens')).send({
+      cinemaId: screen.cinemaId,
+      code: 'S9',
+      name: 'Screen 9',
+      screenType: 'STANDARD',
+    });
+    expect(res.status).toBe(201);
+    S = `/api/admin/screens/${res.body.id}`;
+    film = await showableFilm(app, A.auth, [res.body.id], 'BLOCKS');
+    const d = await saveDraft(seats(6));
+    v1 = (await post('/layouts/draft/publish', { rowVersion: d.rowVersion })).body;
+    expect(v1.status).toBe('PUBLISHED');
+  });
+
+  test('a booked seat refuses the block, a held one is blocked and listed, and a release stores the next block', async () => {
+    const [a1, a2, a3] = v1.seats;
+    const [near, far] = [await onSale(v1, 3), await onSale(v1, 30)];
+    await own(
+      "UPDATE dbo.ShowSeat SET Status = 'BOOKED', BookingId = 1 WHERE TenantId = :t AND ShowId = :show AND SeatId = :seat",
+      { show: near, seat: a2.id },
+    );
+    await own(
+      `UPDATE dbo.ShowSeat SET Status = 'HELD', HoldId = 1, HoldExpiresAtUtc = DATEADD(MINUTE, -1, SYSUTCDATETIME())
+        WHERE TenantId = :t AND ShowId = :show AND SeatId = :seat`,
+      { show: near, seat: a3.id }, // ran out, but its payment may still be confirmed
+    );
+    // Closed early: its ticket holders still come.
+    await own("UPDATE dbo.Show SET Status = 'CLOSED' WHERE TenantId = :t AND Id = :show", { show: near });
+    const refused = await post('/seat-blocks', {
+      seatIds: [a1.id, a2.id],
+      reason: 'BROKEN',
+      fromUtc: at(1),
+      toUtc: null,
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details).toEqual({
+      reason: 'SEATS_BOOKED',
+      seats: ['A2'],
+      shows: [{ id: near, startsAtUtc: at(3, '10:00') }],
+    });
+    expect((await get(`${S}/seat-blocks`)).total).toBe(0);
+    expect(await row(near, a1)).toMatchObject({ SeatBlockId: null, BlockReason: null });
+    await own("UPDATE dbo.Show SET Status = 'OPEN' WHERE TenantId = :t AND Id = :show", { show: near });
+
+    const held = await block(a3);
+    expect(held.status).toBe(201);
+    expect(held.body.heldSeats).toEqual([{ showId: near, seatLabel: 'A3' }]);
+    expect(await row(near, a3)).toMatchObject({ Status: 'HELD', BlockReason: 'BROKEN' });
+
+    const vip = (await block(a1, 'VIP')).body.items[0];
+    // Only the near show is in this one's time.
+    const broken = (await block(a1, 'BROKEN', { toUtc: at(10) })).body.items[0];
+    expect([await row(near, a1), await row(far, a1)].map((r) => r.BlockReason)).toEqual(['BROKEN', 'VIP']);
+    expect((await post(`/seat-blocks/${broken.id}/release`)).status).toBe(200);
+    expect(await row(near, a1)).toMatchObject({ BlockReason: 'VIP' });
+    const done = await post('/seat-blocks/release', { blockIds: [vip.id, held.body.items[0].id] });
+    expect(done.body).toEqual({ released: 2 });
+    for (const show of [near, far])
+      expect(await row(show, a1)).toEqual({ Status: 'AVAILABLE', SeatBlockId: null, BlockReason: null });
+    expect(await row(near, a3)).toMatchObject({ Status: 'HELD', SeatBlockId: null });
+  });
+
+  test('publishing carries blocks by label, asks about moved seats and refuses lost ones', async () => {
+    const [a1, , a3, , a5, a6] = v1.seats;
+    const open = (await block(a1)).body.items[0];
+    const late = (await block(a5, 'HOUSE', { fromUtc: at(20), toUtc: at(25) })).body.items[0];
+    expect((await block(a3, 'VIP', { toUtc: at(10) })).status).toBe(201); // over when the next version starts
+    const lost = (await block(a6)).body.items[0];
+    // A6 is gone and A5 is one place further.
+    const list = seats(5).map((x) => (x.label === 'A5' ? { ...x, x: 5 } : x));
+    const d = await saveDraft(list);
+    const publish = (extra) =>
+      post('/layouts/draft/publish', { rowVersion: d.rowVersion, effectiveFrom: date(10), ...extra });
+    expect((await publish()).body.error.details).toEqual({ reason: 'ACTIVE_BLOCKS', seats: ['A6'] });
+    expect((await post(`/seat-blocks/${lost.id}/release`)).status).toBe(200);
+    expect((await publish()).body.error.details).toEqual({
+      reason: 'BLOCKED_SEATS_MOVED',
+      moved: [{ label: 'A5', from: { x: 4, y: 0 }, to: { x: 5, y: 0 } }],
+    });
+    expect((await publish({ confirmMovedBlocks: ['A1', 'A5'] })).status).toBe(409);
+    const ok = await publish({ confirmMovedBlocks: ['A5'] });
+    expect(ok.status).toBe(200);
+    v2 = ok.body;
+    expect(
+      (await copies(v2)).map((c) => [c.Label, Number(c.CarriedFromId), c.FromUtc.toISOString()]),
+    ).toEqual([
+      ['A1', open.id, at(10)],
+      ['A5', late.id, at(20)],
+    ]);
+  });
+
+  test('a version is taken back only without shows; its copies go and its seats can be edited again', async () => {
+    const show = await onSale(v2, 12);
+    const back = () => post(`/layouts/${v2.id}/unschedule`, { rowVersion: v2.rowVersion });
+    expect((await back()).body.error.details).toEqual({ reason: 'SHOWS_EXIST' });
+    const { rowVersion } = await get(`/api/admin/shows/${show}`);
+    const cancelled = await as(A.auth, request(app).post(`/api/admin/shows/${show}/cancel`)).send({
+      rowVersion,
+    });
+    expect(cancelled.status).toBe(200);
+    expect((await back()).body).toMatchObject({ id: v2.id, status: 'DRAFT' });
+    expect(await copies(v2)).toEqual([]);
+    expect((await get(`${S}/seat-blocks?active=true`)).total).toBe(3); // the originals carry on
+
+    // Nothing points at its seats any more: they are replaced, and the version is published again.
+    const d = await saveDraft(seats(6));
+    v2 = (await post('/layouts/draft/publish', { rowVersion: d.rowVersion, effectiveFrom: date(10) })).body;
+    expect((await copies(v2)).map((c) => c.Label)).toEqual(['A1', 'A5']);
+  });
+
+  test('releasing a copy releases the original and every copy, with one history row, read from both seats', async () => {
+    const d = await saveDraft(seats(6));
+    const v3 = (await post('/layouts/draft/publish', { rowVersion: d.rowVersion, effectiveFrom: date(15) }))
+      .body;
+    const show = await onSale(v1, 5);
+    const again = (await block(v1.seats[3], 'VIP', { toUtc: at(9) })).body.items[0]; // another seat: stays
+    const list = (await get(`${S}/seat-blocks?active=true&pageSize=100`)).items.filter(
+      (b) => b.seatLabel === 'A1',
+    );
+    expect(list).toHaveLength(3);
+    const copy = list.find((b) => b.seatId === v3.seats[0].id);
+    expect((await post(`/seat-blocks/${copy.id}/release`)).body).toMatchObject({
+      id: copy.id,
+      carriedFromId: list.find((b) => b.carriedFromId === null).id,
+    });
+    const left = (await get(`${S}/seat-blocks?active=true&pageSize=100`)).items;
+    expect(left.some((b) => b.seatLabel === 'A1')).toBe(false);
+    expect(left.some((b) => b.id === again.id)).toBe(true);
+    expect(await row(show, v1.seats[0])).toMatchObject({ SeatBlockId: null });
+    const [first, last] = [v1.seats[0], v3.seats[0]];
+    const [old, now] = [
+      await get(`${S}/seats/${first.id}/history`),
+      await get(`${S}/seats/${last.id}/history`),
+    ];
+    expect(now.items.map((h) => h.newStatus)).toEqual(['AVAILABLE', 'BLOCKED']);
+    expect(old.items.slice(0, 2).map((h) => h.id)).toEqual(now.items.map((h) => h.id));
+
+    // Another block on the seat of a later version keeps the chair blocked.
+    const a5 = v3.seats[4];
+    const house = left.find((b) => b.seatId === a5.id);
+    expect((await block(a5, 'BROKEN', { fromUtc: at(20) })).status).toBe(201);
+    expect((await post(`/seat-blocks/${house.id}/release`)).status).toBe(200);
+    const [latest] = (await get(`${S}/seats/${a5.id}/history`)).items;
+    expect(latest).toMatchObject({ newStatus: 'BLOCKED', reason: 'HOUSE' });
+  });
+
+  test('a version whose days are over is in use while a future show uses it, up to that show', async () => {
+    const usage = async () => (await get(`${S}/layouts`)).items.find((l) => l.id === v1.id).usage;
+    // The last show on it is 30 days ahead (first test).
+    await own(
+      'UPDATE dbo.ScreenLayout SET EffectiveFromDate = :from, EffectiveToDate = :to WHERE TenantId = :t AND Id = :id',
+      { from: date(-20), to: date(-5), id: v1.id },
+    );
+    expect(await usage()).toBe('IN_USE');
+    const seat = v1.seats[3];
+    const over = await block(seat, 'BROKEN', { toUtc: at(33) });
+    expect(over.body.error.details[0]).toMatchObject({ path: 'body.toUtc', type: 'date.max' });
+    expect((await block(seat, 'BROKEN', { toUtc: at(31) })).status).toBe(201);
+    await own(
+      'UPDATE dbo.Show SET EndsAtUtc = DATEADD(HOUR, -1, SYSUTCDATETIME()), StartsAtUtc = DATEADD(HOUR, -3, SYSUTCDATETIME()) WHERE TenantId = :t AND ScreenLayoutId = :id',
+      {
+        id: v1.id,
+      },
+    );
+    expect(await usage()).toBeNull();
+  });
 });

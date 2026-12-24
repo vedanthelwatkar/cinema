@@ -1,11 +1,11 @@
 'use strict';
-// Booking background worker: boot only (A73). The jobs and their runner live in src/jobs and are
-// unit- and integration-tested there; this file loads config, opens the database and wires
-// shutdown. Run: npm run worker -w services/booking.
+// Booking background worker: boot only (A73). The jobs live in src/jobs and are unit- and
+// integration-tested there (their runner: @cbp/common/jobs); this file loads config, opens the
+// database and wires shutdown. Run: npm run worker -w services/booking.
 const { loadConfig } = require('./config');
 const { configureLogger } = require('@cbp/common/logger');
 const { initDb, closeDb, assertDatabase } = require('@cbp/db');
-const { createRunner } = require('./jobs/runner');
+const { createRunner } = require('@cbp/common/jobs');
 const { bookingJobs } = require('./jobs');
 
 let env;
@@ -29,6 +29,8 @@ assertDatabase({ strict: env.NODE_ENV === 'production' }).then(
 
 async function shutdown(signal) {
   logger.info('worker stopping', { signal });
+  // Like the services: a run that doesn't end is cut off after 15 s, and its transaction rolls back.
+  setTimeout(() => process.exit(1), 15000).unref();
   await runner.stop();
   await closeDb();
   process.exit(0);

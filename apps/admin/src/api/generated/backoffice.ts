@@ -2597,6 +2597,34 @@ export interface CompanyUpdate {
 /**
  * @nullable
  */
+export type CopyShowsResultItemsItemError = {
+  code: string;
+  /** what adding this show by hand would have answered */
+  details: unknown;
+  message: string;
+} | null;
+
+export type CopyShowsResultItemsItem = {
+  businessDate: string;
+  /** @nullable */
+  error: CopyShowsResultItemsItemError;
+  /**
+     * the new draft; null when skipped
+     * @nullable
+     */
+  id: number | null;
+  screenId: number;
+  sourceShowId: number;
+  time: string;
+};
+
+export interface CopyShowsResult {
+  items: CopyShowsResultItemsItem[];
+}
+
+/**
+ * @nullable
+ */
 export type CountryDateFormat = typeof CountryDateFormat[keyof typeof CountryDateFormat] | null;
 
 
@@ -4227,6 +4255,32 @@ export interface OnlineSeatRules {
   rowVersion: string;
 }
 
+/**
+ * @nullable
+ */
+export type OpenShowsResultItemsItemErrorDetails = { [key: string]: unknown } | null;
+
+/**
+ * @nullable
+ */
+export type OpenShowsResultItemsItemError = {
+  code: string;
+  /** @nullable */
+  details: OpenShowsResultItemsItemErrorDetails;
+  message: string;
+} | null;
+
+export type OpenShowsResultItemsItem = {
+  /** @nullable */
+  error: OpenShowsResultItemsItemError;
+  id: number;
+  opened: boolean;
+};
+
+export interface OpenShowsResult {
+  items: OpenShowsResultItemsItem[];
+}
+
 export interface PaymentGateway {
   /**
      * @maxLength 20
@@ -4915,7 +4969,7 @@ export const ScreenLayoutStatus = {
 } as const;
 
 /**
- * on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
+ * on the cinema's business date today: IN_USE (also when over, while a future show uses it), or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
  * @nullable
  */
 export type ScreenLayoutUsage = typeof ScreenLayoutUsage[keyof typeof ScreenLayoutUsage] | null;
@@ -4950,7 +5004,7 @@ export interface ScreenLayout {
   status: ScreenLayoutStatus;
   updatedAtUtc: string;
   /**
-     * on the cinema's business date today: IN_USE, or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
+     * on the cinema's business date today: IN_USE (also when over, while a future show uses it), or SCHEDULED for a later date; null = a draft, over, or replaced from its own first day. Only seats of a version with a usage can be blocked
      * @nullable
      */
   usage: ScreenLayoutUsage;
@@ -5107,6 +5161,11 @@ export const SeatBlockReason = {
 } as const;
 
 export interface SeatBlock {
+  /**
+     * the original block, when this one was carried to a new layout version; released together
+     * @nullable
+     */
+  carriedFromId: number | null;
   createdAtUtc: string;
   fromUtc: string;
   id: number;
@@ -5123,7 +5182,14 @@ export interface SeatBlock {
   toUtc: string | null;
 }
 
+export type SeatBlockListHeldSeatsItem = {
+  seatLabel: string;
+  showId: number;
+};
+
 export interface SeatBlockList {
+  /** seats a customer was holding when they were blocked: that hold may still finish */
+  heldSeats: SeatBlockListHeldSeatsItem[];
   items: SeatBlock[];
 }
 
@@ -9507,6 +9573,11 @@ export type SaveScreenLayoutDraftBody = {
 };
 
 export type PublishScreenLayoutDraftBody = {
+  /**
+     * @maxItems 1000
+     * @items.pattern ^[A-Z0-9-]{1,10}$
+     */
+  confirmMovedBlocks?: string[];
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   effectiveFrom?: string;
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
@@ -9793,6 +9864,72 @@ export type CreateShowBody = {
   trailerMinutes?: number;
 };
 
+export type CopyShowsBody = {
+  /**
+     * @minItems 1
+     * @maxItems 31
+     * @items.pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  dates: string[];
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  screenIds?: number[];
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  showIds: number[];
+  /** @pattern ^([01]\d|2[0-3]):[0-5]\d$ */
+  time?: string;
+};
+
+export type CopyShowDaysBody = {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  cinemaId: number;
+  /**
+     * @minItems 1
+     * @maxItems 31
+     * @items.pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  dates: string[];
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  fromDate: string;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  screenIds?: number[];
+};
+
+export type OpenShowsBodyShowsItem = {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  id: number;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type OpenShowsBody = {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     */
+  shows: OpenShowsBodyShowsItem[];
+};
+
 export type UpdateShowBodyPricesItem = {
   /**
      * @minimum 0
@@ -9901,6 +10038,21 @@ export type UpdateShowBody = {
   trailerMinutes?: number;
 };
 
+export type CancelShowBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type CloseShowBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type OpenShowBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
 export type ListShowPriceHistoryParams = {
   /**
    * @minimum 1
@@ -9909,6 +10061,49 @@ export type ListShowPriceHistoryParams = {
   pageSize?: number;
   /** @maxLength 200 */
   cursor?: string;
+};
+
+export type UpdateShowSalesBodyPricesItem = {
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  price3dPaise?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 10000000
+     * @nullable
+     */
+  pricePaise?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  seatCategoryId: number;
+};
+
+export type UpdateShowSalesBodySalesChannelsItem = {
+  isOpen: boolean;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  salesChannelId: number;
+};
+
+export type UpdateShowSalesBody = {
+  /** @maxItems 100 */
+  prices?: UpdateShowSalesBodyPricesItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /** @maxItems 100 */
+  salesChannels?: UpdateShowSalesBodySalesChannelsItem[];
+};
+
+export type TakeShowOffSaleBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
 };
 
 export type GetTaxBreakupBody = {
@@ -47733,7 +47928,7 @@ export const getPublishScreenLayoutDraftUrl = (id: number,) => {
 }
 
 /**
- * @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit)
+ * @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion. Seat blocks that reach into its time are carried over by seat label (Screens:edit)
  */
 export const publishScreenLayoutDraft = async (id: number,
     publishScreenLayoutDraftBody: PublishScreenLayoutDraftBody, options?: Parameters<typeof apiFetch>[1]): Promise<publishScreenLayoutDraftResponse> => {
@@ -47785,7 +47980,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PublishScreenLayoutDraftMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type PublishScreenLayoutDraftMutationVariables = {id: number;data: PublishScreenLayoutDraftBody}
 
-    /** @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion (Screens:edit) */
+    /** @summary Publish the draft: it becomes the latest version (isCurrent), used from effectiveFrom (cinema business date, default today, on or after the previous version’s start; the previous version is used until the day before), and sets the screen capacity; send the draft rowVersion. Seat blocks that reach into its time are carried over by seat label (Screens:edit) */
 export const usePublishScreenLayoutDraft = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishScreenLayoutDraft>>, TError,PublishScreenLayoutDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -48499,7 +48694,7 @@ export const getCreateSeatBlocksUrl = (id: number,) => {
 }
 
 /**
- * @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)
+ * @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day (its own or its last show’s, whichever is later). Applies to the open shows in that time; heldSeats are blocked too, but a customer is buying them now. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create)
  */
 export const createSeatBlocks = async (id: number,
     createSeatBlocksBody: CreateSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<createSeatBlocksResponse> => {
@@ -48551,7 +48746,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateSeatBlocksMutationVariables = {id: number;data: CreateSeatBlocksBody}
 
-    /** @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create) */
+    /** @summary Block seats of a layout in use or scheduled (BROKEN/HOUSE/VIP) for [fromUtc, toUtc); toUtc null = until released, not allowed on a layout with a last day (its own or its last show’s, whichever is later). Applies to the open shows in that time; heldSeats are blocked too, but a customer is buying them now. Writes seat status history. 409 OVERLAP lists the seats already blocked (Screens:create) */
 export const useCreateSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSeatBlocks>>, TError,CreateSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -48611,7 +48806,7 @@ export const getReleaseSeatBlocksUrl = (id: number,) => {
 }
 
 /**
- * @summary Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit)
+ * @summary Release 1–1,000 seat blocks of the screen now, all or none, with their copies on other layout versions; writes seat status history (Screens:edit)
  */
 export const releaseSeatBlocks = async (id: number,
     releaseSeatBlocksBody: ReleaseSeatBlocksBody, options?: Parameters<typeof apiFetch>[1]): Promise<releaseSeatBlocksResponse> => {
@@ -48663,7 +48858,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReleaseSeatBlocksMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type ReleaseSeatBlocksMutationVariables = {id: number;data: ReleaseSeatBlocksBody}
 
-    /** @summary Release 1–1,000 seat blocks of the screen now, all or none; writes seat status history (Screens:edit) */
+    /** @summary Release 1–1,000 seat blocks of the screen now, all or none, with their copies on other layout versions; writes seat status history (Screens:edit) */
 export const useReleaseSeatBlocks = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlocks>>, TError,ReleaseSeatBlocksMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -48724,7 +48919,7 @@ export const getReleaseSeatBlockUrl = (id: number,
 }
 
 /**
- * @summary Release (unblock) a seat block now; writes seat status history (Screens:edit)
+ * @summary Release (unblock) a seat block now, with its copies on other layout versions; writes seat status history (Screens:edit)
  */
 export const releaseSeatBlock = async (id: number,
     blockId: number, options?: Parameters<typeof apiFetch>[1]): Promise<releaseSeatBlockResponse> => {
@@ -48776,7 +48971,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReleaseSeatBlockMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type ReleaseSeatBlockMutationVariables = {id: number;blockId: number}
 
-    /** @summary Release (unblock) a seat block now; writes seat status history (Screens:edit) */
+    /** @summary Release (unblock) a seat block now, with its copies on other layout versions; writes seat status history (Screens:edit) */
 export const useReleaseSeatBlock = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseSeatBlock>>, TError,ReleaseSeatBlockMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -49199,6 +49394,324 @@ export const useCreateShow = <TError = BadRequestResponse | UnauthenticatedRespo
       return useMutation(getCreateShowMutationOptions(options), queryClient);
     }
 
+export type copyShowsResponse201 = {
+  data: CopyShowsResult
+  status: 201
+}
+
+export type copyShowsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type copyShowsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type copyShowsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type copyShowsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type copyShowsResponseSuccess = (copyShowsResponse201) & {
+  headers: Headers;
+};
+export type copyShowsResponseError = (copyShowsResponse400 | copyShowsResponse401 | copyShowsResponse403 | copyShowsResponse404) & {
+  headers: Headers;
+};
+
+export type copyShowsResponse = (copyShowsResponseSuccess | copyShowsResponseError)
+
+export const getCopyShowsUrl = () => {
+
+
+
+
+  return `/api/admin/shows/copy`
+}
+
+/**
+ * @summary Copy shows of one cinema to other dates, screens or (one show) another time, as drafts with their prices and channels. The answer lists every copy as made or skipped with the reason (Schedules:create)
+ */
+export const copyShows = async (copyShowsBody: CopyShowsBody, options?: Parameters<typeof apiFetch>[1]): Promise<copyShowsResponse> => {
+
+  return apiFetch<copyShowsResponse>(getCopyShowsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(copyShowsBody)
+  }
+);}
+
+
+
+
+
+export const getCopyShowsMutationKey = () => ['copyShows'] as const;
+
+export const getCopyShowsMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyShows>>, TError,CopyShowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyShows>>, TError,CopyShowsMutationVariables, TContext> => {
+
+const mutationKey = getCopyShowsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyShows>>, CopyShowsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  copyShows(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyShowsMutationResult = NonNullable<Awaited<ReturnType<typeof copyShows>>>
+    export type CopyShowsMutationBody = CopyShowsBody
+    export type CopyShowsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type CopyShowsMutationVariables = {data: CopyShowsBody}
+
+    /** @summary Copy shows of one cinema to other dates, screens or (one show) another time, as drafts with their prices and channels. The answer lists every copy as made or skipped with the reason (Schedules:create) */
+export const useCopyShows = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyShows>>, TError,CopyShowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyShows>>,
+        TError,
+        CopyShowsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyShowsMutationOptions(options), queryClient);
+    }
+
+export type copyShowDaysResponse201 = {
+  data: CopyShowsResult
+  status: 201
+}
+
+export type copyShowDaysResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type copyShowDaysResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type copyShowDaysResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type copyShowDaysResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type copyShowDaysResponseSuccess = (copyShowDaysResponse201) & {
+  headers: Headers;
+};
+export type copyShowDaysResponseError = (copyShowDaysResponse400 | copyShowDaysResponse401 | copyShowDaysResponse403 | copyShowDaysResponse404) & {
+  headers: Headers;
+};
+
+export type copyShowDaysResponse = (copyShowDaysResponseSuccess | copyShowDaysResponseError)
+
+export const getCopyShowDaysUrl = () => {
+
+
+
+
+  return `/api/admin/shows/copy-days`
+}
+
+/**
+ * @summary Copy all shows of a cinema (or some of its screens) of one business date to other dates, as drafts; cancelled shows are left out. The answer is that of copying shows (Schedules:create)
+ */
+export const copyShowDays = async (copyShowDaysBody: CopyShowDaysBody, options?: Parameters<typeof apiFetch>[1]): Promise<copyShowDaysResponse> => {
+
+  return apiFetch<copyShowDaysResponse>(getCopyShowDaysUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(copyShowDaysBody)
+  }
+);}
+
+
+
+
+
+export const getCopyShowDaysMutationKey = () => ['copyShowDays'] as const;
+
+export const getCopyShowDaysMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyShowDays>>, TError,CopyShowDaysMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyShowDays>>, TError,CopyShowDaysMutationVariables, TContext> => {
+
+const mutationKey = getCopyShowDaysMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyShowDays>>, CopyShowDaysMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  copyShowDays(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyShowDaysMutationResult = NonNullable<Awaited<ReturnType<typeof copyShowDays>>>
+    export type CopyShowDaysMutationBody = CopyShowDaysBody
+    export type CopyShowDaysMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type CopyShowDaysMutationVariables = {data: CopyShowDaysBody}
+
+    /** @summary Copy all shows of a cinema (or some of its screens) of one business date to other dates, as drafts; cancelled shows are left out. The answer is that of copying shows (Schedules:create) */
+export const useCopyShowDays = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyShowDays>>, TError,CopyShowDaysMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyShowDays>>,
+        TError,
+        CopyShowDaysMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyShowDaysMutationOptions(options), queryClient);
+    }
+
+export type openShowsResponse200 = {
+  data: OpenShowsResult
+  status: 200
+}
+
+export type openShowsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type openShowsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type openShowsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type openShowsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type openShowsResponseSuccess = (openShowsResponse200) & {
+  headers: Headers;
+};
+export type openShowsResponseError = (openShowsResponse400 | openShowsResponse401 | openShowsResponse403 | openShowsResponse404) & {
+  headers: Headers;
+};
+
+export type openShowsResponse = (openShowsResponseSuccess | openShowsResponseError)
+
+export const getOpenShowsUrl = () => {
+
+
+
+
+  return `/api/admin/shows/open`
+}
+
+/**
+ * @summary Open up to 50 draft shows for sale, each on its own; the answer says which opened and why others did not (Schedules:edit)
+ */
+export const openShows = async (openShowsBody: OpenShowsBody, options?: Parameters<typeof apiFetch>[1]): Promise<openShowsResponse> => {
+
+  return apiFetch<openShowsResponse>(getOpenShowsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(openShowsBody)
+  }
+);}
+
+
+
+
+
+export const getOpenShowsMutationKey = () => ['openShows'] as const;
+
+export const getOpenShowsMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openShows>>, TError,OpenShowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof openShows>>, TError,OpenShowsMutationVariables, TContext> => {
+
+const mutationKey = getOpenShowsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openShows>>, OpenShowsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  openShows(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenShowsMutationResult = NonNullable<Awaited<ReturnType<typeof openShows>>>
+    export type OpenShowsMutationBody = OpenShowsBody
+    export type OpenShowsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type OpenShowsMutationVariables = {data: OpenShowsBody}
+
+    /** @summary Open up to 50 draft shows for sale, each on its own; the answer says which opened and why others did not (Schedules:edit) */
+export const useOpenShows = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openShows>>, TError,OpenShowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openShows>>,
+        TError,
+        OpenShowsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenShowsMutationOptions(options), queryClient);
+    }
+
 export type getShowResponse200 = {
   data: ShowDetail
   status: 200
@@ -49446,6 +49959,347 @@ export const useUpdateShow = <TError = BadRequestResponse | UnauthenticatedRespo
       return useMutation(getUpdateShowMutationOptions(options), queryClient);
     }
 
+export type cancelShowResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type cancelShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type cancelShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type cancelShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type cancelShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type cancelShowResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type cancelShowResponseSuccess = (cancelShowResponse200) & {
+  headers: Headers;
+};
+export type cancelShowResponseError = (cancelShowResponse400 | cancelShowResponse401 | cancelShowResponse403 | cancelShowResponse404 | cancelShowResponse409) & {
+  headers: Headers;
+};
+
+export type cancelShowResponse = (cancelShowResponseSuccess | cancelShowResponseError)
+
+export const getCancelShowUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}/cancel`
+}
+
+/**
+ * @summary Cancel a show; only while no seat is held or sold (Schedules:edit)
+ */
+export const cancelShow = async (id: number,
+    cancelShowBody: CancelShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<cancelShowResponse> => {
+
+  return apiFetch<cancelShowResponse>(getCancelShowUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cancelShowBody)
+  }
+);}
+
+
+
+
+
+export const getCancelShowMutationKey = () => ['cancelShow'] as const;
+
+export const getCancelShowMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelShow>>, TError,CancelShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelShow>>, TError,CancelShowMutationVariables, TContext> => {
+
+const mutationKey = getCancelShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelShow>>, CancelShowMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelShow(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelShowMutationResult = NonNullable<Awaited<ReturnType<typeof cancelShow>>>
+    export type CancelShowMutationBody = CancelShowBody
+    export type CancelShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CancelShowMutationVariables = {id: number;data: CancelShowBody}
+
+    /** @summary Cancel a show; only while no seat is held or sold (Schedules:edit) */
+export const useCancelShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelShow>>, TError,CancelShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelShow>>,
+        TError,
+        CancelShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelShowMutationOptions(options), queryClient);
+    }
+
+export type closeShowResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type closeShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type closeShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type closeShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type closeShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type closeShowResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type closeShowResponseSuccess = (closeShowResponse200) & {
+  headers: Headers;
+};
+export type closeShowResponseError = (closeShowResponse400 | closeShowResponse401 | closeShowResponse403 | closeShowResponse404 | closeShowResponse409) & {
+  headers: Headers;
+};
+
+export type closeShowResponse = (closeShowResponseSuccess | closeShowResponseError)
+
+export const getCloseShowUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}/close`
+}
+
+/**
+ * @summary Stop selling an open show (Schedules:edit)
+ */
+export const closeShow = async (id: number,
+    closeShowBody: CloseShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<closeShowResponse> => {
+
+  return apiFetch<closeShowResponse>(getCloseShowUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(closeShowBody)
+  }
+);}
+
+
+
+
+
+export const getCloseShowMutationKey = () => ['closeShow'] as const;
+
+export const getCloseShowMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeShow>>, TError,CloseShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeShow>>, TError,CloseShowMutationVariables, TContext> => {
+
+const mutationKey = getCloseShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeShow>>, CloseShowMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  closeShow(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseShowMutationResult = NonNullable<Awaited<ReturnType<typeof closeShow>>>
+    export type CloseShowMutationBody = CloseShowBody
+    export type CloseShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CloseShowMutationVariables = {id: number;data: CloseShowBody}
+
+    /** @summary Stop selling an open show (Schedules:edit) */
+export const useCloseShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeShow>>, TError,CloseShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeShow>>,
+        TError,
+        CloseShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseShowMutationOptions(options), queryClient);
+    }
+
+export type openShowResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type openShowResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type openShowResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type openShowResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type openShowResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type openShowResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type openShowResponse422 = {
+  data: ErrorBody
+  status: 422
+}
+
+export type openShowResponseSuccess = (openShowResponse200) & {
+  headers: Headers;
+};
+export type openShowResponseError = (openShowResponse400 | openShowResponse401 | openShowResponse403 | openShowResponse404 | openShowResponse409 | openShowResponse422) & {
+  headers: Headers;
+};
+
+export type openShowResponse = (openShowResponseSuccess | openShowResponseError)
+
+export const getOpenShowUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}/open`
+}
+
+/**
+ * @summary Open a draft show for sale: creates its seats from the layout of its date. 422 PRICES_MISSING or TAX_REFUSED (details.categories) when a price is missing or cannot be taxed (Schedules:edit)
+ */
+export const openShow = async (id: number,
+    openShowBody: OpenShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<openShowResponse> => {
+
+  return apiFetch<openShowResponse>(getOpenShowUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(openShowBody)
+  }
+);}
+
+
+
+
+
+export const getOpenShowMutationKey = () => ['openShow'] as const;
+
+export const getOpenShowMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openShow>>, TError,OpenShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof openShow>>, TError,OpenShowMutationVariables, TContext> => {
+
+const mutationKey = getOpenShowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openShow>>, OpenShowMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  openShow(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenShowMutationResult = NonNullable<Awaited<ReturnType<typeof openShow>>>
+    export type OpenShowMutationBody = OpenShowBody
+    export type OpenShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type OpenShowMutationVariables = {id: number;data: OpenShowBody}
+
+    /** @summary Open a draft show for sale: creates its seats from the layout of its date. 422 PRICES_MISSING or TAX_REFUSED (details.categories) when a price is missing or cannot be taxed (Schedules:edit) */
+export const useOpenShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openShow>>, TError,OpenShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openShow>>,
+        TError,
+        OpenShowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenShowMutationOptions(options), queryClient);
+    }
+
 export type listShowPriceHistoryResponse200 = {
   data: PriceChangePage
   status: 200
@@ -49595,6 +50449,235 @@ export function useListShowPriceHistory<TData = Awaited<ReturnType<typeof listSh
 
 
 
+
+export type updateShowSalesResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type updateShowSalesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateShowSalesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateShowSalesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateShowSalesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateShowSalesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateShowSalesResponse422 = {
+  data: ErrorBody
+  status: 422
+}
+
+export type updateShowSalesResponseSuccess = (updateShowSalesResponse200) & {
+  headers: Headers;
+};
+export type updateShowSalesResponseError = (updateShowSalesResponse400 | updateShowSalesResponse401 | updateShowSalesResponse403 | updateShowSalesResponse404 | updateShowSalesResponse409 | updateShowSalesResponse422) & {
+  headers: Headers;
+};
+
+export type updateShowSalesResponse = (updateShowSalesResponseSuccess | updateShowSalesResponseError)
+
+export const getUpdateShowSalesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}/sales`
+}
+
+/**
+ * @summary Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit)
+ */
+export const updateShowSales = async (id: number,
+    updateShowSalesBody: UpdateShowSalesBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateShowSalesResponse> => {
+
+  return apiFetch<updateShowSalesResponse>(getUpdateShowSalesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateShowSalesBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateShowSalesMutationKey = () => ['updateShowSales'] as const;
+
+export const getUpdateShowSalesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShowSales>>, TError,UpdateShowSalesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateShowSales>>, TError,UpdateShowSalesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateShowSalesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateShowSales>>, UpdateShowSalesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateShowSales(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateShowSalesMutationResult = NonNullable<Awaited<ReturnType<typeof updateShowSales>>>
+    export type UpdateShowSalesMutationBody = UpdateShowSalesBody
+    export type UpdateShowSalesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateShowSalesMutationVariables = {id: number;data: UpdateShowSalesBody}
+
+    /** @summary Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit) */
+export const useUpdateShowSales = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShowSales>>, TError,UpdateShowSalesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateShowSales>>,
+        TError,
+        UpdateShowSalesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateShowSalesMutationOptions(options), queryClient);
+    }
+
+export type takeShowOffSaleResponse200 = {
+  data: ShowDetail
+  status: 200
+}
+
+export type takeShowOffSaleResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type takeShowOffSaleResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type takeShowOffSaleResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type takeShowOffSaleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type takeShowOffSaleResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type takeShowOffSaleResponseSuccess = (takeShowOffSaleResponse200) & {
+  headers: Headers;
+};
+export type takeShowOffSaleResponseError = (takeShowOffSaleResponse400 | takeShowOffSaleResponse401 | takeShowOffSaleResponse403 | takeShowOffSaleResponse404 | takeShowOffSaleResponse409) & {
+  headers: Headers;
+};
+
+export type takeShowOffSaleResponse = (takeShowOffSaleResponseSuccess | takeShowOffSaleResponseError)
+
+export const getTakeShowOffSaleUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/shows/${id}/take-off-sale`
+}
+
+/**
+ * @summary Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit)
+ */
+export const takeShowOffSale = async (id: number,
+    takeShowOffSaleBody: TakeShowOffSaleBody, options?: Parameters<typeof apiFetch>[1]): Promise<takeShowOffSaleResponse> => {
+
+  return apiFetch<takeShowOffSaleResponse>(getTakeShowOffSaleUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(takeShowOffSaleBody)
+  }
+);}
+
+
+
+
+
+export const getTakeShowOffSaleMutationKey = () => ['takeShowOffSale'] as const;
+
+export const getTakeShowOffSaleMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof takeShowOffSale>>, TError,TakeShowOffSaleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof takeShowOffSale>>, TError,TakeShowOffSaleMutationVariables, TContext> => {
+
+const mutationKey = getTakeShowOffSaleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof takeShowOffSale>>, TakeShowOffSaleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  takeShowOffSale(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TakeShowOffSaleMutationResult = NonNullable<Awaited<ReturnType<typeof takeShowOffSale>>>
+    export type TakeShowOffSaleMutationBody = TakeShowOffSaleBody
+    export type TakeShowOffSaleMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type TakeShowOffSaleMutationVariables = {id: number;data: TakeShowOffSaleBody}
+
+    /** @summary Take an open show off sale to change it; only while no seat is held or sold (Schedules:edit) */
+export const useTakeShowOffSale = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof takeShowOffSale>>, TError,TakeShowOffSaleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof takeShowOffSale>>,
+        TError,
+        TakeShowOffSaleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTakeShowOffSaleMutationOptions(options), queryClient);
+    }
 
 export type getTaxBreakupResponse200 = {
   data: TaxBreakup

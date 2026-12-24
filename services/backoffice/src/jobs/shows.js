@@ -1,0 +1,55 @@
+'use strict';
+// The jobs that are one statement per batch, for every company (runBatches in @cbp/common/jobs).
+// Static SQL only; :batch is a replacement.
+
+// OPEN → CLOSED 30 minutes after the start (docs/backoffice.md → One state). A show somebody is changing at
+// that moment is skipped (READPAST) and closed by the next run. Audited like a close by staff, without a user.
+const CLOSE_SHOWS = {
+  name: 'closeShows',
+  counts: 'closed',
+  sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:closeShows', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DECLARE @closed TABLE (TenantId INT NOT NULL, Id INT NOT NULL PRIMARY KEY);
+  UPDATE TOP (:batch) sh
+     SET Status = 'CLOSED', UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = NULL
+  OUTPUT INSERTED.TenantId, INSERTED.Id INTO @closed (TenantId, Id)
+    FROM dbo.Show sh WITH (ROWLOCK, READPAST)
+   WHERE sh.Status = 'OPEN' AND sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME());
+  SET @n = @@ROWCOUNT;
+  INSERT INTO dbo.AuditLog (TenantId, Action, Entity, EntityId, BeforeJson, AfterJson)
+  SELECT TenantId, 'SHOW_CLOSED', 'Show', CAST(Id AS VARCHAR(64)), N'{"status":"OPEN"}', N'{"status":"CLOSED"}' FROM @closed;
+END
+SELECT @r AS locked, @n AS closed;`,
+};
+
+// The seats of shows that ended more than 90 days ago (D105). Shows are created in id order and their seats
+// go in about that order, so starting at the lowest show that still has seats skips the ones already done.
+// As many shows as rows in a batch: each has a seat, so a short batch means nothing is left.
+// LOOP JOIN: never a scan of the whole table. Lock escalation is off on ShowSeat (D97).
+const PURGE_SHOW_SEATS = {
+  name: 'purgeShowSeats',
+  sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:ShowSeat', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DECLARE @first INT = (SELECT MIN(ShowId) FROM dbo.ShowSeat);
+  DECLARE @old TABLE (Id INT NOT NULL PRIMARY KEY, TenantId INT NOT NULL);
+  INSERT INTO @old (Id, TenantId)
+  SELECT TOP (:batch) sh.Id, sh.TenantId FROM dbo.Show sh
+   WHERE sh.Id >= @first AND sh.EndsAtUtc < DATEADD(DAY, -90, SYSUTCDATETIME())
+     AND EXISTS (SELECT 1 FROM dbo.ShowSeat ss WHERE ss.TenantId = sh.TenantId AND ss.ShowId = sh.Id)
+   ORDER BY sh.Id
+  OPTION (LOOP JOIN);
+  DELETE TOP (:batch) ss
+    FROM @old o JOIN dbo.ShowSeat ss ON ss.TenantId = o.TenantId AND ss.ShowId = o.Id
+  OPTION (LOOP JOIN);
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+};
+
+module.exports = { CLOSE_SHOWS, PURGE_SHOW_SEATS };
