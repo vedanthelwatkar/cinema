@@ -20,6 +20,7 @@
     "pipe": "node scripts/bash.js scripts/pipe.sh",
     "dev:setup": "node scripts/dev-setup.js",
     "dev:company": "npm run dev:company -w services/backoffice",
+    "dev:cashfree-check": "node --env-file=services/booking/.env scripts/cashfree-sandbox.js",
     "dev:booking": "npm run dev -w services/booking",
     "dev:backoffice": "npm run dev -w services/backoffice",
     "dev:inventory": "npm run dev -w services/inventory",

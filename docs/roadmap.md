@@ -123,7 +123,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Booking routes: guest sessions, show list with free seats, seat map with `ETag`, hold and release with an `Idempotency-Key` (a hold through the real idempotency code, with a re-quote and a replay, is tested) (D120)
 - [ ] Measure whether the seat map needs a covering `Seat` index (A51), with the load test: 500 buyers of one 200-seat show, 20,000 seat checks (D125)
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
-- [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
+- [x] Payment adapter for Cashfree, checked against its sandbox (D130)
+- [ ] Payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
 - [ ] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126)

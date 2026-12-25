@@ -9,6 +9,7 @@
   "dependencies": {
     "@cbp/common": "*",
     "@cbp/db": "*",
-    "@cbp/tax": "*"
+    "@cbp/tax": "*",
+    "undici": "^8.14.1"
   }
 }

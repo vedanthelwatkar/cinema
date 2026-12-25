@@ -152,7 +152,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the job that sends customer emails (not built yet; staff get no emails, D95) |
-| `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | Week 6: how long a hold lives once payment starts (900), and how much earlier the gateway order ends (120). The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
+| `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | Week 6: how long a hold lives once payment starts (1560), and how much earlier the gateway order ends (600; D130). The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |

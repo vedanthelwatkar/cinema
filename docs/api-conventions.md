@@ -34,7 +34,7 @@ Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`:
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
 `DEADLOCK` (the database rolled this request back to let another one finish), `ENCODING` (all
 image-encoding slots busy), `HASH_QUEUE` (too many passwords being checked at once),
-`HOLD_IN_PROGRESS` (one guest sent several holds for a show at the same moment, or other guests of the same address are
+`GATEWAY` (the payment gateway is away or busy; D130), `HOLD_IN_PROGRESS` (one guest sent several holds for a show at the same moment, or other guests of the same address are
 holding seats of it right now; D128), `DB_UNAVAILABLE` (no connection to the database could be made: it is down, restarting or refuses our login) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
 transaction). Nothing was written by the step that refused, so the request can be retried with
@@ -60,7 +60,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay, `TAX_UNAVAILABLE` when the tax of a hold can't be worked out (the reason is logged) (Week 5); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
-| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`, `HOLD_IN_PROGRESS`) |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`, `HOLD_IN_PROGRESS`, `GATEWAY`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 
 `CLIENT_CLOSED` is logged when the client hangs up first; it is never sent (A5.2).
