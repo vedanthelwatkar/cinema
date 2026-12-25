@@ -19,6 +19,8 @@
 
   The target database (DbName) must already exist: this script does NOT create it
   (CREATE DATABASE first, e.g. sqlcmd -Q "CREATE DATABASE [cbp]").
+  Afterwards, and after every db:migrate, run limit-logins.sql: it takes away the rights on single tables, which
+  this script can't do before they exist.
   Then run the first db:migrate with no other connections to the database (see
   docs/database.md, Database-level settings).
 

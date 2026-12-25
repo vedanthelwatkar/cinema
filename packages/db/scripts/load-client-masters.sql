@@ -22,7 +22,8 @@
 :on error exit
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
--- sqlcmd turns it off; the filtered unique indexes need it.
+-- The filtered unique indexes need both; sqlcmd turns the second off.
+SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 

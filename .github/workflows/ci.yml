@@ -315,6 +315,14 @@ jobs:
           set -o pipefail
           npm run db:migrate | tee /tmp/migrate2.log
           if grep -q ': migrating' /tmp/migrate2.log; then echo "::error::Second migration run was not a no-op"; exit 1; fi
+      - name: Limit the services' logins, twice (must be re-runnable)
+        env:
+          C: ${{ job.services.mssql.id }}
+        run: |
+          docker cp packages/db/scripts/limit-logins.sql "$C:/tmp/limit-logins.sql"
+          for i in 1 2; do
+            docker exec "$C" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -b -d "$DB_NAME" -i /tmp/limit-logins.sql
+          done
       - name: Seed platform master data, twice (must be re-runnable)
         run: npm run db:seed && npm run db:seed
       - name: Schema files match the migrations (db/schema.dbml, db/backup/schema.sql)

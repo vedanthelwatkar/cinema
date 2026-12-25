@@ -9,6 +9,7 @@
   the rows and changes nothing when
     - a row here differs from the source (it never overwrites one),
     - a source amount has a type the procedure doesn't know (it would count as rupees),
+    - a price, date or amount in the source is empty (the procedure's sums would come out empty),
     - two rows would tie, so the procedure could take either.
   Stopped or not, it ends by checking every rate in this database: run it again after changing one by hand.
 */
@@ -65,6 +66,20 @@ BEGIN
  WHERE v.Amount <> 0 AND (v.TaxType IS NULL OR v.TaxType NOT IN ('P', 'F'))
    ORDER BY r.ID;
   SET @stop += N'The source has amounts whose type is not P or F. ';
+END;
+
+-- One empty amount makes the whole answer empty, and every ticket of that rate would be refused.
+IF EXISTS (SELECT 1 FROM #source r
+ WHERE r.Price_From IS NULL OR r.Price_To IS NULL OR r.Effective_DateFrom IS NULL OR r.Effective_DateTo IS NULL
+    OR r.CGST IS NULL OR r.SGST IS NULL OR r.SC_Nett IS NULL OR r.REBATE_ON_SGST IS NULL OR (r.Marathi_SC_Nett IS NULL AND r.State_Code = '27')
+    OR r.LBET_OT IS NULL OR r.LBET_EN IS NULL OR r.LBET_TM IS NULL OR r.TMC IS NULL OR r.CESS IS NULL)
+BEGIN
+  SELECT N'Empty value in the source' AS Problem, r.* FROM #source r
+ WHERE r.Price_From IS NULL OR r.Price_To IS NULL OR r.Effective_DateFrom IS NULL OR r.Effective_DateTo IS NULL
+    OR r.CGST IS NULL OR r.SGST IS NULL OR r.SC_Nett IS NULL OR r.REBATE_ON_SGST IS NULL OR (r.Marathi_SC_Nett IS NULL AND r.State_Code = '27')
+    OR r.LBET_OT IS NULL OR r.LBET_EN IS NULL OR r.LBET_TM IS NULL OR r.TMC IS NULL OR r.CESS IS NULL
+   ORDER BY r.ID;
+  SET @stop += N'The source has rates with an empty price, date or amount. ';
 END;
 
 BEGIN TRANSACTION;
@@ -131,6 +146,13 @@ SELECT N'Unknown type, read as rupees' AS Warning, r.ID, r.State_Code, v.Tax, v.
                       ('LBET_TM', r.LBET_TM, r.LBET_TM_TYPE), ('TMC', r.TMC, r.TMC_TYPE), ('CESS', r.CESS, r.CESS_TYPE)
               ) v (Tax, Amount, TaxType)
  WHERE v.Amount <> 0 AND (v.TaxType IS NULL OR v.TaxType NOT IN ('P', 'F'))
+ ORDER BY r.ID;
+
+SELECT N'Empty value, tickets refused' AS Warning, r.*
+  FROM dbo.State_Tax_Master r
+ WHERE r.Price_From IS NULL OR r.Price_To IS NULL OR r.Effective_DateFrom IS NULL OR r.Effective_DateTo IS NULL
+    OR r.CGST IS NULL OR r.SGST IS NULL OR r.SC_Nett IS NULL OR r.REBATE_ON_SGST IS NULL OR (r.Marathi_SC_Nett IS NULL AND r.State_Code = '27')
+    OR r.LBET_OT IS NULL OR r.LBET_EN IS NULL OR r.LBET_TM IS NULL OR r.TMC IS NULL OR r.CESS IS NULL
  ORDER BY r.ID;
 
 -- Overlapping rates: the higher Price_From wins, even when it is the older rate. Close the old row.

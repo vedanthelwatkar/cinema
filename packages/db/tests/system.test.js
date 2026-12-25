@@ -6,12 +6,11 @@ jest.mock('../src/context', () => ({
 }));
 jest.mock('../src/state', () => {
   const calls = [];
-  const query = jest.fn(async (sql, { replacements }) => {
-    calls.push({ sql, replacements });
+  const query = jest.fn(async (sql, { bind }) => {
+    calls.push({ sql, bind });
     if (/^\s*UPDATE/.test(sql) && !/OUTPUT/.test(sql)) return [undefined, 1];
     if (/SELECT FamilyId, TenantId/.test(sql)) return [{ FamilyId: 'fam', TenantId: 10 }];
-    if (/FROM dbo\.TenantDomain/.test(sql))
-      return /^made-up/.test(replacements.host) ? [] : [{ TenantId: 10 }];
+    if (/FROM dbo\.TenantDomain/.test(sql)) return /^made-up/.test(bind.host) ? [] : [{ TenantId: 10 }];
     return [{ id: 7, userId: 1, tenantId: 10, locked: 0 }];
   });
   return { sequelize: () => ({ query }), logger: () => ({ info() {} }), __calls: calls };
@@ -82,9 +81,9 @@ test.each(tenantWrites)(
     expect(context.withTransaction).toHaveBeenCalledWith({ tenantId: 10 }, expect.any(Function));
     expect(context.withSystemContext).not.toHaveBeenCalled();
     for (const w of writes()) {
-      expect(w.replacements.tenantId).toBe(10);
+      expect(w.bind.tenantId).toBe(10);
       if (!/^\s*INSERT INTO dbo\.(RefreshToken|EmailOutbox|AuditLog)/.test(w.sql))
-        expect(w.sql).toMatch(/TenantId = :tenantId/);
+        expect(w.sql).toMatch(/TenantId = \$tenantId/);
     }
   },
 );
@@ -101,8 +100,8 @@ test('platform rows (TenantId NULL) are written under Bypass with a NULL-safe te
   expect(context.withSystemContext).toHaveBeenCalledWith('auth:login-success', expect.any(Function));
   expect(context.withTransaction).not.toHaveBeenCalled();
   const userUpdate = writes().find((w) => /UPDATE dbo\.\[User\]/.test(w.sql));
-  expect(userUpdate.sql).toMatch(/TenantId IS NULL AND :tenantId IS NULL/);
-  expect(userUpdate.replacements.tenantId).toBeNull();
+  expect(userUpdate.sql).toMatch(/TenantId IS NULL AND \$tenantId IS NULL/);
+  expect(userUpdate.bind.tenantId).toBeNull();
 });
 
 test('unknown-account audit (no tenant) goes through Bypass', async () => {
@@ -114,7 +113,7 @@ test('logout looks the token up under Bypass, then revokes in the token’s tena
   await system.revokeRefreshToken('hash', 'LOGOUT');
   expect(context.withSystemContext).toHaveBeenCalledWith('auth:refresh-revoke-lookup', expect.any(Function));
   expect(context.withTransaction).toHaveBeenCalledWith({ tenantId: 10 }, expect.any(Function));
-  expect(writes()[0].replacements).toMatchObject({ familyId: 'fam', tenantId: 10, reason: 'LOGOUT' });
+  expect(writes()[0].bind).toMatchObject({ familyId: 'fam', tenantId: 10, reason: 'LOGOUT' });
 });
 
 describe('A5.5: host → tenant cache', () => {
@@ -149,6 +148,15 @@ describe('A5.5: host → tenant cache', () => {
     expect(hostReads()).toHaveLength(4);
   });
 
+  test('visitors who ask at the same moment share one lookup; a failed one is not kept', async () => {
+    const all = await Promise.all(Array.from({ length: 50 }, () => system.resolveTenantByHost('busy')));
+    expect(new Set(all)).toEqual(new Set([10]));
+    expect(hostReads()).toHaveLength(1);
+    context.withSystemContext.mockRejectedValueOnce(new Error('down'));
+    await expect(system.resolveTenantByHost('later')).rejects.toThrow('down');
+    expect(await system.resolveTenantByHost('later')).toBe(10);
+  });
+
   test('unknown hosts are cached too, and never push out a real one', async () => {
     system.clearHostCache({ max: 2 });
     await system.resolveTenantByHost('real');
@@ -163,7 +171,7 @@ describe('A5.5: host → tenant cache', () => {
     for (const v of ['A.Example', 'a.example:8443', 'a.example.', '  a.example  '])
       await system.resolveTenantByHost(v);
     expect(hostReads()).toHaveLength(1);
-    expect(hostReads()[0].replacements.host).toBe('a.example');
+    expect(hostReads()[0].bind.host).toBe('a.example');
     for (const bad of ['', 'a b', 'x'.repeat(254), 'a/b', null])
       expect(await system.resolveTenantByHost(bad)).toBeNull();
     expect(hostReads()).toHaveLength(1);
