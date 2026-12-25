@@ -55,8 +55,8 @@ not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confi
 
 To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
-`services/booking` and `services/partner`. Keep HTTP concerns out of it. Today the package is an
-empty placeholder (no `src`, marked `empty` in the coverage thresholds); its code lands with the booking engine (after Q31/Q33, roadmap).
+`services/booking` and `services/partner`. Keep HTTP concerns out of it. Holds, release and the seat map are
+built; confirm, cancel and payments follow (roadmap).
 
 ## Packages
 
@@ -71,7 +71,7 @@ empty placeholder (no `src`, marked `empty` in the coverage thresholds); its cod
 
 No in-process cron spread across services. One worker entry point per service
 that needs it, each job guarded by `sp_getapplock` so only one instance runs it
-even if the client scales out:
+even if the client scales out. A job that calls a gateway holds that lock only while it takes its rows, never during the call (payments.md):
 
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |

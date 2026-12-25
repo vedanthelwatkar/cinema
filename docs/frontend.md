@@ -38,7 +38,7 @@ Pages:
    wheelchair/couple seats, unavailable seats); max seats from tenant setting;
    "price & tax breakup" from the hold response
 5. Hold timer + review (apply voucher) → pay (gateway hosted checkout)
-6. Payment result: poll `GET /payments/:id/status` until final (handles reload/back
+6. Payment result: poll `GET /payments/:id` until final (handles reload/back
    button: the pending payment is looked up server-side, never guessed)
 7. Booking confirmation: booking code, QR, seats, add to calendar
 8. Account: sign up / login / forgot password; my bookings. No cancelling: refunds are at the box office (D107)
@@ -46,9 +46,9 @@ Pages:
 Seat map performance: render with plain DOM grid or canvas for > 400 seats;
 refresh availability every 15 s while on the page and immediately on a 409.
 
-Idempotency: generate one `Idempotency-Key` per user action (e.g. one per "Pay"
-click for a given hold), keep it in sessionStorage tied to the hold id, reuse it
-on retry so a reload never creates a second payment.
+Idempotency: one new `Idempotency-Key` per user action: **every click on "Pay" gets a new one**, and only the
+automatic retry of the same click (lost connection, 503 with `Retry-After`) uses it again. A second click or a reload can't
+create a second payment: the server keeps one live payment per hold. The answer is the payment's id; the checkout comes from `GET /payments/:id`.
 
 ## `apps/admin` — admin dashboard (Ant Design)
 

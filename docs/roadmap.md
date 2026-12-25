@@ -12,11 +12,11 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** the booking engine, design first (D113–D117). The pricing approach (Q33) is still open; it only changes how the
+- **Next:** payment and confirm (Week 6); holds and the seat map are built (D118–D123). The pricing approach (Q33) is still open; it only changes how the
   price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
   Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
-  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs.
+  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs, Q60 invoice, Q61 gateway account per company, Q9 convenience fee.
 
 ## Week plan (provisional)
 
@@ -30,7 +30,7 @@ that finishes early or waits for an answer moves the ones after it.
 | 2 | 11–17 Dec | Audit fixes finished (#12–#18) | — | done |
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
 | 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
-| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | started 24 Dec: design |
+| 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | done (24 Dec) |
 | 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | not started |
 | 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
@@ -128,6 +128,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at
   payment start changes `SeatHold` and `ShowSeat` in one transaction; `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
   (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
+- [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
+- [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q61, Q9) → `settle` → payment start and jobs → webhook last → key id in `secretBox`, then the real gateway
+- [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 
 ## Partner API & documentation
@@ -137,6 +140,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
 ## Hardening & handover
+- [ ] From the third outside review, before going live: switch off or reset a platform admin (script, ends sessions, audited); a blocked seat that disappears in a new layout without going back on sale; publishing a layout
+  names the shows that keep the old one; opening a show compares age rating and length with the film; a seat rule whose label disappears is asked about; `/ready` that asks the database, migrations compared at start, last success
+  of each job; "Correct past bookings?" without the focus on Yes; an outage at page load isn't a sign-out; log files; how long holds are kept (Q39); Node 24 before the load test
 - [ ] Load test (k6 or autocannon) against the agreed target: browse (the show list counts free seats live from `ShowSeat`), seat map, hold, confirm; record results
 - [ ] End-to-end test in a real browser (Playwright, with the Edge or Chrome already installed) against the running services, with a demo company:
   masters, screens and layouts, movies, schedule (add, price, open, block seats, copy, close, cancel), then holding, paying for and confirming a booking

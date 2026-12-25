@@ -303,7 +303,7 @@ tenant creation:
 | Settings | RCED | — | — | — | — | — |
 
 ## Partner API security — see partner-api.md
-API key (prefix + hashed secret), HMAC-SHA256 request signature over
+API key (prefix + secret, stored encrypted: checking a signature needs the secret itself), HMAC-SHA256 request signature over
 `timestamp + method + path + sha256(body)`, ±5 min clock window, nonce replay
 check via idempotency, optional IP allow-list, per-key rate limit.
 
@@ -331,7 +331,7 @@ at most 50 000 keys per limiter; past that the oldest windows are dropped, so a 
 many addresses can't grow the heap (a flood that wide is the proxy/firewall's job). Limits are
 per instance, which is acceptable for the first deployment (document it). If the client runs
 several instances, the per-account login lockout still holds because it's stored in the `User`
-row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
+row, not memory. The global limiter runs before the JSON body is parsed (A5.10); the limiters of single routes run after it.
 
 | Scope | Limit (default, configurable) |
 | --- | --- |
@@ -343,6 +343,7 @@ row, not memory. Every limiter runs before the JSON body is parsed (A5.10).
 | Login per account | > 50 attempts / 15 min → lock 15 min (DB, counted before the password check) |
 | New guest sessions per IP (D120) | `GUEST_SESSIONS_PER_IP_PER_HOUR`: 300 / hour |
 | Public show list per IP (D120) | 300 / min, 50 shows a page |
+| Seats held at once, and for how long (D123) | booking-engine.md → Hoarding |
 | Seat hold per guest session | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |

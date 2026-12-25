@@ -71,6 +71,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `IN_USE` | deactivating a master, role or seat category something active still uses (`details.usedBy`); deactivating a cinema, screen or film, or changing a cinema's state, time zone or day start, while a show that isn't cancelled or over uses it; taking a language, format or sound off a film while an open or closed show that isn't over uses it (D111) |
 | `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, D121) |
 | `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running (Week 5) |
+| `HELD_TOO_LONG` | a guest has held seats of this show for two hold times in the last hour (D123) |
 | `TOO_MANY_HELD`, `HOLD_IN_PROGRESS` | a guest, or the guests of one IP address in a show, would hold too many seats at once; one guest sent several holds for a show at the same moment (Week 5) |
 | `QUOTA`, `NOT_OPEN_YET` | with code `SEATS_UNAVAILABLE`: the channel's share of a seat category is used up; the category opens later on this channel (`details.categories`: `seatCategoryId`, `opensAtUtc`). Without a reason, `details.seats` lists the seats that are gone |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |

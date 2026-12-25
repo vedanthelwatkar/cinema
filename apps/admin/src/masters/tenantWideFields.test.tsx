@@ -64,7 +64,7 @@ test('the cinema form marks exactly the fields the server guards', () => {
   expect(marked).toEqual(['businessHoursId', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
 });
 
-test('every company-wide master is read-only to restricted staff; distributors and people are not (Q41)', () => {
+test('every company-wide master is read-only to restricted staff, distributors and people too (D123)', () => {
   const may = (r: typeof COMPANIES) => {
     const { result, unmount: done } = renderHook(() => [useCanCreateResource(r), useCanEditResource(r)]);
     done();
@@ -75,10 +75,10 @@ test('every company-wide master is read-only to restricted staff; distributors a
   // Masters menu: company, brand, areas, territories, cinema types, seat categories, sales channels
   expect(MASTERS_MENU).toHaveLength(7);
   useAuth.setState({ me: { ...me(false), permissions } });
-  for (const r of MASTERS_MENU) expect([r.key, ...may(r)]).toEqual([r.key, false, false]);
-  for (const r of [DISTRIBUTORS, PEOPLE]) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
+  const shared = [...MASTERS_MENU, DISTRIBUTORS, PEOPLE];
+  for (const r of shared) expect([r.key, ...may(r)]).toEqual([r.key, false, false]);
   useAuth.setState({ me: { ...me(true), permissions } });
-  for (const r of MASTERS_MENU) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
+  for (const r of shared) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
 });
 
 test('D99: New follows the create right, saving a change follows the edit right', () => {

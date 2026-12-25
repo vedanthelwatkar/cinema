@@ -53,6 +53,7 @@ function usedByActiveMovie(table, column, label) {
 }
 
 async function distributorRules(ctx, input, { op }) {
+  assertTenantWide(ctx, 'A distributor belongs to every cinema'); // D123: every write, until Q41 says otherwise
   if (op !== 'create' && op !== 'update') return;
   if (!input.gstin) return;
   const { getModels } = require('@cbp/db');
@@ -92,6 +93,7 @@ const DISTRIBUTOR = defineMaster({
 });
 
 async function personRules(ctx, input, { op, existing }) {
+  assertTenantWide(ctx, 'A person belongs to every cinema'); // D123, as for a distributor
   if (op !== 'create' && op !== 'update') return;
   if (input.photoPath && (!existing || existing.PhotoPath !== input.photoPath))
     assertOwnImage(ctx, input.photoPath, 'person');

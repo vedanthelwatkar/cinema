@@ -277,16 +277,19 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 - **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (480). The
   environment variable of that name is gone. Both are kept between 60 and 3600 seconds.
 - **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except
-  when it has a live payment**: 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
+  when it has a live payment** (CREATED or PENDING; one that FAILED or EXPIRED, or never asked for an order, doesn't count): 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
   release it explicitly and start over; a payment that still arrives is refunded. Partners and the POS serve many
   buyers, so they may have many holds per show. Two first holds of one guest at the same moment meet at the unique index: the one that
   loses runs the claim again and then replaces the other (three times at most, then 409 `HOLD_IN_PROGRESS`).
-- **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in a
+- **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in
   short transactions of 500 (the sweeper's steps, until none is left, D122) and tries once more, also when there was none to end: another buyer may just have done it. Only then 409.
-- **Hoarding:** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
-  session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address). Two requests at the same moment may
-  pass a little over it, which is fine for a brake. The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in
-  10 min per session.
+- **Hoarding (D123, `hoarding.js`):** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
+  session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address).
+  The quote asks for a quick answer. **The claim asks again under two application locks**, one for the session and then one for show + address, taken after the show and before any
+  hold: 30 requests sent together would otherwise all read "none held yet" and take the whole show. Only buyers of one session or one address in one show wait for each other, 2 seconds for both locks together, then 409 `HOLD_IN_PROGRESS`: whoever waits keeps a database connection.
+- **For how long:** one session may hold seats of one show for two hold times (16 minutes) in any hour, released and expired holds included (with holds longer than 15 minutes: in any four hold times). The last hold is cut to what is left, and with less than a minute left it is
+  409 `HELD_TOO_LONG`. The time of a payment doesn't count; it has its own limits (D115, and two payments per session and show, below). A new session starts again, but only within the limit per address.
+- The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in 10 min per session.
 - A refused hold (409) is a stored answer: trying again needs a new `Idempotency-Key`.
 - Response: public hold id, `expiresAtUtc`, per seat label, category, price and breakup, and the total.
 
@@ -325,8 +328,10 @@ hold, once**, on both tables, in the transaction that creates the payment (payme
 
 - `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 900). `PaymentStartedAtUtc` is set with it; a hold
   that has it is never extended again, so nobody keeps seats by starting payments over and over.
+- **At most two holds per session and show in an hour may start a payment**, not counting those that became a booking; a third is 409 `HELD_TOO_LONG`. Otherwise hold, start a payment,
+  release and hold again would keep seats for ever, because the time of a payment isn't counted above. Counted under the buyer's locks.
 - Only while the show isn't over and the hold is ACTIVE, not expired, and **all** its seats still carry its id (rowcount); else 409 `HOLD_EXPIRED`.
-- The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 120) **before** the hold, so a payment made at the last
+- The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 120, and at least the adapter's `settleSeconds`) **before** the hold, so a payment made at the last
   second still finds its seats when the message about it is a little late. The gateway's own shortest order time decides the final
   numbers (Q2).
 
@@ -338,7 +343,7 @@ channels** update the show row first. So each side either comes first and is see
 
 **Every one of these transactions runs in `withDeadlockRetry`, outermost**, not only the hold.
 
-**Lock order, everywhere:** screen lock (backoffice.md) → `Show` → `SeatHold` → `Booking`, `BookingSeat` → `ShowOnlineQuota` →
+**Lock order, everywhere:** screen lock (backoffice.md) → `Show` → the buyer's application locks (session, then address) → `SeatHold` → `Booking`, `BookingSeat` → `ShowOnlineQuota` →
 `ShowSeat` → `Payment` → `Refund`. Hold and confirm never take the screen lock.
 
 ### Cancelling a show
@@ -360,11 +365,13 @@ ACTIVE and not expired. It asks `Booking` and `SeatHold`, not `ShowSeat`, whose 
 
 Started by a verified payment (payments.md), or by a partner or the POS that took the money itself. One transaction:
 
-0. The shared lock on the show. Only OPEN or CLOSED confirms (CLOSED: the hold was taken before it closed). CANCELLED is `SHOW_CANCELLED`; DRAFT is
+0. The shared lock on the show. Only OPEN or CLOSED confirms (CLOSED: the hold was taken before it closed), **and only while the show isn't over** (`EndsAtUtc > now`), else `SHOW_OVER`: a worker
+   that was down all evening must refund a payment for the 18:30 show, not make a ticket. CANCELLED is `SHOW_CANCELLED`; DRAFT is
    `HOLD_ENDED` (it was taken off sale, which ended the hold).
 1. `UPDATE SeatHold SET Status = 'CONVERTED', EndedAtUtc = now WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
    seats nobody took can still become a booking.
-2. Insert `Booking` (CONFIRMED) and one `BookingSeat` per `SeatHoldSeat`, amounts copied.
+2. Insert `Booking` (CONFIRMED) and one `BookingSeat` per `SeatHoldSeat`, amounts copied. The seller's GSTIN and legal name are copied too (D123), so a reprint after staff change them still shows the right ones.
+   **No invoice number here:** a running number taken inside the confirm would make every sale of one GSTIN wait for one row. If we issue the invoice (Q60), a job gives out the numbers after the commit.
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
    From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
 4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.
@@ -378,7 +385,7 @@ The quota places stay used; the block state is not checked, because the hold was
   would hide that the customer paid twice;
 - RELEASED or EXPIRED → no booking is possible.
 
-**When no booking is possible** (`HOLD_ENDED`, `SEATS_LOST`, `SHOW_CANCELLED`, `ALREADY_BOOKED`, `AMOUNT_MISMATCH`) the transaction rolls back
+**When no booking is possible** (`HOLD_ENDED`, `SEATS_LOST`, `SHOW_CANCELLED`, `SHOW_OVER`, `REFUNDED_OUTSIDE`, `ALREADY_BOOKED`, `AMOUNT_MISMATCH`) the transaction rolls back
 completely and the money is settled as "refund due" (payments.md → One capture, one outcome). Only these named reasons lead to a refund. A deadlock, a time-out
 or a bug is not one of them: nothing is stored and it is tried again.
 For a partner or the POS there is no money on our side: they get 409 (`HOLD_EXPIRED` or `SHOW_NOT_OPEN`) and settle with their customer.
@@ -451,6 +458,7 @@ Integration tests on a real SQL Server, unless noted.
 - Quote inside a transaction throws; the same key sent twice during a price change gives one hold.
 - Booking made by the webhook alone has the buyer's name, mobile and email.
 - An expired, unswept hold that fills the quota doesn't stop the next buyer.
+- Many sessions of one address at the same moment, and one session on many shows → never more seats than the limit.
 - Two buyers in the same show: a confirm, release or sweep of one never waits for the seats of the other.
 - A film rule without a limit makes no quota write; every seat's letter belongs to the same seat in the layout.
 - Query counts: a hold of 1 seat and of 10 seats run the same number of statements at one price.

@@ -237,6 +237,93 @@ describe('one hold per guest and show', () => {
   });
 });
 
+describe('limits when requests arrive together (D123)', () => {
+  const setLimit = (value) =>
+    t.rows(
+      "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) SELECT :t, 'MAX_HELD_SEATS_PER_ADDRESS', '40' WHERE NOT EXISTS (SELECT 1 FROM dbo.TenantSetting WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'); UPDATE dbo.TenantSetting SET Value = :value WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
+      { value },
+    );
+  const reasons = (results) => [
+    ...new Set(results.filter((r) => r.status === 'rejected').map((r) => r.reason.details?.reason)),
+  ];
+
+  test('many sessions of one address never hold more than the limit in a show', async () => {
+    await setLimit('6');
+    try {
+      const show = await t.openShow();
+      const pairs = ['A1 A2', 'A3 A4', 'A5 A6', 'A7 A8', 'A9 A10', 'B1 B2', 'B3 B4', 'B5 B6'];
+      const buyers = await Promise.all(pairs.map(() => t.guest('one-address')));
+      const results = await Promise.allSettled(pairs.map((p, i) => hold(buyers[i], show, p.split(' '))));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+      expect(reasons(results)).toEqual(['TOO_MANY_HELD']);
+      expect(Object.keys(await t.seatStates(show.id))).toHaveLength(6);
+    } finally {
+      await setLimit('40');
+    }
+  });
+
+  test('one session never holds more than its limit over all shows', async () => {
+    const buyer = await t.guest();
+    const shows = [];
+    for (let i = 0; i < 5; i += 1) shows.push(await t.openShow());
+    const eight = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'];
+    const results = await Promise.allSettled(shows.map((s) => hold(buyer, s, eight)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(reasons(results)).toEqual(['TOO_MANY_HELD']);
+  });
+
+  test('asking again doesn’t keep the seats for ever: two hold times an hour, released or not', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    /** The hold began earlier and still runs. */
+    const began = (id, minutes) =>
+      t.rows(
+        'UPDATE dbo.SeatHold SET CreatedAtUtc = DATEADD(MINUTE, :offset, SYSUTCDATETIME()) WHERE TenantId = :t AND PublicId = :id',
+        { id, offset: -minutes },
+      );
+    const first = await hold(buyer, show, ['A1']);
+    await began(first.id, 7);
+    const second = await hold(buyer, show, ['A1']); // 7 of 16 minutes used: a whole one still fits
+    expect((new Date(second.expiresAtUtc) - Date.now()) / 1000).toBeGreaterThan(450);
+    await began(second.id, 6);
+    const third = await hold(buyer, show, ['A1']); // 13 used
+    expect((new Date(third.expiresAtUtc) - Date.now()) / 1000).toBeLessThan(200);
+    await began(third.id, 3);
+    await t.booking.release(t.ctx, buyer, third.id);
+    expect(await refusal(hold(buyer, show, ['A1']))).toEqual({
+      code: 'CONFLICT',
+      details: { reason: 'HELD_TOO_LONG' },
+    });
+    await hold(buyer, await t.openShow(), ['A1']); // another show has its own time
+    await hold(await t.guest(), show, ['A1']);
+  });
+
+  test('a buyer who can’t get the locks is refused after 2 seconds, not kept waiting', async () => {
+    const show = await t.openShow();
+    const [first, second] = [await t.guest('shared'), await t.guest('shared')];
+    // The second buyer is started out here, so it never runs in the first one's transaction.
+    let holdsTheLocks;
+    let waited;
+    const other = new Promise((resolve) => (holdsTheLocks = resolve)).then(async () => {
+      const from = Date.now();
+      const refused = await refusal(hold(second, show, ['A2']));
+      waited = Date.now() - from;
+      return refused;
+    });
+    await hold(first, show, ['A1'], (fn) =>
+      withTransaction(t.ctx, async () => {
+        const out = await fn();
+        holdsTheLocks();
+        expect(await other).toEqual({ code: 'CONFLICT', details: { reason: 'HOLD_IN_PROGRESS' } });
+        return out;
+      }),
+    );
+    expect(waited).toBeGreaterThan(1500);
+    expect(waited).toBeLessThan(4500);
+    await hold(second, show, ['A2']);
+  });
+});
+
 describe('prices and staff changes', () => {
   /** Runs `change` once, between the quote and the first claim. */
   const between = (change) => {

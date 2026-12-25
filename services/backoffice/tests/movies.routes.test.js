@@ -385,6 +385,24 @@ describe('movie timings and share weeks (A26, A3.9)', () => {
 });
 
 describe('distributors and people', () => {
+  test('staff of one cinema read them and change none (D123)', async () => {
+    const own = { distributors: await distributor('Shared'), people: await person('Shared Star') };
+    await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+      for (const [key, row] of Object.entries(own)) {
+        const url = `/api/admin/masters/${key}`;
+        const now = await as(ADMIN_A, request(app).get(`${url}/${row.id}`));
+        expect(now.status).toBe(200);
+        const { rowVersion } = now.body;
+        const answers = [
+          await as(ADMIN_A, request(app).post(url)).send({ code: 'new1', name: 'New' }),
+          await as(ADMIN_A, request(app).put(`${url}/${row.id}`)).send({ code: 'x1', name: 'X', rowVersion }),
+          await as(ADMIN_A, request(app).post(`${url}/${row.id}/deactivate`)).send({ rowVersion }),
+        ];
+        expect(answers.map((r) => r.status)).toEqual([403, 403, 403]);
+      }
+    });
+  });
+
   test('distributor: GSTIN checked; deactivation refused while an active movie uses it', async () => {
     const bad = await as(ADMIN_A, request(app).post('/api/admin/masters/distributors')).send({
       code: 'd1',
