@@ -38,6 +38,9 @@ const TaxSimulatorPage = screen(async () => (await import('./tax/TaxSimulatorPag
 const ScreenPage = screen(async () => (await import('./screens/ScreenPage')).ScreenPage);
 const UsersPage = screen(async () => (await import('./users/UsersPage')).UsersPage);
 const RolesPage = screen(async () => (await import('./users/RolesPage')).RolesPage);
+const PaymentAccountsPage = screen(
+  async () => (await import('./settings/PaymentAccountsPage')).PaymentAccountsPage,
+);
 
 /** Screens built so far; every other nav entry is still a placeholder. */
 const BUILT = new Set([
@@ -54,6 +57,7 @@ const BUILT = new Set([
   '/tax/show-tax',
   '/tax/simulator',
   '/platform/masters',
+  '/settings/payment-accounts',
 ]);
 
 export function App() {
@@ -107,6 +111,7 @@ export function App() {
         <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />
         <Route path="/tax/simulator" element={<TaxSimulatorPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/settings/payment-accounts" element={<PaymentAccountsPage />} />
         <Route path="/roles" element={<RolesPage />} />
         <Route path="*" element={<PlaceholderPage title="Not found" />} />
       </Route>

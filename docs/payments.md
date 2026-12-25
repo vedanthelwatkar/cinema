@@ -72,9 +72,15 @@ config with payments is deactivated and a new one added, never overwritten with 
 
 **Which account (D123, D124):** every company has its own Cashfree account; a tenant can have several companies, each with its own PAN and bank account. A config names a `CompanyId`, or none = every company
 of the tenant. The payment takes the one of show → cinema → company, else the one for all.
+The one for all is only for a company that never had an account of its own in this environment: while a company's own account is deactivated or being replaced, it can't sell online, and its
+money never goes to another merchant (D135).
 
 At most one active config per tenant, company and environment (unique index); which environment is used is a setting of the installation, so a sandbox account can't take real
 bookings by accident. While a webhook secret is being changed, the old and the new one are both accepted.
+
+**Entering them (built, D135):** admin → Settings → Payment accounts, `/api/admin/payment-accounts` (backoffice.md → Payment accounts).
+The environment is `PAYMENT_ENVIRONMENT` of the installation: `SANDBOX` or `PRODUCTION`, the same in the back office and the booking service,
+required in production. `@cbp/common/gatewaySecrets` seals and opens the key for both services. Read a row with its `SECRET_COLUMNS`: models leave secret columns out.
 
 ## Flow
 

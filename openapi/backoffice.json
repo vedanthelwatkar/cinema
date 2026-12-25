@@ -6716,6 +6716,90 @@
         ],
         "type": "object"
       },
+      "PaymentAccount": {
+        "properties": {
+          "appId": {
+            "type": "string"
+          },
+          "companyId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "environment": {
+            "enum": [
+              "SANDBOX",
+              "PRODUCTION"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isInUse": {
+            "description": "Active, and of the environment this installation uses",
+            "type": "boolean"
+          },
+          "provider": {
+            "enum": [
+              "CASHFREE"
+            ],
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "provider",
+          "environment",
+          "appId",
+          "isActive",
+          "isInUse",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "PaymentAccountPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAccount"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
       "PaymentGateway": {
         "properties": {
           "code": {
@@ -21313,6 +21397,443 @@
         "summary": "Replace the movie sales channels the movie may be sold on (a channel without a row is allowed); send the movie rowVersion. Refs added by this save must be active (Movies:edit)",
         "tags": [
           "Movies"
+        ]
+      }
+    },
+    "/api/admin/payment-accounts": {
+      "get": {
+        "operationId": "listPaymentAccounts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-createdAt",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "companyId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccountPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Payment gateway accounts, newest first, without their secret keys (Settings:read)",
+        "tags": [
+          "Payment accounts"
+        ]
+      },
+      "post": {
+        "operationId": "createPaymentAccount",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "appId": {
+                    "maxLength": 100,
+                    "pattern": "^[\\x21-\\x7e]+$",
+                    "type": "string"
+                  },
+                  "companyId": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "secretKey": {
+                    "maxLength": 200,
+                    "pattern": "^[\\x21-\\x7e]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "companyId",
+                  "secretKey",
+                  "appId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (appId), CONFLICT (ACCOUNT_EXISTS)"
+          }
+        },
+        "summary": "The Cashfree account of a company, or with companyId null of every company without its own. One in use per company; head office only (Settings:create)",
+        "tags": [
+          "Payment accounts"
+        ]
+      }
+    },
+    "/api/admin/payment-accounts/{id}": {
+      "get": {
+        "operationId": "getPaymentAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One account, without its secret key (Settings:read)",
+        "tags": [
+          "Payment accounts"
+        ]
+      }
+    },
+    "/api/admin/payment-accounts/{id}/activate": {
+      "post": {
+        "operationId": "activatePaymentAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, CONFLICT (ACCOUNT_EXISTS, REF_INACTIVE, OTHER_ENVIRONMENT)"
+          }
+        },
+        "summary": "Take payments with this account (Settings:edit)",
+        "tags": [
+          "Payment accounts"
+        ]
+      }
+    },
+    "/api/admin/payment-accounts/{id}/change-key": {
+      "post": {
+        "operationId": "changePaymentAccountKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "secretKey": {
+                    "maxLength": 200,
+                    "pattern": "^[\\x21-\\x7e]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "secretKey"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, CONFLICT (ACCOUNT_EXISTS, REF_INACTIVE, OTHER_ENVIRONMENT)"
+          }
+        },
+        "summary": "A new secret key of the same account; messages signed with the one before are still accepted (Settings:edit)",
+        "tags": [
+          "Payment accounts"
+        ]
+      }
+    },
+    "/api/admin/payment-accounts/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivatePaymentAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, CONFLICT (ACCOUNT_EXISTS, REF_INACTIVE, OTHER_ENVIRONMENT)"
+          }
+        },
+        "summary": "Take no new payments with this account; those it took are still settled and refunded with it. The company does not move to the account for all (Settings:edit)",
+        "tags": [
+          "Payment accounts"
         ]
       }
     },

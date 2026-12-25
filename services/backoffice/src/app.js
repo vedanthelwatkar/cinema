@@ -10,6 +10,7 @@
 //   /api/admin/movies              — movies and their tabs (classification, credits, distributors, media, …)
 //   /api/admin/shows               — the schedule: shows with their prices and sales channels
 //   /api/admin/address             — PIN code lookup (shared address lists)
+//   /api/admin/payment-accounts    — the payment gateway account of each company
 //   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
@@ -30,6 +31,7 @@ const { mountScreens } = require('./routes/screens.routes');
 const { mountMovies } = require('./routes/movies.routes');
 const { mountShows } = require('./routes/shows.routes');
 const { mountTax } = require('./routes/tax.routes');
+const { mountPaymentAccounts } = require('./routes/paymentAccounts.routes');
 const { mountAddress } = require('./routes/address.routes');
 const { createClientProcedures } = require('@cbp/db');
 const { configureFiles } = require('./files');
@@ -101,6 +103,7 @@ function createApp(env, deps = {}) {
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx, roots: uploadRoots(env), procedures });
       mountShows(app, { authenticate: auth, tenantContext: ctx, procedures });
+      mountPaymentAccounts(app, { authenticate: auth, tenantContext: ctx, env });
       mountAddress(app, { authenticate: auth, tenantContext: ctx });
       mountTax(app, { authenticate: auth, tenantContext: ctx, procedures });
     },

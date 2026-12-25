@@ -17,6 +17,7 @@ function loadConfig(source) {
       parts.upload,
       parts.privateUpload,
       parts.credentials,
+      parts.gateway,
       parts.clientProcedures,
     ],
     source || process.env,

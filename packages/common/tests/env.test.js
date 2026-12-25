@@ -65,6 +65,15 @@ describe('env', () => {
     expect(() => loadEnv([parts.base], { ...prod, HOST: 'my server' })).toThrow(/HOST/);
   });
 
+  test('D135: the payment environment is test money unless set, and production must say which', () => {
+    const load = (extra) => loadEnv([parts.gateway], { ...base, ...extra }).PAYMENT_ENVIRONMENT;
+    expect(load()).toBe('SANDBOX');
+    expect(load({ PAYMENT_ENVIRONMENT: 'PRODUCTION' })).toBe('PRODUCTION');
+    expect(load({ NODE_ENV: 'production', PAYMENT_ENVIRONMENT: 'SANDBOX' })).toBe('SANDBOX');
+    for (const wrong of [{ NODE_ENV: 'production' }, { PAYMENT_ENVIRONMENT: 'LIVE' }])
+      expect(() => load(wrong)).toThrow(/PAYMENT_ENVIRONMENT/);
+  });
+
   test('R11: production requires at least one CORS origin (missing or empty fails the boot)', () => {
     const prod = { ...base, NODE_ENV: 'production' };
     expect(() => loadEnv([parts.base], prod)).toThrow(/CORS_ALLOWED_ORIGINS/);
