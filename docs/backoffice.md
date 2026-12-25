@@ -102,7 +102,7 @@ and only 3,100 of them a city, and some large cities are still missing (Q48).
 The shared cities list also takes `?ids=3,8` (up to 100): the names for one page of another list, in one request.
 
 Only tenant-wide staff change these lists, the seat category icons, the states of a film territory and brands (D105; 403 for
-staff limited to some cinemas, who may read them): every cinema uses them. Distributors and people wait for Q41.
+staff limited to some cinemas, who may read them): every cinema uses them. Distributors and people too (D123), until the client says otherwise (Q41).
 
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:

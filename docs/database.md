@@ -181,7 +181,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
 - `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
-- `PaymentGatewayConfig` (TenantId, Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, WebhookSecretOldEncrypted, IsActive); unique `(TenantId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
+- `PaymentGatewayConfig` (PublicId (in the webhook address), TenantId, CompanyId NULL = every company (Q61), Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, WebhookSecretOldEncrypted, IsActive); unique `(TenantId, CompanyId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
 
 ### Users & access
 - `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), EditVersion (D87) — admin edits are compare-and-set on EditVersion, which every admin edit bumps; ROWVERSION also moves on each login)
@@ -318,11 +318,11 @@ state is a CHECK; money is BIGINT paise.
   rounding; `RoundingPaise` (signed) only says how much, and is **not** added again
 - `Payment` BIGINT (PublicId, HoldId, BookingId, Provider, PaymentGatewayConfigId, GatewayOrderId, GatewayPaymentId, DuplicateOfId, Currency, AmountPaise, CapturedPaise,
   CapturedCurrency, CaptureSeenAtUtc, OrderRequestedAtUtc, OrderExpiresAtUtc, FailedTries, PaymentModeId, Reference, Status
-  CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, NextCheckAtUtc). CHECK: an outcome exactly when CAPTURED, a booking exactly
-  when BOOKED. Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; `(TenantId, HoldId)`; `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique `(TenantId, Provider, GatewayOrderId) WHERE
+  CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, NextCheckAtUtc, CreatedAtUtc). CHECK: an outcome exactly when CAPTURED, a booking exactly
+  when BOOKED, and BOOKED through a gateway only with the exact amount and currency. Gateway ids with a binary collation (payments.md → Rules for the payment tables). Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; `(TenantId, HoldId)`; `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique `(TenantId, Provider, GatewayOrderId) WHERE
   GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116)
-- `PaymentWebhookEvent` (Provider, EventId, Payload, ReceivedAtUtc, ProcessedAtUtc); unique `(TenantId, Provider, EventId)`; `(ReceivedAtUtc) WHERE ProcessedAtUtc IS NULL`
-- `Refund` (PublicId, PaymentId **unique**, AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED, Attempt, GatewayRefundId, NextAttemptAtUtc, Reason): only for a payment that
+- `PaymentWebhookEvent` (Provider, EventId, EventType, GatewayOrderId, Receipt, ReceivedAtUtc, ProcessedAtUtc); unique `(TenantId, Provider, EventId)`; `(ReceivedAtUtc) WHERE ProcessedAtUtc IS NULL`
+- `Refund` (PublicId, PaymentId **unique**, AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED/SETTLED_OUTSIDE, Attempt, GatewayRefundId, NextAttemptAtUtc, Reason, SettledReference, SettledBy, SettledAtUtc): only for a payment that
   got no ticket (D107); `(NextAttemptAtUtc) WHERE Status IN ('PENDING', 'SENT')`
 - `Customer` (Email unique per tenant, PasswordHash, Name, Mobile, Status), with sign-up; `SeatHold` and `Booking` then get a `CustomerId`
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)

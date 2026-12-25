@@ -17,7 +17,7 @@ paths:
   409 `SEATS_UNAVAILABLE`.
 - Hold and confirm first take a shared lock on the `Show` row (`LOCK.HOLD`), kept to commit. Cancelling
   a show updates the show first, then looks for bookings (D93). Lock order: screen lock, `Show`,
-  `SeatHold`, `Booking`/`BookingSeat`, `ShowOnlineQuota`, `ShowSeat`, `Payment`, `Refund`.
+  the buyer's application locks (session, then show + address, D123), `SeatHold`, `Booking`/`BookingSeat`, `ShowOnlineQuota`, `ShowSeat`, `Payment`, `Refund`.
 - Price and tax are worked out before the claim, never while seats are locked (D114). Starting a payment extends the
   hold once (D115).
 - Release and confirm find a hold by `TenantId` and its own customer or partner; anybody else's is 404.

@@ -739,6 +739,7 @@ export const SCREENS: MasterResource = {
 
 export const DISTRIBUTORS: MasterResource = {
   key: 'distributors',
+  tenantWideOnly: true,
   title: 'Distributors',
   noun: 'Distributor',
   module: 'Movies',
@@ -774,6 +775,7 @@ export const DISTRIBUTORS: MasterResource = {
 
 export const PEOPLE: MasterResource = {
   key: 'people',
+  tenantWideOnly: true,
   title: 'Cast & crew',
   noun: 'Person',
   module: 'Movies',

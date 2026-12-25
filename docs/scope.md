@@ -67,7 +67,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 - Sales channels per show; flags such as special show or paid preview (for reporting)
 - Schedule manager: day and week view by screen; copy/paste a show; copy previous/next day; bulk copy
 - Copying to a screen with different seat categories leaves prices blank; the show cannot open until priced
-- Saving a show creates one row per seat (ShowSeat), which the booking engine uses for seat status
+- Opening a show for sale creates one row per seat (ShowSeat), which the booking engine uses for seat status
 
 ## Phase 1B — booking engine and APIs
 - Show and seat availability APIs (film, language, format, timing, censor, seat layout with categories and icons)

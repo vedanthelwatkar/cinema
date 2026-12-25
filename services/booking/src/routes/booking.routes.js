@@ -89,7 +89,7 @@ const holdsTable = (booking) =>
           'Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show',
         response: 'Hold',
         conflict:
-          'SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+          'SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HELD_TOO_LONG, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         unprocessable: 'UNPROCESSABLE (details.reason COUPLE_SEATS, TAX_UNAVAILABLE or ZERO_TOTAL)',
         handler: (req, res) =>
           booking.hold(req.ctx, req.body, (claim) => respondIdempotent(req, res, 201, claim)),

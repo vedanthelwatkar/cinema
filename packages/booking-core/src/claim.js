@@ -1,6 +1,6 @@
 'use strict';
 // Step 2 of a hold (docs/booking-engine.md → Hold): one transaction that takes all the asked seats or none.
-// The order of the statements is the order of the locks used everywhere: Show, SeatHold, ShowOnlineQuota,
+// The order of the statements is the order of the locks used everywhere: Show, the buyer, SeatHold, ShowOnlineQuota,
 // ShowSeat. Nothing here decides from a value read earlier: each write carries its own condition, and a row
 // count that isn't the expected one throws, which rolls everything back.
 const { currentTransaction } = require('@cbp/db');
@@ -8,6 +8,7 @@ const { ConflictError, NotFoundError, CODES } = require('@cbp/common/errors');
 const { SALE_SIDES } = require('@cbp/common/constants');
 const { rows, count } = require('./query');
 const { ownerOf, mayUseCinema } = require('./seller');
+const { lockAndAssertMayHold } = require('./hoarding');
 const rules = require('./showRules');
 const { FREE_SEATS_SQL } = require('./release');
 const { holdView } = require('./holdView');
@@ -200,6 +201,7 @@ async function claim(ctx, seller, quote) {
   const { tenantId } = ctx;
 
   const places = await lockAndCheck(ctx, seller, quote);
+  const ttlSeconds = await lockAndAssertMayHold(ctx, owner, showId, seats.length, quote.limits);
   const oldHoldId = await endOwnHold(ctx, owner, showId);
 
   const [hold] = await rows(INSERT_HOLD_SQL, {
@@ -208,7 +210,7 @@ async function claim(ctx, seller, quote) {
     salesChannelId: seller.salesChannelId,
     side: seller.side,
     ...owner,
-    ttlSeconds: quote.holdTtlSeconds,
+    ttlSeconds,
     seatCount: seats.length,
     totalPaise: quote.totalPaise,
   });

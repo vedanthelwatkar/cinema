@@ -59,6 +59,7 @@ const KINDS = [
   ['claimSeats', /SET Status = 'HELD'/],
   ['releaseHold', /^UPDATE dbo\.SeatHold SET Status = 'RELEASED'[^;]*Id = \$holdId/],
   ['findHold', /TRY_CAST\(\$holdPublicId/],
+  ['lockBuyer', /sp_getapplock/],
   ['held', /AS BySession/],
   ['holdSeats', /^SELECT x\.\*, c\.Name AS Category/],
   ['asked', /AS GroupSeats/],
@@ -121,7 +122,8 @@ beforeEach(() => {
     ],
     categories: [category()],
     expiredQuota: [],
-    held: [{ BySession: 0, ByAddress: 0 }],
+    lockBuyer: [{ n: 0 }],
+    held: [{ BySession: 0, ByAddress: 0, HeldSeconds: 0 }],
     asked: [seat(11), seat(12)],
     endOwnHold: [],
     insertHold: [{ Id: '50', PublicId: 'P', Status: 'ACTIVE', ExpiresAtUtc: inHours(1), TotalPaise: '2000' }],
@@ -209,6 +211,8 @@ describe('the claim', () => {
       'lockShow',
       'channel',
       'categories',
+      'lockBuyer',
+      'held',
       'endOwnHold',
       'insertHold',
       'insertSeats',
@@ -252,6 +256,41 @@ describe('the claim', () => {
     ran = [];
     await booking.hold(ctx, { ...pos, holdTtlSeconds: 1e9 }, input);
     expect(bindOf('insertHold').ttlSeconds).toBe(3600);
+  });
+
+  test('the limits count under the lock of the buyer, whatever the quote saw', async () => {
+    const free = { BySession: 0, ByAddress: 0, HeldSeconds: 0 };
+    const query = mockDb.query.getMockImplementation();
+    const underLock = (row) =>
+      mockDb.query.mockImplementation(async (sql, opts) => {
+        answers.held = [kinds().includes('lockBuyer') ? { ...free, ...row } : free];
+        return query(sql, opts);
+      });
+    for (const [row, reason] of [
+      [{ ByAddress: 39 }, 'TOO_MANY_HELD'],
+      [{ BySession: 19 }, 'TOO_MANY_HELD'],
+      [{ HeldSeconds: 901 }, 'HELD_TOO_LONG'],
+    ]) {
+      ran = [];
+      underLock(row);
+      expect(await refused()).toEqual({ code: 'CONFLICT', reason });
+      expect(kinds()).not.toContain('endOwnHold');
+    }
+    // Two holds of 480 seconds an hour: what is left of them.
+    ran = [];
+    underLock({ HeldSeconds: 860 });
+    await booking.hold(ctx, guest, input);
+    expect(bindOf('insertHold').ttlSeconds).toBe(100);
+    expect(bindOf('held').sinceSeconds).toBe(-3600);
+    // Long holds: the first of two must still count while the second one runs.
+    ran = [];
+    mockDb.models.TenantSetting.findAll.mockResolvedValueOnce([{ Key: 'HOLD_TTL_SECONDS', Value: '1800' }]);
+    underLock({ HeldSeconds: 3590 });
+    expect(await refused()).toEqual({ code: 'CONFLICT', reason: 'HELD_TOO_LONG' });
+    expect(bindOf('held').sinceSeconds).toBe(-7200);
+    ran = [];
+    answers.lockBuyer = [{ n: -1 }];
+    expect(await refused()).toEqual({ code: 'CONFLICT', reason: 'HOLD_IN_PROGRESS' });
   });
 
   test('one seat less than asked stops it', async () => {
@@ -322,9 +361,9 @@ describe('the quote refuses before anything is locked', () => {
       mockDb.models.TenantSetting.findAll.mockResolvedValueOnce(settings);
       return booking.quote(ctx, guest, { showId: 3, seatIds });
     };
-    answers.held = [{ BySession: 0, ByAddress: 0 }];
+    answers.held = [{ BySession: 0, ByAddress: 0, HeldSeconds: 0 }];
     expect((await ask()).seats).toHaveLength(25);
-    answers.held = [{ BySession: 6, ByAddress: 0 }];
+    answers.held = [{ BySession: 6, ByAddress: 0, HeldSeconds: 0 }];
     await expect(ask()).rejects.toMatchObject({ details: { reason: 'TOO_MANY_HELD' } });
   });
 
@@ -332,11 +371,11 @@ describe('the quote refuses before anything is locked', () => {
     answers.asked = [seat(11), seat(12, { CoupleGroup: 1, GroupSeats: 2 })];
     expect((await refused()).reason).toBe('COUPLE_SEATS');
     answers.asked = [seat(11), seat(12)];
-    answers.held = [{ BySession: 19, ByAddress: 0 }];
+    answers.held = [{ BySession: 19, ByAddress: 0, HeldSeconds: 0 }];
     expect((await refused()).reason).toBe('TOO_MANY_HELD');
-    answers.held = [{ BySession: 0, ByAddress: 39 }];
+    answers.held = [{ BySession: 0, ByAddress: 39, HeldSeconds: 0 }];
     expect((await refused()).reason).toBe('TOO_MANY_HELD');
-    answers.held = [{ BySession: 18, ByAddress: 38 }];
+    answers.held = [{ BySession: 18, ByAddress: 38, HeldSeconds: 0 }];
     answers.categories = [category({ PricePaise: null })];
     expect((await refused()).code).toBe('SHOW_NOT_OPEN');
     answers.categories = [category()];

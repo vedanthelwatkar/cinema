@@ -10,9 +10,9 @@ const { logger } = require('@cbp/common/logger');
 const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rows } = require('./query');
 const { ownerOf, scoped, findShow } = require('./seller');
+const { limitsOf, assertMayHold } = require('./hoarding');
 const rules = require('./showRules');
 
-const MAX_HELD_PER_SESSION = 20;
 // The settings of a hold and what they may be: a typing mistake must not lock seats for a year.
 const SETTINGS = Object.freeze({
   HOLD_TTL_SECONDS: { min: 60, max: 3600 },
@@ -30,18 +30,6 @@ const SEATS_SQL = `SELECT s.Id, s.Label, s.SeatCategoryId, c.Name AS Category, s
   JOIN dbo.SeatCategory c ON c.TenantId = s.TenantId AND c.Id = s.SeatCategoryId
  WHERE s.TenantId = $tenantId AND s.ScreenLayoutId = $layoutId AND s.IsActive = 1
  ORDER BY s.Id;`;
-
-// Seats held at this moment besides the hold being replaced: by this session on other shows, and by the other
-// sessions of the same address on this show.
-const HELD_SQL = `SELECT
-  (SELECT ISNULL(SUM(h.SeatCount), 0) FROM dbo.SeatHold h
-    WHERE h.TenantId = $tenantId AND h.GuestSessionId = $guestSessionId AND h.Status = 'ACTIVE'
-      AND h.ExpiresAtUtc > SYSUTCDATETIME() AND h.ShowId <> $showId) AS BySession,
-  (SELECT ISNULL(SUM(h.SeatCount), 0) FROM dbo.SeatHold h
-     JOIN dbo.GuestSession g ON g.TenantId = h.TenantId AND g.Id = h.GuestSessionId
-     JOIN dbo.GuestSession me ON me.TenantId = g.TenantId AND me.IpHash = g.IpHash AND me.Id = $guestSessionId
-    WHERE h.TenantId = $tenantId AND h.ShowId = $showId AND h.Status = 'ACTIVE'
-      AND h.ExpiresAtUtc > SYSUTCDATETIME() AND h.GuestSessionId <> $guestSessionId) AS ByAddress;`;
 
 async function loadSettings(ctx) {
   const stored = await getModels().TenantSetting.findAll({
@@ -78,17 +66,6 @@ function assertWholeCouples(seats) {
     throw new UnprocessableError(CODES.UNPROCESSABLE, 'Couple seats are sold together.', {
       reason: 'COUPLE_SEATS',
       seats: half.map((s) => s.Label),
-    });
-}
-
-/** A company may allow bookings larger than the limit per session: one of them must always fit (D122). */
-async function assertNotHoarding(ctx, { guestSessionId }, showId, asked, settings) {
-  if (guestSessionId === null) return;
-  const [held] = await rows(HELD_SQL, { tenantId: ctx.tenantId, guestSessionId, showId });
-  const perSession = Math.max(MAX_HELD_PER_SESSION, settings.MAX_SEATS_PER_BOOKING);
-  if (held.BySession + asked > perSession || held.ByAddress + asked > settings.MAX_HELD_SEATS_PER_ADDRESS)
-    throw new ConflictError(CODES.CONFLICT, 'Too many seats are being held. Finish or release them first.', {
-      reason: 'TOO_MANY_HELD',
     });
 }
 
@@ -161,7 +138,11 @@ function createQuote({ procedures }) {
       });
       if (seats.length !== ids.length) throw fieldError('body.seatIds', 'must be seats of this show');
       assertWholeCouples(seats);
-      await assertNotHoarding(ctx, owner, showId, ids.length, settings);
+      const limits = limitsOf(
+        settings,
+        within(SETTINGS.HOLD_TTL_SECONDS, seller.holdTtlSeconds ?? settings.HOLD_TTL_SECONDS),
+      );
+      await assertMayHold(ctx, owner, showId, ids.length, limits);
 
       const categories = await rules.loadCategories(ctx, seller, showId);
       const priceOf = (s) => categories.get(s.SeatCategoryId)?.pricePaise;
@@ -188,7 +169,7 @@ function createQuote({ procedures }) {
         totalPaise,
         facts,
         taxedAtUtc: new Date(),
-        holdTtlSeconds: within(SETTINGS.HOLD_TTL_SECONDS, seller.holdTtlSeconds ?? settings.HOLD_TTL_SECONDS),
+        limits,
       });
     });
   };
