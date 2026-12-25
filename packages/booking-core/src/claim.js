@@ -35,9 +35,14 @@ class SeatsTakenError extends ConflictError {
 // hold of another buyer.
 const END_OWN_HOLD_SQL = `UPDATE h
    SET Status = CASE WHEN h.ExpiresAtUtc < SYSUTCDATETIME() THEN 'EXPIRED' ELSE 'RELEASED' END, EndedAtUtc = SYSUTCDATETIME()
-OUTPUT INSERTED.Id, INSERTED.PaymentStartedAtUtc
+OUTPUT INSERTED.Id
   FROM dbo.SeatHold h WITH (ROWLOCK, FORCESEEK (UQ_SeatHold_TenantId_ShowId_GuestSessionId_Active (TenantId, ShowId, GuestSessionId)))
  WHERE h.TenantId = $tenantId AND h.ShowId = $showId AND h.GuestSessionId = $guestSessionId AND h.Status = 'ACTIVE';`;
+
+// Money may be on its way: the order is open, or it is noted and not settled yet (D128).
+const LIVE_PAYMENT_SQL = `SELECT COUNT(*) AS n FROM dbo.Payment
+ WHERE TenantId = $tenantId AND HoldId = $holdId AND DuplicateOfId IS NULL
+   AND (Status IN ('CREATED', 'PENDING') OR (CaptureSeenAtUtc IS NOT NULL AND Status <> 'CAPTURED'));`;
 
 const INSERT_HOLD_SQL = `INSERT INTO dbo.SeatHold (TenantId, ShowId, SalesChannelId, Side, PartnerId, GuestSessionId, ExpiresAtUtc, SeatCount, TotalPaise)
 OUTPUT INSERTED.Id, INSERTED.PublicId, INSERTED.Status, INSERTED.ExpiresAtUtc, INSERTED.TotalPaise
@@ -180,8 +185,8 @@ async function endOwnHold(ctx, { guestSessionId }, showId) {
   if (guestSessionId === null) return null;
   const [old] = await rows(END_OWN_HOLD_SQL, { tenantId: ctx.tenantId, showId, guestSessionId });
   if (!old) return null;
-  // Week 6 looks at the payment itself; until then a started one counts as live.
-  if (old.PaymentStartedAtUtc)
+  // A new statement after the hold is locked, so a payment that was just being started is seen.
+  if (await count(LIVE_PAYMENT_SQL, { tenantId: ctx.tenantId, holdId: old.Id }))
     throw new ConflictError(CODES.CONFLICT, 'A payment for your earlier seats is still running.', {
       reason: 'PAYMENT_IN_PROGRESS',
     });

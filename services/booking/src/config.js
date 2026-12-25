@@ -2,12 +2,13 @@
 // Validated configuration for the booking service. Read config only through this module.
 const path = require('node:path');
 const { loadEnv, loadDotEnv, parts } = require('@cbp/common/env');
+const { assertPaymentTimes } = require('@cbp/booking-core');
 
 function loadConfig(source) {
   if (!source) {
     loadDotEnv(path.resolve(__dirname, '..', '.env'));
   }
-  return loadEnv(
+  const env = loadEnv(
     [
       parts.base,
       parts.db,
@@ -17,6 +18,8 @@ function loadConfig(source) {
       parts.clientProcedures,
       parts.sessions,
       parts.credentials,
+      parts.gateway,
+      parts.payments,
       parts.smtp,
     ],
     source || process.env,
@@ -31,6 +34,8 @@ function loadConfig(source) {
       },
     },
   );
+  assertPaymentTimes(env);
+  return env;
 }
 
 module.exports = { loadConfig };

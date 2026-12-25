@@ -34,7 +34,7 @@ Overload answers are 503 `SERVICE_BUSY` with `Retry-After` and `details.reason`:
 (the process is at its limit), `DB_POOL` (no connection within `DB_POOL_ACQUIRE_MS`) or
 `DEADLOCK` (the database rolled this request back to let another one finish), `ENCODING` (all
 image-encoding slots busy), `HASH_QUEUE` (too many passwords being checked at once),
-`GATEWAY` (the payment gateway is away or busy; D130), `HOLD_IN_PROGRESS` (one guest sent several holds for a show at the same moment, or other guests of the same address are
+`GATEWAY` (the payment gateway is away or busy; D130), `PAYMENT_IN_PROGRESS` (this payment is being prepared, or has just ended and is being checked) and `NO_PAYMENT_ACCOUNT` (the cinema's company has no payment account in use; D136), `HOLD_IN_PROGRESS` (one guest sent several holds for a show at the same moment, or other guests of the same address are
 holding seats of it right now; D128), `DB_UNAVAILABLE` (no connection to the database could be made: it is down, restarting or refuses our login) or
 `DEADLINE` (the request is older than `HTTP_REQUEST_TIMEOUT_MS` when it would start a new
 transaction). Nothing was written by the step that refused, so the request can be retried with
@@ -58,9 +58,9 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | 409 | state conflict | `CONFLICT` (with `details.reason`, below), `DUPLICATE` (`details.field`), `STALE_WRITE`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_RESPONSE_UNAVAILABLE`; Week 4+: `SEATS_UNAVAILABLE`, `SHOW_NOT_OPEN`, `HOLD_EXPIRED`, `PRICE_MISMATCH`, `SHOW_OVERLAP`, `INSUFFICIENT_STOCK` |
 | 413 | body or upload too large | `PAYLOAD_TOO_LARGE` |
 | 415 | upload type not allowed or not decodable | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay, `TAX_UNAVAILABLE` when the tax of a hold can't be worked out (the reason is logged) (Week 5); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
+| 422 | valid shape, broken business rule | `UNPROCESSABLE` (`details.reason` = the tax calculator code, e.g. `NO_GST_SLAB`, `PRICE_BELOW_CHARGES`; `TAX_NOT_CONFIGURED` / `BAD_TAX_RESULT` from the tax provider; `REBATE_NOT_CONFIGURED` for a past-bookings correction with no rebate procedure; `PRICES_MISSING` / `TAX_REFUSED` when a show on sale would have a category without a price or with one that can't be taxed, both with `details.categories`); `COUPLE_SEATS` when only part of a couple seat is asked for, `ZERO_TOTAL` when nothing would be left to pay, `TAX_UNAVAILABLE` when the tax of a hold can't be worked out (the reason is logged) (Week 5); `PAYMENT_REFUSED` when the gateway takes no payment with the buyer's details, and the seats are free again (D136); `CANCELLATION_WINDOW_CLOSED`; with vouchers: `VOUCHER_INVALID` |
 | 429 | rate limited, or a login that must wait (D96); `Retry-After` in seconds | `RATE_LIMITED` |
-| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`, `HOLD_IN_PROGRESS`, `GATEWAY`) |
+| 503 | temporarily over capacity, retry shortly | `SERVICE_BUSY` (`details.reason`: `IN_FLIGHT`, `DB_POOL`, `DEADLINE`, `DEADLOCK`, `ENCODING`, `HASH_QUEUE`, `DB_UNAVAILABLE`, `HOLD_IN_PROGRESS`, `GATEWAY`, `PAYMENT_IN_PROGRESS`, `NO_PAYMENT_ACCOUNT`) |
 | 500 | bug; a required-key route that never stored its answer (test builds only) | `INTERNAL` (message generic; details only in logs), `IDEMPOTENCY_NOT_FINALISED` |
 
 `CLIENT_CLOSED` is logged when the client hangs up first; it is never sent (A5.2).
@@ -73,7 +73,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `HAS_BOOKINGS` | taking a show off sale that ever had a booking; cancelling one with confirmed bookings without `cancelBookings: true` (`details.bookings`; D117, D121) |
 | `CHANNEL_CLOSED`, `PAYMENT_IN_PROGRESS` | a hold on a channel that may not sell the show; replacing a hold whose payment is running, or asking to hold it longer (Week 5, D124) |
 | `EXTENSION_LIMIT` | a hold was made longer as often as its owner may (D124) |
-| `HELD_TOO_LONG` | a guest has held seats of this show for two hold times in the last hour (D123) |
+| `HELD_TOO_LONG` | a guest has held seats of this show for two hold times in the last hour (D123), or started to pay for two holds of it (D136) |
 | `TOO_MANY_HELD` | a guest, or the guests of one IP address in a show, would hold too many seats at once (Week 5) |
 | `QUOTA`, `NOT_OPEN_YET` | with code `SEATS_UNAVAILABLE`: the channel's share of a seat category is used up; the category opens later on this channel (`details.categories`: `seatCategoryId`, `opensAtUtc`). Without a reason, `details.seats` lists the seats that are gone |
 | `NOT_DRAFT` | changing or opening a show that isn't a draft |

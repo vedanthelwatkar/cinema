@@ -172,6 +172,10 @@ const guestSessionLimiter = (opts = {}) => limiter({ windowMs: 60 * MIN, limit: 
 const holdLimiter = (opts = {}) =>
   limiter({ windowMs: 10 * MIN, limit: 20, keyGenerator: principalKey, ...opts });
 
+/** 60 questions about payments / minute per buyer: a waiting page asks every 3 seconds. */
+const paymentLimiter = (opts = {}) =>
+  limiter({ windowMs: MIN, limit: 60, keyGenerator: principalKey, ...opts });
+
 /** 300 public show lists / minute per IP: each one counts the free seats of a page of shows. */
 const browseLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
 
@@ -181,6 +185,7 @@ const addressKey = (req) => ipKeyGenerator(req.ip);
 module.exports = {
   guestSessionLimiter,
   holdLimiter,
+  paymentLimiter,
   browseLimiter,
   addressKey,
   globalLimiter,

@@ -37,6 +37,7 @@ const SAMPLES = Object.freeze([
   'IND',
   'IN',
   '+919876543210',
+  '9876543210', // mobile number without a country code
   '+91',
   '2027-01-15',
   '2027-01-15T10:00:00Z',

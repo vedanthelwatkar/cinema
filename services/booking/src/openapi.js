@@ -1,11 +1,20 @@
 'use strict';
 // OpenAPI from the route tables, merged by scripts/gen-spec.js.
-const { sessionsTable, showsTable, holdsTable, bookingsTable, SCHEMAS } = require('./routes/booking.routes');
+const {
+  sessionsTable,
+  showsTable,
+  holdsTable,
+  paymentsTable,
+  bookingsTable,
+  SCHEMAS,
+} = require('./routes/booking.routes');
 
 module.exports = () => ({
   paths: Object.assign(
     {},
-    ...[sessionsTable, showsTable, holdsTable, bookingsTable].map((table) => table({}).openapi()),
+    ...[sessionsTable, showsTable, holdsTable, paymentsTable, bookingsTable].map((table) =>
+      table({}).openapi(),
+    ),
   ),
   schemas: SCHEMAS,
 });

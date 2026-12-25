@@ -1,6 +1,6 @@
 # Booking engine
 
-**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), and cancelling a show with its bookings (D121) exist; payment and confirm are being built.
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), cancelling a show with its bookings (D121), confirm (D131), and paying with its jobs (D136) exist; the gateway's webhook is being built.
 
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + background jobs).
 `services/partner` calls the same `booking-core` functions.
@@ -335,14 +335,16 @@ Housekeeping, not correctness: the claim already treats an expired seat as free.
 - There is no grace period any more. A customer who is paying is protected by a longer hold (next).
 
 ### While the customer pays (D7, D115)
+Built (D136): `packages/booking-core/src/payment.js`.
+
 The old grace period only stopped the sweeper; another buyer could still take the seat. Instead, **starting a payment extends the
 hold, once**, on both tables, in the transaction that creates the payment (payments.md → Starting a payment):
 
-- `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 1560, D130). `PaymentStartedAtUtc` is set with it; a hold
+- `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 1680, D136). `PaymentStartedAtUtc` is set with it; a hold
   that has it is never extended again, so nobody keeps seats by starting payments over and over.
-- **At most two holds per session and show in an hour may start a payment**, not counting those that became a booking; a third is 409 `HELD_TOO_LONG`. Otherwise hold, start a payment,
+- **At most two holds per session and show in an hour may start a payment**, not counting those that became a booking; a third is 409 `HELD_TOO_LONG`. One whose order the gateway never made doesn't count. Otherwise hold, start a payment,
   release and hold again would keep seats for ever, because the time of a payment isn't counted above. Counted under the buyer's locks.
-- Only while the show isn't over and the hold is ACTIVE, not expired, and **all** its seats still carry its id (rowcount); else 409 `HOLD_EXPIRED`.
+- Only while the show isn't over and the hold is ACTIVE, not expired, and **all** its seats still carry its id (rowcount); else 409 `HOLD_EXPIRED`. A show that ends before an order could: 409 `SHOW_NOT_OPEN`.
 - The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 600, and at least the adapter's `settleSeconds`) **before** the hold, so a payment made at the last
   second still finds its seats when the message about it is a little late. The gateway's own shortest order time decides the final
   numbers (Q2).

@@ -345,6 +345,7 @@ row, not memory. The global limiter runs before the JSON body is parsed (A5.10);
 | Public show list per IP (D120) | 300 / min, 50 shows a page |
 | Seats held at once, and for how long (D123) | booking-engine.md → Hoarding |
 | Seat hold per guest session | 20 / 10 min |
+| How a payment stands, per guest session | 60 / min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 | User create, update and set password per staff member (D55, D128) | 200 / hour, and 30 / hour of answers that could be used to guess (409, or 400 to a request with `currentPassword`) |

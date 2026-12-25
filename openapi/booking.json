@@ -366,6 +366,84 @@
         ],
         "type": "object"
       },
+      "Payment": {
+        "properties": {
+          "amountPaise": {
+            "type": "integer"
+          },
+          "bookingId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "checkout": {
+            "description": "what the gateway’s page needs. Null when it can’t be paid, and when the gateway was asked less than 3 seconds ago or didn’t answer: ask again while the state is WAITING",
+            "nullable": true,
+            "properties": {
+              "mode": {
+                "type": "string"
+              },
+              "paymentSessionId": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "paymentSessionId",
+              "mode"
+            ],
+            "type": "object"
+          },
+          "expiresAtUtc": {
+            "description": "until when it can be paid",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refundReason": {
+            "enum": [
+              "HOLD_ENDED",
+              "SEATS_LOST",
+              "SHOW_CANCELLED",
+              "SHOW_OVER",
+              "REFUNDED_OUTSIDE",
+              "ALREADY_BOOKED",
+              "AMOUNT_MISMATCH",
+              "DUPLICATE_CAPTURE",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "description": "WAITING: not paid yet; PROCESSING: paid, the ticket is being made; BOOKED: bookingId has the ticket; REFUND_DUE: paid, but no ticket, the money goes back; ENDED: not paid, and it can’t be any more",
+            "enum": [
+              "WAITING",
+              "PROCESSING",
+              "BOOKED",
+              "REFUND_DUE",
+              "ENDED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "refundReason",
+          "amountPaise",
+          "expiresAtUtc",
+          "bookingId",
+          "checkout"
+        ],
+        "type": "object"
+      },
       "ShowLayout": {
         "properties": {
           "categories": {
@@ -682,6 +760,26 @@
           "categories"
         ],
         "type": "object"
+      },
+      "StartedPayment": {
+        "properties": {
+          "bookingId": {
+            "description": "set instead of paymentId when the seats are paid already",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "bookingId"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -990,6 +1088,152 @@
         "summary": "Hold the same seats up to 10 minutes longer; once per hold on the website. 503 with details.reason HOLD_IN_PROGRESS: try again (guest session)",
         "tags": [
           "Holds"
+        ]
+      }
+    },
+    "/api/booking/holds/{holdId}/payment": {
+      "post": {
+        "operationId": "startPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "mobile": {
+                    "pattern": "^[6-9]\\d{9}$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "pattern": "\\p{L}",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "mobile"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedPayment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason HELD_TOO_LONG), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      }
+    },
+    "/api/booking/payments/{paymentId}": {
+      "get": {
+        "operationId": "getPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "How one of the guest’s own payments stands. Asks the gateway, at most every 3 seconds: ask again every 3 seconds until the state is BOOKED, REFUND_DUE or ENDED (guest session)",
+        "tags": [
+          "Payments"
         ]
       }
     },

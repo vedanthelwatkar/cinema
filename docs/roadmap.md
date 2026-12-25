@@ -31,7 +31,7 @@ that finishes early or waits for an answer moves the ones after it.
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
 | 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
 | 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | done (24 Dec) |
-| 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | not started |
+| 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | being built (since 25 Dec) |
 | 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
 
@@ -127,13 +127,17 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Payment tables: gateway accounts, payments, webhook events, refunds, with the rules held by the database (D132)
 - [x] `settle`: what the gateway says becomes a ticket or a refund that is due (D133)
 - [x] Payment accounts in the back office: each company's Cashfree account, the key sealed (D135)
-- [ ] Payment create/status, webhook (raw body), reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
+- [x] Starting a payment, its state, and the jobs that check payments and send refunds; a refund only when a payment got no ticket (D107, D136)
+- [ ] Webhook of the gateway (raw body), its events in the job, and the clean-up of processed events after 90 days
+- [ ] With the load tests (Week 8): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
+- [ ] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference
+- [ ] Contact details of holds that never became a booking are blanked after 30 days (Q39)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
-- [x] Automatic refund when the seats are lost: stored as due by `settle` (the job that sends it is in the line above)
+- [x] Automatic refund when the seats are lost: stored as due by `settle` (D133), sent by its job (D136)
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
-- [ ] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126)
-- [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at
-  payment start changes `SeatHold` and `ShowSeat` in one transaction; `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
+- [x] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126, D136)
+- [x] `endOwnHold` looks at the payment itself, and a longer hold at payment start changes `SeatHold` and `ShowSeat` in one transaction (D122, D136)
+- [ ] For payment and confirm, from the review after Week 5 (D122): `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
   (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
 - [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
 - [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)

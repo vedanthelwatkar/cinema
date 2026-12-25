@@ -10,14 +10,14 @@ const { startServer } = require('./startServer');
 
 /**
  * @param {{ name: string, loadConfig: () => object, createApp: (env: object) => import('express').Express,
- *   jobs?: { name: string, intervalMs: number, run: () => Promise<object> }[],
+ *   jobs?: (env: object) => { name: string, intervalMs: number, run: () => Promise<object> }[],
  *   beforeApp?: (env: object, logger: object) => void,
  *   onShutdown?: (app: import('express').Express) => Promise<void> }} service
  *   jobs: run on their interval while the service listens; beforeApp: set-up that needs the config; onShutdown: runs before the pools close
  * @param {NodeJS.Process} [proc] tests only: the real one would get handlers for the whole test run
  */
 async function bootService(
-  { name, loadConfig, createApp, jobs = [], beforeApp, onShutdown },
+  { name, loadConfig, createApp, jobs = () => [], beforeApp, onShutdown },
   proc = process,
 ) {
   let env;
@@ -49,7 +49,7 @@ async function bootService(
     proc.exit(1);
     return;
   }
-  const runner = createRunner({ jobs, logger });
+  const runner = createRunner({ jobs: jobs(env), logger });
   server = startServer({
     proc,
     app,

@@ -4,4 +4,4 @@ const { loadConfig } = require('./config');
 const { createApp } = require('./app');
 const { bookingJobs } = require('./jobs');
 
-bootService({ name: 'booking', loadConfig, createApp, jobs: bookingJobs() });
+bootService({ name: 'booking', loadConfig, createApp, jobs: bookingJobs });

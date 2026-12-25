@@ -10,7 +10,7 @@ bootService({
   name: 'backoffice',
   loadConfig,
   createApp,
-  jobs: backofficeJobs(),
+  jobs: () => backofficeJobs(),
   beforeApp: (env, logger) => {
     // bcrypt off the event loop (A42); the unknown-account stand-in hash is made now, not on the
     // first failed login.

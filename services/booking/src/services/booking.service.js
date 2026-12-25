@@ -5,8 +5,8 @@ const { SALE_SIDES } = require('@cbp/common/constants');
 
 const WEBSITE = 'WEB';
 
-/** @param {{ booking: ReturnType<import('@cbp/booking-core').createBooking> }} deps */
-function createBookingService({ booking }) {
+/** @param {{ booking: ReturnType<import('@cbp/booking-core').createBooking>, isProduction?: boolean }} deps */
+function createBookingService({ booking, isProduction = false }) {
   // A company's website channel is made with the company and can't be removed, so its id never changes. Whether it
   // may sell is asked by the engine every time.
   const channelIds = new Map();
@@ -40,6 +40,19 @@ function createBookingService({ booking }) {
     async extend(ctx, holdId, answer) {
       const seller = await sellerOf(ctx);
       return withDeadlockRetry(() => answer(() => booking.extend(ctx, seller, holdId)));
+    },
+    getPayment: async (ctx, paymentId) => booking.getPayment(ctx, await sellerOf(ctx), paymentId),
+    /**
+     * The one write that is stored before its answer: the gateway may not be called inside a transaction, and a
+     * repeated start goes on with the same payment (docs/api-conventions.md → Idempotency).
+     * @param {{ protocol: string, host: string }} site the address the guest came to, by which the company was found: the
+     *   gateway sends the customer back there. In production always https, whatever the proxy says
+     */
+    async startPayment(ctx, holdId, customer, { protocol, host }, answer) {
+      const returnUrlOf = (paymentId) =>
+        `${isProduction ? 'https' : protocol}://${host}/payment/${paymentId}`;
+      const started = await booking.startPayment(ctx, await sellerOf(ctx), holdId, customer, returnUrlOf);
+      return answer(async () => started);
     },
     async release(ctx, holdId, answer) {
       const seller = await sellerOf(ctx);

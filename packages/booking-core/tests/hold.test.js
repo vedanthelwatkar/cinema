@@ -125,6 +125,7 @@ test('what the services get', () => {
       'extend',
       'getBooking',
       'getHold',
+      'getPayment',
       'hold',
       'listShows',
       'quote',
@@ -132,6 +133,7 @@ test('what the services get', () => {
       'settle',
       'showLayout',
       'showStatus',
+      'startPayment',
     ].sort(),
   );
 });
