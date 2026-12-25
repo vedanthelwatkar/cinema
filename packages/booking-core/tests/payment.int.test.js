@@ -73,10 +73,11 @@ const refundOf = async (id) =>
 const orderOf = (id) => cashfree.order(id.toLowerCase());
 const callsFor = (id, method = '') =>
   cashfree.calls.filter((c) => c.startsWith(method) && c.includes(id.toLowerCase())).length;
-const due = (id) => change(id, 'NextCheckAtUtc = SYSUTCDATETIME()');
+// A second ago: "now" is rounded to a millisecond and may still lie ahead when the job looks.
+const due = (id) => change(id, 'NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())');
 const refundDue = (id) =>
   t.rows(
-    'UPDATE r SET NextAttemptAtUtc = SYSUTCDATETIME() FROM dbo.Refund r JOIN dbo.Payment p ON p.TenantId = r.TenantId AND p.Id = r.PaymentId WHERE r.TenantId = :t AND p.PublicId = :id AND r.NextAttemptAtUtc IS NOT NULL',
+    'UPDATE r SET NextAttemptAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME()) FROM dbo.Refund r JOIN dbo.Payment p ON p.TenantId = r.TenantId AND p.Id = r.PaymentId WHERE r.TenantId = :t AND p.PublicId = :id AND r.NextAttemptAtUtc IS NOT NULL',
     { id },
   );
 const inSeconds = (date) => Math.round((date - Date.now()) / 1000);
@@ -373,14 +374,14 @@ describe('the job that checks payments', () => {
     // After the order's end: once more after 72 hours, and then never.
     await change(
       id,
-      'OrderExpiresAtUtc = DATEADD(SECOND, -20, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()',
+      'OrderExpiresAtUtc = DATEADD(SECOND, -20, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())',
     );
     await jobs.reconcilePayments();
     p = await row(id);
     expect(p.NextCheckAtUtc - p.CreatedAtUtc).toBe(72 * 36e5);
     await change(
       id,
-      'CreatedAtUtc = DATEADD(HOUR, -73, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()',
+      'CreatedAtUtc = DATEADD(HOUR, -73, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())',
     );
     await jobs.reconcilePayments();
     expect((await row(id)).NextCheckAtUtc).toBeNull();
@@ -395,7 +396,7 @@ describe('the job that checks payments', () => {
     cashfree.setStatus(id.toLowerCase(), 'EXPIRED');
     await change(
       id,
-      'OrderExpiresAtUtc = DATEADD(SECOND, -300, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()',
+      'OrderExpiresAtUtc = DATEADD(SECOND, -300, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())',
     );
     await jobs.reconcilePayments();
     p = await row(id);
@@ -406,7 +407,7 @@ describe('the job that checks payments', () => {
     // For three days, not longer.
     await change(
       id,
-      'CreatedAtUtc = DATEADD(HOUR, -73, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()',
+      'CreatedAtUtc = DATEADD(HOUR, -73, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())',
     );
     await jobs.reconcilePayments();
     expect((await row(id)).NextCheckAtUtc).toBeNull();
@@ -424,7 +425,7 @@ describe('the job that checks payments', () => {
     ]) {
       await change(
         id,
-        `OrderExpiresAtUtc = DATEADD(SECOND, -${secondsAgo}, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()`,
+        `OrderExpiresAtUtc = DATEADD(SECOND, -${secondsAgo}, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())`,
       );
       await jobs.reconcilePayments();
       const p = await row(id);
@@ -444,7 +445,7 @@ describe('the job that checks payments', () => {
       { hold },
     );
     const old =
-      'CreatedAtUtc = DATEADD(DAY, -8, SYSUTCDATETIME()), OrderExpiresAtUtc = DATEADD(DAY, -8, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()';
+      'CreatedAtUtc = DATEADD(DAY, -8, SYSUTCDATETIME()), OrderExpiresAtUtc = DATEADD(DAY, -8, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())';
     for (const expected of [
       ['EXPIRED', false],
       ['EXPIRED', true],
@@ -474,7 +475,7 @@ describe('the job that checks payments', () => {
     expect((await row(id)).Status).toBe('CREATED');
     await change(
       id,
-      'CreatedAtUtc = DATEADD(MINUTE, -16, SYSUTCDATETIME()), NextCheckAtUtc = SYSUTCDATETIME()',
+      'CreatedAtUtc = DATEADD(MINUTE, -16, SYSUTCDATETIME()), NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())',
     );
     await jobs.reconcilePayments();
     expect((await row(id)).Status).toBe('EXPIRED');
@@ -561,9 +562,14 @@ test('two companies in one run: each with its own keys, each result in its own c
   cashfree.pay(id.toLowerCase());
   theirs.pay(paymentId.toLowerCase());
   await due(id);
-  await other.rows('UPDATE dbo.Payment SET NextCheckAtUtc = SYSUTCDATETIME() WHERE TenantId = :t');
+  await other.rows(
+    'UPDATE dbo.Payment SET NextCheckAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME()) WHERE TenantId = :t',
+  );
   const both = paymentJobs(env, gateways);
   await both.reconcilePayments();
+  await other.rows(
+    'UPDATE dbo.Refund SET NextAttemptAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME()) WHERE TenantId = :t',
+  );
   await both.sendRefunds();
   expect((await row(id)).Outcome).toBe('BOOKED');
   const refunds = await other.rows(
@@ -583,6 +589,7 @@ describe('the job that sends refunds', () => {
     cashfree.pay(id.toLowerCase());
     const p = await status(guest, id);
     expect(p).toMatchObject({ state: 'REFUND_DUE', refundReason: 'HOLD_ENDED', bookingId: null });
+    await refundDue(id);
     return id;
   }
   const back = (id) => orderOf(id).refunds;
