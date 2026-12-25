@@ -7,13 +7,19 @@ const { claim } = require('./claim');
 const { release } = require('./release');
 const { extend } = require('./extend');
 const { getHold } = require('./holdView');
+const { confirm, NoBookingError, OUTCOMES } = require('./confirm');
+const { createBookingView } = require('./bookingView');
+const { createTickets } = require('./ticket');
 const { showLayout, showStatus } = require('./availability');
 const { listShows } = require('./showList');
 const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
 const { countBookings, endShowSales } = require('./cancelShow');
 
-/** @param {{ procedures: { hasTax: boolean, taxBreakup: Function } }} deps createClientProcedures(env) */
-function createBooking({ procedures }) {
+/**
+ * @param {{ procedures: { hasTax: boolean, taxBreakup: Function }, env: object }} deps
+ *   procedures: createClientProcedures(env); env: validated config with parts.credentials
+ */
+function createBooking({ procedures, env }) {
   const quote = createQuote({ procedures });
   return {
     quote,
@@ -22,10 +28,20 @@ function createBooking({ procedures }) {
     release,
     extend,
     getHold,
+    confirm,
+    ...createBookingView(createTickets(env)),
     listShows,
     showLayout,
     showStatus,
   };
 }
 
-module.exports = { createBooking, RELEASE_EXPIRED_HOLDS, endExpiredHolds, countBookings, endShowSales };
+module.exports = {
+  createBooking,
+  NoBookingError,
+  OUTCOMES,
+  RELEASE_EXPIRED_HOLDS,
+  endExpiredHolds,
+  countBookings,
+  endShowSales,
+};

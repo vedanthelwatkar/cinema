@@ -219,6 +219,41 @@ describe('separate companies and separate guests', () => {
     expect(await t.seatStates(show.id)).toEqual({ A1: mine });
   });
 
+  test('a ticket is read by its buyer only, and names nobody', async () => {
+    const show = await t.openShow();
+    const token = await session();
+    const held = (await hold(token, show, ['A1'])).body;
+    const [{ Id }] = await t.rows('SELECT Id FROM dbo.SeatHold WHERE TenantId = :t AND PublicId = :id', {
+      id: held.id,
+    });
+    const { publicId } = await t.booking.confirm(t.ctx, Id);
+    const path = `/bookings/${publicId}`;
+    const res = await call('get', path, { token });
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual([
+      'bookingCode',
+      'cancelledAtUtc',
+      'confirmedAtUtc',
+      'id',
+      'qr',
+      'seats',
+      'seller',
+      'show',
+      'status',
+      'totalPaise',
+    ]);
+    expect(res.body).toMatchObject({ id: publicId, status: 'CONFIRMED', totalPaise: GOLD_PAISE });
+    expect(res.body.seats).toEqual(held.seats);
+    const theirs = await session(host.B);
+    const statuses = await Promise.all(
+      [{}, { token, at: host.B }, { token: theirs, at: host.B }, { token: await session() }].map(
+        async (as) => (await call('get', path, as)).status,
+      ),
+    );
+    expect(statuses).toEqual([401, 401, 404, 404]);
+    expect((await call('get', '/bookings/12', { token })).status).toBe(400);
+  });
+
   test('a session that ran out, and one of a suspended company, are 401', async () => {
     const path = `/holds/${randomUUID()}`;
     const token = await session();

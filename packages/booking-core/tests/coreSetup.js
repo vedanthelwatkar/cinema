@@ -148,7 +148,7 @@ async function coreSetup() {
   };
 
   return {
-    booking: createBooking({ procedures: TAX }),
+    booking: createBooking({ procedures: TAX, env: {} }),
     A,
     B,
     ctx,

@@ -125,7 +125,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [x] Payment adapter for Cashfree, checked against its sandbox (D130)
 - [ ] Payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
-- [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
+- [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
+- [ ] Automatic refund when the seats are lost (with `settle`)
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
 - [ ] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126)
 - [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at

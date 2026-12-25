@@ -3,6 +3,7 @@
 //   /api/booking/sessions — buying without an account
 //   /api/booking/shows    — shows on sale, seat map (anyone on the company's web address)
 //   /api/booking/holds    — holding seats (guest session)
+//   /api/booking/bookings — the guest's tickets
 const { createClientProcedures } = require('@cbp/db');
 const { createBooking } = require('@cbp/booking-core');
 const { buildApp } = require('@cbp/common/http/buildApp');
@@ -12,7 +13,7 @@ const { guestSessionLimiter, holdLimiter, browseLimiter } = require('@cbp/common
 const { createGuestSessions } = require('./services/guestSessions.service');
 const { createBookingService } = require('./services/booking.service');
 const { visitor, guest } = require('./http/principals');
-const { sessionsTable, showsTable, holdsTable } = require('./routes/booking.routes');
+const { sessionsTable, showsTable, holdsTable, bookingsTable } = require('./routes/booking.routes');
 
 /**
  * @param {object} env validated config (src/config.js)
@@ -33,7 +34,8 @@ function createApp(env, deps = {}) {
       accessTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
     });
   const booking = createBookingService({
-    booking: deps.booking || createBooking({ procedures: deps.procedures || createClientProcedures(env) }),
+    booking:
+      deps.booking || createBooking({ procedures: deps.procedures || createClientProcedures(env), env }),
   });
   const sessions = createGuestSessions({ tokens, encryptionKey: env.CREDENTIALS_ENCRYPTION_KEY });
   const limits = deps.limits || {};
@@ -54,6 +56,7 @@ function createApp(env, deps = {}) {
       });
       showsTable(booking).mount(app, { ...anyone, limiter: browseLimiter(limits.browse) });
       holdsTable(booking).mount(app, { ...buyer, limiter: holdLimiter(limits.holds) });
+      bookingsTable(booking).mount(app, buyer);
     },
   });
 }

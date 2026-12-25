@@ -63,6 +63,122 @@
       }
     },
     "schemas": {
+      "Booking": {
+        "properties": {
+          "bookingCode": {
+            "description": "for reading out and typing in",
+            "example": "7K2M9QX4TB",
+            "type": "string"
+          },
+          "cancelledAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "confirmedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "qr": {
+            "description": "the text to draw as a QR code",
+            "type": "string"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/HeldSeat"
+            },
+            "type": "array"
+          },
+          "seller": {
+            "properties": {
+              "gstin": {
+                "nullable": true,
+                "type": "string"
+              },
+              "legalName": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "legalName",
+              "gstin"
+            ],
+            "type": "object"
+          },
+          "show": {
+            "properties": {
+              "censorRating": {
+                "type": "string"
+              },
+              "cinema": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "language": {
+                "type": "string"
+              },
+              "movie": {
+                "type": "string"
+              },
+              "screen": {
+                "type": "string"
+              },
+              "startsAtUtc": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "movie",
+              "language",
+              "format",
+              "censorRating",
+              "cinema",
+              "screen",
+              "startsAtUtc",
+              "timeZone"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "totalPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "bookingCode",
+          "qr",
+          "status",
+          "confirmedAtUtc",
+          "cancelledAtUtc",
+          "totalPaise",
+          "show",
+          "seller",
+          "seats"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "error": {
@@ -582,6 +698,46 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/booking/bookings/{bookingId}": {
+      "get": {
+        "operationId": "getBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One of the guest’s own bookings: the ticket, with its code and the text of its QR code (guest session)",
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
     "/api/booking/holds": {
       "post": {
         "operationId": "holdSeats",

@@ -205,7 +205,7 @@ beforeEach(() => {
       receivablePaise: price,
     })),
   };
-  booking = createBooking({ procedures: {} });
+  booking = createBooking({ procedures: {}, env: {} });
 });
 const offline = () => (answers.channel = [{ ...answers.channel[0], ChannelType: 'OFFLINE' }]);
 const kinds = () => ran.map(([kind]) => kind);

@@ -34,6 +34,7 @@ function createBookingService({ booking }) {
     showLayout: async (ctx, showId) => booking.showLayout(ctx, await sellerOf(ctx), showId),
     showStatus: async (ctx, showId) => booking.showStatus(ctx, await sellerOf(ctx), showId),
     getHold: async (ctx, holdId) => booking.getHold(ctx, await sellerOf(ctx), holdId),
+    getBooking: async (ctx, bookingId) => booking.getBooking(ctx, await sellerOf(ctx), bookingId),
     /** @param {(fn: () => Promise<object>) => Promise<any>} answer opens the transaction and stores the answer in it */
     hold: async (ctx, input, answer) => booking.hold(ctx, await sellerOf(ctx), input, answer),
     async extend(ctx, holdId, answer) {

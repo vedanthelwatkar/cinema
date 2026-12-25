@@ -356,7 +356,7 @@ channels** update the show row first. So each side either comes first and is see
 **Every one of these transactions runs in `withDeadlockRetry`, outermost**, not only the hold.
 
 **Lock order, everywhere:** screen lock (backoffice.md) → `Show` → the buyer's application locks (session, then address) → `SeatHold` → `Booking`, `BookingSeat` → `ShowOnlineQuota` →
-`ShowSeat` → `Payment` → `Refund`. Hold and confirm never take the screen lock.
+`ShowSeat` → `Payment` → `Refund`. Hold and confirm never take the screen lock. Confirm writes its `BookingSeat` rows after `ShowSeat` (D131): they are new, so nobody else waits for them.
 
 ### Cancelling a show
 1. `UPDATE Show SET Status = 'CANCELLED' … WHERE Status = @expected`. The layout version stays for now (step 5 decides). It waits for every hold and confirm already running, and every later
@@ -375,6 +375,9 @@ ACTIVE and not expired. It asks `Booking` and `SeatHold`, not `ShowSeat`, whose 
 
 ## Confirm
 
+Built: `confirm(ctx, holdId, record)` in booking-core (D131). `record` writes the payment in the same transaction (step 4). A refusal is a `NoBookingError` with its `outcome`; a hold that is a booking already comes back with `created: false`, and the
+caller tells a repeat from a second payment. Nothing calls it before the payment parts: no route gives a ticket without money.
+
 Started by a verified payment (payments.md), or by a partner or the POS that took the money itself. One transaction:
 
 0. The shared lock on the show. Only OPEN or CLOSED confirms (CLOSED: the hold was taken before it closed), **and only while the show isn't over** (`EndsAtUtc > now`), else `SHOW_OVER`: a worker
@@ -382,8 +385,8 @@ Started by a verified payment (payments.md), or by a partner or the POS that too
    `HOLD_ENDED` (it was taken off sale, which ended the hold).
 1. `UPDATE SeatHold SET Status = 'CONVERTED', EndedAtUtc = now WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
    seats nobody took can still become a booking.
-2. Insert `Booking` (CONFIRMED) and one `BookingSeat` per `SeatHoldSeat`, amounts copied. The seller's GSTIN and legal name are copied too (D123), so a reprint after staff change them still shows the right ones.
-   **No invoice number here:** a running number taken inside the confirm would make every sale of one GSTIN wait for one row. If we issue the invoice (Q60), a job gives out the numbers after the commit.
+2. Insert `Booking` (CONFIRMED) and, after step 3, one `BookingSeat` per `SeatHoldSeat`, amounts copied. The seller's GSTIN and legal name are copied too (D123), so a reprint after staff change them still shows the right ones
+   (the cinema's own GSTIN, else the company's in the cinema's state, else none; `202612301090-booking-seller`). **No invoice number here:** a running number taken inside the confirm would make every sale of one GSTIN wait for one row. If we issue the invoice (Q60), a job gives out the numbers after the commit.
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
    From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
 4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.
@@ -402,8 +405,8 @@ completely and the money is settled as "refund due" (payments.md → One capture
 or a bug is not one of them: nothing is stored and it is tried again.
 For a partner or the POS there is no money on our side: they get 409 (`HOLD_EXPIRED` or `SHOW_NOT_OPEN`) and settle with their customer.
 
-**Last safety net:** `UQ_BookingSeat_Show_Seat ON BookingSeat (ShowId, SeatId) WHERE Status = 'CONFIRMED'`. Hitting it means something above is
-broken: roll back, log at error level, settle as `SEATS_LOST`.
+**Last safety net:** `UQ_BookingSeat_Show_Seat ON BookingSeat (ShowId, SeatId) WHERE Status = 'CONFIRMED'`. The seats are written after step 3, so a seat somebody else bought is
+noticed there first; hitting this index means something above is broken: roll back, log at error level, settle as `SEATS_LOST`.
 
 **Partner and POS confirm:** the partner sends `amountPaise` (must equal the hold's total, else 409 `PRICE_MISMATCH`), its own reference
 (unique per partner, so one sale can't be recorded twice under two keys; the same reference on **another** hold is 409 `DUPLICATE`) and, at the box office, a payment mode from the client's list
@@ -423,9 +426,10 @@ broken: roll back, log at error level, settle as `SEATS_LOST`.
 
 ## Booking reference and ticket
 - `PublicId` (UUID) in URLs; `BookingCode` = 10 random Crockford base32 characters, unique per tenant (made again on the rare
-  clash; told apart from the other unique indexes by the index name). Internal ids never leave the API.
-- QR: `BookingCode` + a truncated HMAC with a random per-tenant key, stored encrypted like the gateway secrets, so a scanner can reject a made-up code. Whether the ticket is still valid
-  is always asked from the server.
+  clash; told apart from the other unique indexes by the index name; in a caller's transaction the caller tries again). Internal ids never leave the API.
+- QR: `BookingCode`, a dot and 20 hex characters of an HMAC, so a made-up code is refused without a look at the database. Its key is derived from `CREDENTIALS_ENCRYPTION_KEY`, nothing is stored; the company is part of what is signed, so another company's QR is refused (D131). After a change
+  of that key the old one stays in `CREDENTIALS_ENCRYPTION_OLD_KEYS` until the last show sold with it is over. Whether the ticket is still valid is always asked from the server.
+- The guest reads the own ticket at `GET /api/booking/bookings/:bookingId`: code, QR text, show, seats with price and tax, and the seller. The app draws the QR from the text.
 
 ## Reading availability
 
