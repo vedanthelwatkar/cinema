@@ -16,7 +16,7 @@ queue with a daily review (D78); the sections below are in build order.
   comes later and only changes how the price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
   Q36 timeline, Q38 show states (to be discussed),
-  Q44 whether the closing time also stops the box office, Q45 two GSTINs in one state, Q60 who numbers the invoice, Q9 how much the convenience fee is, Q58 show swapping (to be discussed).
+  Q44 whether the closing time also stops the box office, Q60 what is printed on the ticket, Q9 how much the convenience fee is and whether per ticket or per booking, Q11 the distributor share, Q58 show swapping (to be discussed).
 
 ## Week plan (provisional)
 
@@ -125,9 +125,10 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [x] Payment adapter for Cashfree, checked against its sandbox (D130)
 - [x] Payment tables: gateway accounts, payments, webhook events, refunds, with the rules held by the database (D132)
-- [ ] Payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
+- [x] `settle`: what the gateway says becomes a ticket or a refund that is due (D133)
+- [ ] Payment create/status, webhook (raw body), reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
-- [ ] Automatic refund when the seats are lost (with `settle`)
+- [x] Automatic refund when the seats are lost: stored as due by `settle` (the job that sends it is in the line above)
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
 - [ ] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126)
 - [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at
@@ -138,6 +139,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] The client's second answers (D125, D126): booking closes before or after the start as a setting, the limit of seats per booking for online only
 - [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → the real gateway (`secretBox` is ready, D128)
 - [ ] Booking messages (D129): confirmation and cancellation by email first (templates, the outbox and its job), WhatsApp and SMS when a provider account and approved templates exist; each company switches each kind on or off
+- [ ] Two GSTINs of one company in a state (D134)
+- [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
 - [ ] Vouchers (D129), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment

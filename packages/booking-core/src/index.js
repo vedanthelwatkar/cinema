@@ -8,6 +8,7 @@ const { release } = require('./release');
 const { extend } = require('./extend');
 const { getHold } = require('./holdView');
 const { confirm, NoBookingError, OUTCOMES } = require('./confirm');
+const { settle } = require('./settle');
 const { createBookingView } = require('./bookingView');
 const { createTickets } = require('./ticket');
 const { showLayout, showStatus } = require('./availability');
@@ -29,6 +30,7 @@ function createBooking({ procedures, env }) {
     extend,
     getHold,
     confirm,
+    settle,
     ...createBookingView(createTickets(env)),
     listShows,
     showLayout,

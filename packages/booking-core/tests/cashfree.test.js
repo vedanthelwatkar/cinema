@@ -157,7 +157,12 @@ describe('the status of an order', () => {
     await order();
     bank.attempt(receipt, { payment_status: 'USER_DROPPED' });
     bank.setStatus(receipt, 'EXPIRED');
-    expect(await status()).toEqual({ status: 'CLOSED', captures: [], checkoutPayload: null });
+    expect(await status()).toEqual({
+      status: 'CLOSED',
+      gatewayOrderId: receipt,
+      captures: [],
+      checkoutPayload: null,
+    });
   });
 
   test('money that is only authorised is no capture, and keeps the order open', async () => {
@@ -207,6 +212,7 @@ describe('the status of an order', () => {
   test.each([
     ['half a paisa', { payment_amount: 223.605 }, 'an amount we can’t read'],
     ['a negative amount', { payment_amount: -5 }, 'an amount we can’t read'],
+    ['no currency', { payment_currency: undefined }, 'a currency we can’t read'],
     ['no id', { cf_payment_id: undefined }, 'left out an id'],
     ['no word on whether it is captured', { is_captured: undefined }, 'whether it has the money'],
   ])('a payment with %s is an error, never guessed', async (_, fields, message) => {
