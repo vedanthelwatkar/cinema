@@ -62,7 +62,16 @@ let binds;
 let answers;
 let inTransaction;
 const start = (as = seller) =>
-  startPayment(ctx, as, 'hold-id', { name: 'A', mobile: '9' }, (id) => `u/${id}`);
+  startPayment(
+    ctx,
+    as,
+    'hold-id',
+    { name: 'A', mobile: '9' },
+    {
+      returnUrlOf: (id) => `u/${id}`,
+      notifyUrlOf: () => null,
+    },
+  );
 const refused = (promise) =>
   promise.then(
     () => null,
@@ -84,14 +93,21 @@ beforeEach(() => {
   answers = {
     hold: { Status: 'ACTIVE', IsRunning: 1, IsWhole: 1, SeatCount: 2 },
     live: null,
-    account: { Id: 70, Provider: 'CASHFREE', Environment: 'SANDBOX' },
+    account: { Id: 70, Provider: 'CASHFREE', Environment: 'SANDBOX', AccountPublicId: 'ACC' },
     starts: 0,
     extendHold: 1,
     extendSeats: 2,
     insert: payment,
     request: 1,
     mayAsk: 1,
-    find: { ...payment, Status: 'PENDING', Environment: 'SANDBOX', IsPayable: 1, Provider: 'CASHFREE' },
+    find: {
+      ...payment,
+      Status: 'PENDING',
+      Environment: 'SANDBOX',
+      IsPayable: 1,
+      Provider: 'CASHFREE',
+      AccountPublicId: 'ACC',
+    },
   };
   const step = (sql, bind) => {
     const [name] = STEPS.find(([, part]) => sql.includes(part));
@@ -201,7 +217,12 @@ describe('starting to pay', () => {
 });
 
 describe('a payment that runs already', () => {
-  const account = { Provider: 'CASHFREE', Environment: 'SANDBOX', IsActive: true };
+  const account = {
+    Provider: 'CASHFREE',
+    Environment: 'SANDBOX',
+    IsActive: true,
+    AccountPublicId: 'ACC',
+  };
   const live = (extra) => (answers.live = { ...answers.insert, ...account, Status: 'PENDING', ...extra });
 
   test('goes on without another order; one that has just ended is checked first', async () => {

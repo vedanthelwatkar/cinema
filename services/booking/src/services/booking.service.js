@@ -1,6 +1,7 @@
 'use strict';
 // The website's side of the booking engine: it says who is selling and buying, @cbp/booking-core does the rest.
 const { withTransaction, withDeadlockRetry, withTenant, getModels } = require('@cbp/db');
+const { normaliseHost } = require('@cbp/db/system');
 const { SALE_SIDES } = require('@cbp/common/constants');
 
 const WEBSITE = 'WEB';
@@ -46,12 +47,19 @@ function createBookingService({ booking, isProduction = false }) {
      * The one write that is stored before its answer: the gateway may not be called inside a transaction, and a
      * repeated start goes on with the same payment (docs/api-conventions.md → Idempotency).
      * @param {{ protocol: string, host: string }} site the address the guest came to, by which the company was found: the
-     *   gateway sends the customer back there. In production always https, whatever the proxy says
+     *   gateway sends the customer back there, and its messages. In production always https and without a port, whatever
+     *   the request says
      */
     async startPayment(ctx, holdId, customer, { protocol, host }, answer) {
-      const returnUrlOf = (paymentId) =>
-        `${isProduction ? 'https' : protocol}://${host}/payment/${paymentId}`;
-      const started = await booking.startPayment(ctx, await sellerOf(ctx), holdId, customer, returnUrlOf);
+      const scheme = isProduction ? 'https' : protocol;
+      const site = `${scheme}://${isProduction ? normaliseHost(host) : host}`;
+      const urls = {
+        returnUrlOf: (paymentId) => `${site}/payment/${paymentId}`,
+        // The gateway takes an https address only: a developer's machine hears nothing, there the job finds out.
+        notifyUrlOf: (provider, accountId) =>
+          scheme === 'https' ? `${site}/api/booking/webhooks/${provider}/${accountId}` : null,
+      };
+      const started = await booking.startPayment(ctx, await sellerOf(ctx), holdId, customer, urls);
       return answer(async () => started);
     },
     async release(ctx, holdId, answer) {

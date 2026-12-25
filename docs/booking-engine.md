@@ -1,6 +1,6 @@
 # Booking engine
 
-**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), cancelling a show with its bookings (D121), confirm (D131), and paying with its jobs (D136) exist; the gateway's webhook is being built.
+**Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), cancelling a show with its bookings (D121), confirm (D131), paying with its jobs (D136) and the gateway's webhook (D137) exist.
 
 Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + background jobs).
 `services/partner` calls the same `booking-core` functions.

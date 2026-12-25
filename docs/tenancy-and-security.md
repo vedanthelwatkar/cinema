@@ -13,6 +13,7 @@ tenant's data**, and the system resists common attacks. Two walls for tenancy
 | Customer | email + password → JWT (aud `customer`) | `Customer.TenantId`; must match the host's tenant |
 | Guest buyer (D113) | guest session token (customer key pair, `typ = guest`, 24 h) | `GuestSession.TenantId`; must match the host's tenant |
 | Anonymous visitor (customer app) | none | request host → `TenantDomain` (normalised, then cached per process for 45 s, at most 1000 hosts, LRU; unknown hosts are kept apart, so made-up ones can't push out real ones; A5.5, D122). The proxy should pass on only the companies' own addresses |
+| Payment gateway (D137) | HMAC signature over the raw body with the key of the account named in the address | `PaymentGatewayConfig.TenantId` of that account, used only after the signature is valid |
 | Partner / POS | API key + HMAC signature | `PartnerApiKey → Partner.TenantId` |
 
 **Never** accept a tenant id from the request body, query string or a custom
@@ -120,7 +121,7 @@ WITH (STATE = ON);
   outside a `withTransaction`/`withSystemContext` transaction, or in a transaction other
   than the scope's. A forgotten wrapper therefore fails in tests instead of running with
   no session context (RLS would return nothing anyway, fail closed). Reads are cheap under RCSI.
-- `Bypass` is set only by background jobs and `/platform/*` handlers, and every
+- `Bypass` is set only by background jobs, `/platform/*` handlers and the lookups in `@cbp/db/system` before the company is known (D13), and every
   bypass is logged.
 - **Test:** `packages/db/tests/rls.int.test.js` reads Tenant, TenantSetting and User with
   tenant A's context and asserts only A's rows come back, and with no context, zero rows from
@@ -346,6 +347,8 @@ row, not memory. The global limiter runs before the JSON body is parsed (A5.10);
 | Seats held at once, and for how long (D123) | booking-engine.md → Hoarding |
 | Seat hold per guest session | 20 / 10 min |
 | How a payment stands, per guest session | 60 / min |
+| Gateway messages per IP (D137) | 3000 / min: those of every company come from the gateway's few addresses |
+| Refused gateway messages per IP and account | 60 / min; per account, so that one company's wrong key doesn't shut out the others |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
 | User create, update and set password per staff member (D55, D128) | 200 / hour, and 30 / hour of answers that could be used to guess (409, or 400 to a request with `currentPassword`) |

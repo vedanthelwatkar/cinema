@@ -229,6 +229,33 @@ test('a guest pays: the same key starts once, only they see the payment, and it 
   expect((await call('get', `/bookings/${paid.bookingId}`, { token })).body.status).toBe('CONFIRMED');
 });
 
+test('the gateway’s message makes the ticket, also when the customer never comes back', async () => {
+  const token = await session();
+  const { body: held } = await hold(token, await t.openShow(), ['A1']);
+  const { body: started } = await call('post', `/holds/${held.id}/payment`, {
+    token,
+    key: randomUUID(),
+    body: { name: 'Asha', mobile: '9876543210' },
+  });
+  const orderId = started.paymentId.toLowerCase();
+  cashfree.pay(orderId);
+  const [{ PublicId }] = await t.rows(
+    'SELECT TOP 1 PublicId FROM dbo.PaymentGatewayConfig WHERE TenantId = :t AND IsActive = 1 ORDER BY Id DESC',
+  );
+  const { rawBody, headers } = cashfree.webhook({ type: 'X', data: { order: { order_id: orderId } } });
+  const send = (body) =>
+    request(app)
+      .post(`/api/booking/webhooks/cashfree/${PublicId}`)
+      .set({ ...headers, 'Content-Type': 'application/json' })
+      .send(body);
+  expect((await send(`${rawBody} `)).status).toBe(401);
+  const res = await send(rawBody.toString());
+  expect([res.status, res.body]).toEqual([200, { received: true }]);
+  await app.locals.webhooks.idle();
+  const { body: paid } = await call('get', `/payments/${started.paymentId}`, { token });
+  expect(paid.state).toBe('BOOKED');
+});
+
 describe('separate companies and separate guests', () => {
   test('another company’s show, hold and session', async () => {
     const show = await t.openShow();

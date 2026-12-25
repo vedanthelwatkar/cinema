@@ -5,6 +5,7 @@
 //   /api/booking/holds    — holding seats (guest session)
 //   /api/booking/payments — how a payment stands (guest session)
 //   /api/booking/bookings — the guest's tickets
+//   /api/booking/webhooks — the payment gateway's messages (signed)
 const { createClientProcedures } = require('@cbp/db');
 const { createBooking } = require('@cbp/booking-core');
 const { buildApp } = require('@cbp/common/http/buildApp');
@@ -19,6 +20,7 @@ const {
 const { createGuestSessions } = require('./services/guestSessions.service');
 const { createBookingService } = require('./services/booking.service');
 const { visitor, guest } = require('./http/principals');
+const { createWebhookRoute } = require('./http/webhooks');
 const {
   sessionsTable,
   showsTable,
@@ -45,28 +47,28 @@ function createApp(env, deps = {}) {
       issuer: env.JWT_ISSUER,
       accessTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
     });
-  const booking = createBookingService({
-    isProduction: env.NODE_ENV === 'production',
-    booking:
-      deps.booking ||
-      createBooking({
-        procedures: deps.procedures || createClientProcedures(env),
-        env,
-        gateways: deps.gateways,
-      }),
-  });
+  const engine =
+    deps.booking ||
+    createBooking({
+      procedures: deps.procedures || createClientProcedures(env),
+      env,
+      gateways: deps.gateways,
+    });
+  const booking = createBookingService({ isProduction: env.NODE_ENV === 'production', booking: engine });
   const sessions = createGuestSessions({ tokens, encryptionKey: env.CREDENTIALS_ENCRYPTION_KEY });
   const limits = deps.limits || {};
+  const webhooks = createWebhookRoute(engine, limits.webhooks);
   const anyone = { authenticate: visitor(deps.resolveHost), tenantContext: tenantContext() };
   const buyer = {
     authenticate: guest({ tokens, resolveHost: deps.resolveHost, loadPrincipal: deps.loadPrincipal }),
     tenantContext: tenantContext(),
   };
 
-  return buildApp({
+  const app = buildApp({
     env,
     docs: { service: 'booking', base: '/api/booking' },
     limits,
+    webhooks: webhooks.mount,
     mount(app) {
       sessionsTable(sessions).mount(app, {
         ...anyone,
@@ -78,6 +80,8 @@ function createApp(env, deps = {}) {
       bookingsTable(booking).mount(app, buyer);
     },
   });
+  app.locals.webhooks = webhooks;
+  return app;
 }
 
 module.exports = { createApp };

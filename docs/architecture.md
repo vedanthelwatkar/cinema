@@ -71,12 +71,13 @@ confirm and payments are built; cancelling a booking and vouchers follow (roadma
 
 Nothing to install or schedule beside the services: no cron, no Windows Task Scheduler, no separate worker programs. Two services run their jobs
 themselves, on a timer, while they listen (D127). Each job is guarded by `sp_getapplock`, so only one instance runs it
-even if the client scales out; the two that call the gateway take each row with a compare-and-set instead (D136), so several instances share the work. While a service is down its jobs wait, and run as soon as it starts again. No transaction is open during a call to the gateway (payments.md):
+even if the client scales out; the three that call the gateway take each row with a compare-and-set instead (D136), so several instances share the work. While a service is down its jobs wait, and run as soon as it starts again. No transaction is open during a call to the gateway (payments.md):
 
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |
 | `releaseExpiredHolds` | booking | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
-| `reconcilePayments` | booking | 30 s | settle webhook events left unprocessed (with the webhook, not built yet); ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
+| `finishWebhooks` | booking | 30 s | settle the gateway's messages that were stored but not finished within 20 seconds, for 24 h (D137) |
+| `reconcilePayments` | booking | 30 s | ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
 | `sendRefunds` | booking | 1 min | send refunds that are due and follow them until final (D8) |
 | `sendEmails` | booking | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
@@ -86,6 +87,7 @@ even if the client scales out; the two that call the gateway take each row with 
 | `purgeRefreshTokens` | booking | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
+| `purgeWebhookEvents` | booking | daily | delete the gateway's messages 90 days after they came (D137) |
 | `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); the others are marked `IsKept` and never read again (D128) |
 
 No sale waits for a job: an expired hold frees its seats by itself, and a show that is over can't be sold.

@@ -129,6 +129,7 @@ test('what the services get', () => {
       'hold',
       'listShows',
       'quote',
+      'receiveWebhook',
       'release',
       'settle',
       'showLayout',

@@ -128,7 +128,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] `settle`: what the gateway says becomes a ticket or a refund that is due (D133)
 - [x] Payment accounts in the back office: each company's Cashfree account, the key sealed (D135)
 - [x] Starting a payment, its state, and the jobs that check payments and send refunds; a refund only when a payment got no ticket (D107, D136)
-- [ ] Webhook of the gateway (raw body), its events in the job, and the clean-up of processed events after 90 days
+- [x] Webhook of the gateway (raw body), its events in the job, and the clean-up of events after 90 days (D137)
 - [ ] With the load tests (Week 8): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
 - [ ] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference
 - [ ] Contact details of holds that never became a booking are blanked after 30 days (Q39)
@@ -137,7 +137,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
 - [x] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126, D136)
 - [x] `endOwnHold` looks at the payment itself, and a longer hold at payment start changes `SeatHold` and `ShowSeat` in one transaction (D122, D136)
-- [ ] For payment and confirm, from the review after Week 5 (D122): `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
+- [ ] For payment and confirm, from the review after Week 5 (D122): `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too (done, D137)
   (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
 - [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
 - [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)

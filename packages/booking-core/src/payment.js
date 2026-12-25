@@ -136,10 +136,10 @@ const notNow = (message, reason, seconds) => new ServiceBusyError(message, { rea
 function createBudget() {
   const asked = new Map();
   return {
-    has(account, isFirst) {
+    has(account, perMinute) {
       const recent = (asked.get(account) ?? []).filter((at) => at > Date.now() - 60e3);
       asked.set(account, recent);
-      return recent.length < (isFirst ? FIRST_QUESTIONS_PER_MINUTE : QUESTIONS_PER_MINUTE);
+      return recent.length < perMinute;
     },
     use: (account) => asked.get(account).push(Date.now()),
   };
@@ -281,7 +281,7 @@ function createPayments({ gateways, secrets, env }) {
   }
 
   /** Makes the order at the gateway and stores it. No transaction is open here. */
-  async function placeOrder(ctx, { payment, order }, holdPublicId, customer, returnUrlOf) {
+  async function placeOrder(ctx, { payment, order }, holdPublicId, customer, { returnUrlOf, notifyUrlOf }) {
     const gateway = gateways.of(payment.Provider);
     const tenantConfig = configOf(secrets, payment);
     const receipt = payment.PublicId;
@@ -304,6 +304,7 @@ function createPayments({ gateways, secrets, env }) {
       receipt,
       customer: { ...customer, id: holdPublicId },
       returnUrl: returnUrlOf(receipt.toLowerCase()),
+      notifyUrl: notifyUrlOf(payment.Provider.toLowerCase(), payment.AccountPublicId.toLowerCase()),
       expiresAtUtc: payment.OrderExpiresAtUtc,
     });
     // In transactions of its own: the order's id is stored also when the customer has gone.
@@ -314,16 +315,18 @@ function createPayments({ gateways, secrets, env }) {
    * Starts paying for the seller's own hold, or goes on with the payment that runs. Safe to repeat. Never inside a
    * transaction.
    * @param {{ name: string, mobile: string, email?: string }} customer
-   * @param {(paymentId: string) => string} returnUrlOf the page the gateway sends the customer back to
+   * @param {{ returnUrlOf: (paymentId: string) => string,
+   *   notifyUrlOf: (provider: string, accountId: string) => string|null }} urls the page the gateway sends the customer
+   *   back to, and where it tells us about the payment; null: nowhere, the job finds out
    * @returns {Promise<{ paymentId: string|null, bookingId: string|null }>} a booking when the hold is paid already
    */
-  async function startPayment(ctx, seller, holdPublicId, customer, returnUrlOf) {
+  async function startPayment(ctx, seller, holdPublicId, customer, urls) {
     const ready = await withDeadlockRetry(() =>
       withTransaction(ctx, () => prepare(ctx, seller, holdPublicId, customer)),
     );
     if (ready.bookingId) return { paymentId: null, bookingId: ready.bookingId };
     if (ready.order) {
-      const { status } = await placeOrder(ctx, ready, holdPublicId, customer, returnUrlOf);
+      const { status } = await placeOrder(ctx, ready, holdPublicId, customer, urls);
       if (status === PAYMENT_STATUS.FAILED || status === PAYMENT_STATUS.EXPIRED) throw holdEnded();
     }
     return { paymentId: ready.payment.PublicId, bookingId: null };
@@ -364,7 +367,10 @@ function createPayments({ gateways, secrets, env }) {
     if (open && payment.Environment === env.PAYMENT_ENVIRONMENT) {
       const at = { tenantId: ctx.tenantId, paymentId: payment.Id };
       const account = payment.AccountPublicId;
-      const mayAsk = budget.has(account, !payment.LastCheckedAtUtc);
+      const mayAsk = budget.has(
+        account,
+        payment.LastCheckedAtUtc ? QUESTIONS_PER_MINUTE : FIRST_QUESTIONS_PER_MINUTE,
+      );
       if (mayAsk && (await withDetachedTransaction(ctx, () => count(MAY_ASK_SQL, at))) === 1) {
         budget.use(account);
         const facts = await askGateway(ctx, payment);
@@ -407,4 +413,4 @@ function assertPaymentTimes(env, gateways) {
   throw err;
 }
 
-module.exports = { createPayments, assertPaymentTimes, configOf, PAYMENT_STATES };
+module.exports = { createBudget, createPayments, assertPaymentTimes, configOf, PAYMENT_STATES };

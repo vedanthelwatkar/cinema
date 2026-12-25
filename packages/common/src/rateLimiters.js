@@ -179,6 +179,22 @@ const paymentLimiter = (opts = {}) =>
 /** 300 public show lists / minute per IP: each one counts the free seats of a page of shows. */
 const browseLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 300, ...opts });
 
+/** 3000 gateway messages / minute per IP: those of every company come from the gateway's few addresses. */
+const webhookFloodLimiter = (opts = {}) => limiter({ windowMs: MIN, limit: 3000, ...opts });
+/**
+ * 60 refused messages / minute per IP and account address. Per account, because one company with a wrong key must not
+ * shut the gateway's address out for all the others.
+ */
+const webhookRefusalLimiter = (opts = {}) =>
+  limiter({
+    windowMs: MIN,
+    limit: 60,
+    keyGenerator: (req) => `${addressKey(req)}:${String(req.params.accountId).slice(0, 36).toLowerCase()}`,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode !== 401,
+    ...opts,
+  });
+
 /** One key per client address; an IPv6 client's whole /56 counts as one. */
 const addressKey = (req) => ipKeyGenerator(req.ip);
 
@@ -186,6 +202,8 @@ module.exports = {
   guestSessionLimiter,
   holdLimiter,
   paymentLimiter,
+  webhookFloodLimiter,
+  webhookRefusalLimiter,
   browseLimiter,
   addressKey,
   globalLimiter,

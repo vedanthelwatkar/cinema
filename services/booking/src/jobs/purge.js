@@ -23,6 +23,7 @@ const MAX_BATCHES = 200;
 //  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
 //    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
 //  - GuestSession: an hour after it ran out, unless it owns a hold or a booking (D113).
+//  - PaymentWebhookEvent: 90 days after it came. By then it is finished or given up, a day at most.
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -80,6 +81,18 @@ IF @r >= 0
 BEGIN
   DELETE TOP ($batch) FROM dbo.EmailOutbox
   WHERE Status IN ('SENT', 'FAILED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS deleted;`,
+  },
+  {
+    name: 'purgeWebhookEvents',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:PaymentWebhookEvent', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  DELETE TOP ($batch) FROM dbo.PaymentWebhookEvent WHERE ReceivedAtUtc < DATEADD(DAY, -90, SYSUTCDATETIME());
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,

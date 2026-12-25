@@ -3,6 +3,7 @@
 // do is tested on SQL Server in payment.int.test.js.
 jest.mock('@cbp/db', () => ({
   withTransaction: jest.fn((ctx, fn) => fn()),
+  withDetachedTransaction: jest.fn((ctx, fn) => fn()),
   withSystemContext: jest.fn((reason, fn) => fn()),
   withDeadlockRetry: jest.fn((fn) => fn()),
 }));
