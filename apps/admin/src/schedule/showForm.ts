@@ -8,6 +8,7 @@ import type {
 } from '../api/generated/backoffice';
 import { ApiError } from '../api/http';
 import type { Category } from '../screens/useCategories';
+import type { CinemaClock } from './timeline';
 
 export interface ShowFormValues {
   screenId?: number;
@@ -21,7 +22,7 @@ export interface ShowFormValues {
   intervalMinutes?: number | null;
   endCreditMinutes?: number | null;
   bookingOpensAtUtc?: string | null;
-  bookingClosesMinutesBefore?: number;
+  bookingClosesMinutes?: number;
   isSpecialShow?: boolean;
   isPaidPreview?: boolean;
   remarks?: string | null;
@@ -48,16 +49,16 @@ export function priceRows(categories: Category[], prices: ShowPrice[]): PriceRow
   ];
 }
 
-/** A new show starts with the server's own defaults. */
+/** A new show starts with what is usual at the cinema. */
 export const newShowValues = (
   businessDate: string,
-  trailerMinutes: number,
+  usual: Pick<CinemaClock, 'trailerMinutes' | 'bookingClosesMinutes'>,
   screenId?: number,
 ): ShowFormValues => ({
   screenId,
   businessDate,
-  trailerMinutes,
-  bookingClosesMinutesBefore: 10,
+  trailerMinutes: usual.trailerMinutes,
+  bookingClosesMinutes: usual.bookingClosesMinutes,
   isSpecialShow: false,
   isPaidPreview: false,
 });
@@ -85,7 +86,7 @@ export function showValues(show: ShowDetail, rows: PriceRow[]): ShowFormValues {
     time: show.time,
     trailerMinutes: show.trailerMinutes,
     bookingOpensAtUtc: show.bookingOpensAtUtc,
-    bookingClosesMinutesBefore: show.bookingClosesMinutesBefore,
+    bookingClosesMinutes: show.bookingClosesMinutes,
     isSpecialShow: show.isSpecialShow,
     isPaidPreview: show.isPaidPreview,
     remarks: show.remarks,
@@ -117,7 +118,7 @@ export function toShowBody(
     intervalMinutes: v.intervalMinutes ?? undefined,
     endCreditMinutes: v.endCreditMinutes ?? (o.sameFilm ? null : undefined),
     bookingOpensAtUtc: v.bookingOpensAtUtc ?? null,
-    bookingClosesMinutesBefore: v.bookingClosesMinutesBefore,
+    bookingClosesMinutes: v.bookingClosesMinutes,
     isSpecialShow: v.isSpecialShow ?? false,
     isPaidPreview: v.isPaidPreview ?? false,
     remarks: v.remarks || null,

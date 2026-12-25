@@ -466,8 +466,9 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
   `cinemaClock().toUtc()` does it. Where clocks change, a time that is skipped is refused (400) and one that comes
   twice means the first.
 - **Booking window (D97, Q44):** `BookingOpensAtUtc` (empty = as soon as the show is open),
-  `BookingClosesMinutesBefore` (customers and partners; 0 = until the start; the box office may sell until the closing
-  job). The client's Add Show form also has a cancellation cutoff: left out, because customers don't cancel in our app
+  `BookingClosesMinutes` (customers and partners; minutes from the start, the client's way of counting: -120 = two hours before, 0 = until the
+  start, 120 = two hours after, at the latest until the show ends; D126). Booking always opens before the start. The box office may sell until the closing
+  job. The client's Add Show form also has a cancellation cutoff: left out, because customers don't cancel in our app
   (D107).
 - Format must be supported by both screen and film (3D only when both allow it); the film must be
   active and released by that date, **except for a paid preview**, which is by definition earlier (D97).
@@ -477,9 +478,9 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 - Flags for reporting: special show, paid preview.
 - **Not in the past (D105):** a show can't be created, moved, copied to or opened at a start time that has passed
   (400 on the time, 409 `SHOW_STARTED` when opening).
-- **Defaults (D105, until Q44):** new shows get the numbers in the client's form: online sales close 10 minutes before
-  the start; it can be changed per show. The box office sells until the closing
-  job runs, 30 minutes after the start (one fixed number for now).
+- **Defaults (D126):** left out, `bookingClosesMinutes` is the cinema's `defaultBookingClosesMinutes` (-10 unless changed on the cinema's
+  page); each show can have its own. The box office sells until the closing
+  job runs, 30 minutes after the start or when online booking closes, whichever is later.
 - **Permissions (D105):** saving, opening, closing and copying shows need `Schedules`; typing or changing a price needs
   `Pricing:edit` as well, also in the same form. Copying a show copies its prices without it, since nothing new is decided.
 
@@ -491,7 +492,7 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 | → DRAFT | saved, not on sale, no `ShowSeat` rows; may lack prices |
 | DRAFT → OPEN | the **one moment** seats are created (below) |
 | OPEN → DRAFT | take off sale to change it: only while it never had a booking and has no active hold (below), and at most 24 hours after its end (409 `SHOW_ENDED`, D111); deletes its `ShowSeat` **and `ShowOnlineQuota`** rows and clears `ScreenLayoutId`, `OpenedAtUtc` and `HouseSeatsReleasedAtUtc`, so opening again starts clean (a CHECK holds it, database.md; D97) |
-| OPEN → CLOSED | by the closing job after start + grace, or by staff; no new holds |
+| OPEN → CLOSED | by the closing job 30 minutes after the start, later while online booking is still open (D126), at the latest at the end, or by staff; no new holds |
 | DRAFT, OPEN, CLOSED → CANCELLED | also after sales closed or the show started (a projector fails), at most 24 hours after its end (409 `SHOW_ENDED`, D111; a draft at any time); its bookings are cancelled with it, refunds are paid at the box office (D107); order of steps in booking-engine.md (D93) |
 
 **Seats held or sold (D111, D121).** Both ask `Booking` and `SeatHold`, never `ShowSeat`, which forgets a cancelled booking. Taking off sale:
@@ -576,7 +577,7 @@ worked out at the hold (tax-engine.md).
   fills a show's prices from another show of the same cinema.
 - **Limits (D105):** a request must finish within 30 s. One bulk copy makes at most 200 shows and one "open several" at most 50; more is 400,
   and the admin sends the next part itself. Every show opened is its own transaction, so one refusal doesn't undo the others.
-- Show closing job: shows past start + grace → CLOSED. Show tax at closure comes after Phase 1.
+- Show closing job: shows past start + 30 minutes and past the end of online booking, or over → CLOSED (D126). Show tax at closure comes after Phase 1.
 
 ## Vouchers
 - CRUD with rules: FLAT/PERCENT, max discount, min order, validity, total limit,

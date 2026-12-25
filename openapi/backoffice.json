@@ -1015,6 +1015,12 @@
             "nullable": true,
             "type": "integer"
           },
+          "defaultBookingClosesMinutes": {
+            "maximum": 1440,
+            "minimum": -1440,
+            "nullable": true,
+            "type": "integer"
+          },
           "defaultTrailerMinutes": {
             "maximum": 60,
             "minimum": 0,
@@ -1170,6 +1176,7 @@
           "businessDayStartHour",
           "showBrokenSeatsOnline",
           "defaultTrailerMinutes",
+          "defaultBookingClosesMinutes",
           "gstinOverride",
           "fssaiNumber",
           "fssaiExpiresOn",
@@ -1591,6 +1598,12 @@
             "maximum": 2147483647,
             "minimum": 1,
             "nullable": true,
+            "type": "integer"
+          },
+          "defaultBookingClosesMinutes": {
+            "default": -10,
+            "maximum": 1440,
+            "minimum": -1440,
             "type": "integer"
           },
           "defaultTrailerMinutes": {
@@ -2338,6 +2351,12 @@
             "maximum": 2147483647,
             "minimum": 1,
             "nullable": true,
+            "type": "integer"
+          },
+          "defaultBookingClosesMinutes": {
+            "default": -10,
+            "maximum": 1440,
+            "minimum": -1440,
             "type": "integer"
           },
           "defaultTrailerMinutes": {
@@ -8818,7 +8837,7 @@
       },
       "Show": {
         "properties": {
-          "bookingClosesMinutesBefore": {
+          "bookingClosesMinutes": {
             "type": "integer"
           },
           "bookingOpensAtUtc": {
@@ -8950,7 +8969,7 @@
           "trailerMinutes",
           "cleaningMinutes",
           "bookingOpensAtUtc",
-          "bookingClosesMinutesBefore",
+          "bookingClosesMinutes",
           "status",
           "isSpecialShow",
           "isPaidPreview",
@@ -8963,7 +8982,7 @@
       },
       "ShowDetail": {
         "properties": {
-          "bookingClosesMinutesBefore": {
+          "bookingClosesMinutes": {
             "type": "integer"
           },
           "bookingOpensAtUtc": {
@@ -9107,7 +9126,7 @@
           "trailerMinutes",
           "cleaningMinutes",
           "bookingOpensAtUtc",
-          "bookingClosesMinutesBefore",
+          "bookingClosesMinutes",
           "status",
           "isSpecialShow",
           "isPaidPreview",
@@ -32438,10 +32457,9 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "bookingClosesMinutesBefore": {
-                    "default": 10,
+                  "bookingClosesMinutes": {
                     "maximum": 1440,
-                    "minimum": 0,
+                    "minimum": -1440,
                     "type": "integer"
                   },
                   "bookingOpensAtUtc": {
@@ -32934,10 +32952,9 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "bookingClosesMinutesBefore": {
-                    "default": 10,
+                  "bookingClosesMinutes": {
                     "maximum": 1440,
-                    "minimum": 0,
+                    "minimum": -1440,
                     "type": "integer"
                   },
                   "bookingOpensAtUtc": {

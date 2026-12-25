@@ -79,7 +79,7 @@ even if the client scales out. A job that calls a gateway holds that lock only w
 | `reconcilePayments` | booking worker | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
 | `sendRefunds` | booking worker | 1 min | send refunds that are due and follow them until final (D8) |
 | `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
-| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more, or are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
+| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice worker | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
 | `purgeShowSeats` | backoffice worker | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111) |
 | `purgeIdempotencyKeys` | booking worker | hourly | delete expired keys (24 h TTL) |

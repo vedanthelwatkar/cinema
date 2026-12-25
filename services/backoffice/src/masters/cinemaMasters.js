@@ -213,6 +213,13 @@ const CINEMA = defineMaster({
       default: 0,
       type: 'integer',
     },
+    // From the start of the show, negative = before it (D126).
+    defaultBookingClosesMinutes: {
+      column: 'DefaultBookingClosesMinutes',
+      schema: Joi.number().integer().min(-1440).max(1440),
+      default: -10,
+      type: 'integer',
+    },
     gstinOverride: {
       column: 'GstinOverride',
       schema: Joi.string().trim().uppercase().pattern(india.GSTIN, 'GSTIN'),

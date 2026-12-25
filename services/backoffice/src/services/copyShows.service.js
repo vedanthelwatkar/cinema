@@ -86,7 +86,7 @@ const inputOf = (row, time) => ({
   intervalMinutes: row.IntervalMinutes,
   endCreditMinutes: row.EndCreditMinutes ?? null,
   trailerMinutes: row.TrailerMinutes,
-  bookingClosesMinutesBefore: row.BookingClosesMinutesBefore,
+  bookingClosesMinutes: row.BookingClosesMinutes,
   isSpecialShow: Boolean(row.IsSpecialShow),
   isPaidPreview: Boolean(row.IsPaidPreview),
   remarks: row.Remarks ?? null,

@@ -448,8 +448,14 @@ describe('when and where a show sells', () => {
       ],
       // 5 minutes before the start, with online booking closing 10 minutes before it.
       [
-        'StartsAtUtc = DATEADD(MINUTE, 5, SYSUTCDATETIME()), EndsAtUtc = DATEADD(MINUTE, 140, SYSUTCDATETIME()), BookingClosesMinutesBefore = 10',
+        'StartsAtUtc = DATEADD(MINUTE, 5, SYSUTCDATETIME()), EndsAtUtc = DATEADD(MINUTE, 140, SYSUTCDATETIME()), BookingClosesMinutes = -10',
         'SHOW_NOT_OPEN',
+        'NONE',
+      ],
+      // It started 40 minutes ago and online booking goes on for an hour (D126).
+      [
+        'StartsAtUtc = DATEADD(MINUTE, -40, SYSUTCDATETIME()), EndsAtUtc = DATEADD(MINUTE, 90, SYSUTCDATETIME()), BookingClosesMinutes = 60',
+        'NONE',
         'NONE',
       ],
     ];
@@ -544,6 +550,8 @@ describe('when and where a show sells', () => {
       'VALIDATION_ERROR',
     );
     await hold(web, show, ['A11', 'A12']);
+    const group = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'B1'];
+    expect((await hold(await t.partner('POS'), show, group)).seats).toHaveLength(11);
   });
 });
 

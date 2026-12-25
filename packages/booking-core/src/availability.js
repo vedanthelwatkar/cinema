@@ -45,7 +45,7 @@ async function findSellable(ctx, seller, showId) {
     'StartsAtUtc',
     'EndsAtUtc',
     'BookingOpensAtUtc',
-    'BookingClosesMinutesBefore',
+    'BookingClosesMinutes',
   ]);
   if (
     show.Status !== SHOW_STATUS.OPEN ||

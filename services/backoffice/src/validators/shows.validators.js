@@ -51,7 +51,13 @@ const body = {
     "trailers and advertisements; omitted = the cinema's default for a new show, unchanged for an existing one",
   ),
   bookingOpensAtUtc: f.utc().allow(null).default(null).description('null = as soon as the show is open'),
-  bookingClosesMinutesBefore: minutes(1440).default(10),
+  bookingClosesMinutes: Joi.number()
+    .integer()
+    .min(-1440)
+    .max(1440)
+    .description(
+      "when online booking closes, in minutes from the start: -120 = two hours before, 120 = two hours after, at the latest when the show ends; omitted = the cinema's default for a new show, unchanged for an existing one",
+    ),
   isSpecialShow: Joi.boolean().default(false),
   isPaidPreview: Joi.boolean().default(false).description('may be shown before the release date'),
   remarks: f.text(300).allow(null).empty('').default(null).description('for staff only'),

@@ -11,7 +11,7 @@ const MINUTE_MS = 60 * 1000;
 // Status is read on purpose: it isn't in the (TenantId, Id) index, so the row itself gets the lock that
 // staff changes wait for (D93). HOLDLOCK keeps it until the commit.
 const LOCK_SHOW_SQL = `SELECT sh.Id, sh.CinemaId, sh.MovieId, sh.Status, sh.StartsAtUtc, sh.EndsAtUtc, sh.OpenedAtUtc,
-       sh.BookingOpensAtUtc, sh.BookingClosesMinutesBefore, SYSUTCDATETIME() AS NowUtc
+       sh.BookingOpensAtUtc, sh.BookingClosesMinutes, SYSUTCDATETIME() AS NowUtc
   FROM dbo.Show sh WITH (HOLDLOCK, ROWLOCK)
  WHERE sh.TenantId = $tenantId AND sh.Id = $showId;`;
 
@@ -39,12 +39,15 @@ const CATEGORIES_SQL = `SELECT p.SeatCategoryId, p.PricePaise + CASE WHEN f.Is3D
 /** The show, locked against staff changes until the transaction ends; undefined when it doesn't exist. */
 const lockShow = async (ctx, showId) => (await rows(LOCK_SHOW_SQL, { tenantId: ctx.tenantId, showId }))[0];
 
-/** Why the show can't be sold at that moment, or null. The box office sells until the closing job (D115). */
+/**
+ * Why the show can't be sold at that moment, or null. Online sales end some minutes before or after the start
+ * (D126); the box office sells until the closing job (D115).
+ */
 function saleProblem(show, side, now) {
   if (show.Status !== SHOW_STATUS.OPEN || show.EndsAtUtc <= now) return 'This show is not on sale.';
   if (show.BookingOpensAtUtc && show.BookingOpensAtUtc > now)
     return 'Booking for this show has not opened yet.';
-  const closesAt = show.StartsAtUtc.getTime() - show.BookingClosesMinutesBefore * MINUTE_MS;
+  const closesAt = show.StartsAtUtc.getTime() + show.BookingClosesMinutes * MINUTE_MS;
   if (side === SALE_SIDES.ONLINE && now.getTime() >= closesAt) return 'Booking for this show has closed.';
   return null;
 }

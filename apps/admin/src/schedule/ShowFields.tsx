@@ -212,11 +212,12 @@ export function ShowFields(p: {
           </Col>
           <Col span={12}>
             <Form.Item
-              name="bookingClosesMinutesBefore"
-              label="Booking closes (minutes before the start)"
+              name="bookingClosesMinutes"
+              label="Online booking closes (minutes from the start)"
+              extra="-120 = 2 hours before, 120 = 2 hours after"
               rules={required('Booking closes')}
             >
-              <InputNumber min={0} max={1440} precision={0} style={{ width: '100%' }} />
+              <InputNumber min={-1440} max={1440} precision={0} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
         </Row>

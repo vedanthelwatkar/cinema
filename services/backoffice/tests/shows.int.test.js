@@ -119,7 +119,7 @@ const opened = () => ({ Status: 'OPEN', ScreenLayoutId: layout.id, OpenedAtUtc: 
 describe('what the database refuses', () => {
   test('a draft has nothing of an opened show, and an open one has its layout', async () => {
     const draft = await createShow();
-    expect(draft).toMatchObject({ Status: 'DRAFT', TrailerMinutes: 0, BookingClosesMinutesBefore: 10 });
+    expect(draft).toMatchObject({ Status: 'DRAFT', TrailerMinutes: 0, BookingClosesMinutes: -10 });
     const open = await createShow(opened());
     await expect(createShow({ Status: 'OPEN' })).rejects.toThrow('CK_Show_Opened');
     await expect(createShow({ ...opened(), Status: 'DRAFT' })).rejects.toThrow('CK_Show_DraftClean');

@@ -221,7 +221,7 @@ Input: `showId`, `seatIds[]`, the seller, an `Idempotency-Key`. Seat ids are sor
 **Quick answers first**, in the quote's transaction (they decide nothing, except the two that can't change):
 - the show exists for this tenant and, for partners, in a cinema they may use, and it isn't a draft: else 404;
 - the channel sells it (409 `CHANNEL_CLOSED`), so nothing else is told about a show of another channel;
-- at most `MAX_SEATS_PER_BOOKING` seats (tenant setting), all of the show's layout version;
+- at most `MAX_SEATS_PER_BOOKING` seats (tenant setting, 10) for customers and partners; the box office has no such limit, only 200 per request, so the answer fits what an `Idempotency-Key` keeps (D126); all of the show's layout version;
 - a couple seat is taken with every seat of its `CoupleGroup`: else 422 `COUPLE_SEATS`. The groups and the layout
   version can't change while the show is on sale, so checking them here is safe.
 
@@ -259,7 +259,7 @@ OPTION (LOOP JOIN, MAXDOP 1);
 | --- | --- | --- |
 | `Status = 'OPEN'` and `EndsAtUtc > now` | 409 `SHOW_NOT_OPEN` | same |
 | `BookingOpensAtUtc` reached | 409 `SHOW_NOT_OPEN` | same (Q44) |
-| before `StartsAtUtc − BookingClosesMinutesBefore` | 409 `SHOW_NOT_OPEN` | not checked: sells until the closing job |
+| before `StartsAtUtc + BookingClosesMinutes` (negative = before the start, D126) | 409 `SHOW_NOT_OPEN` | not checked: sells until the closing job |
 | channel active, of the seller's side (`ChannelType`), sells `TICKETING`, open on the show (`ShowSalesChannel`), film allowed (`MovieSalesChannel`) | 409 `CHANNEL_CLOSED` | same |
 
 The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
