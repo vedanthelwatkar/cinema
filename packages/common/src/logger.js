@@ -10,6 +10,32 @@ const SENSITIVE_WORDS = /(^|_)(pin|PIN|otp|OTP)$|[a-z]Pin$|(^|_)(otp|OTP)|[a-z]O
 const isSensitive = (k) => SENSITIVE.test(k) || SENSITIVE_WORDS.test(k);
 const REDACTED = '[REDACTED]';
 
+// D122: customers' contact details are never written down. Keys that name a customer are hidden
+// everywhere, AuditLog included.
+const CUSTOMER =
+  /(customer|buyer|guest|payer)[-_ ]?(first|last|full)?[-_ ]?(name|mobile|phone|e[-_ ]?mail|contact|vpa|upi)/i;
+const CUSTOMER_OBJECT = /^(customer|buyer|guest|payer)([-_ ]?(details|info|data))?$/i;
+// Keys that don't say whose they are: hidden in log lines and inside a customer object, kept in
+// AuditLog, which must show how a cinema's phone or a staff member's mobile was changed.
+const CONTACT =
+  /(mobile|phone|msisdn|vpa)([-_ ]?(number|no))?$|^contact$|^upi$|upi[-_ ]?(id|vpa|address|handle)$/i;
+// An email given to the log line itself is meant (a staff account); one inside an object came along with it.
+const EMAIL = /e[-_ ]?mail([-_ ]?(address|id))?$/i;
+const PERSON_NAME = /^((first|last|full)[-_ ]?)?name$/i;
+/** @param {{ contacts: boolean, nested?: boolean, customer?: boolean }} where */
+const isHidden = (k, { contacts, nested, customer }) =>
+  isSensitive(k) ||
+  CUSTOMER.test(k) ||
+  ((contacts || customer) && CONTACT.test(k)) ||
+  (((contacts && nested) || customer) && EMAIL.test(k)) ||
+  (Boolean(customer) && PERSON_NAME.test(k));
+/** Where the values inside `key` are. */
+const inside = (k, where) => ({
+  contacts: where.contacts,
+  nested: true,
+  customer: where.customer || CUSTOMER_OBJECT.test(k),
+});
+
 // A13: secrets also hide inside text: SQL Server's truncation error quotes the value it cut
 // (a reset link in an EmailOutbox insert), a stack can carry a header, a message a URL.
 const TEXT_SECRETS = [
@@ -31,7 +57,18 @@ function scrub(text) {
 }
 const MAX_DEPTH = 8;
 
-function redact(value, depth = 0, seen = new WeakSet()) {
+/** SQL Server's error number, however Sequelize wrapped the error. Never its text or values. */
+function sqlErrorNumber(err) {
+  for (let e = err, depth = 0; e && depth < 5; e = e.parent || e.original || e.cause, depth += 1) {
+    if (Number.isInteger(e.number)) return e.number;
+  }
+  return undefined;
+}
+
+/** For AuditLog: hides secrets and customers' details. Log lines hide more (redactFormat). */
+const redact = (value) => clean(value, { contacts: false });
+
+function clean(value, where, depth = 0, seen = new WeakSet()) {
   if (typeof value === 'string') return scrub(value);
   if (value === null || typeof value !== 'object') return value;
   // Audit before/after JSON keeps dates and RowVersions (not '{}' or byte-index objects).
@@ -47,13 +84,14 @@ function redact(value, depth = 0, seen = new WeakSet()) {
         name: value.name,
         message: typeof value.message === 'string' ? scrub(value.message) : value.message,
         code: value.code,
+        sqlNumber: sqlErrorNumber(value),
         stack: typeof value.stack === 'string' ? scrub(value.stack) : value.stack,
       };
     }
-    if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1, seen));
+    if (Array.isArray(value)) return value.map((v) => clean(v, where, depth + 1, seen));
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = isSensitive(k) ? REDACTED : redact(v, depth + 1, seen);
+      out[k] = isHidden(k, where) ? REDACTED : clean(v, inside(k, where), depth + 1, seen);
     }
     return out;
   } finally {
@@ -62,13 +100,15 @@ function redact(value, depth = 0, seen = new WeakSet()) {
   }
 }
 
+const LOG_LINE = { contacts: true };
 const redactFormat = winston.format((info) => {
   if (typeof info.message === 'string') info.message = scrub(info.message);
   for (const key of Object.keys(info)) {
     if (key === 'level' || key === 'message') continue;
     const v = info[key];
-    if (isSensitive(key)) info[key] = REDACTED;
-    else if (v !== null && (typeof v === 'object' || typeof v === 'string')) info[key] = redact(v);
+    if (isHidden(key, LOG_LINE)) info[key] = REDACTED;
+    else if (v !== null && (typeof v === 'object' || typeof v === 'string'))
+      info[key] = clean(v, inside(key, LOG_LINE));
     // A56: numbers, booleans, null and undefined pass through untouched.
   }
   return info;

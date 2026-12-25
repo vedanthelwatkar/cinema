@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as api from '../api/generated/backoffice';
 import { useAuth } from '../auth/store';
 import { GuardedForm } from '../lib/GuardedForm';
+import { PincodeInput } from './PincodeInput';
 import { FieldItem } from './fields';
 import type { FieldDef } from './fields';
 
@@ -89,6 +90,30 @@ describe('PIN box (D103)', () => {
     await waitFor(() => expect(values().stateId).toBe(27));
     expect(values().cityId).toBeUndefined();
     expect(screen.getByRole('status')).toHaveTextContent('Choose the city');
+  });
+
+  test('a locked form locks the list of places too', async () => {
+    lookup.mockResolvedValue(
+      answer([area({ cityId: 9, cityName: 'Pune' }), area({ id: 2, districtId: 2, districtName: 'Satara' })]),
+    );
+    function Page({ locked }: { locked: boolean }) {
+      const [form] = Form.useForm();
+      return (
+        <QueryClientProvider client={client}>
+          <Form form={form}>
+            <Form.Item name="pincode" label="Pincode">
+              <PincodeInput disabled={locked} stateField="stateId" cityField="cityId" fillState />
+            </Form.Item>
+          </Form>
+        </QueryClientProvider>
+      );
+    }
+    const client = new QueryClient();
+    const { rerender } = render(<Page locked={false} />);
+    await type('412002');
+    expect(await screen.findByLabelText('Place for this PIN code')).toBeEnabled();
+    rerender(<Page locked />);
+    expect(screen.getByLabelText('Place for this PIN code')).toBeDisabled();
   });
 
   test('several places: the user picks one', async () => {

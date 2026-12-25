@@ -73,7 +73,7 @@ test('a full quota is tried again once, after ending the holds that ran out', as
   query.mockResolvedValueOnce([{ expired: 1 }]);
   answers = [new QuotaFullError(), 'HOLD'];
   expect(await hold()).toBe('HOLD');
-  expect(query.mock.calls[0][1].replacements).toEqual({ showId: 3, tenantId: 1, batch: 500 });
+  expect(query.mock.calls[0][1].bind).toEqual({ showId: 3, tenantId: 1, batch: 500 });
   // Somebody else ended them at the same moment.
   query.mockResolvedValueOnce([{ expired: 0 }]);
   answers = [new QuotaFullError(), 'HOLD'];
@@ -110,7 +110,7 @@ test("losing to one's own other holds runs again, three times at most; any other
   answers = [ownHold(), ownHold(), ownHold(), 'HOLD'];
   expect(await hold()).toBe('HOLD');
   answers = [ownHold(), ownHold(), ownHold(), ownHold(), 'NEVER'];
-  await expect(hold()).rejects.toMatchObject({ status: 409, details: { reason: 'HOLD_IN_PROGRESS' } });
+  await expect(hold()).rejects.toMatchObject({ status: 503, details: { reason: 'HOLD_IN_PROGRESS' } });
   answers = [new db.UniqueConstraintError('another index'), 'NEVER'];
   await expect(hold()).rejects.toThrow('another index');
   answers = [new Error('broken'), 'NEVER'];

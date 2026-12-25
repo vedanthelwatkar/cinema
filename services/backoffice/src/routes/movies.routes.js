@@ -21,6 +21,7 @@ const { createMovieTabs } = require('../services/movieTabs.service');
 const { createMovieCertificate } = require('../services/movieCertificate.service');
 const { createMovieRebates } = require('../services/movieRebates.service');
 const { sendPdf } = require('../http/sendPdf');
+const { sharedReads } = require('../http/sharedReads');
 const { err } = require('@cbp/common/http/joiOpenApi');
 const v = require('../validators/movies.validators');
 
@@ -101,8 +102,14 @@ const TABS = [
 
 const op = (verb, name) => `${verb}${name}`;
 
+// A show's language, format and channels are chosen from the film's.
+const SHARED = {
+  getMovieClassification: [MODULES.Schedules],
+  getMovieSalesChannels: [MODULES.Schedules],
+};
+
 function tabTable(tabs) {
-  return routeTable({
+  const table = routeTable({
     base: BASE,
     tag: 'Movies',
     routes: TABS.flatMap((t) => [
@@ -130,6 +137,7 @@ function tabTable(tabs) {
       },
     ]),
   });
+  return sharedReads(BASE, table, SHARED);
 }
 
 const int = { type: 'integer' };
@@ -216,7 +224,8 @@ SCHEMAS.MovieMedia.properties = { trailerUrl: nstr, ...SCHEMAS.MovieMedia.proper
 
 function mountMovies(app, { authenticate, tenantContext, roots, procedures }) {
   const service = createMasterService(MOVIE);
-  const readGuard = [authenticate, tenantContext, authorize(MOVIE.module, read)];
+  const readers = [MOVIE.module, ...MOVIE.readableWith];
+  const readGuard = [authenticate, tenantContext, authorize.any(readers, read)];
   const createGuard = [authenticate, tenantContext, authorize(MOVIE.module, create)];
   const editGuard = [authenticate, tenantContext, authorize(MOVIE.module, edit)];
   const certificate = createMovieCertificate(service, { roots });

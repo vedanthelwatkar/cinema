@@ -30,6 +30,15 @@ describe('release', () => {
     expect(await t.used(show.id, t.gold)).toBe(1);
   });
 
+  test('a hold that ran out ends as expired, also when it is released', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1']);
+    await t.runOut(mine.id);
+    expect((await t.booking.release(t.ctx, buyer, mine.id)).status).toBe('EXPIRED');
+    expect(await t.seatStates(show.id)).toEqual({});
+  });
+
   test("only one's own: another guest's, another partner's and another company's hold is 404", async () => {
     const show = await t.openShow();
     const buyer = await t.guest();

@@ -143,3 +143,19 @@ test('A71: a request still open after graceMs forces exit 1 without waiting for 
   req.destroy();
   await new Promise((r) => (server.listening ? server.once('close', r) : r()));
 });
+
+test('F7: a failed shutdown closes the DB like a normal one and exits 1, also when one is already running', async () => {
+  const one = setup((req, res) => res.end());
+  await listening(one.server);
+  one.server.shutdown('uncaughtException', { failed: true });
+  expect(one.proc.exitCode).toBe(1);
+  expect(await one.exited).toBe(1);
+  expect(one.onShutdown).toHaveBeenCalledTimes(1);
+
+  const two = setup((req, res) => res.end());
+  await listening(two.server);
+  two.proc.emit('SIGTERM');
+  two.server.shutdown('unhandledRejection', { failed: true });
+  expect(await two.exited).toBe(1);
+  expect(two.onShutdown).toHaveBeenCalledTimes(1);
+});

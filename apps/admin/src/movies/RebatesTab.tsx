@@ -3,7 +3,7 @@
 // that procedure isn't connected, Yes is disabled with the reason (the server refuses it too).
 // F10: rebates apply to every cinema of a state, so staff limited to some cinemas see the tab
 // read-only (the server refuses their save with 403).
-import { Alert, App as AntApp } from 'antd';
+import { Alert, App as AntApp, Button, Space } from 'antd';
 import { useCallback, useRef } from 'react';
 import * as api from '../api/generated/backoffice';
 import type { MovieRebates, ReplaceMovieRebatesBodyItemsItem } from '../api/generated/backoffice';
@@ -28,19 +28,31 @@ export function RebatesTab({ id, record }: Props) {
     return fromRebates(data);
   }, [id]);
 
+  /** Yes, No, or null for Cancel. Cancel has the focus: Enter must not correct bookings by accident. */
   const askCorrection = () =>
-    new Promise<boolean>((resolve) => {
-      modal.confirm({
+    new Promise<boolean | null>((resolve) => {
+      const answer = (yes: boolean | null) => {
+        dialog.destroy();
+        resolve(yes);
+      };
+      const dialog = modal.confirm({
         title: 'Correct past bookings?',
         content: available.current
           ? 'Yes recalculates every past booking of this film from the rebates listed here, including ones saved earlier with No. No leaves past bookings as they are.'
           : "Past bookings can't be corrected: the rebate procedure isn't connected. Choose No to save and leave past bookings as they are.",
-        okText: 'Yes',
-        cancelText: 'No',
-        okButtonProps: { disabled: !available.current },
-        keyboard: false,
-        onOk: () => resolve(true),
-        onCancel: () => resolve(false),
+        focusable: { autoFocusButton: null },
+        onCancel: () => resolve(null), // Escape
+        footer: (
+          <Space style={{ width: '100%', justifyContent: 'flex-end', marginTop: 12 }}>
+            <Button autoFocus onClick={() => answer(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => answer(false)}>No</Button>
+            <Button type="primary" disabled={!available.current} onClick={() => answer(true)}>
+              Yes
+            </Button>
+          </Space>
+        ),
       });
     });
 
@@ -58,6 +70,7 @@ export function RebatesTab({ id, record }: Props) {
         load={load}
         save={async (body) => {
           const correctPastBookings = await askCorrection();
+          if (correctPastBookings === null) return null;
           const data = (await api.replaceMovieRebates(id, { ...body, correctPastBookings }))
             .data as MovieRebates;
           if (data.correctedBookings !== null)

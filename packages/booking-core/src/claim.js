@@ -33,7 +33,8 @@ class SeatsTakenError extends ConflictError {
 
 // A guest has one active hold per show; a new one replaces it. By its own index, so it never waits for the new
 // hold of another buyer.
-const END_OWN_HOLD_SQL = `UPDATE h SET Status = 'RELEASED', EndedAtUtc = SYSUTCDATETIME()
+const END_OWN_HOLD_SQL = `UPDATE h
+   SET Status = CASE WHEN h.ExpiresAtUtc < SYSUTCDATETIME() THEN 'EXPIRED' ELSE 'RELEASED' END, EndedAtUtc = SYSUTCDATETIME()
 OUTPUT INSERTED.Id, INSERTED.PaymentStartedAtUtc
   FROM dbo.SeatHold h WITH (ROWLOCK, FORCESEEK (UQ_SeatHold_TenantId_ShowId_GuestSessionId_Active (TenantId, ShowId, GuestSessionId)))
  WHERE h.TenantId = $tenantId AND h.ShowId = $showId AND h.GuestSessionId = $guestSessionId AND h.Status = 'ACTIVE';`;

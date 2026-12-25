@@ -5387,9 +5387,11 @@ export interface SeatStatusHistory {
   /** @nullable */
   byUserId: number | null;
   id: number;
+  /** what the seat was right after it. The same as oldStatus when the block starts later (see blockFromUtc) or another block still covers the seat */
   newStatus: string;
   /** @nullable */
   note: string | null;
+  /** AVAILABLE or BLOCKED: what the seat was at atUtc, just before this change */
   oldStatus: string;
   /** @nullable */
   reason: string | null;
@@ -10847,6 +10849,17 @@ export type GetHealth200 = {
   status: GetHealth200Status;
 };
 
+export type GetHealthReady200Status = typeof GetHealthReady200Status[keyof typeof GetHealthReady200Status];
+
+
+export const GetHealthReady200Status = {
+  ok: 'ok',
+} as const;
+
+export type GetHealthReady200 = {
+  status: GetHealthReady200Status;
+};
+
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
@@ -11079,7 +11092,7 @@ export const getChangePasswordUrl = () => {
 }
 
 /**
- * @summary Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
+ * @summary Change your own password with the current one; the new one must differ from it. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
  */
 export const changePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<changePasswordResponse> => {
 
@@ -11130,7 +11143,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ChangePasswordMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse
     export type ChangePasswordMutationVariables = {data: ChangePasswordRequest}
 
-    /** @summary Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer. */
+    /** @summary Change your own password with the current one; the new one must differ from it. Every other session ends; this one continues with the new access token and refresh cookie in the answer. */
 export const useChangePassword = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -11610,7 +11623,7 @@ export const getListCinemasUrl = (params?: ListCinemasParams,) => {
 }
 
 /**
- * @summary List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas).
+ * @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
  */
 export const listCinemas = async (params?: ListCinemasParams, options?: Parameters<typeof apiFetch>[1]): Promise<listCinemasResponse> => {
 
@@ -11656,7 +11669,7 @@ export type ListCinemasQueryResult = NonNullable<Awaited<ReturnType<typeof listC
 export type ListCinemasQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListCinemasParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -11667,7 +11680,7 @@ export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -11678,12 +11691,12 @@ export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -11851,7 +11864,7 @@ export const getGetCinemaUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas).
+ * @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
  */
 export const getCinema = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getCinemaResponse> => {
 
@@ -11897,7 +11910,7 @@ export type GetCinemaQueryResult = NonNullable<Awaited<ReturnType<typeof getCine
 export type GetCinemaQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -11908,7 +11921,7 @@ export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -11919,12 +11932,12 @@ export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -24464,7 +24477,7 @@ export const getListSalesChannelsUrl = (params?: ListSalesChannelsParams,) => {
 }
 
 /**
- * @summary List SalesChannels (Masters:read or Schedules:read).
+ * @summary List SalesChannels (Masters:read or Schedules:read or Screens:read).
  */
 export const listSalesChannels = async (params?: ListSalesChannelsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSalesChannelsResponse> => {
 
@@ -24510,7 +24523,7 @@ export type ListSalesChannelsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type ListSalesChannelsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SalesChannels (Masters:read or Schedules:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read or Screens:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSalesChannelsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -24521,7 +24534,7 @@ export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSales
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read or Schedules:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read or Screens:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -24532,12 +24545,12 @@ export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSales
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read or Schedules:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read or Screens:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SalesChannels (Masters:read or Schedules:read). */
+/** @summary List SalesChannels (Masters:read or Schedules:read or Screens:read). */
 export function useListSalesChannels<TData = Awaited<ReturnType<typeof listSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSalesChannelsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -24705,7 +24718,7 @@ export const getGetSalesChannelUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SalesChannel (Masters:read or Schedules:read).
+ * @summary Get one SalesChannel (Masters:read or Schedules:read or Screens:read).
  */
 export const getSalesChannel = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSalesChannelResponse> => {
 
@@ -24751,7 +24764,7 @@ export type GetSalesChannelQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSalesChannelQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read or Screens:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -24762,7 +24775,7 @@ export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesCha
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read or Screens:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -24773,12 +24786,12 @@ export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesCha
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read or Screens:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SalesChannel (Masters:read or Schedules:read). */
+/** @summary Get one SalesChannel (Masters:read or Schedules:read or Screens:read). */
 export function useGetSalesChannel<TData = Awaited<ReturnType<typeof getSalesChannel>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesChannel>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -25178,7 +25191,7 @@ export const getListSeatCategoriesUrl = (params?: ListSeatCategoriesParams,) => 
 }
 
 /**
- * @summary List SeatCategories (Masters:read or Screens:read or Schedules:read).
+ * @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read).
  */
 export const listSeatCategories = async (params?: ListSeatCategoriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatCategoriesResponse> => {
 
@@ -25224,7 +25237,7 @@ export type ListSeatCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type ListSeatCategoriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSeatCategoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25235,7 +25248,7 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25246,12 +25259,12 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -25419,7 +25432,7 @@ export const getGetSeatCategoryUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read).
+ * @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read).
  */
 export const getSeatCategory = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryResponse> => {
 
@@ -25465,7 +25478,7 @@ export type GetSeatCategoryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSeatCategoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -25476,7 +25489,7 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -25487,12 +25500,12 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26006,7 +26019,7 @@ export const getGetSeatCategoryIconUrl = (id: number,) => {
 }
 
 /**
- * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.
+ * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404.
  */
 export const getSeatCategoryIcon = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryIconResponse> => {
 
@@ -26052,7 +26065,7 @@ export type GetSeatCategoryIconQueryResult = NonNullable<Awaited<ReturnType<type
 export type GetSeatCategoryIconQueryError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -26063,7 +26076,7 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -26074,12 +26087,12 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26981,7 +26994,7 @@ export const getListMoviesUrl = (params?: ListMoviesParams,) => {
 }
 
 /**
- * @summary List Movies (Movies:read).
+ * @summary List Movies (Movies:read or Schedules:read or Tax:read).
  */
 export const listMovies = async (params?: ListMoviesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listMoviesResponse> => {
 
@@ -27027,7 +27040,7 @@ export type ListMoviesQueryResult = NonNullable<Awaited<ReturnType<typeof listMo
 export type ListMoviesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List Movies (Movies:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListMoviesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -27038,7 +27051,7 @@ export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -27049,12 +27062,12 @@ export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -27222,7 +27235,7 @@ export const getGetMovieUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one Movie (Movies:read).
+ * @summary Get one Movie (Movies:read or Schedules:read or Tax:read).
  */
 export const getMovie = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieResponse> => {
 
@@ -27268,7 +27281,7 @@ export type GetMovieQueryResult = NonNullable<Awaited<ReturnType<typeof getMovie
 export type GetMovieQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one Movie (Movies:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -27279,7 +27292,7 @@ export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -27290,12 +27303,12 @@ export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -28210,7 +28223,7 @@ export const getGetMovieClassificationUrl = (id: number,) => {
 }
 
 /**
- * @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read)
+ * @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read)
  */
 export const getMovieClassification = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieClassificationResponse> => {
 
@@ -28256,7 +28269,7 @@ export type GetMovieClassificationQueryResult = NonNullable<Awaited<ReturnType<t
 export type GetMovieClassificationQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read) */
+/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getMovieClassification>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieClassification>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -28267,7 +28280,7 @@ export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getM
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read) */
+/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getMovieClassification>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieClassification>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -28278,12 +28291,12 @@ export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getM
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read) */
+/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getMovieClassification>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieClassification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read) */
+/** @summary Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieClassification<TData = Awaited<ReturnType<typeof getMovieClassification>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieClassification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -29562,7 +29575,7 @@ export const getGetMovieSalesChannelsUrl = (id: number,) => {
 }
 
 /**
- * @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read)
+ * @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read)
  */
 export const getMovieSalesChannels = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieSalesChannelsResponse> => {
 
@@ -29608,7 +29621,7 @@ export type GetMovieSalesChannelsQueryResult = NonNullable<Awaited<ReturnType<ty
 export type GetMovieSalesChannelsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read) */
+/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMovieSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieSalesChannels>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -29619,7 +29632,7 @@ export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read) */
+/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMovieSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieSalesChannels>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -29630,12 +29643,12 @@ export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read) */
+/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMovieSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read) */
+/** @summary Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read) */
 export function useGetMovieSalesChannels<TData = Awaited<ReturnType<typeof getMovieSalesChannels>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieSalesChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -46624,7 +46637,7 @@ export const getListScreensUrl = (params?: ListScreensParams,) => {
 }
 
 /**
- * @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas).
+ * @summary List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas).
  */
 export const listScreens = async (params?: ListScreensParams, options?: Parameters<typeof apiFetch>[1]): Promise<listScreensResponse> => {
 
@@ -46670,7 +46683,7 @@ export type ListScreensQueryResult = NonNullable<Awaited<ReturnType<typeof listS
 export type ListScreensQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListScreensParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -46681,7 +46694,7 @@ export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -46692,12 +46705,12 @@ export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useListScreens<TData = Awaited<ReturnType<typeof listScreens>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListScreensParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listScreens>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -46865,7 +46878,7 @@ export const getGetScreenUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas).
+ * @summary Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas).
  */
 export const getScreen = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getScreenResponse> => {
 
@@ -46911,7 +46924,7 @@ export type GetScreenQueryResult = NonNullable<Awaited<ReturnType<typeof getScre
 export type GetScreenQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -46922,7 +46935,7 @@ export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -46933,12 +46946,12 @@ export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas). */
+/** @summary Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas). */
 export function useGetScreen<TData = Awaited<ReturnType<typeof getScreen>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -47336,7 +47349,7 @@ export const getGetScreenFormatsUrl = (id: number,) => {
 }
 
 /**
- * @summary Supported movie formats, with the screen rowVersion (Screens:read)
+ * @summary Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read)
  */
 export const getScreenFormats = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getScreenFormatsResponse> => {
 
@@ -47382,7 +47395,7 @@ export type GetScreenFormatsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type GetScreenFormatsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read) */
 export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -47393,7 +47406,7 @@ export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenF
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read) */
 export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -47404,12 +47417,12 @@ export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenF
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read) */
 export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Supported movie formats, with the screen rowVersion (Screens:read) */
+/** @summary Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read) */
 export function useGetScreenFormats<TData = Awaited<ReturnType<typeof getScreenFormats>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getScreenFormats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -49373,7 +49386,7 @@ export const getCreateShowUrl = () => {
 }
 
 /**
- * @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create)
+ * @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:create or Pricing:edit as well (Schedules:create)
  */
 export const createShow = async (createShowBody: CreateShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<createShowResponse> => {
 
@@ -49424,7 +49437,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type CreateShowMutationVariables = {data: CreateShowBody}
 
-    /** @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create) */
+    /** @summary Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:create or Pricing:edit as well (Schedules:create) */
 export const useCreateShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShow>>, TError,CreateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -49937,7 +49950,7 @@ export const getUpdateShowUrl = (id: number,) => {
 }
 
 /**
- * @summary Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit)
+ * @summary Change a draft show, its prices and channels included; send its rowVersion. Changed or emptied prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit)
  */
 export const updateShow = async (id: number,
     updateShowBody: UpdateShowBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateShowResponse> => {
@@ -49989,7 +50002,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateShowMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type UpdateShowMutationVariables = {id: number;data: UpdateShowBody}
 
-    /** @summary Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit) */
+    /** @summary Change a draft show, its prices and channels included; send its rowVersion. Changed or emptied prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit) */
 export const useUpdateShow = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShow>>, TError,UpdateShowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -50545,7 +50558,7 @@ export const getUpdateShowSalesUrl = (id: number,) => {
 }
 
 /**
- * @summary Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit)
+ * @summary Change the prices and sales channels of an open show that has not ended. 422 as when opening it. Changed prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit)
  */
 export const updateShowSales = async (id: number,
     updateShowSalesBody: UpdateShowSalesBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateShowSalesResponse> => {
@@ -50597,7 +50610,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateShowSalesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
     export type UpdateShowSalesMutationVariables = {id: number;data: UpdateShowSalesBody}
 
-    /** @summary Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit) */
+    /** @summary Change the prices and sales channels of an open show that has not ended. 422 as when opening it. Changed prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit) */
 export const useUpdateShowSales = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateShowSales>>, TError,UpdateShowSalesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -52093,7 +52106,7 @@ export const getPostApiAdminUploadsEntityUrl = (entity: 'company-logo' | 'brand'
 }
 
 /**
- * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit.
+ * @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. company-logo, brand and company-document only for a tenant-wide user.
  */
 export const postApiAdminUploadsEntity = async (entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate',
     postApiAdminUploadsEntityBody: PostApiAdminUploadsEntityBody, options?: Parameters<typeof apiFetch>[1]): Promise<postApiAdminUploadsEntityResponse> => {
@@ -52147,7 +52160,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostApiAdminUploadsEntityMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse
     export type PostApiAdminUploadsEntityMutationVariables = {entity: 'company-logo' | 'brand' | 'company-document' | 'movie-poster' | 'movie-still' | 'person' | 'movie-certificate';data: PostApiAdminUploadsEntityBody}
 
-    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. */
+    /** @summary Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. company-logo, brand and company-document only for a tenant-wide user. */
 export const usePostApiAdminUploadsEntity = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | void | TooManyRequestsResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiAdminUploadsEntity>>, TError,PostApiAdminUploadsEntityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -53470,6 +53483,126 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetHealthQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getHealthReadyResponse200 = {
+  data: GetHealthReady200
+  status: 200
+}
+
+export type getHealthReadyResponse503 = {
+  data: ErrorBody
+  status: 503
+}
+
+export type getHealthReadyResponseSuccess = (getHealthReadyResponse200) & {
+  headers: Headers;
+};
+export type getHealthReadyResponseError = (getHealthReadyResponse503) & {
+  headers: Headers;
+};
+
+export type getHealthReadyResponse = (getHealthReadyResponseSuccess | getHealthReadyResponseError)
+
+export const getGetHealthReadyUrl = () => {
+
+
+
+
+  return `/health/ready`
+}
+
+/**
+ * @summary Readiness probe, the database answers too
+ */
+export const getHealthReady = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getHealthReadyResponse> => {
+
+  return apiFetch<getHealthReadyResponse>(getGetHealthReadyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetHealthReadyQueryKey = () => {
+    return [
+    `/health/ready`
+    ] as const;
+    }
+
+
+export const getGetHealthReadyQueryOptions = <TData = Awaited<ReturnType<typeof getHealthReady>>, TError = ErrorBody>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetHealthReadyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getHealthReady>>> = ({ signal }) => getHealthReady({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetHealthReadyQueryResult = NonNullable<Awaited<ReturnType<typeof getHealthReady>>>
+export type GetHealthReadyQueryError = ErrorBody
+
+
+/** @summary Readiness probe, the database answers too */
+export function useGetHealthReady<TData = Awaited<ReturnType<typeof getHealthReady>>, TError = ErrorBody>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getHealthReady>>,
+          TError,
+          Awaited<ReturnType<typeof getHealthReady>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Readiness probe, the database answers too */
+export function useGetHealthReady<TData = Awaited<ReturnType<typeof getHealthReady>>, TError = ErrorBody>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getHealthReady>>,
+          TError,
+          Awaited<ReturnType<typeof getHealthReady>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Readiness probe, the database answers too */
+export function useGetHealthReady<TData = Awaited<ReturnType<typeof getHealthReady>>, TError = ErrorBody>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Readiness probe, the database answers too */
+export function useGetHealthReady<TData = Awaited<ReturnType<typeof getHealthReady>>, TError = ErrorBody>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealthReady>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetHealthReadyQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

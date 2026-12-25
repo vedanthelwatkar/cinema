@@ -8,10 +8,15 @@ import type { FieldError } from '../api/errors';
 type Path = (string | number)[];
 const HIDDEN = '.ant-form-item-hidden, .ant-tabs-tabpane-hidden, [hidden]';
 
+/** The `name` of a form that has one: antd puts it before the DOM id of every field. */
+export const formNames = new WeakMap<object, string>();
+
 /** Whether a Form.Item on the screen shows errors of this field (a hidden or unstyled one doesn't). */
 function showsErrors(form: FormInstance, name: Path): boolean {
   if (!form.getFieldsError().some((f) => f.name.join('.') === name.join('.'))) return false;
-  const item = document.getElementById(name.join('_'))?.closest('.ant-form-item');
+  const formName = formNames.get(form);
+  const id = [...(formName ? [formName] : []), ...name].join('_');
+  const item = document.getElementById(id)?.closest('.ant-form-item');
   return Boolean(item) && !item!.closest(HIDDEN);
 }
 

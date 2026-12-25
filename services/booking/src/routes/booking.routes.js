@@ -86,10 +86,10 @@ const holdsTable = (booking) =>
         idempotent: true,
         operationId: 'holdSeats',
         summary:
-          'Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show',
+          'Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show. 503 with details.reason HOLD_IN_PROGRESS: another hold of the same guest or address is being made, try again',
         response: 'Hold',
         conflict:
-          'SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HELD_TOO_LONG, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+          'SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HELD_TOO_LONG or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         unprocessable: 'UNPROCESSABLE (details.reason COUPLE_SEATS, TAX_UNAVAILABLE or ZERO_TOTAL)',
         handler: (req, res) =>
           booking.hold(req.ctx, req.body, (claim) => respondIdempotent(req, res, 201, claim)),
@@ -111,10 +111,11 @@ const holdsTable = (booking) =>
         schema: v.oneHold,
         idempotent: true,
         operationId: 'extendHold',
-        summary: 'Hold the same seats up to 10 minutes longer; once per hold on the website',
+        summary:
+          'Hold the same seats up to 10 minutes longer; once per hold on the website. 503 with details.reason HOLD_IN_PROGRESS: try again',
         response: 'Hold',
         conflict:
-          'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS, HOLD_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+          'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         handler: (req, res) =>
           booking.extend(req.ctx, req.params.holdId, (extend) => respondIdempotent(req, res, 200, extend)),
       },

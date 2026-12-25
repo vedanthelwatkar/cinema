@@ -41,7 +41,7 @@ const routes = (s) => [
     schema: v.create,
     operationId: 'createShow',
     summary:
-      'Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well',
+      'Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:create or Pricing:edit as well',
     response: 'ShowDetail',
     conflict: OVERLAP,
     handler: (req) => service.create(req.ctx, req.body),
@@ -53,7 +53,7 @@ const routes = (s) => [
     schema: v.update,
     operationId: 'updateShow',
     summary:
-      'Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well',
+      'Change a draft show, its prices and channels included; send its rowVersion. Changed or emptied prices need Pricing:edit as well; for a first price the right to create prices is enough',
     response: 'ShowDetail',
     conflict: `STALE_WRITE, CONFLICT (NOT_DRAFT) or ${OVERLAP}`,
     handler: (req) => service.update(req.ctx, req.params.id, req.body),
@@ -159,7 +159,7 @@ const routes = (s) => [
     schema: v.sales,
     operationId: 'updateShowSales',
     summary:
-      'Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well',
+      'Change the prices and sales channels of an open show that has not ended. 422 as when opening it. Changed prices need Pricing:edit as well; for a first price the right to create prices is enough',
     response: 'ShowDetail',
     conflict: 'STALE_WRITE or SHOW_NOT_OPEN',
     unprocessable: 'PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason',

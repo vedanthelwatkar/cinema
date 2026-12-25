@@ -347,7 +347,7 @@ row, not memory. The global limiter runs before the JSON body is parsed (A5.10);
 | Seat hold per guest session | 20 / 10 min |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |
 | Uploads per principal (`staff:<id>`; per IP without one) | 60 / hour |
-| User create, update and set password per staff member (D55) | 30 / hour |
+| User create, update and set password per staff member (D55, D128) | 200 / hour, and 30 / hour of answers that could be used to guess (409, or 400 to a request with `currentPassword`) |
 | Change your own password per person (D95) | 30 / hour, its own bucket |
 
 `TRUST_PROXY=1` so `req.ip` is the real client behind exactly one proxy.
@@ -357,12 +357,21 @@ client shares the proxy's address, so one bucket (and one login throttle) serves
 too many and a client can pick its own address with `X-Forwarded-For`. Check it at deploy by
 logging in from two machines and comparing the `Ip` of the two `AuditLog` rows.
 
+**A password set by an admin** also ends the waiting time of that account's failed logins, from every address (D128; in this process only: the script for platform admins can't reach a running service, whose
+wait ends after 15 minutes at most). Changing your own password needs one that differs from the current one (400).
+
+**A platform admin without access** (D128): `npm run platform:manage-admin` on the server sets a new password (which also makes a deactivated account active again) or deactivates the account; both end its sessions and are audited with the status before and after. The last active one can't be deactivated.
+
+**Reading across modules** (D128): a role that needs a name to do its work may read the list it comes from: cinemas with Screens, Schedules, Movies, Tax or Users; screens with Schedules or Cinemas; films with
+Schedules or Tax; seat categories with Cinemas too, sales channels with Screens too; screen formats, a film's classification and its channels with Schedules. Without `Cinemas:read` a cinema's GSTIN, FSSAI,
+phones, email and remarks come back empty. `src/http/sharedReads.js` holds the rule; writing needs the module itself, and the limit to some cinemas still applies.
+
 ## Uploads (local shared folder)
 
 - `POST /api/admin/uploads/:entity` with an **allow-listed** entity
   (`tenant-logo`, `company-logo`, `brand`, `cinema`, `movie-poster`, `movie-still`, `person`,
   `product`, `company-document`, `movie-certificate`). The entity decides the folder and permission, so it is
-  validated first and the permission is checked for it next (A76).
+  validated first and the permission is checked for it next (A76). `company-logo`, `brand` and `company-document` also need a user who isn't limited to some cinemas, like the records they belong to (403, D128).
   An entity is enabled only once its owning module ships (D29): `company-logo`, `brand` and
   `company-document` (`Masters:edit`, Week 2); `movie-poster`, `movie-still` and `person`
   (`Movies:edit`, Weeks 2–3); `movie-certificate` (PDF, `Movies:edit`, scope v2 G9). `company-logo`,
@@ -425,7 +434,9 @@ Sensitive fields are redacted from `before/after` and from every log line (`@cbp
 `redact`): keys naming a password, passcode, token, authorization, cookie, secret, `*Encrypted`,
 a private/encryption/API key, signature, HMAC, JWT, credential, CVV, card number, OTP or PIN
 (word-start match: `pincode` stays readable), a reset/invite URL or link, or a bearer value
-(hyphenated forms such as `x-api-key` included). Text is scrubbed too (A13): every string value,
+(hyphenated forms such as `x-api-key` included). **Customers' contact details** (D128): the name, mobile, email and UPI id of a customer, buyer, guest or payer are
+hidden everywhere; in log lines also any `mobile`, `phone`, `vpa`, `upi` or `contact`. AuditLog keeps the mobiles and emails of staff and cinemas, because the history needs them. Hiding goes by the name
+of the field: never put a phone number or a gateway's raw answer into a message text. Text is scrubbed too (A13): every string value,
 the log message, and an error's message and stack lose `Bearer …` values, JWTs, `token=`/`key=`/
 `code=`/`sig=` query values, 64+-character hex strings and the value SQL Server quotes in a
 truncation error. Dates are kept as ISO strings and buffers (e.g. RowVersion) as base64.

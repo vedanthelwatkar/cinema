@@ -403,6 +403,21 @@ describe('prices and channels of an open show', () => {
     ]);
   });
 
+  test('nothing can be changed once the show has ended', async () => {
+    show().EndsAtUtc = new Date(Date.now() - 1000);
+    const res = await put({ rowVersion: rv(), prices: PRICES });
+    expect(refused(res, 409).code).toBe('SHOW_NOT_OPEN');
+    expect(tax).not.toHaveBeenCalled();
+    expect(M.PriceHistory.rows).toEqual([]);
+  });
+
+  test('a wrong sales channel is refused before the tax of the prices is asked', async () => {
+    const salesChannels = [{ salesChannelId: 9, isOpen: true }];
+    const res = await put({ rowVersion: rv(), prices: PRICES, salesChannels });
+    expect(refused(res, 400).details[0].path).toBe('body.salesChannels.0.salesChannelId');
+    expect(tax).not.toHaveBeenCalled();
+  });
+
   test('a price cannot be emptied, set to 0 or be one without a tax', async () => {
     for (const [pricePaise, reason] of [
       [null, 'PRICES_MISSING'],

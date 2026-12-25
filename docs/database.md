@@ -42,6 +42,11 @@ predicate checks them):
   platform routes, jobs). Same rights as `cbp_app`; RLS honours Bypass for it (D51).
 - `cbp_reporting` — used by reporting. SELECT on the `rpt` schema views only.
 
+**After every `db:migrate`, run `packages/db/scripts/limit-logins.sql`** (sysadmin or `db_owner`; no passwords in it, safe to repeat; D128):
+`sqlcmd -S <server> -E -C -b -d <database> -i packages/db/scripts/limit-logins.sql`. It gives the schemas `sec`, `Master` and `System` to `dbo` (else Row-Level Security refuses every read there), takes from
+`cbp_app` the right to write any table without a `TenantId` (tax rates, shared lists, `SequelizeMeta`), and from `cbp_system` the tax rates, the address lists and `SequelizeMeta`. A service in
+production doesn't start until it has run; in development it is a warning in the log.
+
 After restoring a backup from another server, run `create-logins.sql` again with that
 database's name in its `:setvar DbName` line: the restored users still point at
 the old server's logins, and the script links them to this one's.
@@ -67,7 +72,7 @@ database (seats of shows alone can pass that in weeks) and uses about 1.4 GB of 
    passwords (don't save them in the file), run it. It stops before
    changing anything while a login it must create still has the sample password.
 6. `npm run dev:setup` writes the `.env` files ([local-setup.md](local-setup.md)). Close the SSMS query windows,
-   then `npm run db:migrate`, `npm run db:seed` and `npm run db:test-tax-rates` (made-up tax rates, development only).
+   then `npm run db:migrate`, `limit-logins.sql` (below the logins above), `npm run db:seed` and `npm run db:test-tax-rates` (made-up tax rates, development only).
 
 **Integration tests** erase and rewrite the database they run on, so they never use `cbp`: they run on GitHub for
 every pull request, or locally on a throwaway database that is dropped afterwards (`.env.integration`).
@@ -298,7 +303,7 @@ Built in Week 5 (migration `202612301040-booking-tables`), except the last three
 state is a CHECK; money is BIGINT paise.
 - Every `PublicId` is unique per tenant: all requests find their row by it. `SeatId` on the hold and booking seats has **no** foreign key to `Seat`: the label is
   copied and the claim proves the seat is the show's, while a key would stop a layout version from ever being edited again after one expired hold.
-- `GuestSession` INT (PublicId, IpHash, ExpiresAtUtc; `(ExpiresAtUtc)` for the clean-up job): the buyer on our website until sign-up exists (D113)
+- `GuestSession` INT (PublicId, IpHash, ExpiresAtUtc, IsKept = has a hold or booking; `(ExpiresAtUtc) WHERE IsKept = 0` for the clean-up job, `202612301080-old-rows`, D128): the buyer on our website until sign-up exists (D113)
 - `Partner` (Name, PartnerType BMS/DISTRICT/POS/OTHER, SalesChannelId, AllCinemas, MaxHoldExtensions `TINYINT` 0–20 default 1 (D124, `202612301060-client-answers`), IsActive) and `PartnerCinema` (PartnerId, CinemaId): made now because holds and bookings point at it; its keys come in Week 7
 - `SeatHold` BIGINT (ExtensionCount `TINYINT` = how often it was held longer (D124, `202612301060-client-answers`, which also moves `HOLD_TTL_SECONDS` from 480 to 600), PublicId, ShowId, SalesChannelId, Side, PartnerId / GuestSessionId (exactly one, CHECK), Status ACTIVE/CONVERTED/RELEASED/EXPIRED,
   ExpiresAtUtc, PaymentStartedAtUtc, SeatCount, TotalPaise, CustomerName, CustomerMobile, CustomerEmail, EndedAtUtc). Indexes: `(ExpiresAtUtc) WHERE Status = 'ACTIVE'` for the sweeper;
@@ -350,6 +355,7 @@ state is a CHECK; money is BIGINT paise.
   - show listing: `Show (TenantId, CinemaId, BusinessDate, StartsAtUtc) INCLUDE (ScreenId, MovieId, Status)` (migration `202612301010-show-list-index`)
   - shows on sale, for the closing and house-seat jobs: filtered `Show (StartsAtUtc) WHERE Status = 'OPEN'` (migration `202612301020-open-shows-index`)
   - a film's shows on one date in every cinema (public list): filtered `Show (TenantId, MovieId, BusinessDate, StartsAtUtc) INCLUDE (CinemaId, EndsAtUtc) WHERE Status = 'OPEN'` (migration `202612301050-film-shows-index`)
+  - a cinema's shows on one date (public list): filtered `Show (TenantId, CinemaId, BusinessDate, StartsAtUtc) INCLUDE (MovieId, EndsAtUtc) WHERE Status = 'OPEN'` (`IX_Show_TenantId_CinemaId_BusinessDate_Open`, migration `202612301080-old-rows`)
   - movies now showing in a city: `Show (TenantId, BusinessDate, MovieId) INCLUDE (CinemaId)` + `Cinema (TenantId, CityId)`
   - seat map: `ShowSeat (ShowId) INCLUDE (SeatId, Status, HoldExpiresAtUtc)` — clustered on (ShowId, SeatId) is better; see booking-engine.md
   - hold sweeper: filtered `SeatHold (ExpiresAtUtc) WHERE Status = 'ACTIVE'`; their seats are then found through `SeatHoldSeat` and the clustered key of `ShowSeat`, which has no index on hold, booking or expiry (D118)
@@ -373,7 +379,7 @@ files with it. CI fails if they drift from the migrations.
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
   `IX_IdempotencyKey_ExpiresAtUtc`, `IX_RefreshToken_ExpiresAtUtc`, `IX_PasswordResetToken_ExpiresAtUtc`
   and filtered `IX_EmailOutbox_UpdatedAtUtc_Done` (purges, D62) and filtered
-  `IX_EmailOutbox_NextAttemptAtUtc` (sender), `IX_GuestSession_ExpiresAtUtc` (clean-up) and filtered
+  `IX_EmailOutbox_NextAttemptAtUtc` (sender), filtered `IX_GuestSession_ExpiresAtUtc_NotKept` and `IX_Show_EndsAtUtc_NotPurged` (clean-up, D128) and filtered
   `IX_SeatHold_ExpiresAtUtc_Active` (expired holds). IdempotencyKey's PK and ExpiresAtUtc index use
   `OPTIMIZE_FOR_SEQUENTIAL_KEY = ON` (insert hot spot, A5.7).
   FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,

@@ -45,12 +45,14 @@ async function assertCollation({ strict }) {
 // A4.1 (D51): the app login must not be able to honour Bypass, and withSystemContext must run
 // as cbp_system. A wrong DB_USER / DB_SYSTEM_USER pairing would otherwise go unnoticed until a
 // cross-tenant read succeeded.
-const IDENTITY_SQL = "SELECT USER_NAME() AS u, CAST(ISNULL(IS_ROLEMEMBER('db_owner'), 0) AS INT) AS o";
+// w: whether the login may write the tax rates, which shows that limit-logins.sql hasn't run (D128).
+const IDENTITY_SQL = `SELECT USER_NAME() AS u, CAST(ISNULL(IS_ROLEMEMBER('db_owner'), 0) AS INT) AS o,
+  ISNULL(HAS_PERMS_BY_NAME(N'dbo.State_Tax_Master', N'OBJECT', N'UPDATE'), 0) AS w`;
 const BYPASS_USERS = new Set(['cbp_system', 'cbp_migrator', 'dbo']);
 
 /**
- * @param {{u: string, o: number}} app identity of the app pool
- * @param {{u: string, o: number}|null} system identity of the system pool (null: not configured)
+ * @param {{u: string, o: number, w: number}} app identity of the app pool
+ * @param {{u: string, o: number, w: number}|null} system identity of the system pool (null: not configured)
  * @returns {string[]} problems, empty when fine
  */
 function identityProblems(app, system) {
@@ -61,6 +63,10 @@ function identityProblems(app, system) {
     );
   if (system && String(system.u).toLowerCase() !== 'cbp_system')
     out.push(`the system pool runs as ${system.u}: DB_SYSTEM_USER must be the cbp_system login (D51)`);
+  if ([app, system].some((login) => Number(login?.w) === 1))
+    out.push(
+      'the service logins can write the shared lists: run packages/db/scripts/limit-logins.sql (D128)',
+    );
   return out;
 }
 

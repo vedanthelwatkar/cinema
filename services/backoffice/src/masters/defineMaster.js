@@ -16,9 +16,12 @@ const timeText = (v) => (v instanceof Date ? v.toISOString().slice(11) : String(
 function presence(field) {
   if (field.required) return field.schema.required();
   // N6: a cleared input arrives as null; both mean "use the default". A switch can't be cleared, so null
-  // stays a 400 there instead of turning something on.
+  // stays a 400 there instead of turning something on; the same for a field where the default would be a guess
+  // (notNull): leaving it out still gives the default.
   if (field.default !== undefined)
-    return (field.schema.type === 'boolean' ? field.schema : field.schema.empty(null)).default(field.default);
+    return (
+      field.notNull || field.schema.type === 'boolean' ? field.schema : field.schema.empty(null)
+    ).default(field.default);
   return field.schema.allow(null).empty('').default(null);
 }
 

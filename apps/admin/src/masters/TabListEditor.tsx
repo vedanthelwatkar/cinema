@@ -21,7 +21,8 @@ export interface TabData<T> {
 
 export interface TabListEditorProps<T> {
   load: () => Promise<TabData<T>>;
-  save: (body: { rowVersion: string; items: T[] }) => Promise<TabData<T>>;
+  /** null: the user cancelled, nothing was saved */
+  save: (body: { rowVersion: string; items: T[] }) => Promise<TabData<T> | null>;
   /** the record page this tab belongs to */
   record: RecordLink;
   fields: FieldDef[];

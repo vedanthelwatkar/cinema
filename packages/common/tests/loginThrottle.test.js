@@ -45,6 +45,13 @@ describe('login throttle per (account, IP) (A2.2, A9)', () => {
     expect(t.check(k).retryAfterMs).toBe(2000); // the earlier failures are all still there
   });
 
+  test('clearAccount ends the wait of one account from every address, not of others', () => {
+    const [one, two, other] = [t.keyOf('x@y.z', 'a'), t.keyOf('x@y.z', 'b'), t.keyOf('o@y.z', 'a')];
+    for (const k of [one, two, other]) for (let i = 0; i < FREE_FAILURES; i += 1) t.fail(k);
+    t.clearAccount('X@Y.z');
+    expect([one, two, other].map((k) => t.check(k).allowed)).toEqual([true, true, false]);
+  });
+
   test('memory is bounded', () => {
     for (const ip of ['a', 'b', 'c', 'd', 'e']) t.fail(t.keyOf('x@y.z', ip));
     expect(t.size()).toBe(3);

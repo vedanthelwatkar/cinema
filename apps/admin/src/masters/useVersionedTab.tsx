@@ -55,10 +55,13 @@ export function useVersionedTab<D extends { rowVersion: string }>(
     };
   }, [load, attempt]);
 
-  /** `onError` may show the error itself (on the fields); it returns the text still to show, or null. */
+  /**
+   * `call` answers null when the user changed their mind: nothing was sent, the edits stay.
+   * `onError` may show the error itself (on the fields); it returns the text still to show, or null.
+   */
   const save = useCallback(
     async (
-      call: (rowVersion: string) => Promise<D>,
+      call: (rowVersion: string) => Promise<D | null>,
       onError: (err: unknown) => string | null = describeError,
     ) => {
       setSaving(true);
@@ -66,6 +69,7 @@ export function useVersionedTab<D extends { rowVersion: string }>(
       const { record } = latest.current;
       try {
         const data = await call(record.rowVersion);
+        if (data === null) return;
         latest.current.fill(data);
         unsaved.clear();
         record.onSaved(data.rowVersion);

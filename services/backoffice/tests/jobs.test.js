@@ -29,7 +29,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   lockScreen.mockReset();
   db = { due: [], lock: 0, gone: [], stampLost: [] };
-  mockQuery.mockImplementation(async (sql, { replacements: r }) => {
+  mockQuery.mockImplementation(async (sql, { bind: r }) => {
     if (sql === JOB_LOCK_SQL) return [{ locked: db.lock }];
     if (sql === STAMP_SQL) return db.stampLost.includes(r.showId) ? [] : [{ releasedAt: AT }];
     if (sql === DUE_SHOWS_SQL)
@@ -59,9 +59,9 @@ test('every statement takes its lock without waiting, and changes a bounded numb
   for (const sql of [CLOSE_SHOWS.sql, PURGE_SHOW_SEATS.sql, JOB_LOCK_SQL])
     expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
   expect(CLOSE_SHOWS.sql).toMatch(
-    /UPDATE TOP \(:batch\)[^;]*WHERE sh\.Status = 'OPEN' AND sh\.StartsAtUtc <=/,
+    /UPDATE TOP \(\$batch\)[^;]*WHERE sh\.Status = 'OPEN' AND sh\.StartsAtUtc <=/,
   );
-  expect(PURGE_SHOW_SEATS.sql).toMatch(/DELETE TOP \(:batch\)[^;]*ss\.TenantId = o\.TenantId/);
+  expect(PURGE_SHOW_SEATS.sql).toMatch(/DELETE TOP \(\$batch\)[^;]*ss\.TenantId = o\.TenantId/);
   expect(DUE_SHOWS_SQL).toContain('r.TenantId = sh.TenantId');
 });
 

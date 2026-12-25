@@ -90,7 +90,8 @@ export interface FieldDef {
   tenantWideOnly?: boolean;
   /**
    * F13: the server's default for a new record. A new form starts with it, and an untouched
-   * switch is sent as it (not as false). Every switch states one, matching the server.
+   * switch is sent as it (not as false). Every switch states one, matching the server. A field that
+   * can't be empty is `required` as well: the server would put its default in place of a cleared value.
    */
   defaultValue?: unknown;
 }
@@ -455,7 +456,7 @@ function control(field: FieldDef, readOnly: boolean) {
     case 'select':
       return (
         <Select
-          allowClear
+          allowClear={!field.required}
           mode={field.multiple ? 'multiple' : undefined}
           options={field.options}
           placeholder={field.placeholder ?? 'Select'}

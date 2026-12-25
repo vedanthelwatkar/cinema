@@ -118,6 +118,7 @@ npm run test:integration:tz      # the time-sensitive integration tests again un
 npm run typecheck | npm run build  # every workspace that has the script
 npm run keys:generate            # dev RS256 key pairs into ./.keys (gitignored)
 npm run platform:create-admin    # first platform_admin user
+npm run platform:manage-admin    # a platform admin's new password, or deactivate the account
 npm run gen:spec && npm run gen:api   # regenerate OpenAPI + frontend clients
 ```
 

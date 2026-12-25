@@ -14,7 +14,7 @@ const BATCH_SIZE = 4000;
 // worked off over several runs instead of one long one.
 const MAX_BATCHES = 200;
 
-// Static SQL only; :batch is a replacement. A row is purged:
+// Static SQL only; $batch is bound. A row is purged:
 //  - IdempotencyKey: once expired (24 h after its claim). Claims also reclaim expired rows inline.
 //  - RefreshToken: 7 days after it expired (kept a little for support questions). A row another
 //    row still points at (ReplacedById) waits for that row: the self-FK must hold.
@@ -36,7 +36,7 @@ DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:IdempotencyKey', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
-  DELETE TOP (:batch) FROM dbo.IdempotencyKey WHERE ExpiresAtUtc < SYSUTCDATETIME();
+  DELETE TOP ($batch) FROM dbo.IdempotencyKey WHERE ExpiresAtUtc < SYSUTCDATETIME();
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,
@@ -52,7 +52,7 @@ IF @r >= 0
 BEGIN
   DECLARE @old TABLE (Id BIGINT NOT NULL PRIMARY KEY);
   INSERT INTO @old (Id)
-  SELECT TOP (:batch) Id FROM dbo.RefreshToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME()) ORDER BY ExpiresAtUtc;
+  SELECT TOP ($batch) Id FROM dbo.RefreshToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME()) ORDER BY ExpiresAtUtc;
   UPDATE dbo.RefreshToken SET ReplacedById = NULL WHERE ReplacedById IN (SELECT Id FROM @old);
   DELETE FROM dbo.RefreshToken WHERE Id IN (SELECT Id FROM @old);
   SET @n = @@ROWCOUNT;
@@ -66,7 +66,7 @@ DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:PasswordResetToken', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
-  DELETE TOP (:batch) FROM dbo.PasswordResetToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME());
+  DELETE TOP ($batch) FROM dbo.PasswordResetToken WHERE ExpiresAtUtc < DATEADD(DAY, -7, SYSUTCDATETIME());
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,
@@ -78,35 +78,41 @@ DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:EmailOutbox', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
-  DELETE TOP (:batch) FROM dbo.EmailOutbox
+  DELETE TOP ($batch) FROM dbo.EmailOutbox
   WHERE Status IN ('SENT', 'FAILED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,
   },
   {
-    // An hour's grace, so a hold being made in a session's last seconds never meets this. Sessions with a hold are
-    // never deleted, so only 90 days are looked through (a service that
-    // stood still for weeks still catches up); otherwise every run would walk past all of them.
-    // The index on GuestSessionId of holds and bookings answers the two checks. A session with a hold stays: the
-    // hold (and later the payment) still belongs to it.
+    // An hour's grace, so a hold being made in a session's last seconds never meets this. A session with a hold or a
+    // booking stays, because they still belong to it; it is marked, so no later run reads it again (D128).
+    // The index on GuestSessionId of holds and bookings answers the two checks.
     name: 'purgeGuestSessions',
+    counts: 'checked',
     sql: `
 DECLARE @r INT, @n INT = 0;
 EXEC @r = sp_getapplock @Resource = 'job:purge:GuestSession', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
-  DELETE TOP (:batch) g FROM dbo.GuestSession g
-  WHERE g.ExpiresAtUtc < DATEADD(HOUR, -1, SYSUTCDATETIME()) AND g.ExpiresAtUtc > DATEADD(DAY, -90, SYSUTCDATETIME())
-    AND NOT EXISTS (SELECT 1 FROM dbo.SeatHold h WHERE h.TenantId = g.TenantId AND h.GuestSessionId = g.Id)
-    AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.TenantId = g.TenantId AND b.GuestSessionId = g.Id);
+  DECLARE @old TABLE (Id INT NOT NULL PRIMARY KEY, Keep BIT NOT NULL);
+  INSERT INTO @old (Id, Keep)
+  SELECT TOP ($batch) g.Id, CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatHold h WHERE h.TenantId = g.TenantId AND h.GuestSessionId = g.Id)
+      OR EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.TenantId = g.TenantId AND b.GuestSessionId = g.Id) THEN 1 ELSE 0 END
+    FROM dbo.GuestSession g
+   WHERE g.IsKept = 0 AND g.ExpiresAtUtc < DATEADD(HOUR, -1, SYSUTCDATETIME())
+   ORDER BY g.ExpiresAtUtc;
   SET @n = @@ROWCOUNT;
+  UPDATE g SET IsKept = 1 FROM @old o JOIN dbo.GuestSession g ON g.Id = o.Id WHERE o.Keep = 1
+  OPTION (LOOP JOIN);
+  DELETE g FROM @old o JOIN dbo.GuestSession g ON g.Id = o.Id WHERE o.Keep = 0
+  OPTION (LOOP JOIN);
 END
-SELECT @r AS locked, @n AS deleted;`,
+SELECT @r AS locked, @n AS checked;`,
   },
 ];
 
-/** Purge one table. @returns {Promise<{ deleted: number, batches: number, skipped: boolean }>} */
+/** Purge one table. @returns {Promise<{ deleted: number, batches: number, skipped: boolean }>} (sessions: `checked`) */
 const purge = (def, { batchSize = BATCH_SIZE, maxBatches = MAX_BATCHES } = {}) =>
   runBatches(def, { batchSize, maxBatches });
 

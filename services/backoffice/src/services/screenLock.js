@@ -14,12 +14,12 @@ const LOCK_TIMEOUT_MS = 5000;
 // Ascending screen id, whatever order the caller has them in: two callers can't deadlock.
 const LOCK_SCREENS_SQL = `DECLARE @r INT = 0, @id INT, @name NVARCHAR(255);
 DECLARE @ids TABLE (Id INT NOT NULL PRIMARY KEY);
-INSERT INTO @ids (Id) SELECT DISTINCT CAST([value] AS INT) FROM OPENJSON(:screenIds);
+INSERT INTO @ids (Id) SELECT DISTINCT CAST([value] AS INT) FROM OPENJSON($screenIds);
 SELECT @id = MIN(Id) FROM @ids;
 WHILE @id IS NOT NULL AND @r >= 0
 BEGIN
-  SET @name = CONCAT(N'screen:', :tenantId, N':', @id);
-  EXEC @r = sp_getapplock @Resource = @name, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = :timeoutMs;
+  SET @name = CONCAT(N'screen:', $tenantId, N':', @id);
+  EXEC @r = sp_getapplock @Resource = @name, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = $timeoutMs;
   SELECT @id = MIN(Id) FROM @ids WHERE Id > @id;
 END
 SELECT @r AS locked;`;
@@ -28,7 +28,7 @@ SELECT @r AS locked;`;
 async function lockScreens(ctx, screenIds) {
   if (!screenIds.length) return;
   const [row] = await getSequelize().query(LOCK_SCREENS_SQL, {
-    replacements: {
+    bind: {
       tenantId: ctx.tenantId,
       screenIds: JSON.stringify(screenIds),
       timeoutMs: LOCK_TIMEOUT_MS,

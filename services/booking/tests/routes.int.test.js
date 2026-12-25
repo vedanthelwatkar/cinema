@@ -355,8 +355,11 @@ test('the clean-up deletes sessions that ran out and own nothing, in every compa
     { batchSize: 2 },
   );
   expect(out.skipped).toBe(false);
-  expect(out.deleted).toBeGreaterThanOrEqual(2);
+  expect(out.checked).toBeGreaterThanOrEqual(2);
   expect([await left([t.A.id]), await left([t.B.id])]).toEqual([owners, 0]);
+  // Those that stay are marked, so the next run has nothing to read.
+  const again = await purge(PURGES.find((p) => p.name === 'purgeGuestSessions'));
+  expect(again.checked).toBe(0);
   const [{ live }] = await asSystem(
     'SELECT COUNT(*) AS live FROM dbo.GuestSession WHERE TenantId = :id AND ExpiresAtUtc > SYSUTCDATETIME()',
     { id: t.A.id },

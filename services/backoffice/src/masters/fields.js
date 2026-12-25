@@ -10,6 +10,7 @@
 //   readOnly   returned but never accepted from the client (e.g. isSystem)
 //   nullable   (readOnly fields) the returned value can be null, e.g. a trailer URL not set yet
 //   default    value when omitted (NOT NULL columns with a default) instead of null
+//   notNull    (with default) an explicit null is a 400 instead of the default
 //   type       'decimal' | 'date' | 'time' (HH:MM) | 'json' (stored as text) for DTO conversion
 //   derive     (value, input) → more columns saved together with this one
 const Joi = require('joi');

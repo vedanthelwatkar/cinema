@@ -79,6 +79,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 - Ticket price and full tax breakup saved on every booking line exactly as the tax procedure returns it
 - Partner API for BookMyShow / District / POS with secure keys, stable long-term
 - API documentation published as a URL with examples
+- Booking messages (email first, then WhatsApp and SMS), switched on or off per company, and vouchers (D129)
 - Price history: every price change recorded, so dynamic pricing can come later without changing the
   partner APIs. **The pricing approach is agreed before the booking engine is built (Q33).**
 
@@ -95,7 +96,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 - POS application, customer website and mobile application
 - Reporting APIs, F&B and inventory
 - Dual display / second screen and self-ordering
-- Vouchers, booking messages (email or WhatsApp), company logo and colours: needed, the client says when (Q35, D108)
+- Company logo and colours in the customer app
 
 The `services/inventory` and `services/reporting` skeletons stay in the repo but get no feature work in
 Phase 1. The in-house tax engine is frozen (D75).

@@ -162,6 +162,55 @@ describe('logger redaction', () => {
     expect(lines[0].message).not.toContain(jwt);
   });
 
+  test('W4: a customer’s contact details never reach a log line, however the key is written', () => {
+    const { log, lines } = capture();
+    log.info('x', {
+      customerName: 'Asha',
+      customer_mobile: 'Asha',
+      'Customer-Email': 'Asha',
+      buyerPhone: 'Asha',
+      mobile: 'Asha',
+      phoneNumber: 'Asha',
+      vpa: 'Asha',
+      upi_id: 'Asha',
+      hold: { CustomerName: 'Asha', CustomerMobile: 'Asha' },
+      customer_details: { customer_id: 'c1', name: 'Asha', email: 'Asha' },
+      payment: { id: 'pay_1', email: 'Asha', contact: 'Asha', upi: { payer: 'Asha' }, method: 'upi' },
+      list: [{ payer_vpa: 'Asha' }],
+      email: 'staff@example.test',
+      cinema: { name: 'Main' },
+    });
+    expect(JSON.stringify(lines[0])).not.toContain('Asha');
+    expect(lines[0]).toMatchObject({
+      customer_details: { customer_id: 'c1' },
+      payment: { id: 'pay_1', method: 'upi' },
+      email: 'staff@example.test',
+      cinema: { name: 'Main' },
+    });
+  });
+
+  test('W4: AuditLog keeps the contact details of staff and cinemas, never a customer’s', () => {
+    const kept = { Email: 'a@b.test', Mobile: '1', phone: '2', inCharge: { name: 'R', email: 'c@d.test' } };
+    expect(redact(kept)).toEqual(kept);
+    expect(redact({ CustomerMobile: '1', customer: { name: 'Asha', phone: '2' } })).toEqual({
+      CustomerMobile: '[REDACTED]',
+      customer: { name: '[REDACTED]', phone: '[REDACTED]' },
+    });
+  });
+
+  test('F14: an error carries SQL Server’s number, not its statement or values', () => {
+    const { log, lines } = capture();
+    const err = Object.assign(new Error('Validation error'), {
+      sql: 'INSERT INTO [User]',
+      parent: Object.assign(new Error('(7, asha)'), { number: 2627, sql: 'INSERT INTO [User]' }),
+    });
+    log.error('request failed', { err });
+    expect(lines[0].err.sqlNumber).toBe(2627);
+    expect(JSON.stringify(lines[0])).not.toMatch(/INSERT|asha/);
+    log.error('request failed', { err: new Error('x') });
+    expect(lines[1].err).not.toHaveProperty('sqlNumber');
+  });
+
   test('A13: hyphenated and mid-word key variants are redacted', () => {
     const out = redact({
       'x-api-key': '1',

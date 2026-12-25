@@ -1,7 +1,7 @@
 // Seat-category icon (scope v2, D80): stored in the database so POS, website and partners show
 // the same icon. Shown in the seat-category drawer; the server validates and re-encodes it.
 import { useEffect, useState } from 'react';
-import { Button, Space, Typography, Upload, message } from 'antd';
+import { App as AntApp, Button, Space, Typography, Upload } from 'antd';
 import * as api from '../api/generated/backoffice';
 import { apiDownload } from '../api/http';
 import { describeError } from '../api/errors';
@@ -17,6 +17,7 @@ interface Props {
 }
 
 export function SeatCategoryIcon({ id, iconSha256, rowVersion, onChanged, canEdit }: Props) {
+  const { message } = AntApp.useApp();
   const [src, setSrc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

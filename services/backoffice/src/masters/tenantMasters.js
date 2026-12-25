@@ -167,8 +167,8 @@ const TENANT_MASTERS = [
     key: 'seat-categories',
     model: 'SeatCategory',
     plural: 'SeatCategories',
-    // Seat maps are drawn in the category colours, and a show has a price for each: staff who see those need them.
-    readableWith: [MODULES.Screens, MODULES.Schedules],
+    // Seat maps are drawn in the category colours, a show has a price for each, and a cinema's seat rules name them.
+    readableWith: [MODULES.Screens, MODULES.Schedules, MODULES.Cinemas],
     name: nameField(50),
     defaultSort: 'sortOrder',
     fields: {
@@ -193,8 +193,8 @@ const TENANT_MASTERS = [
     key: 'sales-channels',
     model: 'SalesChannel',
     plural: 'SalesChannels',
-    // A show is opened on channels.
-    readableWith: [MODULES.Schedules],
+    // A show is opened on channels, and a screen's online seat rules name them.
+    readableWith: [MODULES.Schedules, MODULES.Screens],
     name: nameField(150),
     code: clientCode(30),
     about: description(500),

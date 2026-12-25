@@ -156,6 +156,7 @@ export function PincodeInput({
       {pin && places && places.length > 1 && (
         <Select
           key={pin}
+          disabled={disabled}
           aria-label="Place for this PIN code"
           placeholder="Several places: pick one"
           style={{ width: '100%', marginTop: 4 }}

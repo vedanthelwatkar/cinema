@@ -43,6 +43,9 @@ doesn't create it. Run the **first** `db:migrate` with the services stopped and 
 connections to the database (close SSMS query windows, sqlcmd, report tools): it switches on
 READ_COMMITTED_SNAPSHOT, and otherwise it stops after 5 s and asks you to close them.
 
+After every `db:migrate` run `packages/db/scripts/limit-logins.sql` (sysadmin): it takes from the services' logins what they must never write.
+In production the services don't start without it. Details: [docs/database.md](docs/database.md).
+
 See [docs/architecture.md](docs/architecture.md) for ports, env vars and jobs.
 
 ## Tests

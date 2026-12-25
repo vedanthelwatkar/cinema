@@ -2,7 +2,7 @@
 // How many seats a visitor of the website may hold at once, and for how long (docs/booking-engine.md → Hold,
 // Hoarding). A session costs nothing, so the seats are counted by session and by address. The quote asks for a quick
 // answer; the claim asks again under locks, because holds sent together would all read "none held yet" (D123).
-const { ConflictError, CODES } = require('@cbp/common/errors');
+const { ConflictError, ServiceBusyError, CODES } = require('@cbp/common/errors');
 const { rows, count } = require('./query');
 
 const MAX_HELD_PER_SESSION = 20;
@@ -45,10 +45,10 @@ BEGIN
 END
 SELECT @r AS n;`;
 
-/** What the company allows. One booking of the largest size must always fit a session (D122). */
+/** What the company allows. One booking of the largest size must always fit a session and an address (D122, D128). */
 const limitsOf = (settings, ttlSeconds) => ({
   perSession: Math.max(MAX_HELD_PER_SESSION, settings.MAX_SEATS_PER_BOOKING),
-  perAddress: settings.MAX_HELD_SEATS_PER_ADDRESS,
+  perAddress: Math.max(settings.MAX_HELD_SEATS_PER_ADDRESS, settings.MAX_SEATS_PER_BOOKING),
   ttlSeconds,
 });
 
@@ -96,11 +96,12 @@ async function assertMayHold(ctx, { guestSessionId }, showId, asked, limits) {
 async function lockBuyer(ctx, { guestSessionId }, showId) {
   if (guestSessionId === null) return;
   const got = await count(LOCK_BUYER_SQL, { tenantId: ctx.tenantId, guestSessionId, showId });
+  // Not a 409: that would be stored for the Idempotency-Key and answer every retry for a day.
   if (got < 0)
-    throw new ConflictError(
-      CODES.CONFLICT,
+    throw new ServiceBusyError(
       'Many seats of this show are being chosen right now. Please try again.',
       { reason: 'HOLD_IN_PROGRESS' },
+      2,
     );
 }
 

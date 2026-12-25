@@ -15,6 +15,7 @@ const {
   UnauthenticatedError,
   ForbiddenError,
   RateLimitedError,
+  ValidationError,
   CODES,
 } = require('@cbp/common/errors');
 const { PRINCIPAL_TYPES, USER_STATUS, TENANT_STATUS } = require('@cbp/common/constants');
@@ -243,6 +244,10 @@ function createAuthService({ tokens, env, throttle = createLoginThrottle() }) {
     const policy = { email: own.email, path: 'body.newPassword' };
     // Before the guess is counted: a weak new password says nothing about the current one.
     assertPasswordPolicy(newPassword, policy);
+    if (newPassword === currentPassword)
+      throw new ValidationError('Request validation failed.', [
+        { path: policy.path, message: 'must differ from your current password', type: 'password.policy' },
+      ]);
     await assertCurrentPassword(ctx, {
       password: currentPassword,
       passwordHash: own.passwordHash,

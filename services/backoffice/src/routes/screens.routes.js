@@ -13,14 +13,18 @@ const { createScreenLayouts } = require('../services/screenLayouts.service');
 const { LAYOUT_USAGE } = require('../services/layoutVersions');
 const { createSeatBlocks } = require('../services/seatBlocks.service');
 const { createScreenSettings } = require('../services/screenSettings.service');
+const { sharedReads } = require('../http/sharedReads');
 const v = require('../validators/screens.validators');
 
 const S = MODULES.Screens;
 const { read, create, edit } = ACTIONS;
 const BASE = '/api/admin/screens';
 
+// A show can only be in a format of its screen.
+const SHARED = { getScreenFormats: [MODULES.Schedules] };
+
 function subTable({ layouts, blocks, settings }) {
-  return routeTable({
+  const table = routeTable({
     base: BASE,
     tag: 'Screens',
     routes: [
@@ -196,6 +200,7 @@ function subTable({ layouts, blocks, settings }) {
       },
     ],
   });
+  return sharedReads(BASE, table, SHARED);
 }
 
 const int = { type: 'integer' };
@@ -304,8 +309,15 @@ const SCHEMAS = {
     seatBlockId: nint,
     blockFromUtc: { ...ndt, description: 'the period of that block' },
     blockToUtc: { ...ndt, description: 'null = open-ended, or no block' },
-    oldStatus: str,
-    newStatus: str,
+    oldStatus: {
+      ...str,
+      description: 'AVAILABLE or BLOCKED: what the seat was at atUtc, just before this change',
+    },
+    newStatus: {
+      ...str,
+      description:
+        'what the seat was right after it. The same as oldStatus when the block starts later (see blockFromUtc) or another block still covers the seat',
+    },
     reason: { type: 'string', nullable: true },
     note: { type: 'string', nullable: true },
     byUserId: nint,
@@ -321,7 +333,8 @@ const SCHEMAS = {
 
 function mountScreens(app, { authenticate, tenantContext }) {
   const service = createMasterService(SCREEN);
-  const readGuard = [authenticate, tenantContext, authorize(SCREEN.module, read)];
+  const readers = [SCREEN.module, ...SCREEN.readableWith];
+  const readGuard = [authenticate, tenantContext, authorize.any(readers, read)];
   const createGuard = [authenticate, tenantContext, authorize(SCREEN.module, create)];
   const editGuard = [authenticate, tenantContext, authorize(SCREEN.module, edit)];
   const layouts = createScreenLayouts(service);

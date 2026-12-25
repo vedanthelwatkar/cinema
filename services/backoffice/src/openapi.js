@@ -22,6 +22,12 @@ const { SCREEN } = require('./masters/screenMasters');
 
 const MASTERS_BASE = '/api/admin/masters';
 
+const SEAT_CATEGORY = TENANT_MASTERS.find((c) => c.key === 'seat-categories');
+
+/** Every module whose read permission opens the list and one row. */
+const readersOf = (config) =>
+  [config.module, ...(config.readableWith || [])].map((m) => `${m}:read`).join(' or ');
+
 function filmTerritoryStatePaths() {
   const idParam = [
     { in: 'path', name: 'id', required: true, schema: { type: 'integer', minimum: 1, maximum: 2147483647 } },
@@ -169,8 +175,7 @@ function companyTabPaths() {
     get: {
       tags: ['Masters'],
       operationId: 'getSeatCategoryIcon',
-      summary:
-        'The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.',
+      summary: `The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. ${readersOf(SEAT_CATEGORY)}; no icon or another tenant → 404.`,
       parameters: [id, { in: 'header', name: 'If-None-Match', schema: { type: 'string' } }],
       responses: {
         200: {
@@ -295,7 +300,7 @@ module.exports = function generatedOpenApi() {
         config,
         basePath: `${MASTERS_BASE}/${config.key}`,
         tag: config.module === 'Movies' ? 'Movies' : 'Masters',
-        readNote: [config.module, ...(config.readableWith || [])].map((m) => `${m}:read`).join(' or '),
+        readNote: readersOf(config),
         createNote: `${config.module}:create`,
         editNote: `${config.module}:edit`,
       }),
@@ -330,7 +335,7 @@ module.exports = function generatedOpenApi() {
       config: CINEMA,
       basePath: '/api/admin/cinemas',
       tag: 'Cinemas',
-      readNote: 'Cinemas:read; cinema-restricted staff see only their cinemas',
+      readNote: `${readersOf(CINEMA)}; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas`,
       createNote: 'Cinemas:create; tenant-wide users only',
       editNote: 'Cinemas:edit',
     }),
@@ -360,7 +365,7 @@ module.exports = function generatedOpenApi() {
       config: SCREEN,
       basePath: '/api/admin/screens',
       tag: 'Screens',
-      readNote: 'Screens:read; cinema-restricted staff see only screens of their cinemas',
+      readNote: `${readersOf(SCREEN)}; cinema-restricted staff see only screens of their cinemas`,
       createNote: 'Screens:create; capacity is set by publishing a layout',
       editNote: 'Screens:edit; capacity is set by publishing a layout',
     }),
@@ -378,7 +383,7 @@ module.exports = function generatedOpenApi() {
       config: MOVIE,
       basePath: '/api/admin/movies',
       tag: 'Movies',
-      readNote: 'Movies:read',
+      readNote: readersOf(MOVIE),
       createNote: 'Movies:create; the trailer URL is set on the media tab',
       editNote: 'Movies:edit; the trailer URL is set on the media tab',
     }),

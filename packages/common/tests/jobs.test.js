@@ -102,7 +102,7 @@ describe('runBatches', () => {
       skipped: false,
     });
     expect(withSystemContext.mock.calls.map((c) => c[0])).toEqual(['job:close', 'job:close']);
-    expect(mockQuery).toHaveBeenCalledWith('STATIC', { replacements: { batch: 2 }, type: 'SELECT' });
+    expect(mockQuery).toHaveBeenCalledWith('STATIC', { bind: { batch: 2 }, type: 'SELECT' });
   });
 
   test('stops when another instance has the lock, and at maxBatches', async () => {

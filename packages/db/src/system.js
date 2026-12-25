@@ -12,6 +12,7 @@
 // Nothing else may use Bypass except /platform/* handlers and background jobs.
 const { QueryTypes } = require('sequelize');
 const { withSystemContext, withTransaction } = require('./context');
+const { withoutRequestSignal } = require('./requestSignal');
 const state = require('./state');
 
 // Account-wide lock (A2.2): above what one IP can reach through the per-(account, IP) delay
@@ -20,10 +21,11 @@ const LOCKOUT_THRESHOLD = 50;
 const LOCKOUT_WINDOW_MINUTES = 15;
 const LOCKOUT_MINUTES = 15;
 
-const select = (sql, replacements) => state.sequelize().query(sql, { replacements, type: QueryTypes.SELECT });
-const selectBound = (sql, bind) => state.sequelize().query(sql, { bind, type: QueryTypes.SELECT });
-const update = async (sql, replacements) => {
-  const [, rowCount] = await state.sequelize().query(sql, { replacements, type: QueryTypes.UPDATE });
+// Bound, never replacements (F11): no value, a password hash least of all, becomes part of the text, and every
+// call shares one plan.
+const select = (sql, bind) => state.sequelize().query(sql, { bind, type: QueryTypes.SELECT });
+const update = async (sql, bind) => {
+  const [, rowCount] = await state.sequelize().query(sql, { bind, type: QueryTypes.UPDATE });
   return rowCount;
 };
 
@@ -48,7 +50,7 @@ function findStaffForLogin(email) {
               t.Status AS TenantStatus
          FROM dbo.[User] u
          LEFT JOIN dbo.Tenant t ON t.Id = u.TenantId
-        WHERE u.Email = :email`,
+        WHERE u.Email = $email`,
       { email },
     );
     return row || null;
@@ -74,19 +76,19 @@ function beginLoginAttempt({ userId, tenantId }) {
   return writeFor(tenantId, 'auth:login-attempt', async () => {
     const [row] = await select(
       `UPDATE dbo.[User]
-          SET FailedLoginCount = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
+          SET FailedLoginCount = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - $window, SYSUTCDATETIME())
                                       THEN FailedLoginCount + 1 ELSE 1 END,
-              FailedWindowStartUtc = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
+              FailedWindowStartUtc = CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - $window, SYSUTCDATETIME())
                                           THEN FailedWindowStartUtc ELSE SYSUTCDATETIME() END,
               LockedUntilUtc = CASE WHEN LockedUntilUtc > SYSUTCDATETIME() THEN LockedUntilUtc
-                                    WHEN (CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - :window, SYSUTCDATETIME())
-                                               THEN FailedLoginCount + 1 ELSE 1 END) > :threshold
-                                    THEN DATEADD(MINUTE, :lockMinutes, SYSUTCDATETIME())
+                                    WHEN (CASE WHEN FailedWindowStartUtc > DATEADD(MINUTE, 0 - $window, SYSUTCDATETIME())
+                                               THEN FailedLoginCount + 1 ELSE 1 END) > $threshold
+                                    THEN DATEADD(MINUTE, $lockMinutes, SYSUTCDATETIME())
                                     ELSE LockedUntilUtc END
        OUTPUT CASE WHEN INSERTED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS locked,
               CASE WHEN DELETED.LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS wasLocked,
               CASE WHEN DELETED.LockedUntilUtc > DATEADD(HOUR, -24, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS lockedLately
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))`,
       {
         userId,
         tenantId: tenantIdOf(tenantId),
@@ -113,8 +115,8 @@ async function insertRefreshFamily({
   await select(
     `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
      OUTPUT INSERTED.Id AS id
-     VALUES (:tenantId, :userId, :tokenHash, :familyId, DATEADD(SECOND, :ttl, SYSUTCDATETIME()),
-             DATEADD(SECOND, :familyMaxAge, SYSUTCDATETIME()))`,
+     VALUES ($tenantId, $userId, $tokenHash, $familyId, DATEADD(SECOND, $ttl, SYSUTCDATETIME()),
+             DATEADD(SECOND, $familyMaxAge, SYSUTCDATETIME()))`,
     {
       tenantId,
       userId,
@@ -154,9 +156,9 @@ function completeLogin({
     const [user] = await select(
       `UPDATE dbo.[User]
           SET FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
-              LastLoginAtUtc = SYSUTCDATETIME(), PasswordHash = COALESCE(:newHash, PasswordHash)
+              LastLoginAtUtc = SYSUTCDATETIME(), PasswordHash = COALESCE($newHash, PasswordHash)
        OUTPUT INSERTED.TokenVersion AS tokenVersion
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND PasswordHash = :passwordHashRead AND Status = 'ACTIVE'
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL)) AND PasswordHash = $passwordHashRead AND Status = 'ACTIVE'
           AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())
           AND (TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant t WHERE t.Id = TenantId AND t.Status = 'ACTIVE'))`,
       { userId, tenantId: tenantIdOf(tenantId), passwordHashRead, newHash: newPasswordHash },
@@ -183,7 +185,7 @@ function completeLogin({
  */
 function findRefreshToken(tokenHash, reuseGraceSeconds = 0) {
   return withSystemContext('auth:refresh-lookup', async () => {
-    const [row] = await selectBound(
+    const [row] = await select(
       `SELECT r.Id, r.TenantId, r.UserId, r.FamilyId, r.RevokedReason,
               CASE WHEN r.RevokedAtUtc IS NULL THEN 0 ELSE 1 END AS IsRevoked,
               CASE WHEN r.ExpiresAtUtc <= SYSUTCDATETIME() OR r.FamilyExpiresAtUtc <= SYSUTCDATETIME()
@@ -241,7 +243,7 @@ async function rotateRefreshToken({
       const t = tenantIdOf(tenantId);
       const [user] = await select(
         `SELECT u.Id, u.TokenVersion FROM dbo.[User] u WITH (UPDLOCK, ROWLOCK)
-          WHERE u.Id = :userId AND (u.TenantId = :tenantId OR (u.TenantId IS NULL AND :tenantId IS NULL))
+          WHERE u.Id = $userId AND (u.TenantId = $tenantId OR (u.TenantId IS NULL AND $tenantId IS NULL))
             AND u.Status = 'ACTIVE'
             AND (u.TenantId IS NULL OR EXISTS (SELECT 1 FROM dbo.Tenant x WHERE x.Id = u.TenantId AND x.Status = 'ACTIVE'))`,
         { userId, tenantId: t },
@@ -251,7 +253,7 @@ async function rotateRefreshToken({
         update(
           `UPDATE dbo.RefreshToken
               SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'ROTATED'
-            WHERE Id = :id AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL
+            WHERE Id = $id AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL)) AND RevokedAtUtc IS NULL
               AND ExpiresAtUtc > SYSUTCDATETIME()
               AND (FamilyExpiresAtUtc IS NULL OR FamilyExpiresAtUtc > SYSUTCDATETIME())`,
           { id, tenantId: t },
@@ -260,13 +262,13 @@ async function rotateRefreshToken({
       if ((await markRotated(oldId)) !== 1) {
         const [old] = await select(
           `SELECT o.RevokedReason,
-                  CASE WHEN o.RevokedAtUtc > DATEADD(SECOND, 0 - :grace, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Recent,
+                  CASE WHEN o.RevokedAtUtc > DATEADD(SECOND, 0 - $grace, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Recent,
                   (SELECT TOP 1 l.Id FROM dbo.RefreshToken l
                     WHERE l.FamilyId = o.FamilyId AND l.RevokedAtUtc IS NULL
-                      AND (l.TenantId = :tenantId OR (l.TenantId IS NULL AND :tenantId IS NULL))
+                      AND (l.TenantId = $tenantId OR (l.TenantId IS NULL AND $tenantId IS NULL))
                     ORDER BY l.Id DESC) AS LiveId
              FROM dbo.RefreshToken o
-            WHERE o.Id = :oldId AND (o.TenantId = :tenantId OR (o.TenantId IS NULL AND :tenantId IS NULL))`,
+            WHERE o.Id = $oldId AND (o.TenantId = $tenantId OR (o.TenantId IS NULL AND $tenantId IS NULL))`,
           { oldId, tenantId: t, grace: reuseGraceSeconds },
         );
         if (!old || old.RevokedReason !== 'ROTATED') throw new RotationAbort('GONE');
@@ -278,13 +280,13 @@ async function rotateRefreshToken({
       const [row] = await select(
         `INSERT INTO dbo.RefreshToken (TenantId, UserId, TokenHash, FamilyId, ExpiresAtUtc, FamilyExpiresAtUtc)
          OUTPUT INSERTED.Id AS id
-         SELECT :tenantId, :userId, :tokenHash, :familyId,
-                CASE WHEN f.EndsAt < DATEADD(SECOND, :ttl, SYSUTCDATETIME()) THEN f.EndsAt
-                     ELSE DATEADD(SECOND, :ttl, SYSUTCDATETIME()) END,
+         SELECT $tenantId, $userId, $tokenHash, $familyId,
+                CASE WHEN f.EndsAt < DATEADD(SECOND, $ttl, SYSUTCDATETIME()) THEN f.EndsAt
+                     ELSE DATEADD(SECOND, $ttl, SYSUTCDATETIME()) END,
                 f.EndsAt
            FROM dbo.RefreshToken o
-          CROSS APPLY (SELECT COALESCE(o.FamilyExpiresAtUtc, DATEADD(SECOND, :familyMaxAge, o.CreatedAtUtc)) AS EndsAt) f
-          WHERE o.Id = :oldId AND (o.TenantId = :tenantId OR (o.TenantId IS NULL AND :tenantId IS NULL))`,
+          CROSS APPLY (SELECT COALESCE(o.FamilyExpiresAtUtc, DATEADD(SECOND, $familyMaxAge, o.CreatedAtUtc)) AS EndsAt) f
+          WHERE o.Id = $oldId AND (o.TenantId = $tenantId OR (o.TenantId IS NULL AND $tenantId IS NULL))`,
         {
           tenantId: t,
           userId,
@@ -296,7 +298,7 @@ async function rotateRefreshToken({
         },
       );
       await update(
-        `UPDATE dbo.RefreshToken SET ReplacedById = :newId WHERE Id = :oldId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+        `UPDATE dbo.RefreshToken SET ReplacedById = $newId WHERE Id = $oldId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))`,
         {
           oldId: fromId,
           newId: row.id,
@@ -319,7 +321,7 @@ function clearLoginFailures({ userId, tenantId }) {
   return writeFor(tenantId, 'auth:login-failures-clear', () =>
     update(
       `UPDATE dbo.[User] SET FailedLoginCount = 0, FailedWindowStartUtc = NULL
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))
           AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= SYSUTCDATETIME())`,
       { userId, tenantId: tenantIdOf(tenantId) },
     ),
@@ -341,12 +343,12 @@ function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', aud
     // can't deadlock on opposite lock orders.
     await select(
       `SELECT Id FROM dbo.[User] WITH (UPDLOCK, ROWLOCK)
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))`,
       { userId, tenantId: t },
     );
     const n = await update(
-      `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = :reason
-        WHERE FamilyId = :familyId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
+      `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = $reason
+        WHERE FamilyId = $familyId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       { familyId, tenantId: t, reason },
     );
     if (!n) return 0;
@@ -364,7 +366,7 @@ function revokeRefreshFamily({ familyId, tenantId, userId, reason = 'REUSE', aud
 async function revokeRefreshToken(tokenHash, reason = 'LOGOUT', audit = null) {
   const token = await withSystemContext('auth:refresh-revoke-lookup', async () => {
     const [row] = await select(
-      'SELECT FamilyId, TenantId, UserId FROM dbo.RefreshToken WHERE TokenHash = CAST(:tokenHash AS CHAR(64))',
+      'SELECT FamilyId, TenantId, UserId FROM dbo.RefreshToken WHERE TokenHash = CAST($tokenHash AS CHAR(64))',
       {
         tokenHash,
       },
@@ -385,7 +387,7 @@ async function revokeRefreshToken(tokenHash, reason = 'LOGOUT', audit = null) {
 function bumpTokenVersion({ userId, tenantId }) {
   return update(
     `UPDATE dbo.[User] SET TokenVersion = TokenVersion + 1
-      WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))`,
+      WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))`,
     { userId, tenantId: tenantIdOf(tenantId) },
   );
 }
@@ -400,7 +402,7 @@ function findOwnPassword({ userId, tenantId }) {
   return writeFor(tenantId, 'auth:own-password-lookup', async () => {
     const [row] = await select(
       `SELECT Email AS email, PasswordHash AS passwordHash, TokenVersion AS tokenVersion FROM dbo.[User]
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND Status = 'ACTIVE'`,
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL)) AND Status = 'ACTIVE'`,
       { userId, tenantId: tenantIdOf(tenantId) },
     );
     return row || null;
@@ -433,19 +435,19 @@ function changeOwnPassword({
   return writeFor(t, 'auth:own-password-change', async () => {
     const [user] = await select(
       `UPDATE dbo.[User]
-          SET PasswordHash = :newHash, PasswordChangedAtUtc = SYSUTCDATETIME(),
+          SET PasswordHash = $newHash, PasswordChangedAtUtc = SYSUTCDATETIME(),
               TokenVersion = TokenVersion + 1, EditVersion = EditVersion + 1,
               FailedLoginCount = 0, FailedWindowStartUtc = NULL, LockedUntilUtc = NULL,
               UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = Id
        OUTPUT INSERTED.TokenVersion AS tokenVersion
-        WHERE Id = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL))
-          AND PasswordHash = :passwordHashRead AND TokenVersion = :tokenVersionRead AND Status = 'ACTIVE'`,
+        WHERE Id = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL))
+          AND PasswordHash = $passwordHashRead AND TokenVersion = $tokenVersionRead AND Status = 'ACTIVE'`,
       { userId, tenantId: t, passwordHashRead, tokenVersionRead, newHash: newPasswordHash },
     );
     if (!user) return null;
     await update(
       `UPDATE dbo.RefreshToken SET RevokedAtUtc = SYSUTCDATETIME(), RevokedReason = 'PASSWORD_RESET'
-        WHERE UserId = :userId AND (TenantId = :tenantId OR (TenantId IS NULL AND :tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
+        WHERE UserId = $userId AND (TenantId = $tenantId OR (TenantId IS NULL AND $tenantId IS NULL)) AND RevokedAtUtc IS NULL`,
       { userId, tenantId: t },
     );
     await insertRefreshFamily({ userId, tenantId: t, tokenHash, familyId, ttlSeconds, familyMaxAgeSeconds });
@@ -461,7 +463,7 @@ function loadPlatformAdmin(userId) {
   return withSystemContext('auth:platform-principal', async () => {
     const [row] = await select(
       `SELECT Id, Email, Name, Status, TokenVersion
-         FROM dbo.[User] WHERE Id = :userId AND TenantId IS NULL AND IsPlatformAdmin = 1`,
+         FROM dbo.[User] WHERE Id = $userId AND TenantId IS NULL AND IsPlatformAdmin = 1`,
       { userId },
     );
     return row || null;
@@ -474,7 +476,8 @@ function loadPlatformAdmin(userId) {
 const HOST_CACHE_TTL_MS = 45 * 1000;
 const HOST_CACHE_MAX = 1000;
 // Unknown hosts have their own map (D122): made-up Host headers must not push the real ones out.
-const newHostCache = (max, now) => ({ known: new Map(), unknown: new Map(), max, now });
+// `lookups`: one per host at a time; when a busy host's entry runs out, everybody else waits for that answer.
+const newHostCache = (max, now) => ({ known: new Map(), unknown: new Map(), lookups: new Map(), max, now });
 let hostCache = newHostCache(HOST_CACHE_MAX, Date.now);
 
 /** Tests and shutdown: empty the host cache (optionally with another size or clock). */
@@ -496,6 +499,27 @@ function normaliseHost(raw) {
   return host && host.length <= 253 && /^[a-z0-9.-]+$/.test(host) ? host : null;
 }
 
+async function lookUpHost(host, c) {
+  const tenantId = await withSystemContext(
+    'tenant:resolve-host',
+    async () => {
+      const [row] = await select(
+        `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
+        WHERE d.Host = CAST($host AS VARCHAR(255)) AND t.Status = 'ACTIVE'`,
+        { host },
+      );
+      return row ? row.TenantId : null;
+    },
+    { level: 'debug' }, // one per uncached host: routine, not an audit event
+  );
+  c.known.delete(host);
+  c.unknown.delete(host);
+  const entries = tenantId === null ? c.unknown : c.known;
+  entries.set(host, { tenantId, expiresAt: c.now() + HOST_CACHE_TTL_MS });
+  while (entries.size > c.max) entries.delete(entries.keys().next().value);
+  return tenantId;
+}
+
 /** Customer app: request host → tenant (Week 5). null if the host is unknown or suspended. */
 async function resolveTenantByHost(rawHost) {
   const host = normaliseHost(rawHost);
@@ -509,24 +533,13 @@ async function resolveTenantByHost(rawHost) {
       return hit.tenantId;
     }
   }
-  const tenantId = await withSystemContext(
-    'tenant:resolve-host',
-    async () => {
-      const [row] = await select(
-        `SELECT d.TenantId FROM dbo.TenantDomain d JOIN dbo.Tenant t ON t.Id = d.TenantId
-        WHERE d.Host = CAST(:host AS VARCHAR(255)) AND t.Status = 'ACTIVE'`,
-        { host },
-      );
-      return row ? row.TenantId : null;
-    },
-    { level: 'debug' }, // one per uncached host: routine, not an audit event
-  );
-  c.known.delete(host);
-  c.unknown.delete(host);
-  const entries = tenantId === null ? c.unknown : c.known;
-  entries.set(host, { tenantId, expiresAt: c.now() + HOST_CACHE_TTL_MS });
-  while (entries.size > c.max) entries.delete(entries.keys().next().value);
-  return tenantId;
+  let lookup = c.lookups.get(host);
+  if (!lookup) {
+    // Others wait for it too, so it goes on when the visitor who asked first has left.
+    lookup = withoutRequestSignal(() => lookUpHost(host, c)).finally(() => c.lookups.delete(host));
+    c.lookups.set(host, lookup);
+  }
+  return lookup;
 }
 
 /** The AuditLog insert, inside whatever transaction is open (A35 folds it into the write). */
@@ -542,7 +555,7 @@ async function insertAudit({
   await select(
     `INSERT INTO dbo.AuditLog (TenantId, UserId, Action, Entity, EntityId, AfterJson, Ip, RequestId)
      OUTPUT INSERTED.Id AS id
-     VALUES (:tenantId, :userId, :action, 'Auth', :entityId, :details, :ip, :requestId)`,
+     VALUES ($tenantId, $userId, $action, 'Auth', $entityId, $details, $ip, $requestId)`,
     {
       tenantId,
       userId,

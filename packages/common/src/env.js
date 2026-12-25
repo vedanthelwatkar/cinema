@@ -188,6 +188,12 @@ const parts = {
   },
   credentials: {
     CREDENTIALS_ENCRYPTION_KEY: Joi.string().hex().length(64).concat(isProd(Joi.string().required())),
+    // Only after the key was changed: the earlier keys, comma-separated. They still open what they
+    // sealed (secretBox.js). The message is our own: Joi's would print the keys.
+    CREDENTIALS_ENCRYPTION_OLD_KEYS: Joi.string()
+      .allow('')
+      .pattern(/^\s*[0-9a-f]{64}\s*(,\s*[0-9a-f]{64}\s*)*$/i)
+      .messages({ 'string.pattern.base': '{#label} must be keys of 64 hex characters, separated by commas' }),
   },
   smtp: {
     SMTP_HOST: Joi.string().allow(''),
@@ -260,10 +266,12 @@ function loadEnv(schemaParts, source = process.env, { defaults = {} } = {}) {
       throw err;
     }
   }
-  picked.CORS_ALLOWED_ORIGINS_LIST = (picked.CORS_ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  for (const k of ['CORS_ALLOWED_ORIGINS', 'CREDENTIALS_ENCRYPTION_OLD_KEYS']) {
+    picked[`${k}_LIST`] = (picked[k] || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
   return Object.freeze(picked);
 }
 

@@ -145,7 +145,7 @@ const readShow = (Id) =>
   withTransaction(ctx, () =>
     getModels().Show.findOne({
       where: withTenant(ctx, { Id }),
-      attributes: ['Status', 'HouseSeatsReleasedAtUtc'],
+      attributes: ['Status', 'HouseSeatsReleasedAtUtc', 'SeatsPurgedAtUtc'],
     }),
   );
 const seatsOf = (ShowId) =>
@@ -223,6 +223,10 @@ test('purgeShowSeats: only the seats and quotas of shows that ended more than 90
     { ShowId: recent },
   ]);
   expect((await readShow(old)).Status).toBe('CLOSED');
+  // The show is marked, so no later run reads it again.
+  expect((await readShow(old)).SeatsPurgedAtUtc).toBeInstanceOf(Date);
+  expect((await readShow(recent)).SeatsPurgedAtUtc).toBeNull();
+  expect((await runBatches(PURGE_SHOW_SEATS, { batchSize: 2, maxBatches: 1 })).deleted).toBe(0);
 });
 
 describe('releaseHouseSeats', () => {

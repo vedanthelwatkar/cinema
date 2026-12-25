@@ -100,7 +100,7 @@ const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x))
 /**
  * @param {{ env: { BCRYPT_COST: number } }} deps
  */
-function createUsersService({ env }) {
+function createUsersService({ env, throttle }) {
   const m = () => getModels();
 
   // ---- reads ---------------------------------------------------------------------------------
@@ -552,13 +552,15 @@ function createUsersService({ env }) {
       path: 'body.newPassword',
       cost: env.BCRYPT_COST,
     });
-    return withTransaction(ctx, async () => {
+    const saved = await withTransaction(ctx, async () => {
       const { row, roles, cinemaIds } = await target();
       const out = await casUser(ctx, id, rowVersion, newPasswordValues(hash));
       await revokeSessions(ctx, id);
       await audit(ctx, { action: 'USER_PASSWORD_SET', entity: 'User', entityId: id });
       return dtoOf(ctx, afterCas(row, { LockedUntilUtc: null }, out), roles, cinemaIds);
     });
+    throttle.clearAccount(existing.Email);
+    return saved;
   }
 
   async function replaceRoles(ctx, id, { rowVersion, roleIds }) {

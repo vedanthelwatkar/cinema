@@ -17,6 +17,7 @@ jest.mock('@cbp/db', () =>
   ),
 );
 jest.mock('@cbp/db/system', () => ({
+  findStaffForLogin: jest.fn(async () => null),
   beginLoginAttempt: jest.fn(async () => ({ allowed: true, lockedNow: false, repeated: false })),
   clearLoginFailures: jest.fn(async () => 1),
   recordAuthAudit: jest.fn(async () => {}),
@@ -436,6 +437,23 @@ describe('users: update, status, reset', () => {
     expect((await as(ADMIN_A, request(limited).get(`${U}/7`))).status).toBe(200);
   });
 
+  test('A2: taken emails use up a small budget of their own; saved users and form errors do not', async () => {
+    const limited = makeApp(makeEnv(), { userProbes: { limit: 1 } });
+    const add = (email, extra) =>
+      as(ADMIN_A, request(limited).post(U)).send({
+        email,
+        name: 'New',
+        password: 'a fresh passphrase',
+        ...extra,
+      });
+    for (const n of [1, 2, 3]) {
+      expect((await add(`new${n}@a.test`)).status).toBe(201);
+      expect((await add(`new${n}@a.test`, { password: 'short' })).status).toBe(400);
+    }
+    expect((await add('new1@a.test')).status).toBe(409);
+    expect((await add('new9@a.test')).status).toBe(429);
+  });
+
   test('tenant B → 404 on every user write', async () => {
     const u = (await get(ADMIN_A, 7)).body;
     const rv = { rowVersion: u.rowVersion };
@@ -530,6 +548,16 @@ describe('users: update, status, reset', () => {
       // the version it returned is good for the next edit; the old one is stale
       expect(refused(await set(ADMIN_A, 7, { rowVersion }), 409).code).toBe('STALE_WRITE');
       expect((await set(ADMIN_A, 7, { rowVersion: res.body.rowVersion })).status).toBe(200);
+    });
+
+    test('ends the wait that wrong logins built up', async () => {
+      const login = (email) =>
+        request(app).post('/api/admin/auth/login').send({ email, password: 'wrong password' });
+      for (const email of ['ravi@a.test', 'pune@a.test']) for (let i = 0; i < 5; i += 1) await login(email);
+      expect((await login('ravi@a.test')).status).toBe(429);
+      expect((await set(ADMIN_A, 7, { rowVersion: await version(7) })).status).toBe(200);
+      expect((await login('Ravi@a.test')).status).toBe(401);
+      expect((await login('pune@a.test')).status).toBe(429); // only that account's
     });
 
     test('never your own, never a tenant admin’s, never outside your cinemas or permissions', async () => {

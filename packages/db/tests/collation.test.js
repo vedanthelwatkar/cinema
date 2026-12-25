@@ -59,6 +59,8 @@ describe('boot login check (A4.1, D51)', () => {
     [{ u: 'dbo', o: 1 }, null, 1],
     [{ u: 'someone', o: 1 }, null, 1],
     [{ u: 'cbp_app', o: 0 }, { u: 'cbp_app', o: 0 }, 1],
+    [{ u: 'cbp_app', o: 0, w: 1 }, { u: 'cbp_system', o: 0, w: 1 }, 1],
+    [{ u: 'cbp_app', o: 0, w: 0 }, { u: 'cbp_system', o: 0, w: 1 }, 1],
   ])('app %o, system %o: %i problem(s)', (app, system, n) => {
     expect(identityProblems(app, system)).toHaveLength(n);
   });

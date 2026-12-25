@@ -657,7 +657,7 @@
                 }
               }
             },
-            "description": "SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HELD_TOO_LONG, HOLD_IN_PROGRESS or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+            "description": "SEATS_UNAVAILABLE (details.seats, or details.reason QUOTA or NOT_OPEN_YET), SHOW_NOT_OPEN, PRICE_MISMATCH, CONFLICT (details.reason CHANNEL_CLOSED, TOO_MANY_HELD, HELD_TOO_LONG or PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
           },
           "422": {
             "content": {
@@ -673,7 +673,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show (guest session)",
+        "summary": "Hold seats for a few minutes, with price and tax per seat; replaces the guest’s earlier hold of the same show. 503 with details.reason HOLD_IN_PROGRESS: another hold of the same guest or address is being made, try again (guest session)",
         "tags": [
           "Holds"
         ]
@@ -828,10 +828,10 @@
                 }
               }
             },
-            "description": "HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS, HOLD_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+            "description": "HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
           }
         },
-        "summary": "Hold the same seats up to 10 minutes longer; once per hold on the website (guest session)",
+        "summary": "Hold the same seats up to 10 minutes longer; once per hold on the website. 503 with details.reason HOLD_IN_PROGRESS: try again (guest session)",
         "tags": [
           "Holds"
         ]
@@ -1083,6 +1083,48 @@
         },
         "security": [],
         "summary": "Liveness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "ok"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ready for requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not ready"
+          }
+        },
+        "security": [],
+        "summary": "Readiness probe, the database answers too",
         "tags": [
           "Health"
         ]

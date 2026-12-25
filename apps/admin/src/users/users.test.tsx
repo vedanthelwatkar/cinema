@@ -83,6 +83,31 @@ describe('RolesPage', () => {
     expect(offered({ permissions: { Roles: ['read', 'create'] }, tenantWide: false })).toBe(false);
   });
 
+  test('a role that can do more than you is read-only: the server refuses any change to it', async () => {
+    useAuth.setState({ me: ME as never });
+    const stronger = {
+      id: 9,
+      name: 'tax_team',
+      isSystem: false,
+      permissions: { Screens: ['read'], Tax: ['read'] },
+      rowVersion: 'AAAAAAAAB9E=',
+      createdAtUtc: '2026-12-01T00:00:00.000Z',
+      updatedAtUtc: '2026-12-01T00:00:00.000Z',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(200, { items: [stronger], page: 1, pageSize: 25, total: 1 })),
+    );
+    wrap('/roles', '/roles', <RolesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'View' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText(/permissions you don't hold/)).toBeInTheDocument();
+    for (const name of ['Tax read', 'Screens read'])
+      expect(within(drawer).getByRole('checkbox', { name })).toBeDisabled();
+    expect(within(drawer).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
   test('system roles open read-only; custom role save sends the grid; cells you lack are greyed', async () => {
     useAuth.setState({ me: ME as never });
     const custom = {

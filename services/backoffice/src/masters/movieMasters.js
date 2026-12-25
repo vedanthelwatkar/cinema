@@ -169,6 +169,8 @@ const MOVIE = defineMaster({
   entity: 'Movie',
   plural: 'Movies',
   module: MODULES.Movies,
+  // A show is made of a film; the tax page works out the tax of one.
+  readableWith: [MODULES.Schedules, MODULES.Tax],
   defaultSort: '-releaseDate',
   fields: {
     code: codeField(),

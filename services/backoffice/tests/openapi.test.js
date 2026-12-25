@@ -34,6 +34,15 @@ test('operationIds are unique and every operation documents 401 and 403', () => 
   }
 });
 
+test('a read that other modules may use names them all', () => {
+  const summary = (id) => operations.find(([, , op]) => op.operationId === id)[2].summary;
+  expect(summary('listCinemas')).toMatch('Cinemas:read or Screens:read or Schedules:read');
+  expect(summary('getScreenFormats')).toMatch('(Screens:read or Schedules:read)');
+  for (const id of ['getMovieClassification', 'getMovieSalesChannels'])
+    expect(summary(id)).toMatch('(Movies:read or Schedules:read)');
+  expect(summary('getMovieDistributors')).toMatch('(Movies:edit)');
+});
+
 test('D99: every POST that makes a record needs create, and no other change does', () => {
   const staff = operations.filter(([, p]) => !p.startsWith('/api/admin/platform/'));
   const wrong = staff

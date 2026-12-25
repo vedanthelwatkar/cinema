@@ -27,7 +27,8 @@ import { useCanTenantWide } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import type { Grid } from './permissions';
-import { ACTIONS, holds, MODULES, toggle } from './permissions';
+import { ACTIONS, holds, MODULES, toggle, withinMine } from './permissions';
+import { useLastRealPage } from '../lib/listParams';
 import { validated } from '../lib/forms';
 
 export function PermissionGrid({
@@ -56,7 +57,7 @@ export function PermissionGrid({
             <Checkbox
               aria-label={`${r.module} ${action}`}
               checked={value[r.module]?.includes(action) ?? false}
-              disabled={disabled || (!holds(mine, r.module, action) && !value[r.module]?.includes(action))}
+              disabled={disabled || !holds(mine, r.module, action)}
               onChange={(e) => onChange(toggle(value, r.module, action, e.target.checked))}
             />
           ),
@@ -79,6 +80,7 @@ export function RolesPage() {
     queryKey: ['roles', 'list', page],
     queryFn: async () => (await api.listRoles({ page, pageSize: 25 })).data as RolePage,
   });
+  useLastRealPage(list.data, setPage);
   const [editing, setEditing] = useState<Role | 'new' | null>(null);
   const [grid, setGrid] = useState<Grid>({});
   const [stale, setStale] = useState(false);
@@ -95,7 +97,10 @@ export function RolesPage() {
   };
   const refresh = () => afterSave('roles');
   const isSystem = editing !== null && editing !== 'new' && editing.isSystem;
-  const readOnly = isSystem || !(editing === 'new' ? canCreate : canEdit);
+  // The server refuses any change to a role that can do more than you can.
+  const stronger =
+    editing !== null && editing !== 'new' && !isSystem && !withinMine(mine, editing.permissions);
+  const readOnly = isSystem || stronger || !(editing === 'new' ? canCreate : canEdit);
   const close = () => {
     unsaved.clear();
     setEditing(null);
@@ -168,9 +173,9 @@ export function RolesPage() {
             render: (_, r) => (
               <Space>
                 <Button type="link" onClick={() => open(r)}>
-                  {r.isSystem || !canEdit ? 'View' : 'Edit'}
+                  {r.isSystem || !canEdit || !withinMine(mine, r.permissions) ? 'View' : 'Edit'}
                 </Button>
-                {canDelete && !r.isSystem && (
+                {canDelete && !r.isSystem && withinMine(mine, r.permissions) && (
                   <Popconfirm title={`Delete role ${r.name}?`} onConfirm={() => void remove(r)}>
                     <Button type="link" danger>
                       Delete
@@ -185,7 +190,7 @@ export function RolesPage() {
       <Drawer
         open={editing !== null}
         size="large"
-        title={editing === 'new' ? 'New role' : isSystem ? 'System role' : canEdit ? 'Edit role' : 'Role'}
+        title={editing === 'new' ? 'New role' : isSystem ? 'System role' : readOnly ? 'Role' : 'Edit role'}
         onClose={askAndClose}
         destroyOnHidden
         extra={
@@ -219,6 +224,14 @@ export function RolesPage() {
         )}
         {isSystem && (
           <Alert type="info" showIcon title="System roles are read-only." style={{ marginBottom: 12 }} />
+        )}
+        {stronger && (
+          <Alert
+            type="info"
+            showIcon
+            title="This role has permissions you don't hold, so you can't change it."
+            style={{ marginBottom: 12 }}
+          />
         )}
         {problem && <Alert type="error" showIcon title={problem} style={{ marginBottom: 12 }} />}
         <GuardedForm form={form} unsaved={unsaved} disabled={readOnly || saving}>

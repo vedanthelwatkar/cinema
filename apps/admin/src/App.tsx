@@ -1,13 +1,12 @@
 import { lazy, useEffect } from 'react';
 import type { ComponentType } from 'react';
-import { Spin } from 'antd';
+import { Button, Result, Spin } from 'antd';
 import { Route, Routes } from 'react-router';
 import { useAuth } from './auth/store';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { NAV } from './nav';
-import { CINEMAS, DISTRIBUTORS, MOVIES, PEOPLE, SCREENS } from './masters/resources';
 
 /** Each screen is its own download, fetched when first opened. */
 const screen = <P,>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
@@ -16,7 +15,20 @@ const MastersPage = screen(async () => (await import('./pages/MastersPage')).Mas
 const SharedListsPage = screen(async () => (await import('./pages/MastersPage')).SharedListsPage);
 const CompanyPage = screen(async () => (await import('./pages/CompanyPage')).CompanyPage);
 const CinemaPage = screen(async () => (await import('./pages/CinemaPage')).CinemaPage);
-const MasterListPage = screen(async () => (await import('./masters/MasterListPage')).MasterListPage);
+/** A list page of one master; the definitions are a download of their own too. */
+const listPage = (key: 'CINEMAS' | 'DISTRIBUTORS' | 'MOVIES' | 'PEOPLE' | 'SCREENS') =>
+  screen(async () => {
+    const [{ MasterListPage }, resources] = await Promise.all([
+      import('./masters/MasterListPage'),
+      import('./masters/resources'),
+    ]);
+    return () => <MasterListPage resource={resources[key]} />;
+  });
+const CinemasPage = listPage('CINEMAS');
+const ScreensPage = listPage('SCREENS');
+const MoviesPage = listPage('MOVIES');
+const DistributorsPage = listPage('DISTRIBUTORS');
+const PeoplePage = listPage('PEOPLE');
 const MoviePage = screen(async () => (await import('./movies/MoviePage')).MoviePage);
 const SchedulePage = screen(async () => (await import('./schedule/SchedulePage')).SchedulePage);
 const TaxPoliciesPage = screen(async () => (await import('./tax/TaxPoliciesPage')).TaxPoliciesPage);
@@ -53,6 +65,19 @@ export function App() {
   }, [bootstrap]);
 
   if (status === 'unknown') return <Spin fullscreen />;
+  if (status === 'unreachable')
+    return (
+      <Result
+        status="warning"
+        title="The server could not be reached"
+        subTitle="You are not signed out. Check the connection and try again."
+        extra={
+          <Button type="primary" onClick={() => void bootstrap()}>
+            Retry
+          </Button>
+        }
+      />
+    );
   if (status === 'anonymous') return <LoginPage />;
 
   return (
@@ -68,13 +93,13 @@ export function App() {
         <Route path="/masters/:key" element={<MastersPage />} />
         <Route path="/platform/masters" element={<SharedListsPage />} />
         <Route path="/platform/masters/:key" element={<SharedListsPage />} />
-        <Route path="/cinemas" element={<MasterListPage resource={CINEMAS} />} />
+        <Route path="/cinemas" element={<CinemasPage />} />
         <Route path="/cinemas/:id" element={<CinemaPage />} />
-        <Route path="/screens" element={<MasterListPage resource={SCREENS} />} />
+        <Route path="/screens" element={<ScreensPage />} />
         <Route path="/screens/:id" element={<ScreenPage />} />
-        <Route path="/movies" element={<MasterListPage resource={MOVIES} />} />
-        <Route path="/movies/distributors" element={<MasterListPage resource={DISTRIBUTORS} />} />
-        <Route path="/movies/people" element={<MasterListPage resource={PEOPLE} />} />
+        <Route path="/movies" element={<MoviesPage />} />
+        <Route path="/movies/distributors" element={<DistributorsPage />} />
+        <Route path="/movies/people" element={<PeoplePage />} />
         <Route path="/movies/:id" element={<MoviePage />} />
         <Route path="/schedules" element={<SchedulePage />} />
         <Route path="/tax" element={<TaxPoliciesPage />} />

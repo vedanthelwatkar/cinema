@@ -41,7 +41,9 @@ beforeAll(async () => {
       refresh: generous,
       logout: generous,
       upload: generous,
+      changePassword: generous,
       userWrites: generous,
+      userProbes: generous,
     },
   });
   platformEmail = `root-${suffix()}@example.test`;

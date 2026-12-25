@@ -5,9 +5,10 @@
 // can't create new ones (D38). Operating hours are a sub-resource (services/cinemaHours.service.js).
 const Joi = require('joi');
 const { fieldError, ForbiddenError } = require('@cbp/common/errors');
+const { holds } = require('@cbp/common/auth/middleware');
 const { isTenantWide, assertTenantWide } = require('../services/tenantWide');
 const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
-const { MODULES, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
+const { MODULES, ACTIONS, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
 const india = require('@cbp/common/india');
 const { defineMaster, timeText } = require('./defineMaster');
 const { assertCityInState } = require('./companyMasters');
@@ -157,12 +158,29 @@ async function showLocks(ctx, input, { op, existing }) {
   if (what) await assertNoFutureShows(ctx, { CinemaId: existing.Id }, what);
 }
 
+// For staff who only read cinemas for another module's screens: a GSTIN holds the company's PAN (N9).
+const OWN_READERS_ONLY = [
+  'gstinOverride',
+  'fssaiNumber',
+  'fssaiExpiresOn',
+  'phone',
+  'alternatePhone',
+  'email',
+  'remarks',
+];
+
 const CINEMA = defineMaster({
   key: 'cinemas',
   model: 'Cinema',
   entity: 'Cinema',
   plural: 'Cinemas',
   module: MODULES.Cinemas,
+  // Those screens choose a cinema or show its name.
+  readableWith: [MODULES.Screens, MODULES.Schedules, MODULES.Movies, MODULES.Tax, MODULES.Users],
+  present: (ctx, dto) =>
+    holds(ctx, MODULES.Cinemas, ACTIONS.read)
+      ? dto
+      : { ...dto, ...Object.fromEntries(OWN_READERS_ONLY.map((k) => [k, null])) },
   defaultSort: 'name',
   fields: {
     companyId: ref('CompanyId', 'Company', 'tenant', { required: true, filter: true }),

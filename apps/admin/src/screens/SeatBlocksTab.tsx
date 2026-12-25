@@ -34,6 +34,7 @@ import type {
 import { ApiError } from '../api/http';
 import { describeError } from '../api/errors';
 import { enumOptions } from '../lib/labels';
+import { useLastRealPage } from '../lib/listParams';
 import { formatDateTime, tryZonedToUtc } from '../lib/time';
 import { listAll } from '../masters/resources';
 import {
@@ -110,6 +111,7 @@ export function SeatBlocksTab({
       (await api.listSeatBlocks(screenId, { page, pageSize: 25, ...(activeOnly ? { active: true } : {}) }))
         .data as SeatBlockPage,
   });
+  useLastRealPage(blocks.data, setPage);
   // Every active block, for the map; the table below shows one page (A84).
   const activeBlocks = useQuery({
     queryKey: ['seat-blocks', screenId, 'blocks', 'map'],
@@ -456,6 +458,14 @@ export function SeatBlocksTab({
             { key: 'at', title: 'When', render: (_, h) => formatDateTime(h.atUtc, timeZone) },
             { key: 'change', title: 'Change', render: (_, h) => `${h.oldStatus} → ${h.newStatus}` },
             { key: 'reason', title: 'Reason', dataIndex: 'reason' },
+            {
+              key: 'period',
+              title: 'Blocked',
+              render: (_, h) =>
+                h.blockFromUtc
+                  ? `${formatDateTime(h.blockFromUtc, timeZone)} – ${h.blockToUtc ? formatDateTime(h.blockToUtc, timeZone) : 'open'}`
+                  : '',
+            },
             { key: 'note', title: 'Note', dataIndex: 'note' },
           ]}
         />

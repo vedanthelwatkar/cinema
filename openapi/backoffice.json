@@ -8754,6 +8754,7 @@
             "type": "integer"
           },
           "newStatus": {
+            "description": "what the seat was right after it. The same as oldStatus when the block starts later (see blockFromUtc) or another block still covers the seat",
             "type": "string"
           },
           "note": {
@@ -8761,6 +8762,7 @@
             "type": "string"
           },
           "oldStatus": {
+            "description": "AVAILABLE or BLOCKED: what the seat was at atUtc, just before this change",
             "type": "string"
           },
           "reason": {
@@ -11497,7 +11499,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.",
+        "summary": "Change your own password with the current one; the new one must differ from it. Every other session ends; this one continues with the new access token and refresh cookie in the answer.",
         "tags": [
           "Auth"
         ]
@@ -11771,7 +11773,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List Cinemas (Cinemas:read; cinema-restricted staff see only their cinemas).",
+        "summary": "List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
         "tags": [
           "Cinemas"
         ]
@@ -11864,7 +11866,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one Cinema (Cinemas:read; cinema-restricted staff see only their cinemas).",
+        "summary": "Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
         "tags": [
           "Cinemas"
         ]
@@ -18315,7 +18317,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SalesChannels (Masters:read or Schedules:read).",
+        "summary": "List SalesChannels (Masters:read or Schedules:read or Screens:read).",
         "tags": [
           "Masters"
         ]
@@ -18408,7 +18410,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SalesChannel (Masters:read or Schedules:read).",
+        "summary": "Get one SalesChannel (Masters:read or Schedules:read or Screens:read).",
         "tags": [
           "Masters"
         ]
@@ -18694,7 +18696,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SeatCategories (Masters:read or Screens:read or Schedules:read).",
+        "summary": "List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read).",
         "tags": [
           "Masters"
         ]
@@ -18787,7 +18789,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SeatCategory (Masters:read or Screens:read or Schedules:read).",
+        "summary": "Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read).",
         "tags": [
           "Masters"
         ]
@@ -19104,7 +19106,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read; no icon or another tenant → 404.",
+        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404.",
         "tags": [
           "Masters"
         ]
@@ -19696,7 +19698,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List Movies (Movies:read).",
+        "summary": "List Movies (Movies:read or Schedules:read or Tax:read).",
         "tags": [
           "Movies"
         ]
@@ -19789,7 +19791,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one Movie (Movies:read).",
+        "summary": "Get one Movie (Movies:read or Schedules:read or Tax:read).",
         "tags": [
           "Movies"
         ]
@@ -20301,7 +20303,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read)",
+        "summary": "Movie languages, genres, video formats and sound formats (first = primary), with the movie rowVersion (Movies:read or Schedules:read)",
         "tags": [
           "Movies"
         ]
@@ -21213,7 +21215,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read)",
+        "summary": "Movie sales channels the movie may be sold on (a channel without a row is allowed), with the movie rowVersion (Movies:read or Schedules:read)",
         "tags": [
           "Movies"
         ]
@@ -30790,7 +30792,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List Screens (Screens:read; cinema-restricted staff see only screens of their cinemas).",
+        "summary": "List Screens (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas).",
         "tags": [
           "Screens"
         ]
@@ -30883,7 +30885,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one Screen (Screens:read; cinema-restricted staff see only screens of their cinemas).",
+        "summary": "Get one Screen (Screens:read or Schedules:read or Cinemas:read; cinema-restricted staff see only screens of their cinemas).",
         "tags": [
           "Screens"
         ]
@@ -31121,7 +31123,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Supported movie formats, with the screen rowVersion (Screens:read)",
+        "summary": "Supported movie formats, with the screen rowVersion (Screens:read or Schedules:read)",
         "tags": [
           "Screens"
         ]
@@ -32643,7 +32645,7 @@
             "description": "SHOW_OVERLAP (details.shows: the shows in the way)"
           }
         },
-        "summary": "Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:edit as well (Schedules:create)",
+        "summary": "Add a show as a draft. The server works out the start and end from the business date, the time and the film. Prices need Pricing:create or Pricing:edit as well (Schedules:create)",
         "tags": [
           "Shows"
         ]
@@ -33143,7 +33145,7 @@
             "description": "STALE_WRITE, CONFLICT (NOT_DRAFT) or SHOW_OVERLAP (details.shows: the shows in the way)"
           }
         },
-        "summary": "Change a draft show, its prices and channels included; send its rowVersion. Changed prices need Pricing:edit as well (Schedules:edit)",
+        "summary": "Change a draft show, its prices and channels included; send its rowVersion. Changed or emptied prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit)",
         "tags": [
           "Shows"
         ]
@@ -33582,7 +33584,7 @@
             "description": "PRICES_MISSING or TAX_REFUSED (details.categories), or the tax problem as details.reason"
           }
         },
-        "summary": "Change the prices and sales channels of an open show. 422 as when opening it. Changed prices need Pricing:edit as well (Schedules:edit)",
+        "summary": "Change the prices and sales channels of an open show that has not ended. 422 as when opening it. Changed prices need Pricing:edit as well; for a first price the right to create prices is enough (Schedules:edit)",
         "tags": [
           "Shows"
         ]
@@ -34996,7 +34998,7 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit.",
+        "summary": "Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. company-logo, brand and company-document only for a tenant-wide user.",
         "tags": [
           "Uploads"
         ]
@@ -35835,6 +35837,48 @@
         },
         "security": [],
         "summary": "Liveness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "ok"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ready for requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not ready"
+          }
+        },
+        "security": [],
+        "summary": "Readiness probe, the database answers too",
         "tags": [
           "Health"
         ]

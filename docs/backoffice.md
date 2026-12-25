@@ -44,7 +44,7 @@ and drop anything the scope excludes.
     (`POST /auth/change-password`) uses the same check.
   - Cinema-restricted callers see only the cinemas they share with a user in its `cinemaIds`
     (A4).
-  - Create, update and set password are limited together to 30 per hour per staff member (429, A2).
+  - Create, update and set password are limited together to 200 per hour per staff member, and to 30 refusals that could be used to guess (429, A2, D128).
   - Deactivation revokes every refresh token in the same transaction
     (`RevokedReason ADMIN`).
   - Nobody changes their own roles, cinemas or status (403).
@@ -298,7 +298,7 @@ out of scope = 404), D42.
   day can't be blocked: such a block would never apply (D87). Block each version's seats separately;
   an unreleased block **with the same reason** overlapping the range is 409 `OVERLAP` listing the seat
   labels (D96: a house seat can also be blocked as BROKEN; the history says BLOCKED until the last
-  one ends);
+  one ends). The history says what the seat was and became **at that moment** (D128): a block that starts later is AVAILABLE → AVAILABLE, with its period beside it. Releasing goes on through the couple seats of every layout version;
   `POST /:id/seat-blocks/:blockId/release` ends one; `POST /:id/seat-blocks/release { blockIds }` ends 1–1,000 at once,
   all or none. Both run the same code: 409 `RELEASED` when one was released before, 409 `ENDED` when their time is only
   over, with the `blockIds`; one audit row `SEATS_UNBLOCKED` lists them (D105); times need `Z` or an offset (never a server-local wall
@@ -481,8 +481,8 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
 - **Defaults (D126):** left out, `bookingClosesMinutes` is the cinema's `defaultBookingClosesMinutes` (-10 unless changed on the cinema's
   page); each show can have its own. The box office sells until the closing
   job runs, 30 minutes after the start or when online booking closes, whichever is later.
-- **Permissions (D105):** saving, opening, closing and copying shows need `Schedules`; typing or changing a price needs
-  `Pricing:edit` as well, also in the same form. Copying a show copies its prices without it, since nothing new is decided.
+- **Permissions (D105):** saving, opening, closing and copying shows need `Schedules`; changing or emptying a price needs
+  `Pricing:edit` as well, also in the same form; for the first price of a category `Pricing:create` is enough (D128). After a show's end its prices and channels can't be changed (409 `SHOW_NOT_OPEN`). Copying a show copies its prices without it, since nothing new is decided.
 
 ### One state (provisional, Q38)
 `Show.Status` is the only state; there is no separate "published" flag.

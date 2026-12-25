@@ -14,7 +14,9 @@ const FREE_SEATS_SQL = `UPDATE ss SET Status = 'AVAILABLE', HoldId = NULL, HoldE
 OPTION (LOOP JOIN, MAXDOP 1);
 SELECT @@ROWCOUNT AS n;`;
 
-const RELEASE_HOLD_SQL = `UPDATE dbo.SeatHold SET Status = 'RELEASED', EndedAtUtc = SYSUTCDATETIME()
+// A hold that ran out before keeps that as its end.
+const RELEASE_HOLD_SQL = `UPDATE dbo.SeatHold
+   SET Status = CASE WHEN ExpiresAtUtc < SYSUTCDATETIME() THEN 'EXPIRED' ELSE 'RELEASED' END, EndedAtUtc = SYSUTCDATETIME()
  WHERE TenantId = $tenantId AND Id = $holdId AND Status = 'ACTIVE';
 SELECT @@ROWCOUNT AS n;`;
 

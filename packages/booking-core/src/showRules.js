@@ -126,6 +126,8 @@ const EXPIRED_QUOTA_SQL = `SELECT h.ShowId, hq.SeatCategoryId, SUM(hq.Seats) AS 
 
 /** For reads only. @returns {Promise<(showId: number, seatCategoryId: number) => number>} */
 async function expiredQuota(ctx, seller, showIds) {
+  // The box office has no quota.
+  if (seller.side !== SALE_SIDES.ONLINE) return () => 0;
   const list = await rows(EXPIRED_QUOTA_SQL, {
     tenantId: ctx.tenantId,
     salesChannelId: seller.salesChannelId,

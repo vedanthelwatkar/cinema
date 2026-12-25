@@ -86,9 +86,9 @@ const { createPlatformController } = require('../controllers/platform.controller
  *         pageSize: { type: integer }
  *         total: { type: integer }
  */
-function createPlatformRouter({ env, authenticate, tenantContext }) {
+function createPlatformRouter({ env, throttle, authenticate, tenantContext }) {
   const router = createRouter();
-  const c = createPlatformController(env);
+  const c = createPlatformController({ env, throttle });
   const guard = [authenticate, tenantContext, requirePlatformAdmin()];
 
   /**

@@ -14,7 +14,7 @@ const rules = require('./showRules');
 const LAYOUT_SEATS_SQL = `SELECT s.Id, s.GridX, s.GridY, s.SeatCategoryId, s.Label, s.SeatType, s.CoupleGroup
   FROM dbo.ShowSeat ss
   JOIN dbo.Seat s ON s.TenantId = ss.TenantId AND s.Id = ss.SeatId
- WHERE ss.TenantId = $tenantId AND ss.ShowId = $showId
+ WHERE ss.TenantId = $tenantId AND ss.ShowId = $showId AND s.ScreenLayoutId = $layoutId
  ORDER BY ss.SeatId;`;
 
 const LAYOUT_CATEGORIES_SQL = `SELECT c.Id, c.Name, c.ColorHex, c.IconSha256
@@ -25,8 +25,9 @@ const LAYOUT_CATEGORIES_SQL = `SELECT c.Id, c.Name, c.ColorHex, c.IconSha256
  ORDER BY c.SortOrder, c.Name;`;
 
 // A = can be had, T = taken (held, sold and blocked look the same), B = broken. An expired hold is free here as
-// it is in the claim.
-const STATUS_SQL = `SELECT STRING_AGG(CAST(CASE
+// it is in the claim. The layout is read in the same statement, so the letters always belong to it.
+const STATUS_SQL = `SELECT (SELECT sh.ScreenLayoutId FROM dbo.Show sh WHERE sh.TenantId = $tenantId AND sh.Id = $showId) AS LayoutId,
+       STRING_AGG(CAST(CASE
          WHEN ss.BlockReason = 'BROKEN' AND $showBroken = 1 THEN 'B'
          WHEN ss.SeatBlockId IS NOT NULL OR ($online = 1 AND ss.BlockedOnline = 1) OR ($online = 0 AND ss.BlockedPos = 1) THEN 'T'
          WHEN ss.Status = 'AVAILABLE' OR (ss.Status = 'HELD' AND ss.HoldExpiresAtUtc < SYSUTCDATETIME()) THEN 'A'
@@ -69,10 +70,12 @@ const showLayout = (ctx, seller, showId) =>
       attributes: ['GridRows', 'GridCols'],
     });
     const categories = await rows(LAYOUT_CATEGORIES_SQL, at);
-    const seats = await rows(LAYOUT_SEATS_SQL, at);
-    // Taken off sale since the show was read. An empty map would stay in the browser's cache.
-    if (!seats.length) throw new NotFoundError('Show not found.');
+    const seats = await rows(LAYOUT_SEATS_SQL, { ...at, layoutId: show.ScreenLayoutId });
     const indexOf = new Map(categories.map((c, i) => [c.Id, i]));
+    // Taken off sale since the show was read, perhaps on sale again with another layout. A broken map would stay in
+    // the browser's cache.
+    if (!seats.length || seats.some((s) => !indexOf.has(s.SeatCategoryId)))
+      throw new NotFoundError('Show not found.');
     const pick = (test, value) => Object.fromEntries(seats.filter(test).map((s) => [Number(s.Id), value(s)]));
     return {
       showId,
@@ -112,13 +115,15 @@ const showStatus = (ctx, seller, showId) =>
       // The box office always sees which seats are broken.
       showBroken: !online || cinema.ShowBrokenSeatsOnline ? 1 : 0,
     });
+    // Taken off sale since the show was read.
+    if (!status?.Seats) throw new NotFoundError('Show not found.');
     const categories = await rules.loadCategories(ctx, seller, showId);
     const expired = await rules.expiredQuota(ctx, seller, [showId]);
     return {
       showId,
-      layoutId: show.ScreenLayoutId,
+      layoutId: status.LayoutId,
       onSale: rules.saleProblem(show, seller.side, new Date()) === null,
-      seats: status.Seats ?? '',
+      seats: status.Seats,
       categories: [...categories].map(([seatCategoryId, c]) => ({
         seatCategoryId,
         pricePaise: c.pricePaise,

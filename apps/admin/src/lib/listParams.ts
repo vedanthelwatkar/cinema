@@ -1,5 +1,6 @@
 // List state (search, filters, page) lives in the URL so a view can be bookmarked, shared and
 // walked with Back/Forward. One parser and one set of setters for every list page.
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 
 export const DEFAULT_PAGE_SIZE = 25;
@@ -15,6 +16,23 @@ export const pageParams = (sp: URLSearchParams): { page: number; pageSize: numbe
   page: positiveInt(sp.get('page')) ?? 1,
   pageSize: Math.min(positiveInt(sp.get('pageSize')) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
 });
+
+/**
+ * Goes to the last real page when the loaded one is past the end (its last row was deactivated or
+ * filtered out meanwhile, or an old link): the table would show an empty page.
+ */
+export function useLastRealPage(
+  data: { page: number; pageSize: number; total: number } | undefined,
+  goTo: (page: number) => void,
+) {
+  const last = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const pastEnd = data !== undefined && data.page > last;
+  const latest = useRef(goTo);
+  latest.current = goTo;
+  useEffect(() => {
+    if (pastEnd) latest.current(last);
+  }, [pastEnd, last]);
+}
 
 export function useListParams() {
   const [sp, setSp] = useSearchParams();
@@ -40,5 +58,11 @@ export function useListParams() {
       setSp(next);
     },
   });
-  return { sp, setParam, pagination };
+  /** For useLastRealPage: replaces the URL, so Back doesn't return to the empty page. */
+  const correctPage = (page: number) => {
+    const next = new URLSearchParams(sp);
+    next.set('page', String(page));
+    setSp(next, { replace: true });
+  };
+  return { sp, setParam, pagination, correctPage };
 }

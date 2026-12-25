@@ -35,6 +35,9 @@ const rate = (id, over = {}) => ({
   CGST_TYPE: 'P',
   SGST: 5,
   SGST_TYPE: 'P',
+  ...Object.fromEntries(
+    ['SC_Nett', 'REBATE_ON_SGST', 'LBET_OT', 'LBET_EN', 'LBET_TM', 'TMC', 'CESS'].map((c) => [c, 0]),
+  ),
   Effective_DateFrom: '20200101',
   Effective_DateTo: '19990101',
   ...over,
@@ -120,6 +123,19 @@ describe('load-client-tax-rates.sql', () => {
       expect(await rows(MINE)).toHaveLength(1);
     },
   );
+
+  test('an empty price, date or amount stops it; the Marathi amount only counts in Maharashtra', async () => {
+    for (const column of ['Price_To', 'Effective_DateTo', 'SC_Nett', 'LBET_EN']) {
+      await source(rate(910001, { [column]: null }));
+      await expect(load()).rejects.toThrow(/empty price, date or amount/);
+      expect(await rows(MINE)).toEqual([]);
+    }
+    await source(rate(910001, { State_Code: '27', Price_From: 106, Marathi_SC_Nett: null }));
+    await expect(load()).rejects.toThrow(/empty price, date or amount/);
+    await source(rate(910001, { Marathi_SC_Nett: null }));
+    await load();
+    expect(await rows(MINE)).toHaveLength(1);
+  });
 
   test('rows already here are checked too: types, overlaps, states without a rate today; only warnings', async () => {
     await source();

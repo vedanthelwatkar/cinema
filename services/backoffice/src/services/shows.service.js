@@ -25,6 +25,7 @@ const {
   CODES,
 } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
+const { holds } = require('@cbp/common/auth/middleware');
 const { isoDay, isoOrNull } = require('@cbp/common/time');
 const { toFindOptions, pageResult, encodeCursor } = require('@cbp/common/pagination');
 const { SHOW_STATUS, PRICE_SOURCE, MODULES, ACTIONS } = require('@cbp/common/constants');
@@ -101,6 +102,7 @@ const showDto = (r, clock, { screenName, movieTitle }) => ({
 
 /** Screen names and film titles of some shows: one query each. */
 async function namesOf(ctx, rows) {
+  if (!rows.length) return undefined;
   const load = async (model, column, label) => {
     const found = await m()[model].findAll({
       where: withTenant(ctx, { Id: { [Op.in]: [...new Set(rows.map((r) => r[column]))] } }),
@@ -286,11 +288,17 @@ function priceChanges(before, items) {
     .filter(({ before: a, after: b }) => a.pricePaise !== b.pricePaise || a.price3dPaise !== b.price3dPaise);
 }
 
-/** Typing or changing a price needs Pricing:edit as well, also in the same form (D105). */
+/**
+ * Prices need the Pricing module as well, also in the same form (D105): create is enough to give a category its
+ * first price, changing or emptying one needs edit.
+ */
 async function priceProblems(ctx, input, before, changes) {
   if (!changes.length) return [];
-  if (!(ctx.permissions?.[MODULES.Pricing] || []).includes(ACTIONS.edit))
-    throw new ForbiddenError('You may save the show, but not change its prices.');
+  const onlyFirst = changes.every((c) => c.before.pricePaise === null && c.before.price3dPaise === null);
+  const mayPrice =
+    holds(ctx, MODULES.Pricing, ACTIONS.edit) || (onlyFirst && holds(ctx, MODULES.Pricing, ACTIONS.create));
+  if (!mayPrice)
+    throw new ForbiddenError(`You may save the show, but not ${onlyFirst ? 'set' : 'change'} its prices.`);
   return addedInactive(
     ctx,
     'SeatCategory',

@@ -9,6 +9,7 @@ const { makeApp } = require('./helpers');
 
 const PUBLIC = [
   'GET /health',
+  'GET /health/ready',
   'POST /api/admin/auth/login',
   'POST /api/admin/auth/logout',
   'POST /api/admin/auth/refresh',

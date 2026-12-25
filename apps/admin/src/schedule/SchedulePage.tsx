@@ -80,6 +80,13 @@ function CinemaSchedule({
   const day = isDay(asked) ? asked : today;
   const view: View = sp.get('view') === 'week' ? 'week' : 'day';
   const days = view === 'week' ? weekFrom(day) : [day];
+  // Picked shows are the ones on screen: another date or view (Back too) starts with none.
+  const shown = `${view} ${day}`;
+  const [pickedOn, setPickedOn] = useState(shown);
+  if (pickedOn !== shown) {
+    setPickedOn(shown);
+    if (picked) setPicked(new Set());
+  }
 
   const screens = useCinemaScreens(clock.cinemaId);
   // The day view also shows what runs in from the evening before.

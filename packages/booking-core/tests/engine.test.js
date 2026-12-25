@@ -37,6 +37,8 @@ const { TaxError } = require('@cbp/tax/ticket');
 const { createBooking } = require('../src');
 
 const ctx = { tenantId: 1, userId: null, cinemaIds: null };
+const { limitsOf } = require('../src/hoarding');
+
 const guest = { side: 'ONLINE', salesChannelId: 7, guestSessionId: 5, cinemaIds: null };
 const pos = { side: 'POS', salesChannelId: 8, partnerId: 6, cinemaIds: [2] };
 const input = { showId: 3, seatIds: [12, 11] };
@@ -57,7 +59,7 @@ const KINDS = [
   ['returnQuota', /UsedSeats = q\.UsedSeats -/],
   ['freeSeats', /SET Status = 'AVAILABLE'/],
   ['claimSeats', /SET Status = 'HELD'/],
-  ['releaseHold', /^UPDATE dbo\.SeatHold SET Status = 'RELEASED'[^;]*Id = \$holdId/],
+  ['releaseHold', /^UPDATE dbo\.SeatHold\s+SET Status = CASE[^;]*Id = \$holdId/],
   ['runningHold', /AS RunsSeconds/],
   ['extendHold', /ExtensionCount = ExtensionCount \+ 1/],
   ['extendSeats', /SET HoldExpiresAtUtc = DATEADD/],
@@ -175,7 +177,7 @@ beforeEach(() => {
       },
       { Id: '12', GridX: 1, GridY: 0, SeatCategoryId: 1, Label: 'A12', SeatType: 'COUPLE', CoupleGroup: 1 },
     ],
-    status: [{ Seats: 'AT' }],
+    status: [{ LayoutId: 9, Seats: 'AT' }],
   };
   mockDb.open = null;
   mockDb.query.mockReset();
@@ -305,7 +307,7 @@ describe('the claim', () => {
     expect(bindOf('held').sinceSeconds).toBe(-7200);
     ran = [];
     answers.lockBuyer = [{ n: -1 }];
-    expect(await refused()).toEqual({ code: 'CONFLICT', reason: 'HOLD_IN_PROGRESS' });
+    expect(await refused()).toEqual({ code: 'SERVICE_BUSY', reason: 'HOLD_IN_PROGRESS' });
   });
 
   test('one seat less than asked stops it', async () => {
@@ -528,10 +530,21 @@ describe('seat map', () => {
     });
     expect(bindOf('status')).toMatchObject({ online: 1, showBroken: 0 });
     ran = [];
-    answers.status = [{ Seats: null }];
     offline();
-    expect((await booking.showStatus(ctx, pos, 3)).seats).toBe('');
+    await booking.showStatus(ctx, pos, 3);
+    expect(ran).not.toContain('expiredQuota');
     expect(bindOf('status')).toMatchObject({ online: 0, showBroken: 1 });
+  });
+  test('taken off sale between two reads: 404, never an empty or broken map', async () => {
+    answers.status = [{ LayoutId: null, Seats: null }];
+    await expect(booking.showStatus(ctx, guest, 3)).rejects.toMatchObject({ status: 404 });
+    answers.layoutCategories = [];
+    await expect(booking.showLayout(ctx, guest, 3)).rejects.toMatchObject({ status: 404 });
+    expect(bindOf('layoutSeats').layoutId).toBe(9);
+  });
+  test('one full booking always fits an address, whatever the two settings say', () => {
+    const settings = { MAX_SEATS_PER_BOOKING: 50, MAX_HELD_SEATS_PER_ADDRESS: 40 };
+    expect(limitsOf(settings, 600)).toMatchObject({ perSession: 50, perAddress: 50 });
   });
   test('a show this channel does not sell, or one that is over, is 404', async () => {
     mockDb.models.Show.findOne.mockResolvedValueOnce(show({ EndsAtUtc: inHours(-1) }));
