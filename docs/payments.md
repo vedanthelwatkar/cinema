@@ -114,16 +114,21 @@ One `Payment` row per gateway order, always tied to a **hold** (the booking does
 happened" can't be stored. The time in between is covered by `CaptureSeenAtUtc` (`settle`, step 0).
 
 ### Starting a payment
+Built: `packages/booking-core/src/payment.js` (D136), tests in `payment.int.test.js`; `POST /api/booking/holds/:holdId/payment` and `GET /api/booking/payments/:paymentId`.
+It asks for the hold's total only: the convenience fee comes when the client has said how much it is and what it counts for (Q9).
+
 1. Transaction: shared lock on the show (still OPEN or CLOSED, and not over), then the hold by its owner **with an update lock** (`UPDLOCK`). It must be ACTIVE, not expired and still own all
    its seats, **also when a payment already exists**: nobody is sent to pay for a hold that has ended. **One exception: the hold is CONVERTED** → answer with its booking.
    Somebody who has paid and taps Pay again must see the ticket, not "hold expired". Then, in a new statement:
-   - a live payment exists (CREATED or PENDING, or one with `CaptureSeenAtUtc` that isn't CAPTURED yet: money is there and `settle` is still trying; D128) → continue with that one, never a second, as long as its order can still be paid (`OrderExpiresAtUtc`; after that 503 `SERVICE_BUSY` with `Retry-After` until
+   - a live payment exists (CREATED or PENDING, or one with `CaptureSeenAtUtc` that isn't CAPTURED yet: money is there and `settle` is still trying; D128) → continue with that one, never a second, and with the buyer's details of now (somebody who corrects the mobile number must get the ticket under it; the order at the gateway keeps the first ones), as long as its order can still be paid (`OrderExpiresAtUtc`; after that 503 `SERVICE_BUSY` with `Retry-After` until
      `settle` has closed it, never a 409, which would be stored for the key (D128); the page goes on asking for its status). A filtered unique index on the hold guarantees it. The minimum time below is **not** asked here: a customer who comes back from the checkout continues the same order;
    - else store the buyer's details on the hold, extend it **and its `ShowSeat` rows** (booking-engine.md → While the customer pays), and only then insert `Payment` CREATED with the hold's `TotalPaise` and a
-     `NextCheckAtUtc`: `ShowSeat` before `Payment` is the lock order of the confirm too, and a row without a next check would be forgotten if the process stops before step 2 (D128). For this **new** order there must be at least `minOrderSeconds + PAYMENT_SETTLE_SECONDS` left, else 409 `HOLD_EXPIRED`.
+     `NextCheckAtUtc`: `ShowSeat` before `Payment` is the lock order of the confirm too, and a row without a next check would be forgotten if the process stops before step 2 (D128). For this **new** order there must be at least `minOrderSeconds + PAYMENT_SETTLE_SECONDS` and 30 seconds for the call itself left, else 409 `HOLD_EXPIRED`; when it is the show that ends too soon, 409 `SHOW_NOT_OPEN`, before anything is written.
+     A company without an account in use gets 503 with reason `NO_PAYMENT_ACCOUNT`, and an error in the log.
      A failed attempt is tried again **in the same order**, which stays open until its time is over. Once an order is closed its hold is nearly over too and is never extended again, so the
      customer gets that 409 and holds the seats again, which is allowed because no payment is live (booking-engine.md → Hold, and the limit of two under While the customer pays).
-2. **After the commit**, `createOrder` with `receipt = Payment.PublicId` and an expiry `PAYMENT_SETTLE_SECONDS` before the hold ends. No lock is held while
+2. **After the commit**, `createOrder` with `receipt = Payment.PublicId` and an expiry `PAYMENT_SETTLE_SECONDS` before the hold ends, or before the show ends if that is earlier. The customer is sent back to
+   `/payment/<payment id>` on the web address they came from, by which the company was found; in production always with https. No lock is held while
    we wait for the gateway.
 3. `UPDATE Payment SET Status = 'PENDING', GatewayOrderId = … WHERE Status = 'CREATED'`.
 
@@ -138,11 +143,21 @@ transaction and may be repeated safely, step 2 has none, and step 3 is a transac
 lost. The same for every `settle` inside a request. (If the customer's
 connection drops during step 2 the key is released at once, and `respondIdempotent` would refuse and roll the order id back with it.) When step 3 changes 0 rows (another
 request, or the webhook, was first), read the payment again and answer for the **stored** order, never for our own; no longer PENDING → 409 `HOLD_EXPIRED`, with nothing to pay.
-**The answer to the POST is only the payment's id.** The checkout data comes from `GET /payments/:id`, which asks `fetchOrderStatus` and gives it only while the order can be paid and the hold is ACTIVE. A stored
-answer with a checkout in it could send somebody to pay for a hold that was released. An order of ours that lost this race is unknown to the customer, and `settle` finds it by receipt if it is ever paid.
+**The answer to the POST is only the payment's id** (or the booking's, when the hold is paid already). The checkout data comes from `GET /payments/:id`, which asks `fetchOrderStatus` and gives it only while the order can be paid and the hold is ACTIVE. A stored
+answer with a checkout in it could send somebody to pay for a hold that was released. It is null when the gateway was asked less than 3 seconds ago, or didn't answer: the page asks again.
+`state` is all the page needs: `WAITING` (not paid yet), `PROCESSING` (money is there, the ticket is being made), `BOOKED`, `REFUND_DUE`, `ENDED` (not paid, and it can't be any more). An order of ours that lost this race is unknown to the customer, and `settle` finds it by receipt if it is ever paid.
 
-At boot: `PAYMENT_WINDOW_SECONDS − PAYMENT_SETTLE_SECONDS` must be at least the adapter's `minOrderSeconds` plus 60, or the service doesn't start. The default window goes up if the
-gateway needs it.
+**When no order can be made** (D136):
+- The gateway is away → 503 `GATEWAY`; the payment waits, and the same or a new request tries again. The default times leave more than 2 minutes for that.
+- Too little time is left for an order, or its account was taken out of use → the payment is closed and the seats are free at once, then 409 `HOLD_EXPIRED`. Nobody had been sent to pay.
+- The gateway refuses the order (a name or an email it won't take) → the same, with 422 `PAYMENT_REFUSED`.
+- A start whose order was never made doesn't count towards the two per session and show.
+- An order that turns up after all is still found by the job.
+
+At boot: `PAYMENT_WINDOW_SECONDS − PAYMENT_SETTLE_SECONDS` must be at least the adapter's `minOrderSeconds`, 30 seconds for the call and twice the time a request may be making the order (`OUTBOUND_TIMEOUT_MS` + 5 s), or the service doesn't start.
+
+**The gateway's limit** (400 questions a minute per account): waiting customers get at most 200 a minute per account and process, a payment that was never asked about up to 300; the rest is for new orders and the jobs.
+Over that the answer is what we have stored, without a checkout, and the page asks again. One guest may ask 60 times a minute.
 
 ### One capture, one outcome: `settle(payment, facts)`
 Built: `packages/booking-core/src/settle.js` (D133), tests in `settle.int.test.js`. It has transactions of its own, so it is never called inside one.
@@ -173,7 +188,7 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - **A crash anywhere** leaves the payment not captured on our side. The webhook or the job runs `settle` again, and it ends the same way once.
 - **A second payment for one hold** (a slow UPI payment after a new try): the first to settle gets the booking, the other `ALREADY_BOOKED` and its
   money back.
-- The currency is fixed when the payment starts: the cinema's, else the company's, else the state's, else the country's (cinema → state → country). It must have two decimals, else no payment starts (D128).
+- The currency is fixed when the payment starts. It is always INR for now (D136): prices, tax and Cashfree accounts are Indian. For another country it has to come from the cinema, and must have two decimals (D128).
 - Starting payments is limited per session and per IP address, like holds.
 - **An unexpected error** in any step: the other steps still run, then `FailedTries` goes up, the next check is at most a minute away and `settle` throws. The caller asks again, and must not empty the next check
   or set `ProcessedAtUtc` after a throw. A payment that another process settled meanwhile hasn't failed.
@@ -199,6 +214,7 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - What the event says is only a reason to look: `settle` gets its facts from `fetchOrderStatus`.
 
 ### Reconciliation job (`reconcilePayments`, every 30 s)
+Built: `packages/booking-core/src/paymentJobs.js` (D136), except the first point, which comes with the webhook.
 - Webhook events stored but not processed for more than 20 seconds → `settle` again, for 24 h; after that the payment's own checks below go on.
 - Payments that aren't CAPTURED, **FAILED and EXPIRED included**, are asked at the gateway at 3 min, **always once 10 seconds after the order's end** (so a payment made
   at the last moment still finds its hold, which lives 2 minutes longer), then with growing gaps, until 72 h after they were created (`NextCheckAtUtc`,
@@ -207,8 +223,11 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
   list of payments that need attention.
 - A payment is taken with a compare-and-set that moves `NextCheckAtUtc` forward by `OUTBOUND_TIMEOUT_MS` + 30 s **before** the call, so two workers never ask about the same one, and the gateway is called with no transaction open.
 - **Every CAPTURED gateway payment is asked twice more, whatever its outcome** (D123; booked or refund due): when its order ends and after 72 hours. A second capture on the same order can arrive late and its webhook can get lost.
-- At most 10 gateway calls at once and 4 per company, the orders nearest to their end first: one slow gateway must not delay the check that saves another customer's late payment. The job
-  lock is held only while rows are taken, never during a gateway call.
+- At most 10 payments at once and 4 per company, the orders nearest to their end first, and the next one is taken as soon as one is done: one slow gateway must not delay the check that saves another customer's late payment.
+  A run takes rows for 25 seconds at most. There is no job lock: two services may both work, and the compare-and-set gives each payment to one of them.
+- Only payments of accounts of this installation's `PAYMENT_ENVIRONMENT`: a copy of the real database on a test server never touches real money.
+- The gaps after the order's end: every minute while the payment is open and its hold still lives, the last time 45 seconds before that ends, because a slow UPI payment is still in time for its ticket then.
+  After that as long as has passed since the order's end, at least a minute and at most 6 hours. A last look the gateway didn't answer is tried for 7 days; a payment whose order was never made is closed then.
 - Still CREATED after 15 min and the gateway says `NOT_FOUND` (asked by receipt) → EXPIRED. An order found by its receipt → its id is stored and CREATED becomes PENDING (D128).
 - The job finds its rows across companies, then does each one in a transaction of **that** company, so row-level security works as in a request. It and `sendRefunds` also run for a
   company that is suspended, as does the webhook: money already taken must still end as a booking or a refund.
@@ -227,7 +246,8 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 | SETTLED_OUTSIDE | final: the money went back another way (card closed, paid by hand, refunded in the dashboard). Staff say so with a reference (`Refunds:edit`, audited), **only from FAILED, with a compare-and-set**: a PENDING or SENT refund may be on its way, and the customer would be paid twice. Or `settle` found it |
 
 - The job (`sendRefunds`, every 1 min) takes both PENDING and SENT, so **a crash before or during sending loses nothing**. A row is taken with a compare-and-set
-  on `NextAttemptAtUtc`, moved forward by more than `OUTBOUND_TIMEOUT_MS` so no second worker sends it meanwhile, and growing gaps follow a failure.
+  on `NextAttemptAtUtc`, moved forward by more than `OUTBOUND_TIMEOUT_MS` so no second worker sends it meanwhile, and growing gaps follow a failure (1, 2, 4 … minutes, 6 hours at most).
+  Built with the job above and by the same rules: calls at once, no job lock, this environment only. The list for staff, "try again" and "settled outside" are not built yet (roadmap).
 - Staff restricted to cinemas see and retry only refunds of shows in their cinemas (refund → payment → hold → show), else 404.
 - A lost answer from the gateway is sent again with the same `refundRef`, which the gateway must treat as the same refund. An adapter whose gateway can't do
   that has to look the refund up by reference before it sends, and "already refunded" is never FAILED: the refund is looked up on the payment and its id stored (D128). "Try again" raises `Attempt`, and so uses a new reference, only after the gateway

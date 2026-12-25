@@ -21,6 +21,8 @@ jest.mock('@cbp/db', () => {
 const db = require('@cbp/db');
 const { purge, purgeJobs, PURGES } = require('../src/jobs/purge');
 const { bookingJobs } = require('../src/jobs');
+const { moneyJobs } = require('../src/jobs/payments');
+const { env } = require('./helpers');
 
 beforeEach(() => {
   db.__calls.length = 0;
@@ -73,16 +75,31 @@ describe('purge (A5.7, A59)', () => {
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
     expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(4).fill(24 * HOUR)]);
-    expect(bookingJobs().map((j) => j.name)).toEqual(['releaseExpiredHolds', ...PURGES.map((p) => p.name)]);
+    expect(bookingJobs(env).map((j) => j.name)).toEqual([
+      'releaseExpiredHolds',
+      'reconcilePayments',
+      'sendRefunds',
+      ...PURGES.map((p) => p.name),
+    ]);
   });
 
   test('expired holds: every 30 seconds, for every company, in batches of 500 and at most 20 a run', async () => {
-    const [job] = bookingJobs();
+    const [job] = bookingJobs(env);
     expect(job.intervalMs).toBe(30 * 1000);
     db.__state.results = Array.from({ length: 21 }, () => ({ locked: 0, expired: 500 }));
     expect(await job.run()).toEqual({ expired: 10000, batches: 20, skipped: false });
     expect(db.__calls[0].opts.bind).toEqual({ showId: null, tenantId: null, batch: 500 });
     expect(db.__calls[0].sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
+  });
+
+  test('payments are checked every 30 seconds and refunds sent every minute', async () => {
+    const jobs = {
+      reconcilePayments: jest.fn(async () => 'checked'),
+      sendRefunds: jest.fn(async () => 'sent'),
+    };
+    const [check, send] = moneyJobs(env, jobs);
+    expect([check.intervalMs, send.intervalMs]).toEqual([30 * 1000, 60 * 1000]);
+    expect([await check.run(), await send.run()]).toEqual(['checked', 'sent']);
   });
 
   test('a purge job runs its purge', async () => {

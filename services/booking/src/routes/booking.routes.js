@@ -3,7 +3,14 @@ const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { respondIdempotent } = require('@cbp/common/idempotency');
 const { addressKey } = require('@cbp/common/rateLimiters');
 const { ref } = require('@cbp/common/http/joiOpenApi');
-const { SHOW_STATUS, HOLD_STATUS, BOOKING_STATUS, SEAT_TYPES } = require('@cbp/common/constants');
+const {
+  SHOW_STATUS,
+  HOLD_STATUS,
+  BOOKING_STATUS,
+  SEAT_TYPES,
+  REFUND_REASONS,
+} = require('@cbp/common/constants');
+const { PAYMENT_STATES } = require('@cbp/booking-core');
 const v = require('../validators/booking.validators');
 
 const sessionsTable = (sessions) =>
@@ -120,6 +127,30 @@ const holdsTable = (booking) =>
           booking.extend(req.ctx, req.params.holdId, (extend) => respondIdempotent(req, res, 200, extend)),
       },
       {
+        method: 'post',
+        path: '/:holdId/payment',
+        perm: 'guest',
+        schema: v.startPayment,
+        limit: true,
+        idempotent: true,
+        operationId: 'startPayment',
+        summary:
+          'Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key',
+        response: 'StartedPayment',
+        conflict:
+          'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason HELD_TOO_LONG), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        unprocessable:
+          'UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again',
+        handler: (req, res) =>
+          booking.startPayment(
+            req.ctx,
+            req.params.holdId,
+            req.body,
+            { protocol: req.protocol, host: req.get('host') },
+            (stored) => respondIdempotent(req, res, 200, stored),
+          ),
+      },
+      {
         method: 'delete',
         path: '/:holdId',
         perm: 'guest',
@@ -131,6 +162,26 @@ const holdsTable = (booking) =>
         conflict: 'IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         handler: (req, res) =>
           booking.release(req.ctx, req.params.holdId, (release) => respondIdempotent(req, res, 200, release)),
+      },
+    ],
+  });
+
+const paymentsTable = (booking) =>
+  routeTable({
+    base: '/api/booking/payments',
+    tag: 'Payments',
+    routes: [
+      {
+        method: 'get',
+        path: '/:paymentId',
+        perm: 'guest',
+        schema: v.onePayment,
+        limit: true,
+        operationId: 'getPayment',
+        summary:
+          'How one of the guest’s own payments stands. Asks the gateway, at most every 3 seconds: ask again every 3 seconds until the state is BOOKED, REFUND_DUE or ENDED',
+        response: 'Payment',
+        handler: (req) => booking.getPayment(req.ctx, req.params.paymentId),
       },
     ],
   });
@@ -157,6 +208,7 @@ const int = { type: 'integer' };
 const text = { type: 'string' };
 const flag = { type: 'boolean' };
 const utc = { type: 'string', format: 'date-time' };
+const uuid = { type: 'string', format: 'uuid' };
 const orNull = (schema) => ({ ...schema, nullable: true });
 const listOf = (items) => ({ type: 'array', items });
 const object = (properties) => ({ type: 'object', required: Object.keys(properties), properties });
@@ -253,6 +305,28 @@ const SCHEMAS = {
     totalPaise: int,
     seats: listOf(ref('HeldSeat')),
   }),
+  StartedPayment: object({
+    paymentId: orNull(uuid),
+    bookingId: { ...orNull(uuid), description: 'set instead of paymentId when the seats are paid already' },
+  }),
+  Payment: object({
+    id: uuid,
+    state: {
+      type: 'string',
+      enum: Object.values(PAYMENT_STATES),
+      description:
+        'WAITING: not paid yet; PROCESSING: paid, the ticket is being made; BOOKED: bookingId has the ticket; REFUND_DUE: paid, but no ticket, the money goes back; ENDED: not paid, and it can’t be any more',
+    },
+    refundReason: orNull({ type: 'string', enum: [...Object.values(REFUND_REASONS), null] }),
+    amountPaise: int,
+    expiresAtUtc: { ...utc, description: 'until when it can be paid' },
+    bookingId: orNull(uuid),
+    checkout: {
+      ...orNull(object({ provider: text, paymentSessionId: text, mode: text })),
+      description:
+        'what the gateway’s page needs. Null when it can’t be paid, and when the gateway was asked less than 3 seconds ago or didn’t answer: ask again while the state is WAITING',
+    },
+  }),
   Booking: object({
     id: { type: 'string', format: 'uuid' },
     bookingCode: { ...text, description: 'for reading out and typing in', example: '7K2M9QX4TB' },
@@ -277,4 +351,4 @@ const SCHEMAS = {
   }),
 };
 
-module.exports = { sessionsTable, showsTable, holdsTable, bookingsTable, SCHEMAS };
+module.exports = { sessionsTable, showsTable, holdsTable, paymentsTable, bookingsTable, SCHEMAS };

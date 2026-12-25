@@ -55,8 +55,8 @@ not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confi
 
 To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
-`services/booking` and `services/partner`. Keep HTTP concerns out of it. Holds, release and the seat map are
-built; confirm, cancel and payments follow (roadmap).
+`services/booking` and `services/partner`. Keep HTTP concerns out of it. Holds, release, the seat map,
+confirm and payments are built; cancelling a booking and vouchers follow (roadmap).
 
 ## Packages
 
@@ -64,19 +64,19 @@ built; confirm, cancel and payments follow (roadmap).
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the runner of the background jobs), constants |
-| `@cbp/booking-core` | `createBooking({ procedures })`: seat map, quote, hold, release; the expiry job's statement. **Not built yet (roadmap):** confirm, cancel, payments, voucher apply |
+| `@cbp/booking-core` | `createBooking({ procedures, env })`: seat map, quote, hold, release, confirm, payment start and state, `settle`; `paymentJobs(env)`; the expiry job's statement. **Not built yet (roadmap):** cancel a booking, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
 ## Background jobs
 
 Nothing to install or schedule beside the services: no cron, no Windows Task Scheduler, no separate worker programs. Two services run their jobs
 themselves, on a timer, while they listen (D127). Each job is guarded by `sp_getapplock`, so only one instance runs it
-even if the client scales out. While a service is down its jobs wait, and run as soon as it starts again. A job that calls a gateway holds that lock only while it takes its rows, never during the call (payments.md):
+even if the client scales out; the two that call the gateway take each row with a compare-and-set instead (D136), so several instances share the work. While a service is down its jobs wait, and run as soon as it starts again. No transaction is open during a call to the gateway (payments.md):
 
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |
 | `releaseExpiredHolds` | booking | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
-| `reconcilePayments` | booking | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
+| `reconcilePayments` | booking | 30 s | settle webhook events left unprocessed (with the webhook, not built yet); ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
 | `sendRefunds` | booking | 1 min | send refunds that are due and follow them until final (D8) |
 | `sendEmails` | booking | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
@@ -144,7 +144,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `REFRESH_REUSE_GRACE_SECONDS` | default 30 (0–60, 0 = off): a just-rotated refresh token presented again is not treated as theft (D87) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CREDENTIALS_ENCRYPTION_OLD_KEYS` | optional, comma list: earlier keys that may still open a secret while the key is changed (payments.md → How gateway secrets are stored). A new key also changes the hash of guests' addresses, so the seat limit per address starts afresh |
-| `PAYMENT_ENVIRONMENT` | backoffice, and booking once payments start: `SANDBOX` (test money) or `PRODUCTION`, the same in both; required in production, default `SANDBOX` elsewhere (D135) |
+| `PAYMENT_ENVIRONMENT` | backoffice and booking: `SANDBOX` (test money) or `PRODUCTION`, the same in both; required in production, default `SANDBOX` elsewhere (D135) |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
 | `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
@@ -153,7 +153,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the job that sends customer emails (not built yet; staff get no emails, D95) |
-| `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | Week 6: how long a hold lives once payment starts (1560), and how much earlier the gateway order ends (600; D130). The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
+| `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | booking: how long a hold lives once payment starts (1680, D136), and how much earlier the gateway order ends (600; D130). Times that leave no room for an order stop the service at its start. The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
 | `LOG_LEVEL` | default `info` |

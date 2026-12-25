@@ -11,7 +11,7 @@ const pair = () =>
   });
 const tokens = createTokenService({ audiences: { customer: pair() }, issuer: 'cbp', accessTtlSeconds: 900 });
 
-const env = loadEnv([parts.base, parts.guestSessions, parts.credentials], {
+const env = loadEnv([parts.base, parts.guestSessions, parts.credentials, parts.gateway, parts.payments], {
   NODE_ENV: 'test',
   PORT: '1',
   CORS_ALLOWED_ORIGINS: 'http://web.test',

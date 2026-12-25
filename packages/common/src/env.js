@@ -202,6 +202,12 @@ const parts = {
       .valid('SANDBOX', 'PRODUCTION')
       .when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.any().default('SANDBOX') }),
   },
+  // While somebody pays (docs/payments.md → Starting a payment, D130): how long the hold lives from then on, and how much
+  // earlier the gateway's order ends. The booking service checks at boot that they fit the gateway.
+  payments: {
+    PAYMENT_WINDOW_SECONDS: Joi.number().integer().min(300).max(7200).default(1680),
+    PAYMENT_SETTLE_SECONDS: Joi.number().integer().min(60).max(3600).default(600),
+  },
   smtp: {
     SMTP_HOST: Joi.string().allow(''),
     SMTP_PORT: Joi.number().integer().min(1).max(65535),

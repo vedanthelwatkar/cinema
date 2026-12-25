@@ -11,6 +11,7 @@ jest.mock('@cbp/db', () => ({
 
 const { NotFoundError, UnauthenticatedError } = require('@cbp/common/errors');
 const { createApp } = require('../src/app');
+const { createBookingService } = require('../src/services/booking.service');
 const { createAddressHash } = require('../src/services/guestSessions.service');
 const { env, tokens } = require('./helpers');
 
@@ -21,6 +22,8 @@ const engine = {
   showLayout: jest.fn(async () => ({ showId: 5, seats: [[1, 0, 0, 0, 'A1']] })),
   showStatus: jest.fn(async () => ({ showId: 5, seats: 'A' })),
   getHold: jest.fn(async () => ({ id: 'x' })),
+  startPayment: jest.fn(async () => ({ paymentId: 'p', bookingId: null })),
+  getPayment: jest.fn(async () => ({ id: 'p', state: 'WAITING' })),
 };
 const app = createApp(env, {
   tokens,
@@ -124,6 +127,52 @@ test('holding needs an Idempotency-Key and different seat ids, at most 50', asyn
   const noKey = await post({ showId: 1, seatIds: [1] });
   expect(noKey.status).toBe(400);
   expect(noKey.body.error.details[0].path).toBe('headers.idempotency-key');
+});
+
+test('paying needs a guest, a name, an Indian mobile number and an Idempotency-Key', async () => {
+  const path = `/api/booking/holds/${randomUUID()}/payment`;
+  const post = (body, auth = bearer()) =>
+    request(app).post(path).set('Host', 'one.test').set('Authorization', auth).send(body);
+  const good = { name: 'Asha', mobile: '9876543210' };
+  expect((await post(good, '')).status).toBe(401);
+  for (const body of [
+    {},
+    { name: 'Asha' },
+    { ...good, name: ' ' },
+    { ...good, name: 'x'.repeat(101) },
+    { ...good, mobile: '1234567890' },
+    { ...good, mobile: '+919876543210' },
+    { ...good, email: 'nobody' },
+    { ...good, email: 'आशा@example.com' },
+    { ...good, name: '\u200b' },
+    { ...good, name: '\u200d' },
+    { ...good, name: 'Asha\u202e' },
+    { ...good, name: '12 😀' },
+    { ...good, amountPaise: 1 },
+  ])
+    expect((await post(body)).status).toBe(400);
+  expect((await post(good)).body.error.details[0].path).toBe('headers.idempotency-key');
+  expect(engine.startPayment).not.toHaveBeenCalled();
+});
+
+test('the state of a payment is for guests, and never kept by a browser', async () => {
+  const path = `/payments/${randomUUID()}`;
+  expect((await get(path)).status).toBe(401);
+  expect((await get('/payments/12').set('Authorization', bearer())).status).toBe(400);
+  const res = await get(path).set('Authorization', bearer());
+  expect([res.status, res.body.state, res.headers['cache-control']]).toEqual([200, 'WAITING', 'no-store']);
+});
+
+test('the gateway sends the customer back to the address they came to, in production always by https', async () => {
+  for (const [isProduction, url] of [
+    [false, 'http://a.test/payment/p'],
+    [true, 'https://a.test/payment/p'],
+  ]) {
+    const service = createBookingService({ booking: engine, isProduction });
+    const site = { protocol: 'http', host: 'a.test' };
+    await service.startPayment({ tenantId: 1 }, 'h', {}, site, (fn) => fn());
+    expect(engine.startPayment.mock.lastCall[4]('p')).toBe(url);
+  }
 });
 
 test('holds are limited per guest, sessions per address', async () => {

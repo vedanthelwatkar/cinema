@@ -32,6 +32,25 @@ module.exports = {
   },
   oneShow: { params: showId },
   oneHold: { params: { holdId: publicId } },
+  onePayment: { params: { paymentId: publicId } },
+  startPayment: {
+    params: { holdId: publicId },
+    body: {
+      name: Joi.string()
+        .trim()
+        .max(100)
+        // With a letter in it, and nothing invisible but the joiners that Indian scripts need.
+        .pattern(/\p{L}/u)
+        .pattern(/^(?:[^\p{C}\p{Zl}\p{Zp}\p{So}<>]|\u200c|\u200d)+$/u)
+        .required(),
+      // The gateway takes an Indian number only, and a lost ticket is found by it (Q59).
+      mobile: Joi.string()
+        .pattern(/^[6-9]\d{9}$/)
+        .messages({ 'string.pattern.base': '{#label} must be an Indian mobile number of 10 digits' })
+        .required(),
+      email: Joi.string().trim().lowercase().max(100).email({ tlds: false, allowUnicode: false }),
+    },
+  },
   oneBooking: { params: { bookingId: publicId } },
   hold: {
     body: {

@@ -38,8 +38,8 @@ Pages:
    wheelchair/couple seats, unavailable seats); max seats from tenant setting;
    "price & tax breakup" from the hold response
 5. Hold timer + review (apply voucher) → pay (gateway hosted checkout)
-6. Payment result: poll `GET /payments/:id` until final (handles reload/back
-   button: the pending payment is looked up server-side, never guessed)
+6. Payment result, the page `/payment/:id` the gateway sends the customer back to: ask `GET /payments/:id` every 3 seconds until the state is
+   `BOOKED`, `REFUND_DUE` or `ENDED` (handles reload/back button: the pending payment is looked up server-side, never guessed)
 7. Booking confirmation: booking code, QR, seats, add to calendar
 8. Account: sign up / login / forgot password; my bookings. No cancelling: refunds are at the box office (D107)
 
@@ -48,7 +48,7 @@ refresh availability every 15 s while on the page and immediately on a 409.
 
 Idempotency: one new `Idempotency-Key` per user action: **every click on "Pay" gets a new one**, and only the
 automatic retry of the same click (lost connection, 503 with `Retry-After`) uses it again. A second click or a reload can't
-create a second payment: the server keeps one live payment per hold. The answer is the payment's id; the checkout comes from `GET /payments/:id`.
+create a second payment: the server keeps one live payment per hold. The answer is the payment's id, or the booking's when the seats are paid already; the checkout comes from `GET /payments/:id`, and is null when that was asked less than 3 seconds ago.
 
 ## `apps/admin` — admin dashboard (Ant Design)
 

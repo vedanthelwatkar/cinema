@@ -211,21 +211,6 @@ describe('one hold per guest and show', () => {
     expect(active.map((h) => h.PublicId)).toEqual([left]);
   });
 
-  test('not while its payment may still arrive', async () => {
-    const show = await t.openShow();
-    const buyer = await t.guest();
-    const mine = await hold(buyer, show, ['A1']);
-    await t.rows(
-      'UPDATE dbo.SeatHold SET PaymentStartedAtUtc = SYSUTCDATETIME() WHERE TenantId = :t AND PublicId = :id',
-      { id: mine.id },
-    );
-    expect(await refusal(hold(buyer, show, ['A2']))).toEqual({
-      code: 'CONFLICT',
-      details: { reason: 'PAYMENT_IN_PROGRESS' },
-    });
-    expect(await t.seatStates(show.id)).toEqual({ A1: mine.id });
-  });
-
   test('a session holds at most 20 seats, and one address at most 40 in a show', async () => {
     const tooMany = { code: 'CONFLICT', details: { reason: 'TOO_MANY_HELD' } };
     const buyer = await t.guest();

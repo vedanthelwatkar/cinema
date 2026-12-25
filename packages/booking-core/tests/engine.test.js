@@ -50,7 +50,8 @@ const KINDS = [
   ['lockShow', /FROM dbo\.Show sh WITH \(HOLDLOCK/],
   ['channel', /FROM Master\.SalesChannel/],
   ['categories', /JOIN dbo\.ShowPrice/],
-  ['endOwnHold', /OUTPUT INSERTED\.Id, INSERTED\.PaymentStartedAtUtc/],
+  ['endOwnHold', /OUTPUT INSERTED\.Id\s+FROM dbo\.SeatHold h/],
+  ['livePayment', /COUNT\(\*\) AS n FROM dbo\.Payment/],
   ['insertHold', /INSERT INTO dbo\.SeatHold \(/],
   ['insertSeats', /INSERT INTO dbo\.SeatHoldSeat/],
   ['ownQuota', /^SELECT SalesChannelId, SeatCategoryId, Seats/],
@@ -131,6 +132,7 @@ beforeEach(() => {
     held: [{ BySession: 0, ByAddress: 0, HeldSeconds: 0 }],
     asked: [seat(11), seat(12)],
     endOwnHold: [],
+    livePayment: [{ n: 0 }],
     insertHold: [{ Id: '50', PublicId: 'P', Status: 'ACTIVE', ExpiresAtUtc: inHours(1), TotalPaise: '2000' }],
     insertSeats: [{ n: 2 }],
     ownQuota: [],
@@ -221,7 +223,7 @@ const refused = (seller = guest, asked = input) =>
 describe('the claim', () => {
   test('locks in the one order: Show, SeatHold, ShowOnlineQuota, ShowSeat', async () => {
     answers.categories = [category({ LimitSeats: 5, UsedSeats: 1 })];
-    answers.endOwnHold = [{ Id: '40', PaymentStartedAtUtc: null }];
+    answers.endOwnHold = [{ Id: '40' }];
     answers.ownQuota = [{ SalesChannelId: 7, SeatCategoryId: 1, Seats: 1 }];
     const made = await booking.hold(ctx, guest, input);
     expect(claimed()).toEqual([
@@ -231,6 +233,7 @@ describe('the claim', () => {
       'lockBuyer',
       'held',
       'endOwnHold',
+      'livePayment',
       'insertHold',
       'insertSeats',
       'ownQuota',
@@ -320,7 +323,8 @@ describe('the claim', () => {
   });
 
   test('a payment on the way, a channel closed or a category not open yet', async () => {
-    answers.endOwnHold = [{ Id: '40', PaymentStartedAtUtc: new Date() }];
+    answers.endOwnHold = [{ Id: '40' }];
+    answers.livePayment = [{ n: 1 }];
     expect(await refused()).toEqual({ code: 'CONFLICT', reason: 'PAYMENT_IN_PROGRESS' });
     expect(kinds()).not.toContain('insertHold');
     answers.endOwnHold = [];

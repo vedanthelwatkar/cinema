@@ -47,7 +47,7 @@ test('the jobs start once it listens; stopping waits for the one that runs, befo
   let finish;
   const run = jest.fn(() => new Promise((r) => (finish = r)).then(() => order.push('job ended')));
   mockDb.closeDb.mockImplementation(async () => order.push('closeDb'));
-  await boot({ jobs: [{ name: 'tidy', intervalMs: 1000, run }] });
+  await boot({ jobs: () => [{ name: 'tidy', intervalMs: 1000, run }] });
   expect(run).not.toHaveBeenCalled(); // the port may be taken
   server.emit('listening');
   await new Promise(setImmediate);

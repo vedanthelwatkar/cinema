@@ -11,11 +11,15 @@ const {
   GOLD_PAISE,
   SILVER_PAISE,
 } = require('../../../packages/booking-core/tests/coreSetup');
+const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
+const { createGateways } = require('../../../packages/booking-core/src/payments');
+const { createFakeCashfree } = require('../../../packages/booking-core/tests/fakeCashfree');
 const { createApp } = require('../src/app');
 const { purge, PURGES } = require('../src/jobs/purge');
 const { env, tokens } = require('./helpers');
 
 const many = { limit: 100000 };
+const cashfree = createFakeCashfree({ appId: `app-${randomUUID()}`, secretKey: randomUUID() });
 let t;
 let app;
 let host;
@@ -48,7 +52,8 @@ beforeAll(async () => {
   app = createApp(env, {
     tokens,
     procedures: TAX,
-    limits: { global: many, holds: many, sessions: many, browse: many },
+    gateways: createGateways(env, { fetch: cashfree.fetch }),
+    limits: { global: many, holds: many, payments: many, sessions: many, browse: many },
   });
 });
 afterAll(() => closeDb());
@@ -177,6 +182,51 @@ describe('the Idempotency-Key', () => {
     });
     expect((await hold(token, show, ['A1', 'A2'], key)).body.error.code).toBe('SEATS_UNAVAILABLE');
   });
+});
+
+test('a guest pays: the same key starts once, only they see the payment, and it becomes a ticket', async () => {
+  const own = { tenantId: t.A.id, publicId: randomUUID() };
+  const sealed = createGatewaySecrets(env).first(
+    { TenantId: own.tenantId, PublicId: own.publicId },
+    cashfree.secretKey,
+  );
+  await asSystem(
+    `INSERT INTO dbo.PaymentGatewayConfig (TenantId, PublicId, CompanyId, Provider, Environment, MerchantId, SecretEncrypted)
+     SELECT :tenantId, :publicId, CompanyId, 'CASHFREE', 'SANDBOX', :appId, :secret FROM dbo.Cinema WHERE Id = :cinemaId`,
+    { ...own, appId: cashfree.appId, secret: sealed.SecretEncrypted, cinemaId: t.cinemaId },
+  );
+  const show = await t.openShow();
+  const token = await session();
+  const { id } = (await hold(token, show, ['A1'])).body;
+  const body = { name: 'Asha', mobile: '9876543210' };
+  const key = randomUUID();
+  const pay = (as) => call('post', `/holds/${id}/payment`, { token, key, body, ...as });
+  const theirs = await session(host.B);
+  const other = await session();
+  expect((await pay({ token: other })).status).toBe(404);
+  expect((await pay({ token: theirs, at: host.B })).status).toBe(404);
+  const started = await pay();
+  expect([started.status, started.body.bookingId]).toEqual([200, null]);
+  const again = await pay();
+  expect([again.headers['idempotent-replayed'], again.body]).toEqual(['true', started.body]);
+  expect((await pay({ key: randomUUID() })).body).toEqual(started.body);
+  expect(cashfree.calls.filter((c) => c === 'POST /orders')).toHaveLength(1);
+
+  const path = `/payments/${started.body.paymentId}`;
+  const statuses = [];
+  for (const as of [{}, { token: other }, { token, at: host.B }, { token: theirs, at: host.B }])
+    statuses.push((await call('get', path, as)).status);
+  expect(statuses).toEqual([401, 404, 401, 404]);
+  const waiting = await call('get', path, { token });
+  expect(waiting.body).toMatchObject({ state: 'WAITING', amountPaise: GOLD_PAISE, bookingId: null });
+  expect(waiting.body.checkout.mode).toBe('sandbox');
+  const orderId = started.body.paymentId.toLowerCase();
+  expect(cashfree.order(orderId).asked.order_meta.return_url).toBe(`http://${host.A}/payment/${orderId}`);
+  cashfree.pay(orderId);
+  await t.rows('UPDATE dbo.Payment SET LastCheckedAtUtc = NULL WHERE TenantId = :t');
+  const { body: paid } = await call('get', path, { token });
+  expect(paid).toMatchObject({ state: 'BOOKED', checkout: null });
+  expect((await call('get', `/bookings/${paid.bookingId}`, { token })).body.status).toBe('CONFIRMED');
 });
 
 describe('separate companies and separate guests', () => {

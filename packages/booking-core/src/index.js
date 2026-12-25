@@ -8,7 +8,11 @@ const { release } = require('./release');
 const { extend } = require('./extend');
 const { getHold } = require('./holdView');
 const { confirm, NoBookingError, OUTCOMES } = require('./confirm');
+const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
 const { settle } = require('./settle');
+const { createPayments, assertPaymentTimes, PAYMENT_STATES } = require('./payment');
+const { createPaymentJobs } = require('./paymentJobs');
+const { createGateways } = require('./payments');
 const { createBookingView } = require('./bookingView');
 const { createTickets } = require('./ticket');
 const { showLayout, showStatus } = require('./availability');
@@ -17,10 +21,11 @@ const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
 const { countBookings, endShowSales } = require('./cancelShow');
 
 /**
- * @param {{ procedures: { hasTax: boolean, taxBreakup: Function }, env: object }} deps
- *   procedures: createClientProcedures(env); env: validated config with parts.credentials
+ * @param {{ procedures: { hasTax: boolean, taxBreakup: Function }, env: object, gateways?: object }} deps
+ *   procedures: createClientProcedures(env); env: validated config with parts.credentials, parts.gateway and
+ *   parts.payments; gateways: only tests give their own
  */
-function createBooking({ procedures, env }) {
+function createBooking({ procedures, env, gateways = createGateways(env) }) {
   const quote = createQuote({ procedures });
   return {
     quote,
@@ -31,6 +36,7 @@ function createBooking({ procedures, env }) {
     getHold,
     confirm,
     settle,
+    ...createPayments({ gateways, secrets: createGatewaySecrets(env), env }),
     ...createBookingView(createTickets(env)),
     listShows,
     showLayout,
@@ -38,8 +44,15 @@ function createBooking({ procedures, env }) {
   };
 }
 
+/** The jobs of the booking service that call the gateway. */
+const paymentJobs = (env, gateways = createGateways(env)) =>
+  createPaymentJobs({ gateways, secrets: createGatewaySecrets(env), env });
+
 module.exports = {
   createBooking,
+  paymentJobs,
+  assertPaymentTimes: (env) => assertPaymentTimes(env, createGateways(env)),
+  PAYMENT_STATES,
   NoBookingError,
   OUTCOMES,
   RELEASE_EXPIRED_HOLDS,

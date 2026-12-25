@@ -97,7 +97,7 @@ test('a company without its website channel is a fault, not a refusal', async ()
 
 test('the spec has every route, and writes on holds need an Idempotency-Key', () => {
   const { paths, schemas } = openapi();
-  expect(Object.keys(paths)).toHaveLength(8);
+  expect(Object.keys(paths)).toHaveLength(10);
   expect(paths['/api/booking/holds/{holdId}/extend'].post.parameters.map((p) => p.name)).toContain(
     'Idempotency-Key',
   );
