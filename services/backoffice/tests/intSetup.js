@@ -45,7 +45,9 @@ async function setup(tenantCount = 2, extraEnv = {}, deps = {}) {
       refresh: generous,
       logout: generous,
       upload: generous,
+      changePassword: generous,
       userWrites: generous,
+      userProbes: generous,
     },
   });
   const rootEmail = `root-${suffix()}@example.test`;

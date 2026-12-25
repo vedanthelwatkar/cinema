@@ -233,7 +233,9 @@ function makeApp(env = makeEnv(), limits = {}, deps = {}) {
       refresh: generous,
       logout: generous,
       upload: generous,
+      changePassword: generous,
       userWrites: generous,
+      userProbes: generous,
       ...limits,
     },
   });

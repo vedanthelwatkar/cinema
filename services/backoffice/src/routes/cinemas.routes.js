@@ -100,15 +100,17 @@ const SCHEMAS = {
 
 function mountCinemas(app, { authenticate, tenantContext }) {
   const service = createMasterService(CINEMA);
-  const readGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.read)];
+  const readers = [CINEMA.module, ...CINEMA.readableWith];
+  const readGuard = [authenticate, tenantContext, authorize.any(readers, ACTIONS.read)];
   const createGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.create)];
   const editGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.edit)];
+  const hoursGuard = [authenticate, tenantContext, authorize(CINEMA.module, ACTIONS.read)];
   const hours = createCinemaHours(service);
   seatRulesTable(createCinemaSeatRules(service)).mount(app, { authenticate, tenantContext });
   const extend = (router) => {
     router.get(
       '/:id/operating-hours',
-      ...readGuard,
+      ...hoursGuard,
       validate({ params: operatingHours.params }),
       async (req, res) => {
         res.status(200).json(await hours.get(req.ctx, req.params.id));

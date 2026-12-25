@@ -128,7 +128,7 @@ test('blocks write history; tenant B sees neither layouts nor blocks', async () 
   const res = await as(A.auth, request(app).post(`/api/admin/screens/${screen.id}/seat-blocks`)).send({
     seatIds,
     reason: 'BROKEN',
-    fromUtc: new Date(Date.now() + 864e5).toISOString(),
+    fromUtc: new Date(Date.now() - 36e5).toISOString(),
     toUtc: null,
   });
   expect(res.status).toBe(201);
@@ -330,7 +330,7 @@ test('S9: a house seat can break; its history says AVAILABLE once, after the las
   const seat = (await as(A.auth, request(app).get(`${S}/layouts/${latest.id}`))).body.seats[1];
   const day = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const block = (reason) =>
-    post('/seat-blocks', { seatIds: [seat.id], reason, fromUtc: day(21), toUtc: day(22) });
+    post('/seat-blocks', { seatIds: [seat.id], reason, fromUtc: day(-1 / 24), toUtc: day(22) });
   const statuses = async () =>
     (await as(A.auth, request(app).get(`${S}/seats/${seat.id}/history`))).body.items.map((h) => h.newStatus);
 
@@ -369,6 +369,63 @@ test('S9: a house seat can break; its history says AVAILABLE once, after the las
   expect(await statuses()).toEqual(['AVAILABLE', 'BLOCKED', 'BLOCKED', 'BLOCKED']);
 });
 
+test('a block that starts later leaves the seat AVAILABLE in the history, when it is made and when it is released', async () => {
+  const S = `/api/admin/screens/${screen.id}`;
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  const latest = (await as(A.auth, request(app).get(`${S}/layouts`))).body.items.find((v) => v.isCurrent);
+  const seat = (await as(A.auth, request(app).get(`${S}/layouts/${latest.id}`))).body.seats[2];
+  const fromUtc = new Date(Date.now() + 21 * 864e5).toISOString();
+  const made = await post('/seat-blocks', { seatIds: [seat.id], reason: 'VIP', fromUtc, toUtc: null });
+  expect(made.status).toBe(201);
+  expect((await post(`/seat-blocks/${made.body.items[0].id}/release`)).status).toBe(200);
+  const { items } = (await as(A.auth, request(app).get(`${S}/seats/${seat.id}/history`))).body;
+  expect(items.map((h) => [h.oldStatus, h.newStatus, h.blockFromUtc])).toEqual([
+    ['AVAILABLE', 'AVAILABLE', fromUtc],
+    ['AVAILABLE', 'AVAILABLE', fromUtc],
+  ]);
+});
+
+test('releasing a chair goes on through the couples of every layout version (D122)', async () => {
+  const made = await as(A.auth, request(app).post('/api/admin/screens')).send({
+    cinemaId: screen.cinemaId,
+    code: 'S10',
+    name: 'Screen 10',
+    screenType: 'STANDARD',
+  });
+  expect(made.status).toBe(201);
+  const S = `/api/admin/screens/${made.body.id}`;
+  const post = (path, body) => as(A.auth, request(app).post(`${S}${path}`)).send(body);
+  /** Three seats, two of them a couple, published from `effectiveFrom`. */
+  const publish = async (couple, effectiveFrom) => {
+    const list = seats(3).map((x) =>
+      couple.includes(x.label) ? { ...x, type: 'COUPLE', coupleGroup: 1 } : x,
+    );
+    const d = await as(A.auth, request(app).put(`${S}/layouts/draft`)).send({
+      rowVersion: null,
+      grid: { rows: 1, cols: 40 },
+      seats: list,
+    });
+    const res = await post('/layouts/draft/publish', { rowVersion: d.body.rowVersion, effectiveFrom });
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+  const v1 = await publish(['A1', 'A2']);
+  const blocks = await post('/seat-blocks', {
+    seatIds: v1.seats.map((x) => x.id),
+    reason: 'BROKEN',
+    fromUtc: new Date(Date.now() - 36e5).toISOString(),
+    toUtc: null,
+  });
+  expect(blocks.status).toBe(201);
+  await publish(['A2', 'A3'], new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10));
+  const active = async () => (await as(A.auth, request(app).get(`${S}/seat-blocks?active=true`))).body.total;
+  expect(await active()).toBe(6);
+  // A1 takes A2 with it in the first version, and A2 takes A3 in the second.
+  const a1 = blocks.body.items.find((b) => b.seatLabel === 'A1');
+  expect((await post(`/seat-blocks/${a1.id}/release`)).status).toBe(200);
+  expect(await active()).toBe(0);
+});
+
 describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
   let S;
   let ctx;
@@ -379,6 +436,7 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
   const get = async (path) => (await as(A.auth, request(app).get(path))).body;
   const date = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   const at = (n, time = '00:30') => `${date(n)}T${time}:00.000Z`; // 00:30Z is 06:00 at the cinema
+  const hourAgo = () => new Date(Date.now() - 36e5).toISOString();
   const own = (text, values = {}) => withTransaction(ctx, () => sql(text, { t: A.id, ...values }));
   const block = (seat, reason = 'BROKEN', extra = {}) =>
     post('/seat-blocks', { seatIds: [seat.id], reason, fromUtc: at(1), toUtc: null, ...extra });
@@ -497,7 +555,7 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
 
   test('publishing carries blocks by label, asks about moved seats and refuses lost ones', async () => {
     const [a1, , a3, , a5, a6] = v1.seats;
-    const open = (await block(a1)).body.items[0];
+    const open = (await block(a1, 'BROKEN', { fromUtc: hourAgo() })).body.items[0];
     const late = (await block(a5, 'HOUSE', { fromUtc: at(20), toUtc: at(25) })).body.items[0];
     expect((await block(a3, 'VIP', { toUtc: at(10) })).status).toBe(201); // over when the next version starts
     const lost = (await block(a6)).body.items[0];
@@ -573,7 +631,7 @@ describe('blocks and layout versions beside shows on sale (D90, D92)', () => {
     // Another block on the seat of a later version keeps the chair blocked.
     const a5 = v3.seats[4];
     const house = left.find((b) => b.seatId === a5.id);
-    expect((await block(a5, 'BROKEN', { fromUtc: at(20) })).status).toBe(201);
+    expect((await block(a5, 'BROKEN', { fromUtc: hourAgo() })).status).toBe(201);
     expect((await post(`/seat-blocks/${house.id}/release`)).status).toBe(200);
     const [latest] = (await get(`${S}/seats/${a5.id}/history`)).items;
     expect(latest).toMatchObject({ newStatus: 'BLOCKED', reason: 'HOUSE' });

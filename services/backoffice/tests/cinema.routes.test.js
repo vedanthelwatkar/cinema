@@ -118,6 +118,36 @@ async function create(extra, p = ADMIN_A) {
   return res.body;
 }
 
+test('readers of other modules see cinemas without tax, licence and contact details, and only their own', async () => {
+  const secret = {
+    gstinOverride: '27AAPFU0939F1ZV',
+    fssaiNumber: '12345678901234',
+    fssaiExpiresOn: '2030-01-01',
+    phone: '022 1234567',
+    alternatePhone: '022 7654321',
+    email: 'site@a.test',
+    remarks: 'rent due',
+  };
+  const { id } = await create(secret);
+  const hidden = Object.fromEntries(Object.keys(secret).map((k) => [k, null]));
+  const get = (path) => as(ADMIN_A, request(app).get(`${BASE}${path}`));
+  for (const module of ['Screens', 'Schedules', 'Movies', 'Tax', 'Users'])
+    await withPrincipal(ADMIN_A, { permissions: { [module]: ['read'] } }, async () => {
+      expect((await get(`/${id}`)).body).toMatchObject({ name: 'Uttam Andheri', stateId: 1, ...hidden });
+      expect((await get('')).body.items[0]).toMatchObject(hidden);
+      for (const sub of ['operating-hours', 'seat-channel-rules', 'house-release-rules'])
+        expect((await get(`/${id}/${sub}`)).status).toBe(403);
+    });
+  expect((await get(`/${id}`)).body).toMatchObject(secret);
+  await withPrincipal(ADMIN_A, { permissions: { Schedules: ['read'] }, cinemaIds: [999] }, async () => {
+    expect((await get('')).body.total).toBe(0);
+    expect((await get(`/${id}`)).status).toBe(404);
+  });
+  await withPrincipal(ADMIN_A, { permissions: { Bookings: ['read'] } }, async () =>
+    expect((await get('')).status).toBe(403),
+  );
+});
+
 describe('cinema master', () => {
   test('create: code upper-cased; business-day start from TenantSetting; decimals round-trip', async () => {
     const c = await create();

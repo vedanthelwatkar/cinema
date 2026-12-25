@@ -161,6 +161,31 @@ describe('POST /platform/tenants/:id/admin-password (D95)', () => {
     expect((await send(PLATFORM, good)).status).toBe(404);
   });
 
+  test('ends the wait that wrong logins of that admin built up', async () => {
+    const system = require('@cbp/db/system');
+    const spies = [
+      jest.spyOn(system, 'findStaffForLogin').mockResolvedValue(null),
+      jest.spyOn(system, 'beginLoginAttempt').mockResolvedValue({ allowed: true, lockedNow: false }),
+      jest.spyOn(system, 'recordAuthAudit').mockResolvedValue(),
+    ];
+    const login = () =>
+      request(app)
+        .post('/api/admin/auth/login')
+        .send({ email: 'boss@acme.test', password: 'wrong password' });
+    try {
+      for (let i = 0; i < 5; i += 1) await login();
+      expect((await login()).status).toBe(429);
+      service.setTenantAdminPassword.mockRejectedValue(new NotFoundError());
+      await send(PLATFORM, good);
+      expect((await login()).status).toBe(429);
+      service.setTenantAdminPassword.mockResolvedValue();
+      await send(PLATFORM, good);
+      expect((await login()).status).toBe(401);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+
   test('403 for tenant staff, 401 signed out, 400 for a bad body', async () => {
     expect((await send(ADMIN_A, good)).status).toBe(403);
     expect((await request(app).post(`${BASE}/7/admin-password`).send(good)).status).toBe(401);

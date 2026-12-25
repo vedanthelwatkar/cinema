@@ -46,11 +46,11 @@ const {
   LOCK_BLOCKED_SEATS_SQL,
   RELEASE_BLOCKS_SQL,
 } = require('../src/services/seatBlocks.service');
-const { CATEGORY_IN_USE_SQL } = require('../src/services/layoutVersions');
+const { CATEGORY_IN_USE_SQL, usageOf } = require('../src/services/layoutVersions');
 const { SCREEN_CLOCK_SQL } = require('../src/services/cinemaClock');
 const { RECALCULATE_BLOCKS_SQL } = require('../src/services/showSeats');
 const { LOCK_SCREENS_SQL } = require('../src/services/screenLock');
-const { makeApp, bearer, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
+const { makeApp, bearer, withPrincipal, ADMIN_A, BOX_A, ADMIN_B, SITE_A } = require('./helpers');
 
 const S = '/api/admin/screens';
 const M = db.__models;
@@ -69,6 +69,20 @@ const seed = (r) => ({
   UpdatedAtUtc: new Date(),
   ...r,
 });
+
+/** Whether an unreleased block other than `own` covers the seat at this moment. */
+const blockedNow = (models, seatId, own) => {
+  const now = new Date();
+  return models.SeatBlock.rows.some(
+    (o) =>
+      o.SeatId === seatId &&
+      o.Id !== own &&
+      o.ReleasedAtUtc === null &&
+      new Date(o.FromUtc) <= now &&
+      (o.ToUtc === null || new Date(o.ToUtc) > now),
+  );
+};
+const statusOf = (blocked) => (blocked ? 'BLOCKED' : 'AVAILABLE');
 
 /** Emulates the services' raw SQL against the fake tables. */
 function sqlHandler(sql, { replacements, bind }, models) {
@@ -213,17 +227,15 @@ function sqlHandler(sql, { replacements, bind }, models) {
     );
     for (const b of hit) Object.assign(b, { ReleasedAtUtc: now, ReleasedBy: p.userId });
     for (const b of hit.filter((x) => !x.CarriedFromId)) {
-      const still = models.SeatBlock.rows.some(
-        (o) => o.SeatId === b.SeatId && o.Id !== b.Id && o.ReleasedAtUtc === null,
-      );
+      const still = blockedNow(models, b.SeatId, b.Id);
       models.SeatStatusHistory.rows.push({
         Id: models.SeatStatusHistory.rows.length + 1,
         TenantId: p.tenantId,
         ScreenId: p.screenId,
         SeatId: b.SeatId,
         SeatBlockId: b.Id,
-        OldStatus: 'BLOCKED',
-        NewStatus: still ? 'BLOCKED' : 'AVAILABLE',
+        OldStatus: statusOf(still || new Date(b.FromUtc) <= now),
+        NewStatus: statusOf(still),
         Reason: b.Reason,
         AtUtc: now,
       });
@@ -272,8 +284,8 @@ function sqlHandler(sql, { replacements, bind }, models) {
         ScreenId: p.screenId,
         SeatId: seatId,
         SeatBlockId: id,
-        OldStatus: 'AVAILABLE',
-        NewStatus: 'BLOCKED',
+        OldStatus: statusOf(blockedNow(models, seatId, id)),
+        NewStatus: statusOf(blockedNow(models, seatId)),
         Reason: p.reason,
         AtUtc: new Date(),
       });
@@ -338,6 +350,29 @@ const screenBody = (extra = {}) => ({
   screenType: 'STANDARD',
   ...extra,
 });
+test('the schedule and the cinema pages read screens; only the schedule their formats; the rest stays Screens only', async () => {
+  const { id } = await screen();
+  const read = async (module, path) => {
+    const permissions = { [module]: ['read'] };
+    return withPrincipal(ADMIN_A, { permissions }, () => as(ADMIN_A, request(app).get(`${S}${path}`)));
+  };
+  for (const module of ['Schedules', 'Cinemas']) {
+    expect((await read(module, '')).body.total).toBe(1);
+    expect((await read(module, `/${id}`)).status).toBe(200);
+    expect((await read(module, `/${id}/layouts`)).status).toBe(403);
+    expect((await read(module, `/${id}/seat-blocks`)).status).toBe(403);
+  }
+  expect((await read('Schedules', `/${id}/formats`)).body.movieFormatIds).toEqual([]);
+  expect((await read('Cinemas', `/${id}/formats`)).status).toBe(403);
+  expect((await read('Movies', '')).status).toBe(403);
+  // Cinema scope applies to them too.
+  await withPrincipal(ADMIN_A, { permissions: { Schedules: ['read'] }, cinemaIds: [200] }, async () => {
+    expect((await as(ADMIN_A, request(app).get(S))).body.total).toBe(0);
+    for (const path of ['', '/formats'])
+      expect((await as(ADMIN_A, request(app).get(`${S}/${id}${path}`))).status).toBe(404);
+  });
+});
+
 async function screen(p = ADMIN_A, extra = {}) {
   const res = await as(p, request(app).post(S)).send(screenBody(extra));
   expect(res.status).toBe(201);
@@ -696,6 +731,28 @@ describe('seat layouts', () => {
       const few = db.__calls.n - before;
       await list({ pageSize: 1 });
       expect(db.__calls.n - before).toBe(2 * few); // the same number of queries, whatever the page
+    });
+
+    test('a version replaced from its own first day is not in use, on that day either, unless a show uses it', () => {
+      const v = (Version, EffectiveFromDate, extra) => ({
+        ScreenId: 1,
+        Status: 'PUBLISHED',
+        Version,
+        EffectiveFromDate,
+        EffectiveToDate: null,
+        LastShowDate: null,
+        ...extra,
+      });
+      const old = v(1, today, { EffectiveToDate: today });
+      const sold = { ...old, LastShowDate: today };
+      const next = v(2, today);
+      expect(usageOf(old, [old, next], today)).toBeNull();
+      expect(usageOf(sold, [sold, next], today)).toBe('IN_USE');
+      expect(usageOf(next, [old, next], today)).toBe('IN_USE');
+      // Replaced on a later day: both are in use on that day.
+      const before = v(1, day(-3), { EffectiveToDate: today });
+      expect(usageOf(before, [before, next], today)).toBe('IN_USE');
+      expect(usageOf(v(1, null), [v(1, null), next], today)).toBe('IN_USE');
     });
 
     test('before 06:00 the cinema is still on the day before: list and blocks go by the business day', async () => {
@@ -1073,7 +1130,41 @@ describe('seat blocks and history', () => {
     new Date(
       Date.UTC(2000, 0, 1) + Math.ceil((Date.now() - Date.UTC(2000, 0, 1)) / 864e5 + n) * 864e5,
     ).toISOString();
-  const range = { fromUtc: day(3), toUtc: day(5) };
+  const range = { fromUtc: new Date(Date.now() - 36e5).toISOString(), toUtc: day(5) };
+
+  test('releasing goes on to every partner of a couple seat, in each layout version (D122)', () => {
+    for (const sql of [LOCK_BLOCKED_SEATS_SQL, RELEASE_BLOCKS_SQL]) {
+      expect(sql).toMatch(
+        /WHILE @added > 0\s+BEGIN\s+INSERT INTO @roots[^;]*;\s*SET @added = @@ROWCOUNT;\s*END;/,
+      );
+      // The index on CarriedFromId can't be used inside a function.
+      expect(sql).not.toMatch(/ISNULL\(b\.CarriedFromId, b\.Id\) = r\.Id|r\.Id = ISNULL/);
+    }
+  });
+
+  test('the history says what the seat is at this moment, not in the time of the block', () => {
+    for (const sql of [INSERT_BLOCKS_SQL, RELEASE_BLOCKS_SQL])
+      expect(sql).toContain('o.FromUtc <= @now AND (o.ToUtc IS NULL OR o.ToUtc > @now)');
+    expect(INSERT_BLOCKS_SQL).toContain("CASE WHEN $fromUtc <= @now THEN 'BLOCKED' ELSE was.Status END");
+    expect(RELEASE_BLOCKS_SQL).toContain("CASE WHEN b.FromUtc <= @now THEN 'BLOCKED' ELSE still.Status END");
+  });
+
+  test('every value of the block statements is a bind parameter', () => {
+    const all = [
+      BLOCK_SEATS_SQL,
+      BLOCK_CLASHES_SQL,
+      INSERT_BLOCKS_SQL,
+      LOCK_BLOCKED_SEATS_SQL,
+      RELEASE_BLOCKS_SQL,
+      OTHER_LAYOUTS_SQL,
+      RECALCULATE_BLOCKS_SQL,
+      LOCK_SCREENS_SQL,
+    ];
+    for (const sql of all) {
+      expect(sql).not.toMatch(/:[a-z]\w+/i);
+      expect(sql).toMatch(/\$tenantId\b/);
+    }
+  });
 
   test('no current layout → 409 NO_LAYOUT', async () => {
     const s = await screen();

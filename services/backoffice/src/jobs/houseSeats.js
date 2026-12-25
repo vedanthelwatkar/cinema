@@ -23,11 +23,11 @@ const MAX_SHOWS = 500;
 // matches on the cinema, its screen or all screens, and the show's business date: the weekday (bit 0 = Monday;
 // 1900-01-01 was one) and the optional dates, inclusive. 1440 minutes is the longest a rule can have (CHECK).
 // Asked again for one show, in its own company's context, once its screen is locked.
-const DUE_SHOWS_SQL = `SELECT TOP (:max) sh.Id AS id, sh.TenantId AS tenantId, sh.ScreenId AS screenId
+const DUE_SHOWS_SQL = `SELECT TOP ($max) sh.Id AS id, sh.TenantId AS tenantId, sh.ScreenId AS screenId
   FROM dbo.Show sh
  WHERE sh.Status = 'OPEN' AND sh.HouseSeatsReleasedAtUtc IS NULL AND sh.EndsAtUtc > SYSUTCDATETIME()
    AND sh.StartsAtUtc <= DATEADD(MINUTE, 1440, SYSUTCDATETIME())
-   AND (:showId IS NULL OR (sh.TenantId = :tenantId AND sh.Id = :showId AND sh.ScreenId = :screenId))
+   AND ($showId IS NULL OR (sh.TenantId = $tenantId AND sh.Id = $showId AND sh.ScreenId = $screenId))
    AND EXISTS (
      SELECT 1 FROM dbo.HouseSeatReleaseRule r
       WHERE r.TenantId = sh.TenantId AND r.CinemaId = sh.CinemaId AND (r.ScreenId IS NULL OR r.ScreenId = sh.ScreenId)
@@ -43,10 +43,9 @@ SELECT @r AS locked;`;
 const STAMP_SQL = `UPDATE dbo.Show
    SET HouseSeatsReleasedAtUtc = SYSUTCDATETIME(), UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = NULL
 OUTPUT INSERTED.HouseSeatsReleasedAtUtc AS releasedAt
- WHERE TenantId = :tenantId AND Id = :showId AND Status = 'OPEN' AND HouseSeatsReleasedAtUtc IS NULL;`;
+ WHERE TenantId = $tenantId AND Id = $showId AND Status = 'OPEN' AND HouseSeatsReleasedAtUtc IS NULL;`;
 
-const query = (sql, replacements = {}) =>
-  getSequelize().query(sql, { replacements, type: QueryTypes.SELECT });
+const query = (sql, bind = {}) => getSequelize().query(sql, { bind, type: QueryTypes.SELECT });
 
 const dueShows = (max, show = {}) =>
   query(DUE_SHOWS_SQL, {

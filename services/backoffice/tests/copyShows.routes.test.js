@@ -91,10 +91,10 @@ beforeEach(() => {
   audit.mockClear();
   locked = [];
   zone = { IanaName: 'Asia/Kolkata', BusinessDayStartHour: 6 };
-  db.__setSql((sql, { replacements }) => {
+  db.__setSql((sql, { bind }) => {
     if (sql === CINEMA_CLOCK_SQL) return [zone];
     if (sql !== LOCK_SCREENS_SQL) throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
-    locked.push(replacements.screenIds);
+    locked.push(bind.screenIds);
     return [{ locked: 0 }];
   });
   M.Cinema.rows.push(seed({ Id: 100 }), seed({ Id: 200 }));

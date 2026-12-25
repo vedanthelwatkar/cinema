@@ -2,9 +2,9 @@
 // Which published layout versions of a screen are in use (D81, D87, D92): the one rule behind seat
 // blocks, seat channel rules, the layout list (`usage`) and seat category deactivation.
 //   IN_USE     its first day has come, and its last day hasn't passed or a future show uses it
-//   SCHEDULED  it starts later, and no higher version replaces it from its own first day (no new show
-//              would use it then) or a future show uses it already
-//   null       a draft, over, or replaced before it starts, with no future show
+//   SCHEDULED  it starts later
+//   null       a draft, or without a future show: over, or replaced by a higher version from its own first
+//              day (no new show would use it, neither before that day nor on it)
 // Days are business dates at the cinema (cinemaClock.js). Two versions can both be IN_USE on the day
 // one replaces the other: the higher version wins for a new show, and both have seats to block.
 const { withTenant, getModels, literal, Op } = require('@cbp/db');
@@ -19,15 +19,16 @@ function usageOf(v, all, today) {
   const to = isoDay(v.EffectiveToDate);
   const hasShows = Boolean(v.LastShowDate);
   if (v.Status !== LAYOUT_STATUS.PUBLISHED || (to && to < today && !hasShows)) return null;
-  if (!from || from <= today) return LAYOUT_USAGE.IN_USE;
-  const replaced = all.some(
+  const replacedAtOnce = all.some(
     (n) =>
+      from &&
       n.ScreenId === v.ScreenId &&
       n.Status === LAYOUT_STATUS.PUBLISHED &&
       n.Version > v.Version &&
       isoDay(n.EffectiveFromDate) === from,
   );
-  return replaced && !hasShows ? null : LAYOUT_USAGE.SCHEDULED;
+  if (replacedAtOnce && !hasShows) return null;
+  return !from || from <= today ? LAYOUT_USAGE.IN_USE : LAYOUT_USAGE.SCHEDULED;
 }
 
 /**

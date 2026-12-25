@@ -409,16 +409,23 @@ function createShowSales({ procedures }) {
     });
   }
 
-  /** Prices (for new holds) and channels of a show on sale. A price can't be emptied or set to 0. */
+  /** Prices (for new holds) and channels of a show on sale that has not ended. A price can't be emptied or set to 0. */
   async function updateSales(ctx, id, { rowVersion, ...input }) {
     const read = async (show) => {
       if (show.Status !== SHOW_STATUS.OPEN)
         throw new ConflictError(CODES.SHOW_NOT_OPEN, 'This show is not on sale.');
+      if (show.EndsAtUtc <= new Date())
+        throw new ConflictError(CODES.SHOW_NOT_OPEN, 'This show has ended and is no longer on sale.');
       const before = await shows.loadPrices(ctx, id);
       const changes = shows.priceChanges(before, input.prices);
-      const problems = await shows.priceProblems(ctx, input, before, changes);
+      const channels = await rules.channelsOf(ctx, show.MovieId, await shows.storedChannels(ctx, id));
+      const { wanted, problems } = rules.chooseChannels(input, channels, {
+        isNew: false,
+        filmChanged: false,
+      });
+      problems.push(...(await shows.priceProblems(ctx, input, before, changes)));
       if (problems.length) throw invalid(problems);
-      return { before, changes };
+      return { before, changes, channels, wanted };
     };
     if (input.prices)
       await withTransaction(ctx, async () => {
@@ -434,13 +441,7 @@ function createShowSales({ procedures }) {
         );
       });
     return underLock(ctx, id, rowVersion, async (show) => {
-      const { before, changes } = await read(show);
-      const channels = await rules.channelsOf(ctx, show.MovieId, await shows.storedChannels(ctx, id));
-      const { wanted, problems } = rules.chooseChannels(input, channels, {
-        isNew: false,
-        filmChanged: false,
-      });
-      if (problems.length) throw invalid(problems);
+      const { before, changes, channels, wanted } = await read(show);
       const open = (list) => list.filter((c) => c.isOpen).map((c) => c.salesChannelId);
       await change(ctx, show, {});
       await shows.savePrices(ctx, id, changes);

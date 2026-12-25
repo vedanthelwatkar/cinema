@@ -8,6 +8,7 @@
     "test": "jest",
     "gen:spec": "node ../../scripts/gen-spec.js backoffice",
     "platform:create-admin": "node scripts/create-platform-admin.js",
+    "platform:manage-admin": "node scripts/manage-platform-admin.js",
     "dev:company": "node scripts/create-dev-company.js"
   },
   "dependencies": {

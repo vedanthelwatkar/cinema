@@ -42,6 +42,8 @@ const SCREEN = defineMaster({
   entity: 'Screen',
   plural: 'Screens',
   module: MODULES.Screens,
+  // The schedule has a row per screen; the seat rules of a cinema name its screens.
+  readableWith: [MODULES.Schedules, MODULES.Cinemas],
   defaultSort: 'code',
   fields: {
     cinemaId: {

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const request = require('supertest');
 const sharp = require('sharp');
-const { makeApp, makeEnv, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
+const { makeApp, makeEnv, withPrincipal, bearer, ADMIN_A, BOX_A, ADMIN_B, PLATFORM } = require('./helpers');
 const {
   assertOwnUploadPath,
   uploadRoots,
@@ -128,6 +128,21 @@ test('400: missing file; 400: unknown or disabled entity', async () => {
           .attach('file', png, 'a.png')
       ).status,
     ).toBe(400);
+});
+
+test('staff limited to some cinemas may not upload for a record they may not save; films stay open to them', async () => {
+  const limited = makeApp(env, { upload: { limit: 2 } });
+  const send = (entity) =>
+    request(limited)
+      .post(`/api/admin/uploads/${entity}`)
+      .set('Authorization', bearer(ADMIN_A))
+      .attach('file', png, 'a.png');
+  await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
+    // Refused before the upload is counted or read.
+    for (const entity of ['company-logo', 'brand', 'company-document'])
+      expect((await send(entity)).status).toBe(403);
+    for (const entity of ['movie-poster', 'person']) expect((await send(entity)).status).toBe(201);
+  });
 });
 
 test('A76: the entity is validated before the per-entity permission (400, not 403, for a bad entity)', async () => {

@@ -98,6 +98,27 @@ beforeEach(() => {
 
 const as = (p, req) => req.set('Authorization', bearer(p));
 
+test('a field with a default that is not a guess: null is a 400, leaving it out gives the default', () => {
+  const Joi = require('joi');
+  const strict = {
+    currencies: ['minorUnits'],
+    countries: ['dateFormat', 'timeFormat'],
+    states: ['stateType'],
+    'film-territories': ['territoryType'],
+    'business-hours': ['defaultIntervalMinutes'],
+    'units-of-measure': ['toBaseFactor'],
+  };
+  for (const [key, names] of Object.entries(strict)) {
+    const config = GLOBAL_MASTERS.find((c) => c.key === key);
+    for (const op of ['create', 'update'])
+      for (const name of names) {
+        const field = Joi.object({ [name]: config.schemas[op].body[name] });
+        expect(field.validate({ [name]: null }).error?.details[0].path).toEqual([name]);
+        expect(field.validate({}).value[name]).toBe(config.fields[name].default);
+      }
+  }
+});
+
 describe('tenant reads (/api/admin/global-masters)', () => {
   test.each(GLOBAL_MASTERS.map((c) => [c.key]))(
     '%s: any signed-in staff user may list; 401 without a token',

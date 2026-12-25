@@ -7,7 +7,7 @@ const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { createUsersService } = require('../services/users.service');
 const { createRolesService } = require('../services/roles.service');
 const v = require('../validators/users.validators');
-const { userWriteLimiter } = require('@cbp/common/rateLimiters');
+const { userWriteLimiter, userProbeLimiter } = require('@cbp/common/rateLimiters');
 
 const U = MODULES.Users;
 const R = MODULES.Roles;
@@ -257,11 +257,11 @@ const SCHEMAS = {
   RolePage: pageOf('Role'),
 };
 
-function mountUsersAndRoles(app, { authenticate, tenantContext, env, limits = {} }) {
-  userTable(createUsersService({ env })).mount(app, {
+function mountUsersAndRoles(app, { authenticate, tenantContext, env, limits = {}, throttle }) {
+  userTable(createUsersService({ env, throttle })).mount(app, {
     authenticate,
     tenantContext,
-    limiter: userWriteLimiter(limits.userWrites),
+    limiter: [userProbeLimiter(limits.userProbes), userWriteLimiter(limits.userWrites)],
   });
   roleTable(createRolesService()).mount(app, { authenticate, tenantContext });
 }

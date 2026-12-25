@@ -13,9 +13,10 @@
 //   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
+const { createLoginThrottle } = require('@cbp/common/auth/loginThrottle');
 const { authenticate, tenantContext } = require('@cbp/common/auth/middleware');
 const { loadStaffPrincipal } = require('@cbp/common/auth/principal');
-const { authLimiter, loginLimiter, userWriteLimiter } = require('@cbp/common/rateLimiters');
+const { authLimiter, loginLimiter, changePasswordLimiter } = require('@cbp/common/rateLimiters');
 const { sameOriginOnly } = require('@cbp/common/http/sameOrigin');
 const { createAuthService } = require('./services/auth.service');
 const { createAuthController } = require('./controllers/auth.controller');
@@ -58,11 +59,13 @@ function createApp(env, deps = {}) {
   const ctx = tenantContext();
   const procedures = deps.procedures || createClientProcedures(env);
   const limits = deps.limits || {};
+  // Shared: a password set by an admin ends the wait its owner's wrong guesses built up.
+  const throttle = createLoginThrottle();
   const limiters = {
     login: loginLimiter({ limit: env.LOGIN_FAILURES_PER_IP_PER_15MIN, ...limits.login }),
     refresh: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.refresh }),
     logout: authLimiter({ limit: env.SESSION_REQUESTS_PER_IP_PER_15MIN, ...limits.logout }),
-    changePassword: userWriteLimiter(limits.userWrites),
+    changePassword: changePasswordLimiter(limits.changePassword),
   };
 
   return buildApp({
@@ -72,7 +75,7 @@ function createApp(env, deps = {}) {
     // A 1,000-seat draft from the designer is ~110–130 KB (8 fields per seat).
     jsonLimits: { '/api/admin/screens/:id/layouts/draft': '300kb' },
     mount(app) {
-      const authService = createAuthService({ tokens, env });
+      const authService = createAuthService({ tokens, env, throttle });
       app.use(
         '/api/admin/auth',
         createAuthRouter({
@@ -85,7 +88,7 @@ function createApp(env, deps = {}) {
       );
       app.use(
         '/api/admin/platform/tenants',
-        createPlatformRouter({ env, authenticate: auth, tenantContext: ctx }),
+        createPlatformRouter({ env, throttle, authenticate: auth, tenantContext: ctx }),
       );
       app.use(
         '/api/admin/uploads',
@@ -94,7 +97,7 @@ function createApp(env, deps = {}) {
       mountTenantMasters(app, { authenticate: auth, tenantContext: ctx, env, limits });
       mountGlobalMasters(app, { authenticate: auth, tenantContext: ctx });
       mountCinemas(app, { authenticate: auth, tenantContext: ctx });
-      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits });
+      mountUsersAndRoles(app, { authenticate: auth, tenantContext: ctx, env, limits, throttle });
       mountScreens(app, { authenticate: auth, tenantContext: ctx });
       mountMovies(app, { authenticate: auth, tenantContext: ctx, roots: uploadRoots(env), procedures });
       mountShows(app, { authenticate: auth, tenantContext: ctx, procedures });

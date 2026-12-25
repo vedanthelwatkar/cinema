@@ -374,9 +374,9 @@ describe('changing a show', () => {
   test('another film and screen bring their own times; both screens are locked', async () => {
     const show = await made();
     const locked = [];
-    db.__setSql((sql, { replacements }) => {
+    db.__setSql((sql, { bind }) => {
       if (sql !== LOCK_SCREENS_SQL) return [zone];
-      locked.push(replacements.screenIds);
+      locked.push(bind.screenIds);
       return [{ locked: 0 }];
     });
     const res = await save(show.id, { rowVersion: show.rowVersion, screenId: 2, movieId: 2 });
@@ -501,6 +501,24 @@ describe('prices', () => {
     expect(rest.body.nextCursor).toBeNull();
   });
 
+  test('Pricing:create is enough for a first price; changing or emptying one needs edit', async () => {
+    const all = ['create', 'delete', 'edit', 'read'];
+    await withPrincipal(
+      ADMIN_A,
+      { permissions: { Schedules: all, Pricing: ['create', 'read'] } },
+      async () => {
+        const res = await create({ prices: [PRICES[0]] });
+        expect(res.status).toBe(201);
+        const show = res.body;
+        const put = (prices) => save(show.id, { rowVersion: show.rowVersion, prices });
+        refused(await put([{ ...PRICES[0], pricePaise: 1 }]), 403);
+        refused(await put([]), 403);
+        const more = [...show.prices, { seatCategoryId: 2, pricePaise: 100, price3dPaise: null }];
+        expect((await put(more)).status).toBe(200);
+      },
+    );
+  });
+
   test('changing one needs Pricing:edit as well; sending the same prices does not (D105)', async () => {
     const show = await made({ prices: PRICES });
     const all = ['create', 'delete', 'edit', 'read'];
@@ -543,6 +561,19 @@ describe('the schedule', () => {
       return db.__calls.n - before;
     };
     expect(await count(100)).toBe(await count(1));
+  });
+
+  test('an empty day asks for no screen or film names', async () => {
+    await made();
+    const tables = async (query) => {
+      const before = db.__log.length;
+      expect((await list(query)).status).toBe(200);
+      return db.__log.slice(before).map((l) => l.model);
+    };
+    expect(await tables()).toEqual(expect.arrayContaining(['Screen', 'Movie']));
+    const empty = await tables({ status: 'OPEN' });
+    expect(empty).not.toContain('Screen');
+    expect(empty).not.toContain('Movie');
   });
 
   test('the range must make sense', async () => {

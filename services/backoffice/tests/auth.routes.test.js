@@ -642,6 +642,16 @@ describe('POST /api/admin/auth/change-password (D95)', () => {
     },
   );
 
+  test('the new password must differ from the current one: 400, no guess counted', async () => {
+    const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: PASSWORD });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([
+      expect.objectContaining({ path: 'body.newPassword', message: expect.stringContaining('differ') }),
+    ]);
+    expect(system.beginLoginAttempt).not.toHaveBeenCalled();
+    expect(system.changeOwnPassword).not.toHaveBeenCalled();
+  });
+
   test('signed out, or given another password by an admin, meanwhile: 401, no cookie', async () => {
     system.changeOwnPassword.mockResolvedValue(null);
     const res = await change(ADMIN_A, { currentPassword: PASSWORD, newPassword: NEXT });
@@ -674,7 +684,7 @@ describe('POST /api/admin/auth/change-password (D95)', () => {
     expect((await change(ADMIN_A, { newPassword: NEXT })).body.error.details[0].path).toBe(
       'body.currentPassword',
     );
-    const limited = makeApp(makeEnv(), { userWrites: { limit: 1 } });
+    const limited = makeApp(makeEnv(), { changePassword: { limit: 1 } });
     await change(ADMIN_A, { currentPassword: 'x', newPassword: NEXT }, limited);
     expect((await change(ADMIN_A, { currentPassword: 'x', newPassword: NEXT }, limited)).status).toBe(429);
     expect((await change(PLATFORM, { currentPassword: PASSWORD, newPassword: NEXT }, limited)).status).toBe(

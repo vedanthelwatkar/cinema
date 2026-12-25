@@ -14,6 +14,11 @@ const {
   storeUpload,
 } = require('@cbp/common/upload');
 const schemas = require('../validators/upload.validators');
+const { assertTenantWide } = require('../services/tenantWide');
+
+// Files of records only a tenant-wide user may save (companyMasters.js, tenantMasters.js): refused before the file is
+// read. Films and their people stay open to staff limited to some cinemas (D124).
+const TENANT_WIDE = new Set(['company-logo', 'brand', 'company-document']);
 
 /**
  * Per-entity permission. Each authorize() call validates its module/action at mount time. Runs
@@ -24,7 +29,13 @@ function authorizeEntity() {
   // A Map, not an object: "constructor" or "__proto__" must not resolve to an inherited value.
   const checks = new Map(ENABLED_ENTITIES.map((e) => [e, authorize(...ENTITY_CONFIG[e].permission)]));
   return function authorizeEntityMiddleware(req, res, next) {
-    return checks.get(req.params.entity)(req, res, next);
+    const { entity } = req.params;
+    return checks.get(entity)(req, res, (err) => {
+      if (err) return next(err);
+      if (TENANT_WIDE.has(entity))
+        assertTenantWide(req.ctx, 'Company files and brands apply to every cinema');
+      return next();
+    });
   };
 }
 
@@ -61,7 +72,7 @@ function createUploadRouter({ env, authenticate, tenantContext, limits = {} }) {
    * /api/admin/uploads/{entity}:
    *   post:
    *     tags: [Uploads]
-   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit.
+   *     summary: Upload an image (JPEG/PNG/WebP by content, no SVG; re-encoded to WebP thumb/md/lg) or, for company-document and movie-certificate, a PDF. Permission per entity - company-logo, brand Masters:create or Masters:edit; person Movies:create or Movies:edit; company-document Masters:edit; movie-poster, movie-still, movie-certificate Movies:edit. company-logo, brand and company-document only for a tenant-wide user.
    *     parameters:
    *       - { in: path, name: entity, required: true, schema: { type: string, enum: [company-logo, brand, company-document, movie-poster, movie-still, person, movie-certificate] } }
    *     requestBody:

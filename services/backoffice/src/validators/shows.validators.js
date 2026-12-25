@@ -65,7 +65,7 @@ const body = {
     'omitted: a new show opens every channel its film may be sold on, an existing one keeps its own',
   ),
   prices: prices().description(
-    'the whole price list; omitted = unchanged. A change needs Pricing:edit as well',
+    'the whole price list; omitted = unchanged. A first price needs Pricing:create or Pricing:edit as well, a change Pricing:edit',
   ),
 };
 // D105: each show is its own transaction, and a request must end within 30 seconds.
@@ -134,7 +134,7 @@ const shows = {
     body: {
       rowVersion: f.rowVersion(),
       prices: prices().description(
-        'the whole price list; omitted = unchanged. A change needs Pricing:edit as well',
+        'the whole price list; omitted = unchanged. A first price needs Pricing:create or Pricing:edit as well, a change Pricing:edit',
       ),
       salesChannels: salesChannels().description('omitted = unchanged'),
     },

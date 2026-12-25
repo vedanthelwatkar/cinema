@@ -61,88 +61,98 @@ const BLOCK_ATTRS = [
 // A couple seat comes with its other half: they are only sold together, so half a pair would look free and be
 // refused to everyone (D122).
 const BLOCK_SEATS_SQL = `SELECT s.Id, s.Label, s.ScreenLayoutId FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
-WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId
-  AND s.ScreenLayoutId IN (SELECT CAST([value] AS INT) FROM OPENJSON(:layoutIds))
-  AND (s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
+WHERE s.TenantId = $tenantId AND s.ScreenId = $screenId
+  AND s.ScreenLayoutId IN (SELECT CAST([value] AS INT) FROM OPENJSON($layoutIds))
+  AND (s.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON($seatIds))
     OR EXISTS (SELECT 1 FROM dbo.Seat p WHERE p.TenantId = s.TenantId AND p.ScreenLayoutId = s.ScreenLayoutId
-         AND p.CoupleGroup = s.CoupleGroup AND p.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))));`;
+         AND p.CoupleGroup = s.CoupleGroup AND p.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON($seatIds))));`;
 
 // Overlap with an unreleased block of the SAME reason (S9): a house or VIP seat can break, and must
 // be blockable as BROKEN, or releasing the house seats would put it on sale.
 // existing.From < new.To AND (existing.To IS NULL OR existing.To > new.From).
 const BLOCK_CLASHES_SQL = `SELECT b.Id, b.SeatId FROM dbo.SeatBlock b
-WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL AND b.Reason = :reason
-  AND b.SeatId IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
-  AND (b.ToUtc IS NULL OR b.ToUtc > :fromUtc)
-  AND (:toUtc IS NULL OR b.FromUtc < :toUtc);`;
+WHERE b.TenantId = $tenantId AND b.ScreenId = $screenId AND b.ReleasedAtUtc IS NULL AND b.Reason = $reason
+  AND b.SeatId IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON($seatIds))
+  AND (b.ToUtc IS NULL OR b.ToUtc > $fromUtc)
+  AND ($toUtc IS NULL OR b.FromUtc < $toUtc);`;
 
-const INSERT_BLOCKS_SQL = `DECLARE @ins TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL);
+// The history says what the seat was and became at this moment: a block that starts later changes nothing yet (the
+// row names the block, and with it the time it covers).
+const INSERT_BLOCKS_SQL = `DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
+DECLARE @ins TABLE (Id BIGINT NOT NULL, SeatId BIGINT NOT NULL);
 INSERT INTO dbo.SeatBlock (TenantId, ScreenId, SeatId, Reason, FromUtc, ToUtc, Note, CreatedBy)
 OUTPUT INSERTED.Id, INSERTED.SeatId INTO @ins
-SELECT :tenantId, :screenId, j.SeatId, :reason, :fromUtc, :toUtc, :note, :userId
-  FROM OPENJSON(:seatIds) WITH (SeatId BIGINT '$') AS j;
+SELECT $tenantId, $screenId, j.SeatId, $reason, $fromUtc, $toUtc, $note, $userId
+  FROM OPENJSON($seatIds) WITH (SeatId BIGINT '$') AS j;
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, Note, ByUserId)
-SELECT :tenantId, :screenId, i.SeatId, i.Id,
-       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId
-              AND o.SeatId = i.SeatId AND o.Id <> i.Id AND o.ReleasedAtUtc IS NULL
-              AND (o.ToUtc IS NULL OR (o.ToUtc > :fromUtc AND o.ToUtc > SYSUTCDATETIME()))
-              AND (:toUtc IS NULL OR o.FromUtc < :toUtc))
-            THEN 'BLOCKED' ELSE 'AVAILABLE' END,
-       'BLOCKED', :reason, :note, :userId FROM @ins AS i;
+SELECT $tenantId, $screenId, i.SeatId, i.Id, was.Status, CASE WHEN $fromUtc <= @now THEN 'BLOCKED' ELSE was.Status END,
+       $reason, $note, $userId
+  FROM @ins AS i
+ CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o WHERE o.TenantId = $tenantId AND o.ScreenId = $screenId
+                AND o.SeatId = i.SeatId AND o.Id <> i.Id AND o.ReleasedAtUtc IS NULL
+                AND o.FromUtc <= @now AND (o.ToUtc IS NULL OR o.ToUtc > @now))
+              THEN 'BLOCKED' ELSE 'AVAILABLE' END AS Status) AS was;
 SELECT Id, SeatId FROM @ins ORDER BY SeatId;`;
 
 // Releases of different blocks of one seat, and a new block on it, go one after the other, on the same
 // row lock as BLOCK_SEATS_SQL. Otherwise two releases at once each see the other block still there.
 // @roots: the originals of the blocks asked for; every row of one blocked chair names the same one. The other half
-// of a couple seat, blocked with it for the same reason and time, goes too (D122).
-const ROOTS_SQL = `DECLARE @roots TABLE (Id BIGINT NOT NULL PRIMARY KEY);
+// of a couple seat, blocked with it for the same reason and time, goes too (D122). Another layout version can pair
+// that half with a third chair, so this goes on until no partner is left.
+const ROOTS_SQL = `DECLARE @added INT = 1;
+DECLARE @roots TABLE (Id BIGINT NOT NULL PRIMARY KEY);
 INSERT INTO @roots (Id) SELECT DISTINCT ISNULL(b.CarriedFromId, b.Id) FROM dbo.SeatBlock b
- WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId
-   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:blockIds));
+ WHERE b.TenantId = $tenantId AND b.ScreenId = $screenId
+   AND b.Id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON($blockIds));
+WHILE @added > 0
+BEGIN
 INSERT INTO @roots (Id)
 SELECT DISTINCT ISNULL(o.CarriedFromId, o.Id)
   FROM @roots r
-  JOIN dbo.SeatBlock b ON b.TenantId = :tenantId AND b.ScreenId = :screenId AND ISNULL(b.CarriedFromId, b.Id) = r.Id
+  JOIN dbo.SeatBlock b ON b.TenantId = $tenantId AND b.ScreenId = $screenId AND (b.Id = r.Id OR b.CarriedFromId = r.Id)
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId AND s.CoupleGroup IS NOT NULL
   JOIN dbo.Seat p ON p.TenantId = s.TenantId AND p.ScreenLayoutId = s.ScreenLayoutId AND p.CoupleGroup = s.CoupleGroup AND p.Id <> s.Id
   JOIN dbo.SeatBlock o ON o.TenantId = p.TenantId AND o.SeatId = p.Id AND o.ReleasedAtUtc IS NULL AND o.Reason = b.Reason
        AND o.FromUtc = b.FromUtc AND (o.ToUtc = b.ToUtc OR (o.ToUtc IS NULL AND b.ToUtc IS NULL))
- WHERE NOT EXISTS (SELECT 1 FROM @roots x WHERE x.Id = ISNULL(o.CarriedFromId, o.Id));`;
+ WHERE NOT EXISTS (SELECT 1 FROM @roots x WHERE x.Id = ISNULL(o.CarriedFromId, o.Id));
+SET @added = @@ROWCOUNT;
+END;`;
 // tenancy-check: allow ROOTS_SQL is the constant above, no value goes into the text
 const LOCK_BLOCKED_SEATS_SQL = `${ROOTS_SQL}
 SELECT s.Id FROM dbo.Seat s WITH (UPDLOCK, ROWLOCK)
- WHERE s.TenantId = :tenantId AND s.ScreenId = :screenId AND s.Id IN (
-   SELECT b.SeatId FROM dbo.SeatBlock b JOIN @roots r ON r.Id = ISNULL(b.CarriedFromId, b.Id)
-    WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL)
+ WHERE s.TenantId = $tenantId AND s.ScreenId = $screenId AND s.Id IN (
+   SELECT b.SeatId FROM dbo.SeatBlock b JOIN @roots r ON b.Id = r.Id OR b.CarriedFromId = r.Id
+    WHERE b.TenantId = $tenantId AND b.ScreenId = $screenId AND b.ReleasedAtUtc IS NULL)
  ORDER BY s.Id;`;
 
 // Compare-and-set: only an unreleased block that has not ended, by the database's clock in the same
 // UPDATE (A40), with its original and copies (D92). One history row per chair goes in with it, on the
-// original. S9: a seat can be under blocks of different reasons, and stays BLOCKED for as long as another
-// unreleased one, on its seat in any layout version, covers any of the same time.
+// original. S9: a seat can be under blocks of different reasons, and stays BLOCKED while another unreleased one,
+// on its seat in any layout version, covers this moment.
 // tenancy-check: allow ROOTS_SQL is the constant above, no value goes into the text
 const RELEASE_BLOCKS_SQL = `${ROOTS_SQL}
+DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
 DECLARE @done TABLE (Id BIGINT NOT NULL, RootId BIGINT NOT NULL);
-UPDATE b SET ReleasedAtUtc = SYSUTCDATETIME(), ReleasedBy = :userId
+UPDATE b SET ReleasedAtUtc = @now, ReleasedBy = $userId
 OUTPUT INSERTED.Id, ISNULL(INSERTED.CarriedFromId, INSERTED.Id) INTO @done
-  FROM dbo.SeatBlock b JOIN @roots r ON r.Id = ISNULL(b.CarriedFromId, b.Id)
- WHERE b.TenantId = :tenantId AND b.ScreenId = :screenId AND b.ReleasedAtUtc IS NULL
-   AND (b.ToUtc IS NULL OR b.ToUtc > SYSUTCDATETIME());
+  FROM dbo.SeatBlock b JOIN @roots r ON b.Id = r.Id OR b.CarriedFromId = r.Id
+ WHERE b.TenantId = $tenantId AND b.ScreenId = $screenId AND b.ReleasedAtUtc IS NULL
+   AND (b.ToUtc IS NULL OR b.ToUtc > @now);
 INSERT INTO dbo.SeatStatusHistory (TenantId, ScreenId, SeatId, SeatBlockId, OldStatus, NewStatus, Reason, ByUserId)
-SELECT :tenantId, :screenId, b.SeatId, b.Id, 'BLOCKED',
-       CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o
-             WHERE o.TenantId = :tenantId AND o.ScreenId = :screenId AND o.ReleasedAtUtc IS NULL
-               AND o.SeatId IN (SELECT x.SeatId FROM @done d JOIN dbo.SeatBlock x ON x.TenantId = :tenantId AND x.Id = d.Id
+SELECT $tenantId, $screenId, b.SeatId, b.Id, CASE WHEN b.FromUtc <= @now THEN 'BLOCKED' ELSE still.Status END, still.Status,
+       b.Reason, $userId
+  FROM dbo.SeatBlock b
+ CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.SeatBlock o
+             WHERE o.TenantId = $tenantId AND o.ScreenId = $screenId AND o.ReleasedAtUtc IS NULL
+               AND o.SeatId IN (SELECT x.SeatId FROM @done d JOIN dbo.SeatBlock x ON x.TenantId = $tenantId AND x.Id = d.Id
                                  WHERE d.RootId = b.Id)
-               AND (o.ToUtc IS NULL OR o.ToUtc > SYSUTCDATETIME())
-               AND (o.ToUtc IS NULL OR o.ToUtc > b.FromUtc) AND (b.ToUtc IS NULL OR o.FromUtc < b.ToUtc))
-            THEN 'BLOCKED' ELSE 'AVAILABLE' END,
-       b.Reason, :userId
-  FROM dbo.SeatBlock b WHERE b.TenantId = :tenantId AND b.Id IN (SELECT RootId FROM @done);
+               AND o.FromUtc <= @now AND (o.ToUtc IS NULL OR o.ToUtc > @now))
+            THEN 'BLOCKED' ELSE 'AVAILABLE' END AS Status) AS still
+ WHERE b.TenantId = $tenantId AND b.Id IN (SELECT RootId FROM @done);
 SELECT b.Id, b.ScreenId, b.SeatId, b.Reason, b.FromUtc, b.ToUtc, b.Note, b.ReleasedAtUtc, b.CreatedAtUtc,
        b.CarriedFromId, s.Label
   FROM @done AS d
-  JOIN dbo.SeatBlock b ON b.TenantId = :tenantId AND b.Id = d.Id
+  JOIN dbo.SeatBlock b ON b.TenantId = $tenantId AND b.Id = d.Id
   JOIN dbo.Seat s ON s.TenantId = b.TenantId AND s.Id = b.SeatId
  ORDER BY s.Label, b.Id;`;
 
@@ -154,13 +164,13 @@ const OTHER_LAYOUTS_SQL = `SELECT DISTINCT l.Id AS LayoutId, l.Version, s.Label
   JOIN dbo.ScreenLayout l ON l.TenantId = sh.TenantId AND l.Id = sh.ScreenLayoutId
   JOIN dbo.Seat s ON s.TenantId = sh.TenantId AND s.ScreenLayoutId = sh.ScreenLayoutId
   JOIN dbo.ShowSeat ss ON ss.TenantId = sh.TenantId AND ss.ShowId = sh.Id AND ss.SeatId = s.Id
- WHERE sh.TenantId = :tenantId AND sh.ScreenId = :screenId AND sh.EndsAtUtc > SYSUTCDATETIME()
+ WHERE sh.TenantId = $tenantId AND sh.ScreenId = $screenId AND sh.EndsAtUtc > SYSUTCDATETIME()
    AND (sh.Status = 'OPEN' OR (sh.Status = 'CLOSED' AND sh.StartsAtUtc > SYSUTCDATETIME()))
-   AND sh.EndsAtUtc > :fromUtc AND (:toUtc IS NULL OR sh.StartsAtUtc < :toUtc)
-   AND s.Id NOT IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(:seatIds))
-   AND s.Label IN (SELECT CAST([value] AS VARCHAR(10)) FROM OPENJSON(:labels))
-   AND (ss.BlockReason IS NULL OR (:reason = 'BROKEN' AND ss.BlockReason <> 'BROKEN'))
-   AND (:reason <> 'HOUSE' OR sh.HouseSeatsReleasedAtUtc IS NULL)
+   AND sh.EndsAtUtc > $fromUtc AND ($toUtc IS NULL OR sh.StartsAtUtc < $toUtc)
+   AND s.Id NOT IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON($seatIds))
+   AND s.Label IN (SELECT CAST([value] AS VARCHAR(10)) FROM OPENJSON($labels))
+   AND (ss.BlockReason IS NULL OR ($reason = 'BROKEN' AND ss.BlockReason <> 'BROKEN'))
+   AND ($reason <> 'HOUSE' OR sh.HouseSeatsReleasedAtUtc IS NULL)
  ORDER BY l.Version, s.Label;`;
 
 // Enough to name the shows in a 409; how many there are doesn't change the answer.
@@ -228,7 +238,7 @@ function createSeatBlocks(screens) {
   /** The same seat labels still on sale in shows of other layout versions: [{ screenLayoutId, version, seatLabels }]. */
   async function onOtherLayouts(ctx, screenId, { seats, reason, fromUtc, toUtc }) {
     const rows = await getSequelize().query(OTHER_LAYOUTS_SQL, {
-      replacements: {
+      bind: {
         tenantId: ctx.tenantId,
         screenId,
         seatIds: JSON.stringify(seats.map((s) => Number(s.Id))),
@@ -295,7 +305,7 @@ function createSeatBlocks(screens) {
       const clock = await clockOfScreen(ctx, screenId);
       const versions = await versionsInUse(ctx, [screenId], clock.today());
       const seats = await getSequelize().query(BLOCK_SEATS_SQL, {
-        replacements: {
+        bind: {
           tenantId: ctx.tenantId,
           screenId,
           layoutIds: JSON.stringify(versions.map((v) => v.id)),
@@ -351,7 +361,7 @@ function createSeatBlocks(screens) {
         ]);
 
       const clashes = await getSequelize().query(BLOCK_CLASHES_SQL, {
-        replacements: {
+        bind: {
           tenantId: ctx.tenantId,
           screenId,
           seatIds: allIdsJson,
@@ -372,7 +382,7 @@ function createSeatBlocks(screens) {
         );
 
       const created = await getSequelize().query(INSERT_BLOCKS_SQL, {
-        replacements: {
+        bind: {
           tenantId: ctx.tenantId,
           screenId,
           seatIds: allIdsJson,
@@ -451,11 +461,11 @@ function createSeatBlocks(screens) {
       await lockScreen(ctx, screenId);
       const ids = JSON.stringify(blockIds);
       await getSequelize().query(LOCK_BLOCKED_SEATS_SQL, {
-        replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids },
+        bind: { tenantId: ctx.tenantId, screenId, blockIds: ids },
         type: QueryTypes.SELECT,
       });
       const all = await getSequelize().query(RELEASE_BLOCKS_SQL, {
-        replacements: { tenantId: ctx.tenantId, screenId, blockIds: ids, userId: ctx.userId },
+        bind: { tenantId: ctx.tenantId, screenId, blockIds: ids, userId: ctx.userId },
         type: QueryTypes.SELECT,
       });
       const asked = new Set(blockIds);

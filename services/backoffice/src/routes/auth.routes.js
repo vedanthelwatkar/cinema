@@ -129,7 +129,7 @@ function createAuthRouter({ controller, authenticate, tenantContext, limiters, s
    *   post:
    *     tags: [Auth]
    *     operationId: changePassword
-   *     summary: Change your own password with the current one. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
+   *     summary: Change your own password with the current one; the new one must differ from it. Every other session ends; this one continues with the new access token and refresh cookie in the answer.
    *     requestBody:
    *       required: true
    *       content: { application/json: { schema: { $ref: '#/components/schemas/ChangePasswordRequest' } } }
