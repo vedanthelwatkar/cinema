@@ -5,6 +5,7 @@ const { createQuote } = require('./quote');
 const { createHold } = require('./hold');
 const { claim } = require('./claim');
 const { release } = require('./release');
+const { extend } = require('./extend');
 const { getHold } = require('./holdView');
 const { showLayout, showStatus } = require('./availability');
 const { listShows } = require('./showList');
@@ -19,6 +20,7 @@ function createBooking({ procedures }) {
     claim,
     hold: createHold({ quote, claim }),
     release,
+    extend,
     getHold,
     listShows,
     showLayout,

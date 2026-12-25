@@ -12,7 +12,6 @@ const india = require('@cbp/common/india');
 const { defineMaster } = require('./defineMaster');
 const { assertOwnImage } = require('./companyMasters');
 const f = require('./fields');
-const { assertTenantWide } = require('../services/tenantWide');
 const { assertNoFutureShows } = require('../services/futureShows');
 const { maskEmail, maskTail } = require('../services/mask');
 const { holds } = require('@cbp/common/auth/middleware');
@@ -53,7 +52,6 @@ function usedByActiveMovie(table, column, label) {
 }
 
 async function distributorRules(ctx, input, { op }) {
-  assertTenantWide(ctx, 'A distributor belongs to every cinema'); // D123: every write, until Q41 says otherwise
   if (op !== 'create' && op !== 'update') return;
   if (!input.gstin) return;
   const { getModels } = require('@cbp/db');
@@ -93,7 +91,6 @@ const DISTRIBUTOR = defineMaster({
 });
 
 async function personRules(ctx, input, { op, existing }) {
-  assertTenantWide(ctx, 'A person belongs to every cinema'); // D123, as for a distributor
   if (op !== 'create' && op !== 'update') return;
   if (input.photoPath && (!existing || existing.PhotoPath !== input.photoPath))
     assertOwnImage(ctx, input.photoPath, 'person');
@@ -223,15 +220,8 @@ const MOVIE = defineMaster({
   },
 });
 
-/**
- * N5: one film row serves every cinema of the company (length, active state, channels, shares), so
- * only a tenant-wide user changes it. A cinema's own interval is the exception (movieTabs).
- */
-const assertMovieTenantWide = (ctx) => assertTenantWide(ctx, 'A film belongs to every cinema');
-
 /** The interval and the end credits fit inside the film (A26); the show's end time is start + trailers + length + interval (D97). */
 async function movieRules(ctx, input, { op, existing }) {
-  assertMovieTenantWide(ctx); // every write, activate and deactivate too; after the 404 lookup
   if (op !== 'create' && op !== 'update') return;
   const details = ['intervalMinutes', 'endCreditMinutes']
     .filter((k) => Number.isInteger(input[k]) && input[k] >= input.durationMinutes)
@@ -246,11 +236,11 @@ async function movieRules(ctx, input, { op, existing }) {
     if (longer)
       details.push({
         path: 'body.durationMinutes',
-        message: 'must be longer than every cinema interval of this movie',
+        message: 'must be longer than the interval of every cinema, also of cinemas you may not see',
         type: 'number.min',
       });
   }
   if (details.length) throw new ValidationError('Request validation failed.', details);
 }
 
-module.exports = { assertMovieTenantWide, DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie };
+module.exports = { DISTRIBUTOR, PERSON, MOVIE, usedByActiveMovie };

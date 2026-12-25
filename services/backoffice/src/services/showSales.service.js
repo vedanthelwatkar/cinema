@@ -104,30 +104,37 @@ async function layoutFor(ctx, show) {
   return row.Id;
 }
 
-/** A 3D show sells at the 3D price, any other at the normal one (D94, Q40). */
-async function priceColumn(show) {
-  const format = await m().MovieFormat.findOne({ where: { Id: show.MovieFormatId }, attributes: ['Is3D'] });
-  return format.Is3D ? 'price3dPaise' : 'pricePaise';
-}
+const isThreeD = async (show) =>
+  (await m().MovieFormat.findOne({ where: { Id: show.MovieFormatId }, attributes: ['Is3D'] })).Is3D;
 
-/** What each category of the layout sells at; 422 listing the ones without a price above 0. */
+/**
+ * What each category of the layout sells at: its price and, in a 3D show, the 3D extra on top (D124, the engine's
+ * own rule). 422 listing the ones without a price above 0, or in a 3D show without an extra (0 is one).
+ */
 async function sellingPrices(ctx, show, layoutId, prices) {
   const categories = await query(LAYOUT_CATEGORIES_SQL, { tenantId: ctx.tenantId, layoutId });
-  const column = await priceColumn(show);
-  const byId = new Map(prices.map((p) => [p.seatCategoryId, p[column]]));
-  const out = categories.map((c) => ({
-    seatCategoryId: c.Id,
-    name: c.Name,
-    pricePaise: byId.get(c.Id) ?? null,
-  }));
-  const missing = out.filter((p) => !p.pricePaise);
-  if (missing.length)
-    throw new UnprocessableError(CODES.UNPROCESSABLE, 'Every seat category needs a price above 0.', {
-      reason: 'PRICES_MISSING',
-      column,
-      categories: missing.map(({ seatCategoryId, name }) => ({ seatCategoryId, name })),
-    });
-  return out;
+  const threeD = await isThreeD(show);
+  const byId = new Map(prices.map((p) => [p.seatCategoryId, p]));
+  const assertNoneMissing = (column, message, isMissing) => {
+    const missing = categories.filter((c) => isMissing(byId.get(c.Id)?.[column] ?? null));
+    if (missing.length)
+      throw new UnprocessableError(CODES.UNPROCESSABLE, message, {
+        reason: 'PRICES_MISSING',
+        column,
+        categories: missing.map((c) => ({ seatCategoryId: c.Id, name: c.Name })),
+      });
+  };
+  assertNoneMissing('pricePaise', 'Every seat category needs a price above 0.', (paise) => !paise);
+  if (threeD)
+    assertNoneMissing(
+      'price3dPaise',
+      'Every seat category of a 3D show needs its 3D extra.',
+      (paise) => paise === null,
+    );
+  return categories.map((c) => {
+    const { pricePaise, price3dPaise } = byId.get(c.Id);
+    return { seatCategoryId: c.Id, name: c.Name, pricePaise: pricePaise + (threeD ? price3dPaise : 0) };
+  });
 }
 
 const clearSeats = (ctx, showId) =>

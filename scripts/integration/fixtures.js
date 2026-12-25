@@ -14,7 +14,7 @@ async function createTenant(label) {
     );
     const id = row.id;
     await getSequelize().query(
-      `INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (:id, 'HOLD_TTL_SECONDS', '480');
+      `INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (:id, 'HOLD_TTL_SECONDS', '600');
        INSERT INTO dbo.[User] (TenantId, Email, PasswordHash, Name) VALUES (:id, :email, 'x', 'Test user');`,
       { replacements: { id, email: `${code}@example.test` }, type: QueryTypes.RAW },
     );

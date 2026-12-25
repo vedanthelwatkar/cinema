@@ -20,7 +20,11 @@ const prices = () =>
       Joi.object({
         seatCategoryId: f.id().required(),
         pricePaise: f.paise().allow(null).default(null),
-        price3dPaise: f.paise().allow(null).default(null),
+        price3dPaise: f
+          .paise()
+          .allow(null)
+          .default(null)
+          .description('added to the price when the show is in 3D; not used otherwise'),
       }),
     )
     .max(100)
@@ -43,7 +47,9 @@ const body = {
   time: time().required(),
   intervalMinutes: minutes(60).description("omitted = the cinema's own for this film, else the film's"),
   endCreditMinutes: minutes(60).allow(null).description("omitted = the film's"),
-  trailerMinutes: minutes(60).default(0),
+  trailerMinutes: minutes(60).description(
+    "trailers and advertisements; omitted = the cinema's default for a new show, unchanged for an existing one",
+  ),
   bookingOpensAtUtc: f.utc().allow(null).default(null).description('null = as soon as the show is open'),
   bookingClosesMinutesBefore: minutes(1440).default(10),
   isSpecialShow: Joi.boolean().default(false),

@@ -2,24 +2,17 @@
 // Step 1 of a hold (docs/booking-engine.md → Prices and tax): what the seats cost, with the client's tax, read
 // and asked before anything is locked. It also gives the quick refusals. It decides nothing about the seats:
 // the claim checks everything that can change once more, under the show lock.
-const { withTransaction, currentTransaction, withTenant, getModels, Op } = require('@cbp/db');
+const { withTransaction, currentTransaction } = require('@cbp/db');
 const { fieldError, ConflictError, UnprocessableError, NotFoundError, CODES } = require('@cbp/common/errors');
-const { TENANT_SETTING_DEFAULTS, SHOW_STATUS } = require('@cbp/common/constants');
+const { SHOW_STATUS } = require('@cbp/common/constants');
 const { isoDay } = require('@cbp/common/time');
 const { logger } = require('@cbp/common/logger');
 const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rows } = require('./query');
 const { ownerOf, scoped, findShow } = require('./seller');
-const { limitsOf, assertMayHold } = require('./hoarding');
+const { assertMayHold } = require('./hoarding');
+const { loadSettings, holdLimits } = require('./settings');
 const rules = require('./showRules');
-
-// The settings of a hold and what they may be: a typing mistake must not lock seats for a year.
-const SETTINGS = Object.freeze({
-  HOLD_TTL_SECONDS: { min: 60, max: 3600 },
-  MAX_SEATS_PER_BOOKING: { min: 1, max: 50 },
-  MAX_HELD_SEATS_PER_ADDRESS: { min: 1, max: 1000 },
-});
-const within = ({ min, max }, n) => Math.min(max, Math.max(min, n));
 
 // The asked seats of the show's own layout version, and how many seats their couple group has.
 const SEATS_SQL = `SELECT s.Id, s.Label, s.SeatCategoryId, c.Name AS Category, s.CoupleGroup,
@@ -30,22 +23,6 @@ const SEATS_SQL = `SELECT s.Id, s.Label, s.SeatCategoryId, c.Name AS Category, s
   JOIN dbo.SeatCategory c ON c.TenantId = s.TenantId AND c.Id = s.SeatCategoryId
  WHERE s.TenantId = $tenantId AND s.ScreenLayoutId = $layoutId AND s.IsActive = 1
  ORDER BY s.Id;`;
-
-async function loadSettings(ctx) {
-  const stored = await getModels().TenantSetting.findAll({
-    where: withTenant(ctx, { Key: { [Op.in]: Object.keys(SETTINGS) } }),
-    attributes: ['Key', 'Value'],
-  });
-  const byKey = new Map(stored.map((s) => [s.Key, Number(s.Value)]));
-  // A value that isn't a whole number above 0 counts as not set.
-  return Object.fromEntries(
-    Object.entries(SETTINGS).map(([key, limits]) => {
-      const n = byKey.get(key);
-      const value = Number.isSafeInteger(n) && n > 0 ? n : Number(TENANT_SETTING_DEFAULTS[key]);
-      return [key, within(limits, value)];
-    }),
-  );
-}
 
 /** The asked seat ids in ascending order; 400 when there are none, too many, or one twice. */
 function sortedIds(seatIds, max) {
@@ -138,10 +115,7 @@ function createQuote({ procedures }) {
       });
       if (seats.length !== ids.length) throw fieldError('body.seatIds', 'must be seats of this show');
       assertWholeCouples(seats);
-      const limits = limitsOf(
-        settings,
-        within(SETTINGS.HOLD_TTL_SECONDS, seller.holdTtlSeconds ?? settings.HOLD_TTL_SECONDS),
-      );
+      const limits = holdLimits(settings, seller);
       await assertMayHold(ctx, owner, showId, ids.length, limits);
 
       const categories = await rules.loadCategories(ctx, seller, showId);

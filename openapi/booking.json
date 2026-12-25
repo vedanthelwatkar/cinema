@@ -777,6 +777,66 @@
         ]
       }
     },
+    "/api/booking/holds/{holdId}/extend": {
+      "post": {
+        "operationId": "extendHold",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS, HOLD_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          }
+        },
+        "summary": "Hold the same seats up to 10 minutes longer; once per hold on the website (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      }
+    },
     "/api/booking/sessions": {
       "post": {
         "operationId": "startGuestSession",

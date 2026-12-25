@@ -58,6 +58,9 @@ const KINDS = [
   ['freeSeats', /SET Status = 'AVAILABLE'/],
   ['claimSeats', /SET Status = 'HELD'/],
   ['releaseHold', /^UPDATE dbo\.SeatHold SET Status = 'RELEASED'[^;]*Id = \$holdId/],
+  ['runningHold', /AS RunsSeconds/],
+  ['extendHold', /ExtensionCount = ExtensionCount \+ 1/],
+  ['extendSeats', /SET HoldExpiresAtUtc = DATEADD/],
   ['findHold', /TRY_CAST\(\$holdPublicId/],
   ['lockBuyer', /sp_getapplock/],
   ['held', /AS BySession/],
@@ -146,6 +149,18 @@ beforeEach(() => {
         TotalPaise: '2000',
       },
     ],
+    runningHold: [
+      {
+        SeatCount: 2,
+        ExtensionCount: 0,
+        PaymentStartedAtUtc: null,
+        MovieId: 4,
+        MaxHoldExtensions: null,
+        RunsSeconds: 200,
+      },
+    ],
+    extendHold: [{ n: 1 }],
+    extendSeats: [{ n: 2 }],
     holdSeats: [],
     layoutCategories: [{ Id: 1, Name: 'Gold', ColorHex: '#FFAA00', IconSha256: null }],
     layoutSeats: [
@@ -229,7 +244,7 @@ describe('the claim', () => {
     expect(JSON.parse(bindOf('insertQuota').places)[0].Seats).toBe(2);
     expect(bindOf('freeSeats').holdId).toBe('40');
     expect(bindOf('claimSeats')).toMatchObject({ holdId: '50', seatIds: '[11,12]', online: 1 });
-    expect(bindOf('insertHold')).toMatchObject({ ttlSeconds: 480, totalPaise: 2000, guestSessionId: 5 });
+    expect(bindOf('insertHold')).toMatchObject({ ttlSeconds: 600, totalPaise: 2000, guestSessionId: 5 });
     expect(made).toMatchObject({ id: 'P', totalPaise: 2000 });
     expect(made.seats.map((s) => s.label)).toEqual(['A11', 'A12']);
     expect(mockDb.tax.breakup).toHaveBeenCalledTimes(1);
@@ -269,16 +284,16 @@ describe('the claim', () => {
     for (const [row, reason] of [
       [{ ByAddress: 39 }, 'TOO_MANY_HELD'],
       [{ BySession: 19 }, 'TOO_MANY_HELD'],
-      [{ HeldSeconds: 901 }, 'HELD_TOO_LONG'],
+      [{ HeldSeconds: 1141 }, 'HELD_TOO_LONG'],
     ]) {
       ran = [];
       underLock(row);
       expect(await refused()).toEqual({ code: 'CONFLICT', reason });
       expect(kinds()).not.toContain('endOwnHold');
     }
-    // Two holds of 480 seconds an hour: what is left of them.
+    // Two holds of 600 seconds an hour: what is left of them.
     ran = [];
-    underLock({ HeldSeconds: 860 });
+    underLock({ HeldSeconds: 1100 });
     await booking.hold(ctx, guest, input);
     expect(bindOf('insertHold').ttlSeconds).toBe(100);
     expect(bindOf('held').sinceSeconds).toBe(-3600);
@@ -385,6 +400,63 @@ describe('the quote refuses before anything is locked', () => {
     expect((await refused()).reason).toBe('TAX_UNAVAILABLE');
     mockDb.tax.breakup.mockRejectedValueOnce(new Error('connection lost'));
     await expect(booking.hold(ctx, guest, input)).rejects.toThrow('connection lost');
+  });
+});
+
+describe('ten more minutes', () => {
+  const running = (extra) => (answers.runningHold = [{ ...answers.runningHold[0], ...extra }]);
+  const more = (seller = guest) =>
+    booking.extend(ctx, seller, 'P').then(
+      () => null,
+      (err) => err.details?.reason ?? err.code,
+    );
+
+  test('the hold first, then its seats, under the show lock; the same time for both', async () => {
+    answers.held = [{ BySession: 2, ByAddress: 2, HeldSeconds: 400 }];
+    expect(await more()).toBeNull();
+    const order = kinds().filter((k) =>
+      ['lockShow', 'lockBuyer', 'runningHold', 'extendHold', 'extendSeats'].includes(k),
+    );
+    expect(order).toEqual(['lockShow', 'lockBuyer', 'runningHold', 'extendHold', 'extendSeats']);
+    expect([bindOf('extendHold').seconds, bindOf('extendSeats').seconds]).toEqual([600, 600]);
+  });
+
+  test('a visitor once, a partner as often as it may', async () => {
+    running({ ExtensionCount: 1 });
+    expect(await more()).toBe('EXTENSION_LIMIT');
+    offline();
+    running({ MaxHoldExtensions: 2 });
+    expect(await more(pos)).toBeNull();
+    running({ MaxHoldExtensions: 1 });
+    expect(await more(pos)).toBe('EXTENSION_LIMIT');
+    running({ ExtensionCount: 0, MaxHoldExtensions: 0 });
+    expect(await more(pos)).toBe('EXTENSION_LIMIT');
+  });
+
+  test('a visitor gets only what is left of the time a session may hold seats of one show', async () => {
+    // 1200 seconds in all: 700 used, the hold itself still runs 200.
+    answers.held = [{ BySession: 2, ByAddress: 2, HeldSeconds: 700 }];
+    expect(await more()).toBeNull();
+    expect(bindOf('extendHold').seconds).toBe(300);
+    ran = [];
+    answers.held = [{ BySession: 2, ByAddress: 2, HeldSeconds: 950 }];
+    expect(await more()).toBe('HELD_TOO_LONG');
+    expect(kinds()).not.toContain('extendHold');
+  });
+
+  test('not once it ended, while a payment runs, when a seat went, or when the show stopped selling', async () => {
+    running({ PaymentStartedAtUtc: new Date() });
+    expect(await more()).toBe('PAYMENT_IN_PROGRESS');
+    running({ PaymentStartedAtUtc: null });
+    answers.extendSeats = [{ n: 1 }];
+    expect(await more()).toBe('HOLD_EXPIRED');
+    answers.runningHold = [];
+    expect(await more()).toBe('HOLD_EXPIRED');
+    ran = [];
+    answers.runningHold = [{ SeatCount: 2, ExtensionCount: 0, MaxHoldExtensions: null, RunsSeconds: 200 }];
+    answers.lockShow = [{ ...show({ Status: 'CLOSED' }), NowUtc: new Date() }];
+    expect(await more()).not.toBeNull();
+    expect(kinds()).not.toContain('extendHold');
   });
 });
 

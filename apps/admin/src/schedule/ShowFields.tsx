@@ -89,6 +89,7 @@ export function ShowFields(p: {
   sameFilm: boolean;
 }) {
   const dayStart = `${String(p.clock.dayStartHour).padStart(2, '0')}:00`;
+  const formatId = Form.useWatch<number | undefined>('movieFormatId');
   const filmsOwn = p.sameFilm ? undefined : "Empty = the film's own";
   return (
     <>
@@ -155,7 +156,7 @@ export function ShowFields(p: {
               <Input type="time" />
             </Form.Item>
           </Col>
-          <Minutes name="trailerMinutes" label="Trailers (minutes)" max={60} must />
+          <Minutes name="trailerMinutes" label="Trailers and ads (minutes)" max={60} must />
           <Minutes
             name="intervalMinutes"
             label="Interval (minutes)"
@@ -173,10 +174,11 @@ export function ShowFields(p: {
         <PriceFields
           rows={p.prices}
           disabled={p.salesDisabled || p.pricesReadOnly}
+          threeD={p.choices.maybe3D(formatId)}
           problems={p.priceProblems}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          In rupees. A 3D show sells at the 3D price, any other show at the normal price.
+          In rupees. The 3D extra is added to the price, and only a show in a 3D format has one.
           {p.pricesReadOnly && ' You may not change prices.'}
         </Typography.Paragraph>
       </Section>

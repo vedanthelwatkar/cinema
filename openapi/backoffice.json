@@ -1015,6 +1015,12 @@
             "nullable": true,
             "type": "integer"
           },
+          "defaultTrailerMinutes": {
+            "maximum": 60,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
           "displayName": {
             "maxLength": 150,
             "nullable": true,
@@ -1163,6 +1169,7 @@
           "businessHoursId",
           "businessDayStartHour",
           "showBrokenSeatsOnline",
+          "defaultTrailerMinutes",
           "gstinOverride",
           "fssaiNumber",
           "fssaiExpiresOn",
@@ -1584,6 +1591,12 @@
             "maximum": 2147483647,
             "minimum": 1,
             "nullable": true,
+            "type": "integer"
+          },
+          "defaultTrailerMinutes": {
+            "default": 0,
+            "maximum": 60,
+            "minimum": 0,
             "type": "integer"
           },
           "displayName": {
@@ -2325,6 +2338,12 @@
             "maximum": 2147483647,
             "minimum": 1,
             "nullable": true,
+            "type": "integer"
+          },
+          "defaultTrailerMinutes": {
+            "default": 0,
+            "maximum": 60,
+            "minimum": 0,
             "type": "integer"
           },
           "displayName": {
@@ -32553,7 +32572,6 @@
                     "type": "string"
                   },
                   "trailerMinutes": {
-                    "default": 0,
                     "maximum": 60,
                     "minimum": 0,
                     "type": "integer"
@@ -33054,7 +33072,6 @@
                     "type": "string"
                   },
                   "trailerMinutes": {
-                    "default": 0,
                     "maximum": 60,
                     "minimum": 0,
                     "type": "integer"

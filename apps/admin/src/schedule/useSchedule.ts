@@ -19,6 +19,7 @@ export function useCinemaClock(cinemaId: number | null) {
         name: cinema.name,
         timeZone: zone.ianaName,
         dayStartHour: cinema.businessDayStartHour,
+        trailerMinutes: cinema.defaultTrailerMinutes ?? 0,
       };
     },
   });

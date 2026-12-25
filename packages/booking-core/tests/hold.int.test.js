@@ -117,9 +117,9 @@ describe('what a hold stores', () => {
       cessPaise: 0,
       lbetPaise: 0,
     });
-    // 480 seconds, counted by the database in UTC.
+    // 600 seconds, counted by the database in UTC.
     const seconds = (new Date(made.expiresAtUtc).getTime() - before) / 1000;
-    expect(Math.abs(seconds - 480)).toBeLessThan(60);
+    expect(Math.abs(seconds - 600)).toBeLessThan(60);
     const [same] = await t.rows(
       `SELECT COUNT(*) AS n FROM dbo.ShowSeat ss JOIN dbo.SeatHold h ON h.TenantId = ss.TenantId AND h.Id = ss.HoldId
         WHERE h.TenantId = :t AND h.PublicId = :id AND ss.ShowId = h.ShowId AND ss.HoldExpiresAtUtc = h.ExpiresAtUtc`,
@@ -283,10 +283,10 @@ describe('limits when requests arrive together (D123)', () => {
       );
     const first = await hold(buyer, show, ['A1']);
     await began(first.id, 7);
-    const second = await hold(buyer, show, ['A1']); // 7 of 16 minutes used: a whole one still fits
-    expect((new Date(second.expiresAtUtc) - Date.now()) / 1000).toBeGreaterThan(450);
-    await began(second.id, 6);
-    const third = await hold(buyer, show, ['A1']); // 13 used
+    const second = await hold(buyer, show, ['A1']); // 7 of 20 minutes used: a whole one still fits
+    expect((new Date(second.expiresAtUtc) - Date.now()) / 1000).toBeGreaterThan(550);
+    await began(second.id, 10);
+    const third = await hold(buyer, show, ['A1']); // 17 used
     expect((new Date(third.expiresAtUtc) - Date.now()) / 1000).toBeLessThan(200);
     await began(third.id, 3);
     await t.booking.release(t.ctx, buyer, third.id);
@@ -604,4 +604,102 @@ describe('who may do what', () => {
       ).toBe('NOT_FOUND');
     await t.booking.hold(t.ctx, await t.partner('POS', [t.cinemaId]), input);
   });
+});
+
+describe('ten more minutes', () => {
+  const left = (made) => (new Date(made.expiresAtUtc) - Date.now()) / 1000;
+  const more = (seller, id, as = t.ctx) => t.booking.extend(as, seller, id);
+  const extensions = (partnerId, n) =>
+    t.rows('UPDATE dbo.Partner SET MaxHoldExtensions = :n WHERE TenantId = :t AND Id = :partnerId', {
+      partnerId,
+      n,
+    });
+
+  test('a visitor once: the hold and every seat of it run ten minutes longer', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1', 'A2']);
+    const longer = await more(buyer, mine.id);
+    expect(new Date(longer.expiresAtUtc) - new Date(mine.expiresAtUtc)).toBeGreaterThan(590e3);
+    expect(left(longer)).toBeLessThan(1230);
+    expect({ ...longer, expiresAtUtc: null }).toEqual({ ...mine, expiresAtUtc: null });
+    const [same] = await t.rows(
+      `SELECT COUNT(*) AS n FROM dbo.ShowSeat ss JOIN dbo.SeatHold h ON h.TenantId = ss.TenantId AND h.Id = ss.HoldId
+        WHERE h.TenantId = :t AND h.PublicId = :id AND ss.ShowId = h.ShowId AND ss.HoldExpiresAtUtc = h.ExpiresAtUtc`,
+      { id: mine.id },
+    );
+    expect(same.n).toBe(2);
+    expect(await refusal(more(buyer, mine.id))).toEqual({
+      code: 'CONFLICT',
+      details: { reason: 'EXTENSION_LIMIT' },
+    });
+  });
+
+  test('a partner as often as it may, also when it asks several times at once', async () => {
+    const show = await t.openShow();
+    const pos = await t.partner('POS');
+    await extensions(pos.partnerId, 2);
+    const mine = await hold(pos, show, ['A1']);
+    const all = await Promise.all([1, 2, 3, 4].map(() => refusal(more(pos, mine.id))));
+    expect(all.map((r) => r.details?.reason ?? r.code).sort()).toEqual([
+      'EXTENSION_LIMIT',
+      'EXTENSION_LIMIT',
+      'NONE',
+      'NONE',
+    ]);
+    const now = await t.booking.getHold(t.ctx, pos, mine.id);
+    expect(Math.abs(left(now) - 1800)).toBeLessThan(60);
+  });
+
+  test('not a hold that ran out, was given back, is being paid, or is of somebody else', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1']);
+    expect((await refusal(more(await t.guest(), mine.id))).code).toBe('NOT_FOUND');
+    expect((await refusal(more(buyer, mine.id, t.ctxB))).code).toBe('NOT_FOUND');
+    await t.runOut(mine.id);
+    expect((await refusal(more(buyer, mine.id))).code).toBe('HOLD_EXPIRED');
+    // Somebody else has the seat now, and keeps it.
+    const other = await t.guest();
+    const theirs = await hold(other, show, ['A1']);
+    expect((await refusal(more(buyer, mine.id))).code).toBe('HOLD_EXPIRED');
+    expect(await t.seatStates(show.id)).toEqual({ A1: theirs.id });
+    await t.rows(
+      'UPDATE dbo.SeatHold SET PaymentStartedAtUtc = SYSUTCDATETIME() WHERE TenantId = :t AND PublicId = :id',
+      { id: theirs.id },
+    );
+    expect((await refusal(more(other, theirs.id))).details).toEqual({ reason: 'PAYMENT_IN_PROGRESS' });
+    const given = await hold(buyer, show, ['A2']);
+    await t.booking.release(t.ctx, buyer, given.id);
+    expect((await refusal(more(buyer, given.id))).code).toBe('HOLD_EXPIRED');
+  });
+
+  test('giving seats back and asking for more time at the same moment: never held without a hold', async () => {
+    const show = await t.openShow();
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1', 'A2']);
+    await Promise.all([refusal(more(buyer, mine.id)), t.booking.release(t.ctx, buyer, mine.id)]);
+    expect(await t.seatStates(show.id)).toEqual({});
+    expect((await t.booking.getHold(t.ctx, buyer, mine.id)).status).toBe('RELEASED');
+  });
+});
+
+test('a 3D show sells at its price and the 3D extra together; another show at its price alone', async () => {
+  const extra = 5000;
+  const prices = [
+    { seatCategoryId: t.gold, pricePaise: GOLD_PAISE, price3dPaise: extra },
+    { seatCategoryId: t.silver, pricePaise: SILVER_PAISE, price3dPaise: 0 },
+  ];
+  const show = await t.openShow({ prices });
+  const buyer = await t.guest();
+  expect((await hold(buyer, show, ['A1'])).totalPaise).toBe(GOLD_PAISE);
+  const setFormat = (is3D) =>
+    t.rows(
+      `UPDATE sh SET MovieFormatId = (SELECT MIN(f.Id) FROM dbo.MovieFormat f WHERE f.Is3D = :is3D)
+         FROM dbo.Show sh WHERE sh.TenantId = :t AND sh.Id = :id`,
+      { id: show.id, is3D },
+    );
+  await setFormat(1);
+  const made = await hold(buyer, show, ['A1', 'B1']);
+  expect(made.totalPaise).toBe(GOLD_PAISE + extra + SILVER_PAISE);
 });

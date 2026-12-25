@@ -64,7 +64,7 @@ test('the cinema form marks exactly the fields the server guards', () => {
   expect(marked).toEqual(['businessHoursId', 'companyId', 'gstinOverride', 'stateId', 'timeZoneId']);
 });
 
-test('every company-wide master is read-only to restricted staff, distributors and people too (D123)', () => {
+test('every company-wide master is read-only to restricted staff; distributors and people follow the film right (D124)', () => {
   const may = (r: typeof COMPANIES) => {
     const { result, unmount: done } = renderHook(() => [useCanCreateResource(r), useCanEditResource(r)]);
     done();
@@ -75,10 +75,11 @@ test('every company-wide master is read-only to restricted staff, distributors a
   // Masters menu: company, brand, areas, territories, cinema types, seat categories, sales channels
   expect(MASTERS_MENU).toHaveLength(7);
   useAuth.setState({ me: { ...me(false), permissions } });
-  const shared = [...MASTERS_MENU, DISTRIBUTORS, PEOPLE];
-  for (const r of shared) expect([r.key, ...may(r)]).toEqual([r.key, false, false]);
+  const films = [DISTRIBUTORS, PEOPLE];
+  for (const r of MASTERS_MENU) expect([r.key, ...may(r)]).toEqual([r.key, false, false]);
+  for (const r of films) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
   useAuth.setState({ me: { ...me(true), permissions } });
-  for (const r of shared) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
+  for (const r of [...MASTERS_MENU, ...films]) expect([r.key, ...may(r)]).toEqual([r.key, true, true]);
 });
 
 test('D99: New follows the create right, saving a change follows the edit right', () => {
@@ -92,7 +93,7 @@ test('D99: New follows the create right, saving a change follows the edit right'
   expect(ask(['read', 'edit'])).toEqual([false, true]);
 });
 
-test('films are read-only to restricted staff; they may edit their cinema but not add one', () => {
+test('restricted staff edit films (D124) and their cinema, but add no cinema', () => {
   const ask = (wide: boolean) => {
     useAuth.setState({
       me: {
@@ -109,5 +110,5 @@ test('films are read-only to restricted staff; they may edit their cinema but no
     return hook.result.current;
   };
   expect(ask(true)).toEqual({ editMovie: true, editCinema: true, newCinema: true });
-  expect(ask(false)).toEqual({ editMovie: false, editCinema: true, newCinema: false });
+  expect(ask(false)).toEqual({ editMovie: true, editCinema: true, newCinema: false });
 });

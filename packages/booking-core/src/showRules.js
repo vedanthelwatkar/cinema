@@ -23,8 +23,8 @@ const CHANNEL_SQL = `SELECT c.IsActive, c.ChannelType, c.AllowedModules, ISNULL(
   LEFT JOIN dbo.ShowSalesChannel sc ON sc.TenantId = c.TenantId AND sc.ShowId = $showId AND sc.SalesChannelId = c.SalesChannelId
  WHERE c.TenantId = $tenantId AND c.SalesChannelId = $salesChannelId;`;
 
-// Every category with seats in the show (a price can be stored for more of them): the price it sells at (the 3D one in a 3D show, D94) and this channel's quota row.
-const CATEGORIES_SQL = `SELECT p.SeatCategoryId, CASE WHEN f.Is3D = 1 THEN p.Price3dPaise ELSE p.PricePaise END AS PricePaise,
+// Every category with seats in the show (a price can be stored for more of them): the price it sells at (with the 3D extra in a 3D show, D124; NULL while either is missing) and this channel's quota row.
+const CATEGORIES_SQL = `SELECT p.SeatCategoryId, p.PricePaise + CASE WHEN f.Is3D = 1 THEN p.Price3dPaise ELSE 0 END AS PricePaise,
        q.OpensAtUtc, q.LimitSeats, q.UsedSeats,
        CASE WHEN q.OpensAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS NotOpenYet
   FROM dbo.Show sh

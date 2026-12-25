@@ -52,6 +52,24 @@ const limitsOf = (settings, ttlSeconds) => ({
   ttlSeconds,
 });
 
+const heldBy = async (ctx, guestSessionId, showId, limits) =>
+  (
+    await rows(HELD_SQL, {
+      tenantId: ctx.tenantId,
+      guestSessionId,
+      showId,
+      sinceSeconds: -lookBackSeconds(limits.ttlSeconds),
+    })
+  )[0];
+const timeLeft = (limits, held) => MAX_HOLD_TIMES * limits.ttlSeconds - held.HeldSeconds;
+
+/** How many seconds from now this owner may still hold seats of the show; no limit for a partner. */
+async function secondsLeft(ctx, { guestSessionId }, showId, limits) {
+  return guestSessionId === null
+    ? Infinity
+    : timeLeft(limits, await heldBy(ctx, guestSessionId, showId, limits));
+}
+
 /**
  * 409 when the guest would hold too many seats, or has held seats of this show for too long. A partner and the box
  * office serve many buyers and have no such limit.
@@ -59,17 +77,12 @@ const limitsOf = (settings, ttlSeconds) => ({
  */
 async function assertMayHold(ctx, { guestSessionId }, showId, asked, limits) {
   if (guestSessionId === null) return limits.ttlSeconds;
-  const [held] = await rows(HELD_SQL, {
-    tenantId: ctx.tenantId,
-    guestSessionId,
-    showId,
-    sinceSeconds: -lookBackSeconds(limits.ttlSeconds),
-  });
+  const held = await heldBy(ctx, guestSessionId, showId, limits);
   if (held.BySession + asked > limits.perSession || held.ByAddress + asked > limits.perAddress)
     throw new ConflictError(CODES.CONFLICT, 'Too many seats are being held. Finish or release them first.', {
       reason: 'TOO_MANY_HELD',
     });
-  const left = MAX_HOLD_TIMES * limits.ttlSeconds - held.HeldSeconds;
+  const left = timeLeft(limits, held);
   if (left < MIN_HOLD_SECONDS)
     throw new ConflictError(
       CODES.CONFLICT,
@@ -79,22 +92,23 @@ async function assertMayHold(ctx, { guestSessionId }, showId, asked, limits) {
   return Math.min(limits.ttlSeconds, left);
 }
 
-/** The same in the claim, where it counts: nobody of this session or address can add a hold meanwhile. */
+/** Until the transaction ends nobody else of this session or address can hold seats, or hold them longer. */
+async function lockBuyer(ctx, { guestSessionId }, showId) {
+  if (guestSessionId === null) return;
+  const got = await count(LOCK_BUYER_SQL, { tenantId: ctx.tenantId, guestSessionId, showId });
+  if (got < 0)
+    throw new ConflictError(
+      CODES.CONFLICT,
+      'Many seats of this show are being chosen right now. Please try again.',
+      { reason: 'HOLD_IN_PROGRESS' },
+    );
+}
+
+/** The same in the claim, where it counts. */
 async function lockAndAssertMayHold(ctx, owner, showId, asked, limits) {
-  const { guestSessionId } = owner;
-  if (guestSessionId !== null) {
-    const got = await count(LOCK_BUYER_SQL, { tenantId: ctx.tenantId, guestSessionId, showId });
-    if (got < 0)
-      throw new ConflictError(
-        CODES.CONFLICT,
-        'Many seats of this show are being chosen right now. Please try again.',
-        {
-          reason: 'HOLD_IN_PROGRESS',
-        },
-      );
-  }
+  await lockBuyer(ctx, owner, showId);
   // A new statement, so it sees what the one before us stored.
   return assertMayHold(ctx, owner, showId, asked, limits);
 }
 
-module.exports = { limitsOf, assertMayHold, lockAndAssertMayHold };
+module.exports = { MIN_HOLD_SECONDS, limitsOf, secondsLeft, assertMayHold, lockBuyer, lockAndAssertMayHold };

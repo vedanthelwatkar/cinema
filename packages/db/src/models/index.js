@@ -786,6 +786,7 @@ function defineModels(sequelize) {
     CinemaBusinessHoursId: { type: INTEGER },
     BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
     ShowBrokenSeatsOnline: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    DefaultTrailerMinutes: { type: SMALLINT, allowNull: false, defaultValue: 0 },
     GstinOverride: { type: STRING(15) },
     FssaiNumber: { type: STRING(14) },
     FssaiExpiresOn: { type: DATEONLY },
@@ -1060,6 +1061,7 @@ function defineModels(sequelize) {
     PartnerType: { type: STRING(10), allowNull: false },
     SalesChannelId: { type: INTEGER, allowNull: false },
     AllCinemas: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    MaxHoldExtensions: { type: TINYINT, allowNull: false, defaultValue: 1 },
     ...master,
   });
   const PartnerCinema = tenantTable(
@@ -1087,6 +1089,7 @@ function defineModels(sequelize) {
       Status: { type: STRING(10), allowNull: false, defaultValue: 'ACTIVE' },
       ExpiresAtUtc: { type: DATETIME2(), allowNull: false },
       PaymentStartedAtUtc: { type: DATETIME2() },
+      ExtensionCount: { type: TINYINT, allowNull: false, defaultValue: 0 },
       SeatCount: { type: SMALLINT, allowNull: false },
       TotalPaise: { type: BIGINT, allowNull: false },
       CustomerName: { type: STRING(150) },

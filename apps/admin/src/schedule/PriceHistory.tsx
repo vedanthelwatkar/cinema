@@ -45,7 +45,7 @@ export function PriceHistory({
     { key: 'at', title: 'When', render: (_, c) => formatDateTime(c.changedAtUtc, timeZone) },
     { key: 'category', title: 'Seat category', render: (_, c) => nameOf(c.seatCategoryId) },
     { key: 'price', title: 'Price', render: (_, c) => change(c.oldPricePaise, c.newPricePaise) },
-    { key: '3d', title: '3D price', render: (_, c) => change(c.oldPrice3dPaise, c.newPrice3dPaise) },
+    { key: '3d', title: '3D extra', render: (_, c) => change(c.oldPrice3dPaise, c.newPrice3dPaise) },
     { key: 'source', title: 'How', render: (_, c) => enumLabel(c.source) },
     ...(seesUsers
       ? [

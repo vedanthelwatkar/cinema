@@ -13,7 +13,6 @@ const { invalid } = require('@cbp/common/errors');
 const { audit } = require('@cbp/common/audit');
 const { MOVIE_MEDIA_TYPES, SHOW_STATUS } = require('@cbp/common/constants');
 const { assertOwnImage } = require('../masters/companyMasters');
-const { assertMovieTenantWide } = require('../masters/movieMasters');
 const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const { overlapDetails } = require('./periods');
 const { addedInactive } = require('./addedRefs');
@@ -43,13 +42,6 @@ function createMovieTabs(movies) {
       await m()[modelName].bulkCreate(
         rows.map((r) => ({ ...r, TenantId: ctx.tenantId, CreatedBy: ctx.userId })),
       );
-  }
-
-  /** touch(), then the tenant-wide rule (N5): another tenant's movie stays a 404. */
-  async function touchFilm(ctx, movieId, rowVersion, values) {
-    const next = await movies.touch(ctx, movieId, rowVersion, values);
-    assertMovieTenantWide(ctx);
-    return next;
   }
 
   // ---- classification -------------------------------------------------------------------------
@@ -113,7 +105,7 @@ function createMovieTabs(movies) {
 
   function replaceClassification(ctx, movieId, body) {
     return movies.write(ctx, 'classification', async () => {
-      const rowVersion = await touchFilm(ctx, movieId, body.rowVersion);
+      const rowVersion = await movies.touch(ctx, movieId, body.rowVersion);
       const before = await loadClassification(ctx, movieId);
       await assertNotOnSale(ctx, movieId, before, body);
       const details = [];
@@ -178,7 +170,7 @@ function createMovieTabs(movies) {
 
   function replaceCredits(ctx, movieId, { rowVersion: rv, items }) {
     return movies.write(ctx, 'credits', async () => {
-      const rowVersion = await touchFilm(ctx, movieId, rv);
+      const rowVersion = await movies.touch(ctx, movieId, rv);
       const before = await loadCredits(ctx, movieId);
       const details = await addedInactive(
         ctx,
@@ -265,7 +257,7 @@ function createMovieTabs(movies) {
 
   function replaceDistributors(ctx, movieId, { rowVersion: rv, items }) {
     return movies.write(ctx, 'distributors', async () => {
-      const rowVersion = await touchFilm(ctx, movieId, rv);
+      const rowVersion = await movies.touch(ctx, movieId, rv);
       const before = await loadDistributors(ctx, movieId);
       const details = [
         ...overlapDetails(items, 'filmTerritoryId', 'film territory'),
@@ -404,7 +396,7 @@ function createMovieTabs(movies) {
     return movies.write(ctx, 'media', async () => {
       const movie = await movies.findById(ctx, movieId, ['Id', 'TrailerUrl']);
       const before = { trailerUrl: movie.TrailerUrl ?? null, items: await loadMedia(ctx, movieId) };
-      const rowVersion = await touchFilm(ctx, movieId, rv, { TrailerUrl: trailerUrl });
+      const rowVersion = await movies.touch(ctx, movieId, rv, { TrailerUrl: trailerUrl });
       await replaceRows(
         ctx,
         'MovieMedia',
@@ -467,7 +459,7 @@ function createMovieTabs(movies) {
 
   function replaceSalesChannels(ctx, movieId, { rowVersion: rv, items }) {
     return movies.write(ctx, 'sales-channels', async () => {
-      const rowVersion = await touchFilm(ctx, movieId, rv);
+      const rowVersion = await movies.touch(ctx, movieId, rv);
       const stored = await m().MovieSalesChannel.findAll({
         where: withTenant(ctx, { MovieId: movieId }),
         attributes: ['SalesChannelId', 'IsAllowed'],
@@ -500,7 +492,7 @@ function createMovieTabs(movies) {
   }
 
   // ---- cinema intervals -------------------------------------------------------------------------
-  // The one tab cinema-restricted staff may save (N5): they see and replace only their cinemas'
+  // Cinema-restricted staff see and replace only their cinemas'
   // overrides; other cinemas' rows are left as they are (D38).
 
   async function loadIntervals(ctx, movieId) {

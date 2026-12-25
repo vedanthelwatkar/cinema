@@ -6,7 +6,7 @@ import { refusalText } from './showErrors';
 import { onVisibleFields, priceRows, showValues, toShowBody } from './showForm';
 import { dayAxis, packLanes, placeShow, screenRows } from './timeline';
 
-const clock = { cinemaId: 1, name: 'M', timeZone: 'Asia/Kolkata', dayStartHour: 6 };
+const clock = { cinemaId: 1, name: 'M', timeZone: 'Asia/Kolkata', dayStartHour: 6, trailerMinutes: 0 };
 
 describe('business dates', () => {
   test('are counted as calendar days', () => {

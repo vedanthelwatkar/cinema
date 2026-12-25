@@ -56,7 +56,7 @@ const SHOWS_SQL = `SELECT sh.Id, sh.CinemaId, ISNULL(ci.DisplayName, ci.Name) AS
 
 // Free = what the claim would take and the seat map shows as A.
 const CATEGORIES_SQL = `SELECT n.ShowId, n.SeatCategoryId, c.Name, c.ColorHex, n.FreeSeats,
-       CASE WHEN f.Is3D = 1 THEN p.Price3dPaise ELSE p.PricePaise END AS PricePaise,
+       p.PricePaise + CASE WHEN f.Is3D = 1 THEN p.Price3dPaise ELSE 0 END AS PricePaise,
        q.OpensAtUtc, q.LimitSeats, q.UsedSeats, CASE WHEN q.OpensAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS NotOpenYet
   FROM (SELECT ss.ShowId, ss.SeatCategoryId, SUM(CASE
            WHEN ss.SeatBlockId IS NOT NULL OR ($online = 1 AND ss.BlockedOnline = 1) OR ($online = 0 AND ss.BlockedPos = 1) THEN 0

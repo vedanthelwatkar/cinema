@@ -81,7 +81,10 @@ beforeEach(() => {
     if (sql === CINEMA_CLOCK_SQL) return [zone];
     throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
   });
-  M.Cinema.rows.push(seed({ Id: 100 }), seed({ Id: 200 }));
+  M.Cinema.rows.push(
+    seed({ Id: 100, DefaultTrailerMinutes: 0 }),
+    seed({ Id: 200, DefaultTrailerMinutes: 0 }),
+  );
   M.Screen.rows.push(
     seed({ Id: 1, CinemaId: 100, Name: 'Screen 1', CleaningMinutes: 15 }),
     seed({ Id: 2, CinemaId: 100, Name: 'Screen 2', CleaningMinutes: 20 }),
@@ -201,6 +204,16 @@ describe('adding a show', () => {
       isSpecialShow: true,
       bookingOpensAtUtc: utc(addDays(DAY, -1), '05:00'),
     });
+  });
+
+  test("the cinema's usual trailers and ads, unless the show says otherwise; a saved show keeps its own", async () => {
+    M.Cinema.rows[0].DefaultTrailerMinutes = 15;
+    const show = await made();
+    expect(show).toMatchObject({ trailerMinutes: 15, endsAtUtc: utc(DAY, '12:25') });
+    M.Cinema.rows[0].DefaultTrailerMinutes = 20;
+    const saved = await save(show.id, { rowVersion: show.rowVersion, remarks: 'x' });
+    expect([saved.status, saved.body.trailerMinutes]).toEqual([200, 15]);
+    expect((await made({ screenId: 2, trailerMinutes: 0 })).trailerMinutes).toBe(0);
   });
 
   test("a time before the cinema's day start is early the next calendar day", async () => {

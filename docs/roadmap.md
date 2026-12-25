@@ -12,11 +12,11 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** payment and confirm (Week 6); holds and the seat map are built (D118–D123). The pricing approach (Q33) is still open; it only changes how the
-  price of a seat is found, not the engine (D114).
-- **Waiting on the client:** Q23 blocks and new layouts, Q30 database ownership, Q49–Q57 tax rates and rules, Q32 rebate, Q33 pricing approach,
-  Q35 vouchers/emails/branding, Q36 timeline, Q38 show states,
-  Q39 audit log retention, Q40 3D price, Q41 cinema managers' fields, Q43 trailers and credits, Q44 booking window, Q45 two GSTINs in one state, Q2 payment gateway sandbox, Q10 partner docs, Q60 invoice, Q61 gateway account per company, Q9 convenience fee.
+- **Next:** payment and confirm (Week 6); holds and the seat map are built (D118–D123). Every channel sells at one price (Q33, D125); dynamic pricing
+  comes later and only changes how the price of a seat is found, not the engine (D114).
+- **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
+  Q35 when booking messages and logos are needed, Q36 timeline, Q38 show states (to be discussed),
+  Q44 booking window, Q45 two GSTINs in one state, Q60 who numbers the invoice, Q9 how much the convenience fee is, Q58 show swapping (to be discussed).
 
 ## Week plan (provisional)
 
@@ -121,7 +121,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Release changes the hold first and only while it is ACTIVE; online quota given back once (D97)
 - [x] booking-core: seat map (layout and status, broken seats per setting), quote and hold, release, expiry sweeper in the booking worker (D119)
 - [x] Booking routes: guest sessions, show list with free seats, seat map with `ETag`, hold and release with an `Idempotency-Key` (a hold through the real idempotency code, with a re-quote and a replay, is tested) (D120)
-- [ ] Measure whether the seat map needs a covering `Seat` index (A51), with the load test
+- [ ] Measure whether the seat map needs a covering `Seat` index (A51), with the load test: 500 buyers of one 200-seat show, 20,000 seat checks (D125)
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
@@ -129,7 +129,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
   payment start changes `SeatHold` and `ShowSeat` in one transaction; `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
   (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
 - [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
-- [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q61, Q9) → `settle` → payment start and jobs → webhook last → key id in `secretBox`, then the real gateway
+- [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)
+- [ ] The client's second answers (D125): booking closes before or after the start as a setting, the limit of seats per booking for online only
+- [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → key id in `secretBox`, then the real gateway
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 

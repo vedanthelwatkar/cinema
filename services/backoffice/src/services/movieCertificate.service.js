@@ -10,7 +10,6 @@ const { holds } = require('@cbp/common/auth/middleware');
 const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { audit } = require('@cbp/common/audit');
 const { assertOwnUploadPath, resolveStoredPath } = require('@cbp/common/upload');
-const { assertMovieTenantWide } = require('../masters/movieMasters');
 const { assertFilesExist, assertStillStored, dropUnreferencedAfterCommit } = require('../files');
 const { rowVersionB64 } = require('../masters/createMasterService');
 
@@ -75,7 +74,6 @@ function createMovieCertificate(movies, { roots }) {
     return withDeadlockRetry(() =>
       movies.write(ctx, 'certificate', async () => {
         const newRowVersion = await movies.touch(ctx, movieId, rowVersion);
-        assertMovieTenantWide(ctx); // N5; after touch: another tenant's movie stays a 404
         const before = await load(ctx, movieId);
         if (certificate) {
           const taken = await m().MovieCertificate.findOne({

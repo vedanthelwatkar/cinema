@@ -12,6 +12,8 @@ export interface CinemaClock {
   name: string;
   timeZone: string;
   dayStartHour: number;
+  /** trailers and advertisements of a new show */
+  trailerMinutes: number;
 }
 
 export interface ScreenRow {

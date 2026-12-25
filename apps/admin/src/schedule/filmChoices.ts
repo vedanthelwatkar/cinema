@@ -51,6 +51,8 @@ export function useFilmChoices(movieId: number | undefined, screenId: number | u
       film.isFetching || screen.isFetching,
     ),
     sound: choice(film.data?.soundFormatIds ?? [], sounds.data, film.isFetching),
+    /** true while the format is not known: the server decides */
+    maybe3D: (formatId: number | undefined) => formats.data?.find((f) => f.id === formatId)?.is3D !== false,
     error: film.error ?? screen.error ?? languages.error ?? formats.error ?? sounds.error,
   };
 }
