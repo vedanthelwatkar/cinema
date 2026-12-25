@@ -10,6 +10,7 @@ const {
   loginLimiter,
   uploadLimiter,
   userWriteLimiter,
+  userProbeLimiter,
   BoundedMemoryStore,
 } = require('../src/rateLimiters');
 const express = require('express');
@@ -86,6 +87,39 @@ describe('buildApp', () => {
     });
     const res = await request(a).post('/hook').set('content-type', 'application/json').send('{"a":1}');
     expect(res.body).toEqual({ raw: true });
+  });
+
+  test('W2: webhooks from one address share the process limit, not the limit per address', async () => {
+    let free;
+    const held = new Promise((r) => (free = r));
+    let arrived = 0;
+    const slow = async (req, res) => {
+      arrived += 1;
+      await held;
+      res.sendStatus(204);
+    };
+    const a = app({
+      env: { ...env, MAX_IN_FLIGHT_REQUESTS: 3, MAX_IN_FLIGHT_PER_IP: 1 },
+      webhooks: (x) => x.post('/hook', express.raw({ type: '*/*' }), slow),
+      mount: (x) => x.get('/slow', slow),
+    });
+    const server = a.listen(0);
+    try {
+      const open = [];
+      const start = async (req) => {
+        open.push(req.then((r) => r.status));
+        while (arrived < open.length) await new Promise(setImmediate);
+      };
+      await start(request(server).get('/slow'));
+      expect((await request(server).get('/slow')).status).toBe(503); // this address has its one
+      await start(request(server).post('/hook').send('a'));
+      await start(request(server).post('/hook').send('b'));
+      expect((await request(server).post('/hook').send('c')).status).toBe(503); // the process is full
+      free();
+      expect(await Promise.all(open)).toEqual([204, 204, 204]);
+    } finally {
+      server.close();
+    }
   });
 
   test('A12: every response is no-store', async () => {
@@ -179,6 +213,20 @@ describe('rate limiters', () => {
     expect((await request(writes).post('/').set('x-user', '1')).status).toBe(204);
     expect((await request(writes).post('/').set('x-user', '1')).status).toBe(429);
     expect((await request(writes).post('/').set('x-user', '2')).status).toBe(204);
+  });
+
+  test('user probes: only a taken email and a guess of the current password count (A2)', async () => {
+    const a = express();
+    a.use(express.json());
+    a.post('/:status', userProbeLimiter({ limit: 2 }), (req, res) =>
+      res.sendStatus(Number(req.params.status)),
+    );
+    a.use((err, req, res, next) => res.status(err.status).json({ code: err.code })); // eslint-disable-line no-unused-vars
+    const hit = async (s, body = {}) => (await request(a).post(`/${s}`).send(body)).status;
+    for (const s of [200, 201, 400, 400, 400, 403, 404, 201]) expect(await hit(s)).toBe(s);
+    expect(await hit(400, { currentPassword: 'x' })).toBe(400);
+    expect(await hit(409)).toBe(409);
+    expect(await hit(201)).toBe(429);
   });
 
   test('R13: the upload limiter keys by principal type and id; no principal falls back to the IP, never one shared bucket', async () => {

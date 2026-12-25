@@ -66,7 +66,7 @@ function createRunner({ jobs, logger, timers = { setTimeout, clearTimeout } }) {
  * Runs one static statement in batches, each its own short transaction for every tenant, until a batch comes
  * back short, another instance holds the job's lock, or maxBatches. The statement takes the lock itself
  * (LockTimeout 0) and answers one row: `locked`, and the number of rows it changed under the name `counts`.
- * `values` are its other replacements. A batch that loses a deadlock runs again.
+ * `$batch` and `values` are bound, so the text and its plan stay the same. A batch that loses a deadlock runs again.
  * @param {{ name: string, sql: string, counts?: string, values?: object }} def
  * @param {{ batchSize: number, maxBatches: number }} opts
  * @returns {Promise<{ batches: number, skipped: boolean }>} with the total under the name `counts`
@@ -80,7 +80,7 @@ async function runBatches({ name, sql, counts = 'deleted', values = {} }, { batc
       // tenancy-check: allow a background job over every company's rows; never reached from a request
       withSystemContext(`job:${name}`, () =>
         getSequelize().query(sql, {
-          replacements: { ...values, batch: batchSize },
+          bind: { ...values, batch: batchSize },
           type: QueryTypes.SELECT,
         }),
       ),

@@ -131,16 +131,37 @@ const uploadLimiter = (opts = {}) =>
     ...opts,
   });
 
-/**
- * A2: 30 staff-user creations or edits / hour per principal. Email is unique platform-wide
- * (D13), so a 409 on someone else's address tells an admin it exists somewhere; this caps how
- * fast that can be probed. Mount after authenticate + tenantContext.
- */
-const userWriteLimiter = (opts = {}) =>
+/** 30 changes of the own password / hour per principal: each one guesses the current one. */
+const changePasswordLimiter = (opts = {}) =>
   limiter({
     windowMs: 60 * MIN,
     limit: 30,
     keyGenerator: principalKey,
+    ...opts,
+  });
+
+/** 200 staff-user creations, edits and password resets / hour per principal: enough to add a new cinema's staff. */
+const userWriteLimiter = (opts = {}) =>
+  limiter({
+    windowMs: 60 * MIN,
+    limit: 200,
+    keyGenerator: principalKey,
+    ...opts,
+  });
+
+/**
+ * A2: 30 of those answers / hour per principal that tell something. Email is unique platform-wide (D13), so a 409
+ * tells an admin that somebody else's address exists somewhere; and a 400 on a body with the caller's current
+ * password (to change the own email) can be a wrong guess of it. Saved users and other form errors don't count.
+ */
+const userProbeLimiter = (opts = {}) =>
+  limiter({
+    windowMs: 60 * MIN,
+    limit: 30,
+    keyGenerator: principalKey,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) =>
+      res.statusCode !== 409 && !(res.statusCode === 400 && req.body?.currentPassword),
     ...opts,
   });
 
@@ -166,7 +187,9 @@ module.exports = {
   authLimiter,
   loginLimiter,
   uploadLimiter,
+  changePasswordLimiter,
   userWriteLimiter,
+  userProbeLimiter,
   BoundedMemoryStore,
   MAX_KEYS,
 };

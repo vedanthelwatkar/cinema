@@ -39,6 +39,24 @@ describe('env', () => {
     );
   });
 
+  test('B19: old encryption keys are checked at boot, and a bad one is never printed', () => {
+    const [a, b] = ['ab'.repeat(32), 'cd'.repeat(32)];
+    const load = (v) =>
+      loadEnv([parts.base, parts.credentials], { ...base, CREDENTIALS_ENCRYPTION_OLD_KEYS: v })
+        .CREDENTIALS_ENCRYPTION_OLD_KEYS_LIST;
+    expect(load(undefined)).toEqual([]);
+    expect(load('')).toEqual([]);
+    expect(load(`${a}, ${b}`)).toEqual([a, b]);
+    let err;
+    try {
+      load(`${a},${b}ef`);
+    } catch (e) {
+      err = e;
+    }
+    expect(err.message).toMatch(/CREDENTIALS_ENCRYPTION_OLD_KEYS" must be keys of 64 hex/);
+    expect(err.message).not.toContain(a);
+  });
+
   test('D105, D106: services listen on this machine only unless HOST says otherwise', () => {
     const prod = { ...base, NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: 'https://admin.example.test' };
     expect(loadEnv([parts.base], base).HOST).toBe('127.0.0.1');

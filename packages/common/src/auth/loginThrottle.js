@@ -31,8 +31,8 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
 
   // An IPv6 client is keyed by its /56 like the rate limiters (ipKeyGenerator): rotating
   // addresses inside one allocation doesn't buy fresh free failures.
-  const keyOf = (email, ip) =>
-    `${createHash('sha256').update(String(email).toLowerCase()).digest('hex')}|${ip ? ipKeyGenerator(ip) : '?'}`;
+  const accountOf = (email) => `${createHash('sha256').update(String(email).toLowerCase()).digest('hex')}|`;
+  const keyOf = (email, ip) => `${accountOf(email)}${ip ? ipKeyGenerator(ip) : '?'}`;
 
   function live(key) {
     const e = entries.get(key);
@@ -64,6 +64,12 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
 
   function succeed(key) {
     entries.delete(key);
+  }
+
+  /** An admin gave this account a new password: its failures, from every address, were about the old one. */
+  function clearAccount(email) {
+    const account = accountOf(email);
+    for (const key of entries.keys()) if (key.startsWith(account)) entries.delete(key);
   }
 
   /**
@@ -114,6 +120,7 @@ function createLoginThrottle({ maxKeys = 50000, now = Date.now } = {}) {
     check,
     fail,
     succeed,
+    clearAccount,
     size: () => entries.size,
     inFlight: (key) => inFlight.get(key) || 0,
   };

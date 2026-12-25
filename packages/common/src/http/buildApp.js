@@ -1,7 +1,7 @@
 'use strict';
 // Shared Express app skeleton. Middleware order (docs/api-conventions.md):
-// forwarded-for ports off → requestId → helmet → cors → no-store → /health → concurrency gate → deadline signal
-// → (raw body for webhooks) → rateLimit → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
+// forwarded-for ports off → requestId → helmet → cors → no-store → /health, /health/ready → concurrency gate (process)
+// → deadline signal → (raw body for webhooks) → concurrency gate (per address) → rateLimit → express.json(limit) → hpp → [routes: authenticate → tenantContext → authorize → validate → idempotency → controller]
 // → errorHandler
 const express = require('express');
 const helmet = require('helmet');
@@ -15,6 +15,8 @@ const { globalLimiter } = require('../rateLimiters');
 const { concurrencyGate, requestDeadline } = require('./loadShedding');
 const { configureIdempotency } = require('../idempotency');
 const { errorHandler, notFoundHandler } = require('../errorHandler');
+const { ServiceBusyError } = require('../errors');
+const { createReadiness } = require('./readiness');
 const { mountApiDocs } = require('./apiDocs');
 const { forwardedForWithoutPorts } = require('./forwardedFor');
 
@@ -35,9 +37,33 @@ const { forwardedForWithoutPorts } = require('./forwardedFor');
  *               required: [status]
  *               properties:
  *                 status: { type: string, enum: [ok] }
+ * /health/ready:
+ *   get:
+ *     summary: Readiness probe, the database answers too
+ *     security: []
+ *     tags: [Health]
+ *     responses:
+ *       200:
+ *         description: Ready for requests
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [status]
+ *               properties:
+ *                 status: { type: string, enum: [ok] }
+ *       503:
+ *         description: Not ready
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorBody' }
  */
-function healthRoute(app) {
+function healthRoutes(app, isReady) {
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
+  app.get('/health/ready', async (req, res) => {
+    if (!(await isReady())) throw new ServiceBusyError('The service is not ready.');
+    res.json({ status: 'ok' });
+  });
 }
 
 /**
@@ -50,8 +76,9 @@ function healthRoute(app) {
  *   (default 100kb everywhere else), e.g. a 1,000-seat layout
  * @param {{ service: string, base: string, intro?: string }} [opts.docs] published API docs at
  *   <base>/docs, when API_DOCS_ENABLED
+ * @param {() => Promise<boolean>} [opts.isReady] tests only
  */
-function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) {
+function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs, isReady = createReadiness() }) {
   configureIdempotency({ staleSeconds: env.IDEMPOTENCY_STALE_SECONDS, nodeEnv: env.NODE_ENV });
   const app = express();
   app.disable('x-powered-by');
@@ -86,14 +113,15 @@ function buildApp({ env, mount, webhooks, limits = {}, jsonLimits = {}, docs }) 
     next();
   });
   // Liveness answers even under load: shedding a probe would get a busy process restarted.
-  healthRoute(app);
+  healthRoutes(app, isReady);
   // A5.2/A45: shed load before any body is read; give every request a deadline its data access
   // checks before starting new work.
-  app.use(
-    concurrencyGate({ maxInFlight: env.MAX_IN_FLIGHT_REQUESTS || 200, maxPerIp: env.MAX_IN_FLIGHT_PER_IP }),
-  );
+  const maxInFlight = env.MAX_IN_FLIGHT_REQUESTS || 200;
+  app.use(concurrencyGate({ maxInFlight }));
   app.use(requestDeadline({ timeoutMs: env.HTTP_REQUEST_TIMEOUT_MS || 30000 }));
+  // Webhooks count towards the process limit only: those of every company come from the gateway's few addresses.
   if (webhooks) webhooks(app);
+  app.use(concurrencyGate({ maxInFlight, maxPerIp: env.MAX_IN_FLIGHT_PER_IP }));
   // A16: a rate-limited client is refused before its body is read and parsed.
   app.use(
     globalLimiter({

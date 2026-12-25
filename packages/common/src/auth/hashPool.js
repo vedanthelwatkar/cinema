@@ -24,6 +24,7 @@ function configureHashPool({ threads, maxQueue } = {}) {
 function spawn() {
   const w = new Worker(WORKER);
   w.on('message', ({ id, result, error }) => {
+    if (!workers.includes(w)) return; // stopped meanwhile: closeHashPool has answered its job
     const job = inFlight.get(w);
     inFlight.delete(w);
     if (job && job.id === id) {
@@ -34,7 +35,9 @@ function spawn() {
     w.unref(); // only a running job keeps the process alive: a finished script must exit
     pump();
   });
+  // An error is followed by an exit, and closeHashPool ends workers too: only the first counts.
   const fail = (err) => {
+    if (!workers.includes(w)) return;
     const job = inFlight.get(w);
     inFlight.delete(w);
     workers.splice(workers.indexOf(w), 1);
@@ -44,9 +47,7 @@ function spawn() {
     pump();
   };
   w.on('error', fail);
-  w.on('exit', (code) => {
-    if (workers.includes(w)) fail(code);
-  });
+  w.on('exit', fail);
   workers.push(w);
   idle.push(w);
 }
@@ -74,10 +75,13 @@ function run(op, password, hashOrCost) {
   });
 }
 
-/** Stop every worker (tests, graceful shutdown). */
+/** Stop every worker (tests, graceful shutdown). Jobs that wait or run are refused: nobody may wait for ever. */
 async function closeHashPool() {
   const all = workers.splice(0);
   idle.length = 0;
+  const jobs = [...inFlight.values(), ...queue.splice(0)];
+  inFlight.clear();
+  for (const job of jobs) job.reject(new ServiceBusyError('The service is stopping. Try again shortly.'));
   for (const w of all) await w.terminate();
 }
 
