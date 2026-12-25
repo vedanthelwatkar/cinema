@@ -143,7 +143,8 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 
 **The captures are sorted first**, the same way in every process (D128): exactly the right amount and currency with nothing refunded before the others, then the oldest, then the lowest `gatewayPaymentId`.
 
-0. Captured → **first note it**, in a statement of its own: `CaptureSeenAtUtc`, `GatewayPaymentId`, `CapturedPaise`, `CapturedCurrency` and the order id, where none was noted yet.
+0. Captured → **first note it**, in a statement of its own: `CaptureSeenAtUtc`, `GatewayPaymentId`, `CapturedPaise`, `CapturedCurrency` and the order id, where none was noted yet,
+   and `NextCheckAtUtc` = now where it is empty: after 72 hours it is, and the database refuses money without a next check (D132).
    Whatever goes wrong after this, we know that there is money. **Then read the noted capture back**, in a new statement: it is the *primary* one, and steps 2 and 3 judge only that one, never the one in our own
    memory. Another process may have noted a different capture first, and a short payment would get a ticket on the strength of the other one (D128).
 1. No capture: the order is still open → change nothing (a UPI payment may take minutes, and one failed attempt isn't the end). The order is closed →
@@ -225,13 +226,32 @@ box office, the `PaymentModeId` from the client's own list. No gateway call and 
 ## Free bookings
 They come with vouchers (D129). Until then a total of 0 is refused at the hold.
 
-## Rules for the payment tables (D123)
+## Rules for the payment tables (D123, D132)
+Built: `202612301100-payments`. The database itself refuses what must never be stored, tested in `packages/booking-core/tests/paymentTables.int.test.js`:
+- captured without an outcome, an outcome without a capture, BOOKED without a booking, REFUND_DUE without a reason;
+- BOOKED with another amount or currency than asked, and two payments for one booking;
+- a noted capture without its amount, currency, order or payment id;
+- a payment that is still open, or has a noted capture and isn't settled, without a next check: no job would find it again;
+- a duplicate capture that doesn't name another payment of the same hold;
+- a ticket of another hold, a second refund of one payment, and a refund for a payment that got its ticket or has no money;
+- a gateway secret that isn't sealed.
+
+Not in the database, so the code that follows has to do it and test it:
+- REFUND_DUE always has its `Refund` row (one transaction of `settle`), for no more than was captured.
+- The next check of a closed payment is emptied only after its 72 hours, and only while no capture is noted; a payment that is still open then stays checked, at the longest gap.
+- Closing an order releases the hold before it changes `Payment` (lock order), and only where no capture is noted.
+- `Method` is cut to 30 characters and isn't part of noting the capture. A webhook's receipt is compared only when it is a UUID; its order is looked up with `DuplicateOfId IS NULL`.
+- The updates of a refund compare `Attempt` too: a late "failed" of the first attempt must not touch the second.
+- The account belongs to the show's company, or to all, and to the environment of the installation.
+- An event that needs no work is stored with `NextTryAtUtc` NULL.
+
+Also:
+- A `Refund` that is SETTLED_OUTSIDE from the start (all of it went back already) has the whole captured amount.
 - Amounts are compared **in SQL**. BIGINT arrives as text in JavaScript, so a right payment could look wrong there and be refunded.
-- CHECK: a payment with `Outcome = 'BOOKED'` through a gateway has `CapturedPaise = AmountPaise` and `CapturedCurrency = Currency`.
 - `CreatedAtUtc` is needed: the 72-hour rule counts from it.
 - `Payment` and `Refund` also have `UpdatedAtUtc`, `LastError` and `FailedTries`; `Payment` has `LastCheckedAtUtc` (the 3 seconds between two questions of `GET /payments/:id` must hold over several processes);
   `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; the key of the QR code needs no column (D131).
-- An amount off the ticket (a voucher, D129) gets its own column, so the tables need no change for it.
+- An amount off the ticket (a voucher, D129) has its own column, `DiscountPaise`: the hold's total is `AmountPaise + DiscountPaise`.
 - The gateway's ids have a binary collation, like `PartnerRef`: they differ in upper and lower case.
 - **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (our proposal, with Q39).
 

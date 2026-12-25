@@ -186,7 +186,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 - `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
 - `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
-- `PaymentGatewayConfig` (PublicId (in the webhook address), TenantId, CompanyId NULL = every company (Q61), Provider, Environment, MerchantId, SecretEncrypted, WebhookSecretEncrypted, WebhookSecretOldEncrypted, IsActive); unique `(TenantId, CompanyId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
+- `PaymentGatewayConfig` (PublicId (in the webhook address, unique everywhere), CompanyId NULL = every company (Q61), Provider, Environment SANDBOX/PRODUCTION, MerchantId, SecretEncrypted, SecretOldEncrypted (while it is being changed; Cashfree signs its webhooks with the same secret), IsActive; `202612301100-payments`); unique `(TenantId, CompanyId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
 
 ### Users & access
 - `User` (TenantId NULL only for platform admins, IsPlatformAdmin (D20), Email UNIQUE platform-wide (D13), PasswordHash, Name, Mobile, Status, FailedLoginCount, FailedWindowStartUtc, LockedUntilUtc, LastLoginAtUtc, PasswordChangedAtUtc, TokenVersion (D52), EditVersion (D87) — admin edits are compare-and-set on EditVersion, which every admin edit bumps; ROWVERSION also moves on each login)
@@ -299,7 +299,7 @@ There is no `PriceCard` table (D77).
 - `MovieTaxExemption`: not built (D45h, Q7 asks which components "tax-free" waives)
 
 ### Booking & payments — see booking-engine.md / payments.md
-Built in Week 5 (migration `202612301040-booking-tables`), except the last three (Week 6) and `Customer` (after Phase 1). Every table has `TenantId` and composite keys (D20); every
+Built in Week 5 (migration `202612301040-booking-tables`), the last three in Week 6 (`202612301100-payments`); `Customer` comes after Phase 1. Every table has `TenantId` and composite keys (D20); every
 state is a CHECK; money is BIGINT paise.
 - Every `PublicId` is unique per tenant: all requests find their row by it. `SeatId` on the hold and booking seats has **no** foreign key to `Seat`: the label is
   copied and the claim proves the seat is the show's, while a key would stop a layout version from ever being edited again after one expired hold.
@@ -314,21 +314,23 @@ state is a CHECK; money is BIGINT paise.
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
 - `Booking` BIGINT (PublicId, BookingCode unique per tenant, ShowId, HoldId **unique**, SalesChannelId, Side, PartnerId / GuestSessionId, PartnerRef (unique per
   partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, SellerLegalName and SellerGstin (as they were at the sale, `202612301090-booking-seller`), ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
-  CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`
+  CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`, and `(TenantId, HoldId, Id)` for `Payment`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
   WHERE Status = 'CONFIRMED'` is the last safety net against double booking; unique `(TenantId, BookingId, SeatId)`
 - **amounts**, the same columns on both seat tables: PricePaise, CgstPaise, SgstPaise, ServiceChargePaise, TmcPaise, CessPaise, LbetPaise, NetPaise,
   RoundingPaise, TaxableBasePaise, RebatePaise, PayablePaise, GstStateCode, LanguageCode, RebateApplicable, TaxProvider, TaxedAtUtc (tax-engine.md →
   Snapshot). CHECK: `Cgst + Sgst + ServiceCharge + Tmc + Cess + Lbet + Net = Price`, and payable = price less rebate. `NetPaise` already contains the
   rounding; `RoundingPaise` (signed) only says how much, and is **not** added again
-- `Payment` BIGINT (PublicId, HoldId, BookingId, Provider, PaymentGatewayConfigId, GatewayOrderId, GatewayPaymentId, DuplicateOfId, Currency, AmountPaise, CapturedPaise,
-  CapturedCurrency, CaptureSeenAtUtc, OrderRequestedAtUtc, OrderExpiresAtUtc, FailedTries, PaymentModeId, Reference, Status
-  CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, NextCheckAtUtc, CreatedAtUtc). CHECK: an outcome exactly when CAPTURED, a booking exactly
-  when BOOKED, and BOOKED through a gateway only with the exact amount and currency. Gateway ids with a binary collation (payments.md → Rules for the payment tables). Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; `(TenantId, HoldId)`; `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique `(TenantId, Provider, GatewayOrderId) WHERE
-  GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116)
-- `PaymentWebhookEvent` (Provider, EventId, EventType, GatewayOrderId, Receipt, ReceivedAtUtc, ProcessedAtUtc); unique `(TenantId, Provider, EventId)`; `(ReceivedAtUtc) WHERE ProcessedAtUtc IS NULL`
-- `Refund` (PublicId, PaymentId **unique**, AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED/SETTLED_OUTSIDE, Attempt, GatewayRefundId, NextAttemptAtUtc, Reason, SettledReference, SettledBy, SettledAtUtc): only for a payment that
-  got no ticket (D107); `(NextAttemptAtUtc) WHERE Status IN ('PENDING', 'SENT')`
+- `Payment` BIGINT (PublicId, HoldId, BookingId, Provider CASHFREE/PARTNER/OFFLINE, PaymentGatewayConfigId, GatewayOrderId, GatewayPaymentId, DuplicateOfId, PaymentModeId, Reference, Status
+  CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, Currency, AmountPaise, DiscountPaise, CapturedPaise, CapturedCurrency, CaptureSeenAtUtc, Method, OrderRequestedAtUtc,
+  OrderExpiresAtUtc, NextCheckAtUtc, LastCheckedAtUtc, FailedTries, LastError; `202612301100-payments`). `AmountPaise` is what the customer pays; `DiscountPaise` was taken off before (vouchers, D129).
+  Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; unique `(TenantId, HoldId, Id)` and `(TenantId, Id, Outcome)` for the keys of a duplicate and of `Refund`; unique `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique
+  `(TenantId, Provider, GatewayOrderId) WHERE GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116).
+  The CHECKs: payments.md → Rules for the payment tables
+- `PaymentWebhookEvent` BIGINT (PaymentGatewayConfigId, Provider, EventId, EventType, GatewayOrderId, Receipt, ReceivedAtUtc, ProcessedAtUtc, NextTryAtUtc = when the job takes over, 20 seconds after it came, empty once it is processed or
+  given up); unique `(TenantId, Provider, EventId)`; `(NextTryAtUtc)` where it isn't NULL; `(ReceivedAtUtc)` for the clean-up
+- `Refund` BIGINT (PublicId, PaymentId **unique**, PaymentOutcome (always REFUND_DUE, part of the foreign key, so a payment with a ticket can't get a refund), AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED/SETTLED_OUTSIDE, Attempt, GatewayRefundId, NextAttemptAtUtc, FailedTries, LastError, CompletedAtUtc, SettledOutsideRef,
+  SettledOutsideBy): only for a payment that got no ticket (D107); the reason stands on the payment. `(NextAttemptAtUtc)` where it isn't NULL
 - `Customer` (Email unique per tenant, PasswordHash, Name, Mobile, Status), with sign-up; `SeatHold` and `Booking` then get a `CustomerId`
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
@@ -365,7 +367,7 @@ state is a CHECK; money is BIGINT paise.
   live tokens, and users are never deleted.
   The show tables have none for SeatCategoryId, SalesChannelId and the shared lists (language, formats, rating):
   those rows are never deleted, every query starts from the show, and `ShowSeat` would pay for one on every seat.
-  The same for the partner, hold and booking tables (partner, channel, category, `PartnerCinema.CinemaId`): an index would cost a write on every hold.
+  The same for the partner, hold and booking tables (partner, channel, category, `PartnerCinema.CinemaId`): an index would cost a write on every hold, and for the gateway account, the first payment of a duplicate and the payment mode on the payment tables.
 - Add an index **with** the query that needs it, in the same PR, and note it here
   if it's a hot path.
 
