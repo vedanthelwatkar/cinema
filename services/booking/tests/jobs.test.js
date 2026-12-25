@@ -38,7 +38,7 @@ describe('purge (A5.7, A59)', () => {
     expect(out).toEqual({ deleted: 5, batches: 3, skipped: false });
     expect(db.withSystemContext).toHaveBeenCalledTimes(3);
     expect(db.withSystemContext).toHaveBeenCalledWith('job:purgeIdempotencyKeys', expect.any(Function));
-    expect(db.__calls.every((c) => c.opts.replacements.batch === 2)).toBe(true);
+    expect(db.__calls.every((c) => c.opts.bind.batch === 2)).toBe(true);
   });
 
   test('another instance holds the lock → skipped, nothing deleted; maxBatches bounds one run', async () => {
@@ -65,7 +65,7 @@ describe('purge (A5.7, A59)', () => {
     ]);
     for (const { sql } of PURGES) {
       expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
-      expect(sql).toMatch(/(DELETE|SELECT) TOP \(:batch\)/);
+      expect(sql).toMatch(/(DELETE|SELECT) TOP \(\$batch\)/);
       expect(sql).not.toMatch(/\$\{/);
     }
     expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED'\)/);
@@ -81,7 +81,7 @@ describe('purge (A5.7, A59)', () => {
     expect(job.intervalMs).toBe(30 * 1000);
     db.__state.results = Array.from({ length: 21 }, () => ({ locked: 0, expired: 500 }));
     expect(await job.run()).toEqual({ expired: 10000, batches: 20, skipped: false });
-    expect(db.__calls[0].opts.replacements).toEqual({ showId: null, tenantId: null, batch: 500 });
+    expect(db.__calls[0].opts.bind).toEqual({ showId: null, tenantId: null, batch: 500 });
     expect(db.__calls[0].sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
   });
 

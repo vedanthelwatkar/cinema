@@ -5,7 +5,7 @@ const { withTransaction, withDeadlockRetry, UniqueConstraintError } = require('@
 const { rows } = require('./query');
 const { ownerOf } = require('./seller');
 const { SALE_SIDES } = require('@cbp/common/constants');
-const { ConflictError, CODES } = require('@cbp/common/errors');
+const { ServiceBusyError } = require('@cbp/common/errors');
 const { QuoteChangedError, QuotaFullError, SeatsTakenError } = require('./claim');
 const { expireShowHolds } = require('./expiry');
 
@@ -65,9 +65,11 @@ function createHold({ quote, claim }) {
           throw new SeatsTakenError({ seats: await refusedSeats(ctx, seller, quoted) });
         else if (!lostToOwnHold(err)) throw err;
         else if (!again('own'))
-          throw new ConflictError(CODES.CONFLICT, 'Your other request for this show is still running.', {
-            reason: 'HOLD_IN_PROGRESS',
-          });
+          throw new ServiceBusyError(
+            'Your other request for this show is still running.',
+            { reason: 'HOLD_IN_PROGRESS' },
+            2,
+          );
       }
   };
 }

@@ -10,6 +10,16 @@ process.env.DB_POOL_ACQUIRE_MS = '30000';
 
 let t;
 let hold;
+/** One company setting; the address limit is never below the seats of one booking (D128). */
+const setting = (key, value) =>
+  t.rows(
+    'UPDATE dbo.TenantSetting SET Value = :value WHERE TenantId = :t AND [Key] = :key; IF @@ROWCOUNT = 0 INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) VALUES (:t, :key, :value);',
+    { key, value },
+  );
+const limits = async (booking, address) => {
+  await setting('MAX_SEATS_PER_BOOKING', booking);
+  await setting('MAX_HELD_SEATS_PER_ADDRESS', address);
+};
 beforeAll(async () => {
   t = await coreSetup();
   hold = (seller, show, labels, run) =>
@@ -225,30 +235,35 @@ describe('one hold per guest and show', () => {
     expect(await refusal(hold(buyer, await t.openShow(), ['A1']))).toEqual(tooMany);
 
     const show = await t.openShow();
-    await t.rows(
-      "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) SELECT :t, 'MAX_HELD_SEATS_PER_ADDRESS', '3' WHERE NOT EXISTS (SELECT 1 FROM dbo.TenantSetting WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'); UPDATE dbo.TenantSetting SET Value = '3' WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
-    );
+    await limits('3', '3');
     await hold(await t.guest('same-address'), show, ['A1', 'A2']);
     expect(await refusal(hold(await t.guest('same-address'), show, ['A3', 'A4']))).toEqual(tooMany);
     await hold(await t.guest('another-address'), show, ['A3', 'A4']);
-    await t.rows(
-      "UPDATE dbo.TenantSetting SET Value = '40' WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
-    );
+    await limits('10', '40');
+  });
+
+  test('one booking always fits the address limit, however low that is set', async () => {
+    await limits('10', '3');
+    try {
+      const show = await t.openShow();
+      const row = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10'];
+      await hold(await t.guest('group'), show, row);
+      expect((await refusal(hold(await t.guest('group'), show, ['B1']))).details).toEqual({
+        reason: 'TOO_MANY_HELD',
+      });
+    } finally {
+      await limits('10', '40');
+    }
   });
 });
 
 describe('limits when requests arrive together (D123)', () => {
-  const setLimit = (value) =>
-    t.rows(
-      "INSERT INTO dbo.TenantSetting (TenantId, [Key], Value) SELECT :t, 'MAX_HELD_SEATS_PER_ADDRESS', '40' WHERE NOT EXISTS (SELECT 1 FROM dbo.TenantSetting WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'); UPDATE dbo.TenantSetting SET Value = :value WHERE TenantId = :t AND [Key] = 'MAX_HELD_SEATS_PER_ADDRESS'",
-      { value },
-    );
   const reasons = (results) => [
     ...new Set(results.filter((r) => r.status === 'rejected').map((r) => r.reason.details?.reason)),
   ];
 
   test('many sessions of one address never hold more than the limit in a show', async () => {
-    await setLimit('6');
+    await limits('6', '6');
     try {
       const show = await t.openShow();
       const pairs = ['A1 A2', 'A3 A4', 'A5 A6', 'A7 A8', 'A9 A10', 'B1 B2', 'B3 B4', 'B5 B6'];
@@ -258,7 +273,7 @@ describe('limits when requests arrive together (D123)', () => {
       expect(reasons(results)).toEqual(['TOO_MANY_HELD']);
       expect(Object.keys(await t.seatStates(show.id))).toHaveLength(6);
     } finally {
-      await setLimit('40');
+      await limits('10', '40');
     }
   });
 
@@ -314,7 +329,7 @@ describe('limits when requests arrive together (D123)', () => {
       withTransaction(t.ctx, async () => {
         const out = await fn();
         holdsTheLocks();
-        expect(await other).toEqual({ code: 'CONFLICT', details: { reason: 'HOLD_IN_PROGRESS' } });
+        expect(await other).toEqual({ code: 'SERVICE_BUSY', details: { reason: 'HOLD_IN_PROGRESS' } });
         return out;
       }),
     );
@@ -579,6 +594,29 @@ describe('online quotas', () => {
     const next = await hold(web, show, ['A3', 'A4']);
     expect(await t.seatStates(show.id)).toEqual({ A3: next.id, A4: next.id });
     expect(await t.used(show.id, t.gold)).toBe(2);
+  });
+
+  test('a limit of 0 sells nothing online, and the box office still sells', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 0 });
+    expect((await refusal(hold(await t.partner('ONLINE'), show, ['A1']))).details?.reason).toBe('QUOTA');
+    expect(await t.seatStates(show.id)).toEqual({});
+    await hold(await t.partner('POS'), show, ['A1']);
+    expect(await t.used(show.id, t.gold)).toBe(0);
+  });
+
+  test('changing to a category that is full leaves the own hold and its places as they were', async () => {
+    const show = await t.openShow();
+    await t.quota(show.id, t.gold, { limit: 5 });
+    await t.quota(show.id, t.silver, { limit: 1 });
+    await hold(await t.guest(), show, ['B1']);
+    const buyer = await t.guest();
+    const mine = await hold(buyer, show, ['A1', 'A2']);
+    expect((await refusal(hold(buyer, show, ['B2']))).details?.reason).toBe('QUOTA');
+    expect(await t.seatStates(show.id)).toMatchObject({ A1: mine.id, A2: mine.id });
+    expect((await t.booking.getHold(t.ctx, buyer, mine.id)).status).toBe('ACTIVE');
+    expect(await t.used(show.id, t.gold)).toBe(2);
+    expect(await t.used(show.id, t.silver)).toBe(1);
   });
 
   test('a category that opens later is refused until then, and without a limit nothing is counted', async () => {

@@ -6,27 +6,27 @@ const { withTransaction, withDeadlockRetry, getSequelize, QueryTypes } = require
 
 const BATCH_SIZE = 500;
 
-// :showId NULL = the job, under its lock and for every company; else one show of the transaction's company.
+// $showId NULL = the job, under its lock and for every company; else one show of the transaction's company.
 // READPAST skips a hold that a confirm or release has locked, whole. Never on ShowSeat: skipping one seat of a
 // hold would leave it held by nobody.
 const EXPIRE_HOLDS_SQL = `
-DECLARE @r INT = 0, @n INT = 0, @showId INT = :showId, @tenantId INT = :tenantId;
-IF @showId IS NULL
+DECLARE @r INT = 0, @n INT = 0;
+IF $showId IS NULL
   EXEC @r = sp_getapplock @Resource = 'job:releaseExpiredHolds', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
 IF @r >= 0
 BEGIN
   DECLARE @ended TABLE (Id BIGINT NOT NULL PRIMARY KEY, TenantId INT NOT NULL, ShowId INT NOT NULL);
-  -- Two statements, not one with "@showId IS NULL OR": each has its own index to seek.
-  IF @showId IS NULL
-    UPDATE TOP (:batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
+  -- Two statements, not one with "$showId IS NULL OR": each has its own index to seek.
+  IF $showId IS NULL
+    UPDATE TOP ($batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
     OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.ShowId INTO @ended (Id, TenantId, ShowId)
       FROM dbo.SeatHold h WITH (READPAST, ROWLOCK)
      WHERE h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME();
   ELSE
-    UPDATE TOP (:batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
+    UPDATE TOP ($batch) h SET Status = 'EXPIRED', EndedAtUtc = SYSUTCDATETIME()
     OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.ShowId INTO @ended (Id, TenantId, ShowId)
       FROM dbo.SeatHold h WITH (READPAST, ROWLOCK)
-     WHERE h.TenantId = @tenantId AND h.ShowId = @showId AND h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME();
+     WHERE h.TenantId = $tenantId AND h.ShowId = $showId AND h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME();
   SELECT @n = COUNT(*) FROM @ended;
   -- Quota rows and then seats, each in the order a claim locks them, whatever order the holds were made in.
   DECLARE @places TABLE (TenantId INT NOT NULL, ShowId INT NOT NULL, SeatCategoryId INT NOT NULL, SalesChannelId INT NOT NULL,
@@ -70,7 +70,7 @@ async function endBatch(ctx, showId) {
   // NULL would mean every show.
   if (!Number.isSafeInteger(showId)) throw new Error('endExpiredHolds needs a show');
   const [row] = await getSequelize().query(EXPIRE_HOLDS_SQL, {
-    replacements: { showId, tenantId: ctx.tenantId, batch: BATCH_SIZE },
+    bind: { showId, tenantId: ctx.tenantId, batch: BATCH_SIZE },
     type: QueryTypes.SELECT,
   });
   return row.expired;
