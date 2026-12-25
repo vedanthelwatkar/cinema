@@ -185,8 +185,8 @@ service sets `ctx.cinemaIds = null` itself: undefined means "no cinema", and the
 
 A hold has two steps, and only the second one holds locks:
 
-1. **Quote** (its own transaction): read the show, the categories of the asked seats and their `ShowPrice` (the 3D price when
-   the format is 3D), then ask the client's procedure once per different price (`@cbp/tax/ticket`).
+1. **Quote** (its own transaction): read the show, the categories of the asked seats and their `ShowPrice` (with the 3D extra
+   added when the format is 3D, D124), then ask the client's procedure once per different price (`@cbp/tax/ticket`).
 2. **Claim** (below). With the show locked it reads the prices again. Different from the quote → everything rolls back
    and the hold starts again once with a new quote; different again → 409 `PRICE_MISMATCH`. `Show.OpenedAtUtc` is compared as well: a show taken off
    sale, changed and opened again may have the same price and another tax.
@@ -274,7 +274,7 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 - **The inserts into `SeatHoldSeat` and `SeatHoldQuota` need `OPTION (LOOP JOIN)`** (measured): without it SQL Server checked their foreign key by scanning
   `SeatHold`, waited for the uncommitted holds of every other buyer, and 15 buyers of one seat ended in 14 deadlocks. `BookingSeat` at confirm needs the same.
 - The refused seats in the 409 are read after the rollback, for the message only.
-- **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (480). The
+- **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (600, the client's answer to Q14; D124). The
   environment variable of that name is gone. Both are kept between 60 and 3600 seconds.
 - **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except
   when it has a live payment** (CREATED or PENDING; one that FAILED or EXPIRED, or never asked for an order, doesn't count): 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
@@ -287,11 +287,23 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
   session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address).
   The quote asks for a quick answer. **The claim asks again under two application locks**, one for the session and then one for show + address, taken after the show and before any
   hold: 30 requests sent together would otherwise all read "none held yet" and take the whole show. Only buyers of one session or one address in one show wait for each other, 2 seconds for both locks together, then 409 `HOLD_IN_PROGRESS`: whoever waits keeps a database connection.
-- **For how long:** one session may hold seats of one show for two hold times (16 minutes) in any hour, released and expired holds included (with holds longer than 15 minutes: in any four hold times). The last hold is cut to what is left, and with less than a minute left it is
+- **For how long:** one session may hold seats of one show for two hold times (20 minutes) in any hour, released and expired holds included (with holds longer than 15 minutes: in any four hold times). The last hold is cut to what is left, and with less than a minute left it is
   409 `HELD_TOO_LONG`. The time of a payment doesn't count; it has its own limits (D115, and two payments per session and show, below). A new session starts again, but only within the limit per address.
 - The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in 10 min per session.
 - A refused hold (409) is a stored answer: trying again needs a new `Idempotency-Key`.
 - Response: public hold id, `expiresAtUtc`, per seat label, category, price and breakup, and the total.
+
+### Longer holds (D124)
+`extend.js`: ten more minutes for the same seats at the same price, asked for by the hold's owner.
+
+- **How often:** a visitor of the website once per hold, a partner up to `Partner.MaxHoldExtensions` (0–20, 1 unless changed). `SeatHold.ExtensionCount`
+  counts them; one more is 409 `EXTENSION_LIMIT`. A visitor also stays within the time one session may hold seats of a show (above): the last minutes are cut to
+  what is left, and less than a minute is 409 `HELD_TOO_LONG`.
+- **When:** only while the hold runs (409 `HOLD_EXPIRED` after that, also when nobody took the seats), the show is on sale and the channel sells it. Not while a
+  payment runs (409 `PAYMENT_IN_PROGRESS`): its time has its own rule (below).
+- **How:** one transaction: the shared lock on the show, a visitor's buyer locks (above), the hold's row (`UPDLOCK`, so two requests are counted one after the other), then `SeatHold` and its `ShowSeat`
+  rows get the same number of seconds. Fewer seats changed than the hold has → everything rolls back, 409 `HOLD_EXPIRED`.
+- **Route:** `POST /api/booking/holds/:holdId/extend` with an `Idempotency-Key`; a repeated request is answered again and not counted. Partners get theirs with the partner API (Week 7).
 
 ### Release
 Asked for by its owner, or part of a new hold that replaces it. One transaction:

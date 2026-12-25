@@ -36,6 +36,10 @@ function createBookingService({ booking }) {
     getHold: async (ctx, holdId) => booking.getHold(ctx, await sellerOf(ctx), holdId),
     /** @param {(fn: () => Promise<object>) => Promise<any>} answer opens the transaction and stores the answer in it */
     hold: async (ctx, input, answer) => booking.hold(ctx, await sellerOf(ctx), input, answer),
+    async extend(ctx, holdId, answer) {
+      const seller = await sellerOf(ctx);
+      return withDeadlockRetry(() => answer(() => booking.extend(ctx, seller, holdId)));
+    },
     async release(ctx, holdId, answer) {
       const seller = await sellerOf(ctx);
       return withDeadlockRetry(() => answer(() => booking.release(ctx, seller, holdId)));

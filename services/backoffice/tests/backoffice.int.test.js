@@ -75,7 +75,7 @@ describe('platform tenants', () => {
     // D95: with the password the platform admin gave, which is stored hashed and shown nowhere.
     expect(res.body.admin).toEqual({ id: expect.any(Number), email: adminEmail, name: 'Tenant Admin' });
     expect((await login(adminEmail, 'tenant admin passphrase')).status).toBe(200);
-    expect(res.body.settings).toMatchObject({ HOLD_TTL_SECONDS: '480' });
+    expect(res.body.settings).toMatchObject({ HOLD_TTL_SECONDS: '600' });
     const roles = await withSystemContext('test:check', () =>
       sql('SELECT Name FROM dbo.Role WHERE TenantId = :t ORDER BY Name', { t: tenantId }),
     );

@@ -105,6 +105,20 @@ const holdsTable = (booking) =>
         handler: (req) => booking.getHold(req.ctx, req.params.holdId),
       },
       {
+        method: 'post',
+        path: '/:holdId/extend',
+        perm: 'guest',
+        schema: v.oneHold,
+        idempotent: true,
+        operationId: 'extendHold',
+        summary: 'Hold the same seats up to 10 minutes longer; once per hold on the website',
+        response: 'Hold',
+        conflict:
+          'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason EXTENSION_LIMIT, HELD_TOO_LONG, PAYMENT_IN_PROGRESS, HOLD_IN_PROGRESS or CHANNEL_CLOSED), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        handler: (req, res) =>
+          booking.extend(req.ctx, req.params.holdId, (extend) => respondIdempotent(req, res, 200, extend)),
+      },
+      {
         method: 'delete',
         path: '/:holdId',
         perm: 'guest',

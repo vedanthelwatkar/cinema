@@ -676,6 +676,12 @@ export interface Cinema {
      */
   currencyId: number | null;
   /**
+     * @minimum 0
+     * @maximum 60
+     * @nullable
+     */
+  defaultTrailerMinutes: number | null;
+  /**
      * @maxLength 150
      * @nullable
      * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D|[\t\n\r])*$
@@ -1047,6 +1053,11 @@ export interface CinemaInput {
      * @nullable
      */
   currencyId?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  defaultTrailerMinutes?: number;
   /**
      * @maxLength 150
      * @nullable
@@ -1512,6 +1523,11 @@ export interface CinemaUpdate {
      * @nullable
      */
   currencyId?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  defaultTrailerMinutes?: number;
   /**
      * @maxLength 150
      * @nullable

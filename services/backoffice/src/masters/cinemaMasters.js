@@ -206,6 +206,13 @@ const CINEMA = defineMaster({
       default: false,
       type: 'boolean',
     },
+    // What a new show at this cinema starts with (D124); each show can have its own.
+    defaultTrailerMinutes: {
+      column: 'DefaultTrailerMinutes',
+      schema: Joi.number().integer().min(0).max(60),
+      default: 0,
+      type: 'integer',
+    },
     gstinOverride: {
       column: 'GstinOverride',
       schema: Joi.string().trim().uppercase().pattern(india.GSTIN, 'GSTIN'),

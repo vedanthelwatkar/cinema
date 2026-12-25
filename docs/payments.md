@@ -1,6 +1,6 @@
 # Payments
 
-One gateway in scope; the client picks it (Razorpay, Cashfree, PayU…). Build
+One gateway in scope: **Cashfree**, for the website and app (D124). The POS takes its own payments and BookMyShow/District theirs. Build
 behind an adapter so the choice doesn't leak into booking logic.
 
 ## Adapter contract (`packages/booking-core/payments/adapter.js`)
@@ -35,7 +35,7 @@ No env-var fallback (a fallback is how money ends up in the wrong merchant
 account). A payment keeps the config that took it (`Payment.PaymentGatewayConfigId`): its status, webhook and refund always use that one. So a
 config with payments is deactivated and a new one added, never overwritten with another merchant. Admin UI is write-only for secrets.
 
-**Which account (D123, Q61):** a tenant can have several companies, each with its own PAN and bank account. A config names a `CompanyId`, or none = every company
+**Which account (D123, D124):** every company has its own Cashfree account; a tenant can have several companies, each with its own PAN and bank account. A config names a `CompanyId`, or none = every company
 of the tenant. The payment takes the one of show → cinema → company, else the one for all.
 
 At most one active config per tenant, company and environment (unique index); which environment is used is a setting of the installation, so a sandbox account can't take real

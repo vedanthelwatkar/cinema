@@ -109,7 +109,7 @@ test.each([
       categories: [{ seatCategoryId: 22, name: 'Silver' }],
     },
     'Silver',
-    'Needs a 3D price above 0',
+    'Needs a 3D extra (0 for none)',
   ],
   [
     {

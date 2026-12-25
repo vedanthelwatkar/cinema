@@ -59,6 +59,7 @@ Two layers, both in memory per process (no Redis):
 | GET | `/shows?cinemaId=&date=` | shows with format, language, prices per category |
 | GET | `/shows/:showId/seats` | seat map + live status (AVAILABLE/UNAVAILABLE only; never who holds it) |
 | POST | `/holds` | `{ showId, seatIds[] }` → holdId, expiresAt, price + tax breakup |
+| POST | `/holds/:holdId/extend` | the same seats 10 minutes longer, up to the partner's `MaxHoldExtensions` (booking-engine.md → Longer holds, D124) |
 | DELETE | `/holds/:holdId` | release |
 | POST | `/holds/:holdId/confirm` | `{ partnerBookingRef, customer: {name?, email?, mobile?}, amountPaise }` → booking |
 | GET | `/bookings/:bookingCode` | status |
@@ -70,7 +71,7 @@ Rules:
   `PRICE_MISMATCH` (prices changed or partner applied its own discount — we
   don't accept silently).
 - `partnerBookingRef` is at most 64 characters and case-sensitive.
-- Hold TTL per key (`HoldTtlSeconds`), else the company's setting `HOLD_TTL_SECONDS` (D115).
+- Hold TTL per key (`HoldTtlSeconds`), else the company's setting `HOLD_TTL_SECONDS` (10 minutes; D115, D124).
 - A partner sees and sells only the cinemas listed for it (`PartnerCinema`), unless it is allowed all; others → 404.
 - A partner can only act on its own holds/bookings (`PartnerId` check; others → 404). One exception: cancelling with
   a POS key (below).

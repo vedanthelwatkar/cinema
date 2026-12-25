@@ -68,6 +68,15 @@ test('a guest holds seats, reads the hold and gives them back', async () => {
   });
   expect(await t.seatStates(show.id)).toEqual({ A1: made.body.id, B1: made.body.id });
   expect((await call('get', `/holds/${made.body.id}`, { token })).body).toEqual(made.body);
+  const key = randomUUID();
+  const longer = await call('post', `/holds/${made.body.id}/extend`, { token, key });
+  expect(longer.status).toBe(200);
+  expect(new Date(longer.body.expiresAtUtc) - new Date(made.body.expiresAtUtc)).toBeGreaterThan(590e3);
+  // The same request again is answered, not counted; a new one is one too many.
+  const again = await call('post', `/holds/${made.body.id}/extend`, { token, key });
+  expect([again.status, again.body]).toEqual([200, longer.body]);
+  const third = await call('post', `/holds/${made.body.id}/extend`, { token, key: randomUUID() });
+  expect([third.status, third.body.error.details]).toEqual([409, { reason: 'EXTENSION_LIMIT' }]);
   const back = await call('delete', `/holds/${made.body.id}`, { token, key: randomUUID() });
   expect(back.status).toBe(200);
   expect(back.body.status).toBe('RELEASED');

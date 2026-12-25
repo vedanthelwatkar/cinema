@@ -231,6 +231,15 @@ async function holdCinema(ctx, cinemaId) {
   return cinema && clockOfCinema(ctx, cinemaId);
 }
 
+/** Trailers and advertisements of a new show, as the cinema has set them (D124). */
+async function defaultTrailerMinutes(ctx, cinemaId) {
+  const cinema = await m().Cinema.findOne({
+    where: withTenant(ctx, { Id: cinemaId }),
+    attributes: ['DefaultTrailerMinutes'],
+  });
+  return cinema.DefaultTrailerMinutes;
+}
+
 /**
  * The show's columns from the input: every rule checked, all problems of the fields in one 400.
  * Runs under the screen lock. `existing` = the draft being changed.
@@ -250,7 +259,11 @@ async function resolve(ctx, input, existing) {
     (existing && existing.MovieId === film.Id
       ? existing.IntervalMinutes
       : await rules.filmInterval(ctx, film, screen.CinemaId));
-  return { clock, ...rules.showFrom(input, existing, { screen, film, refs, clock, intervalMinutes }) };
+  const trailerMinutes =
+    input.trailerMinutes ??
+    (existing ? existing.TrailerMinutes : await defaultTrailerMinutes(ctx, screen.CinemaId));
+  const complete = { ...input, trailerMinutes };
+  return { clock, ...rules.showFrom(complete, existing, { screen, film, refs, clock, intervalMinutes }) };
 }
 
 /** The price changes of a save: [{ seatCategoryId, before, after }], unpriced = both columns null. */

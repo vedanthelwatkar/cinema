@@ -94,7 +94,7 @@ async function businessHoursLocks(ctx, input, { op, existing }) {
 }
 
 /**
- * A show sells at the 2D or the 3D price by its format, so the flag can't change under a show (D111). Runs after
+ * A show adds the 3D extra to its prices by its format, so the flag can't change under a show (D111). Runs after
  * the compare-and-set; platform admins only, so it looks across companies.
  */
 async function movieFormatLocks(ctx, input, { op, existing }) {

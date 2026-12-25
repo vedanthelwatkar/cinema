@@ -58,7 +58,7 @@ Menu items hidden by permission (cosmetic — server enforces). Inside a screen,
 hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
 Staff limited to some cinemas (`GET /auth/me` → `tenantWide: false`, F10/D89) see fields marked
 `tenantWideOnly` read-only with the reason (a cinema's company, GSTIN override, state, time zone,
-business-day start), companies, brands, films, areas, territories, cinema types, seat categories (with their icons) and sales channels (D105; `tenantWideOnly` on the resource; a film's Cinema intervals tab stays editable) and the film rebates tab read-only; "New cinema" and "New movie" are hidden (D96). The server refuses those changes anyway.
+business-day start), companies, brands, areas, territories, cinema types, seat categories (with their icons) and sales channels (D105; `tenantWideOnly` on the resource) and the film rebates tab read-only; "New cinema" is hidden (D96). Films, distributors and people follow the right to films alone (D124). The server refuses those changes anyway.
 A new record's form starts with each field's `defaultValue`, the server's default (F13): every
 switch states one, and an untouched switch is sent as it, never as `false` by accident (a new seat
 category is sold online unless switched off). `switchDefaults.test.tsx` fails on a switch without one.

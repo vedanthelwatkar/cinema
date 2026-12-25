@@ -82,11 +82,20 @@ const LISTS: Record<string, object[]> = {
     named(33, 'Snacks', { allowedModules: ['FNB'] }),
   ],
   '/api/admin/global-masters/languages': [named(1, 'Hindi'), named(2, 'Tamil')],
-  '/api/admin/global-masters/movie-formats': [named(1, '2D'), named(2, '3D'), named(3, 'IMAX')],
+  '/api/admin/global-masters/movie-formats': [
+    named(1, '2D', { is3D: false }),
+    named(2, '3D', { is3D: true }),
+    named(3, 'IMAX', { is3D: false }),
+  ],
   '/api/admin/global-masters/sound-formats': [named(1, 'Stereo')],
 };
 const ONE: Record<string, unknown> = {
-  '/api/admin/cinemas/1': { ...named(1, 'Multiplex'), timeZoneId: 9, businessDayStartHour: 6 },
+  '/api/admin/cinemas/1': {
+    ...named(1, 'Multiplex'),
+    timeZoneId: 9,
+    businessDayStartHour: 6,
+    defaultTrailerMinutes: 12,
+  },
   '/api/admin/global-masters/time-zones/9': { id: 9, ianaName: 'Asia/Kolkata' },
   '/api/admin/shows/5': detail,
   '/api/admin/movies/7': named(7, 'x', { code: 'F7', title: 'The Film' }),

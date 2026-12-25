@@ -49,10 +49,14 @@ export function priceRows(categories: Category[], prices: ShowPrice[]): PriceRow
 }
 
 /** A new show starts with the server's own defaults. */
-export const newShowValues = (businessDate: string, screenId?: number): ShowFormValues => ({
+export const newShowValues = (
+  businessDate: string,
+  trailerMinutes: number,
+  screenId?: number,
+): ShowFormValues => ({
   screenId,
   businessDate,
-  trailerMinutes: 0,
+  trailerMinutes,
   bookingClosesMinutesBefore: 10,
   isSpecialShow: false,
   isPaidPreview: false,

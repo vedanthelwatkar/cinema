@@ -62,7 +62,9 @@ export function priceProblemsOf(e: unknown): PriceProblem[] {
     name: c.name,
     text:
       reason === 'PRICES_MISSING'
-        ? `Needs a ${column === 'price3dPaise' ? '3D price' : 'price'} above 0`
+        ? column === 'price3dPaise'
+          ? 'Needs a 3D extra (0 for none)'
+          : 'Needs a price above 0'
         : `No tax for ${formatMoney(c.pricePaise)}: ${enumLabel(c.taxReason ?? 'unknown').toLowerCase()}`,
   }));
 }

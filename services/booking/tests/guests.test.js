@@ -65,9 +65,10 @@ test('a token whose session is gone is 401', async () => {
   expect((await read('one.test', token)).status).toBe(401);
 });
 
-test('hold and release go to the engine as the website, inside the answer’s transaction', async () => {
+test('hold, more time and release go to the engine as the website, inside the answer’s transaction', async () => {
   const booking = {
     hold: jest.fn(async (ctx, seller, input, answer) => answer(async () => 'held')),
+    extend: jest.fn(async () => 'longer'),
     release: jest.fn(async () => 'released'),
   };
   const service = createBookingService({ booking });
@@ -76,10 +77,12 @@ test('hold and release go to the engine as the website, inside the answer’s tr
   const answer = jest.fn((fn) => fn());
   mockDb.channelReads = 0;
   expect(await service.hold(ctx, { showId: 5, seatIds: [1] }, answer)).toBe('held');
+  expect(await service.extend(ctx, 'H', answer)).toBe('longer');
   expect(await service.release(ctx, 'H', answer)).toBe('released');
   expect(booking.hold).toHaveBeenCalledWith(ctx, seller, { showId: 5, seatIds: [1] }, answer);
+  expect(booking.extend).toHaveBeenCalledWith(ctx, seller, 'H');
   expect(booking.release).toHaveBeenCalledWith(ctx, seller, 'H');
-  expect(answer).toHaveBeenCalledTimes(2);
+  expect(answer).toHaveBeenCalledTimes(3);
   expect(mockDb.channelReads).toBe(1); // looked up once per company
 });
 
@@ -94,7 +97,10 @@ test('a company without its website channel is a fault, not a refusal', async ()
 
 test('the spec has every route, and writes on holds need an Idempotency-Key', () => {
   const { paths, schemas } = openapi();
-  expect(Object.keys(paths)).toHaveLength(6);
+  expect(Object.keys(paths)).toHaveLength(7);
+  expect(paths['/api/booking/holds/{holdId}/extend'].post.parameters.map((p) => p.name)).toContain(
+    'Idempotency-Key',
+  );
   expect(paths['/api/booking/holds'].post.parameters[0].name).toBe('Idempotency-Key');
   expect(paths['/api/booking/holds/{holdId}'].delete.parameters.map((p) => p.name)).toContain(
     'Idempotency-Key',

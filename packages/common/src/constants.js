@@ -168,7 +168,7 @@ const SYSTEM_ROLES = Object.freeze({
 
 // TenantSetting keys and their defaults for a new tenant.
 const TENANT_SETTING_DEFAULTS = Object.freeze({
-  HOLD_TTL_SECONDS: '480',
+  HOLD_TTL_SECONDS: '600',
   MAX_SEATS_PER_BOOKING: '10',
   // Seats that guests from one IP address may hold at once in one show: many phones share an address.
   MAX_HELD_SEATS_PER_ADDRESS: '40',

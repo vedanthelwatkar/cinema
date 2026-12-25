@@ -104,7 +104,9 @@ export function ShowDrawer({
     (fresh: ShowDetail | null, categories: Category[] | string) => {
       const failed = typeof categories === 'string';
       const rows = priceRows(failed ? [] : categories, fresh?.prices ?? []);
-      const values = fresh ? showValues(fresh, rows) : newShowValues(target.day, target.screenId);
+      const values = fresh
+        ? showValues(fresh, rows)
+        : newShowValues(target.day, clock.trailerMinutes, target.screenId);
       form.resetFields();
       form.setFieldsValue(values);
       unsaved.clear();
@@ -120,7 +122,7 @@ export function ShowDrawer({
         categories,
       });
     },
-    [target, form, unsaved],
+    [target, clock.trailerMinutes, form, unsaved],
   );
 
   const loads = useRef(0);

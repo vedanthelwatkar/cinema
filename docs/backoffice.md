@@ -102,7 +102,7 @@ and only 3,100 of them a city, and some large cities are still missing (Q48).
 The shared cities list also takes `?ids=3,8` (up to 100): the names for one page of another list, in one request.
 
 Only tenant-wide staff change these lists, the seat category icons, the states of a film territory and brands (D105; 403 for
-staff limited to some cinemas, who may read them): every cinema uses them. Distributors and people too (D123), until the client says otherwise (Q41).
+staff limited to some cinemas, who may read them): every cinema uses them. Distributors and people are not among them: whoever may edit films may change them (D124).
 
 Simple tenant masters are mounted at `/api/admin/masters/<key>` (`areas`,
 `territories`, `cinema-types`, `seat-categories`, `sales-channels`) with `Masters:read` / `Masters:create` / `Masters:edit` (D99). Configs:
@@ -341,9 +341,9 @@ Permission module `Movies` for movies, distributors and people (D45).
   title, filters censor rating/film type/active, sort code/title/duration/release date/display
   order (default newest release first). `trailerUrl` is read-only here (the media tab sets it). `intervalMinutes` and
   `endCreditMinutes` must each be less than `durationMinutes` (400).
-- **A film belongs to every cinema of the company (D96):** only a tenant-wide user creates, edits,
-  activates or deactivates it or saves its tabs (403 for cinema-restricted staff, after the 404 check).
-  The exception is `cinema-intervals`, where they save their own cinemas' rows. To be confirmed (Q41).
+- **Who changes films (D124, the client's answer to Q41):** everybody with the right to films (`Movies:create`, `Movies:edit`), staff limited to
+  some cinemas too, although a film, its distributors and its people are shared by every cinema of the company. The role `cinema_manager` has the right by
+  default. Two exceptions: in `cinema-intervals` they save their own cinemas' rows only, and rebates stay with tenant-wide users (below).
 - Deactivating a film with future shows → 409 `IN_USE` (Scheduling → what "future show" means).
 
 **Tabs** — `GET`/`PUT /api/admin/movies/:id/<tab>`, each a whole list saved in one transaction
@@ -458,7 +458,8 @@ like an id that doesn't exist. Cancelling a show that has bookings cancels them 
   server computes `StartsAtUtc`, `EndsAtUtc` and copies the screen's `CleaningMinutes`.
 - **End time (D97):** `EndsAtUtc = start + trailers + film length + interval`. The end credits are part
   of the film's length (they must be shorter than it, D49), so they are not added again; the show
-  stores them for the staff's view of when cleaning can start. Trailers default to 0 (Q43).
+  stores them for the staff's view of when cleaning can start. Trailers and ads start with the cinema's
+  `defaultTrailerMinutes` (0 unless set) when `trailerMinutes` is left out; each show can have its own (D124). Changing the cinema's number changes no show.
 - **Business date and time in the API (D97):** a show is sent as `{ businessDate, time }`, both in the cinema's
   zone, never as one date-time. The server decides the calendar day: a time before the cinema's day start
   belongs to the next one, so "00:30" in Friday's view is early Saturday. The answer carries both and `StartsAtUtc`.
@@ -507,8 +508,8 @@ now`). A CLOSED show that hasn't ended still counts: people hold tickets for it 
 
 **Opening** runs in one transaction: take the screen lock; check that the screen, cinema and film are
 still active, and that the film and screen still allow its language, format, sound and date (409 `NOT_ALLOWED_NOW`); pick the layout version for the show's business date (D81) and store it in
-`ScreenLayoutId`; require a price **above 0 in the column the show sells at** (the 3D price for a 3D
-show) for every category in that layout, else 422 listing the ones missing; **check the tax of every price** (below); create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
+`ScreenLayoutId`; require a price **above 0**, and for a 3D show a 3D extra (0 is allowed, empty is not),
+for every category in that layout, else 422 listing the ones missing; **check the tax of every price** (below); create the `ShowSeat` rows with seat rules and seat blocks applied, and the online quotas
 (booking-engine.md). Several shows can be opened at once, with a result per show; after 15 s no other one is started (`SERVICE_BUSY`).
 
 **Tax is checked before a price can sell (D105).** A price above 0 is not enough: the client's procedure refuses some
@@ -544,9 +545,9 @@ worked out at the hold (tax-engine.md).
   comes second waits and sees the other; checking first would let both through.
 
 ### Prices (D77, D94)
-- One price per seat category on the show (`ShowPrice`), plus a **3D price** column. A 3D show sells at
-  the 3D price, any other show at the normal one (our reading of the column, Q40). There are no
-  price cards.
+- One price per seat category on the show (`ShowPrice`), plus a **3D extra** (`price3dPaise`). A 3D show sells at
+  the price and the extra together, any other show at the price alone, whatever extra is typed (D124, the client's answer to Q40). Tax is worked out on
+  the sum. There are no price cards.
 - While the show is OPEN that price can be changed but not emptied or set to 0: every purchase would fail
   (payments.md refuses a zero total without a voucher).
 - Every change writes `PriceHistory` in the same transaction: old and new price, who, when, and whether

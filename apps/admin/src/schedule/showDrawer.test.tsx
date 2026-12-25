@@ -36,12 +36,16 @@ const pick = async (label: string, option: string) => {
 };
 
 test('rupees typed are sent as exact paise, with the rowVersion; untouched channels are left out', async () => {
-  const calls = stubServer([show]);
+  const calls = stubServer([show], (c) =>
+    c.path === '/api/admin/shows/5' && c.method === 'GET'
+      ? [200, { ...detail, movieFormatId: 2 }]
+      : undefined,
+  );
   const drawer = await openShow();
   expect(drawer.getByLabelText('Price Gold')).toHaveValue('220.00');
   // 1.15 * 100 and 290.29 * 100 are not whole numbers in floating point
   type(drawer.getByLabelText('Price Gold'), '290.29');
-  type(drawer.getByLabelText('3D price Silver'), '1.15');
+  type(drawer.getByLabelText('3D extra Silver'), '1.15');
   await userEvent.click(drawer.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const [put] = saves(calls);
@@ -58,6 +62,13 @@ test('rupees typed are sent as exact paise, with the rowVersion; untouched chann
   expect(put!.body).not.toHaveProperty('salesChannels');
   // the schedule is read again
   expect(calls.filter((c) => c.path === '/api/admin/shows' && c.method === 'GET').length).toBeGreaterThan(1);
+});
+
+test('a show that is not in 3D has no 3D extra to type', async () => {
+  stubServer([show]);
+  const drawer = await openShow();
+  await waitFor(() => expect(drawer.getByLabelText('3D extra Gold')).toBeDisabled());
+  expect(drawer.getByLabelText('Price Gold')).toBeEnabled();
 });
 
 test('a changed channel list is sent whole', async () => {
@@ -264,7 +275,8 @@ test('new show: starts on the chosen screen and date, offers what film and scree
     movieFormatId: 1,
     businessDate: '2026-12-24',
     time: '00:30',
-    trailerMinutes: 0,
+    // the cinema's usual ones
+    trailerMinutes: 12,
     bookingClosesMinutesBefore: 10,
   });
   // left to the server: the film's own interval and credits, and every channel it may be sold on

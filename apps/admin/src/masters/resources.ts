@@ -641,6 +641,15 @@ export const CINEMA_GROUPS: FieldGroup[] = [
         defaultValue: false,
         help: 'Off: broken seats look like any unavailable seat',
       },
+      {
+        name: 'defaultTrailerMinutes',
+        label: 'Trailers and ads (minutes)',
+        kind: 'number',
+        min: 0,
+        max: 60,
+        defaultValue: 0,
+        help: 'What a new show starts with; each show can have its own',
+      },
       { name: 'gstinOverride', label: 'GSTIN override', kind: 'text', tenantWideOnly: true },
       { name: 'fssaiNumber', label: 'FSSAI number', kind: 'text' },
       { name: 'fssaiExpiresOn', label: 'FSSAI expires on', kind: 'date' },
@@ -739,7 +748,6 @@ export const SCREENS: MasterResource = {
 
 export const DISTRIBUTORS: MasterResource = {
   key: 'distributors',
-  tenantWideOnly: true,
   title: 'Distributors',
   noun: 'Distributor',
   module: 'Movies',
@@ -775,7 +783,6 @@ export const DISTRIBUTORS: MasterResource = {
 
 export const PEOPLE: MasterResource = {
   key: 'people',
-  tenantWideOnly: true,
   title: 'Cast & crew',
   noun: 'Person',
   module: 'Movies',
@@ -805,7 +812,6 @@ export const MOVIES: MasterResource = {
   title: 'Movies',
   noun: 'Movie',
   module: 'Movies',
-  tenantWideOnly: true,
   api: crud({
     list: api.listMovies,
     get: api.getMovie,

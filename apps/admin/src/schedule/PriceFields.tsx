@@ -1,4 +1,4 @@
-// One normal and one 3D price per seat category. Typed in rupees, kept as paise (MoneyInput).
+// One price per seat category and the extra a 3D show adds to it. Typed in rupees, kept as paise (MoneyInput).
 import type { CSSProperties } from 'react';
 import { Form, Typography } from 'antd';
 import { MoneyInput } from '../lib/MoneyInput';
@@ -10,11 +10,14 @@ const cell: CSSProperties = { padding: '4px 12px 4px 0', textAlign: 'left', vert
 export function PriceFields({
   rows,
   disabled,
+  threeD,
   problems,
 }: {
   rows: PriceRow[];
   /** said outright, not taken from the form: prices of a show on sale can change while the rest can't */
   disabled: boolean;
+  /** the show may be in 3D; the extra means nothing for any other */
+  threeD: boolean;
   /** what keeps the show from selling, beside its category */
   problems: PriceProblem[];
 }) {
@@ -30,7 +33,7 @@ export function PriceFields({
             Price
           </th>
           <th scope="col" style={cell}>
-            3D price
+            3D extra
           </th>
         </tr>
       </thead>
@@ -52,7 +55,7 @@ export function PriceFields({
             </td>
             <td style={cell}>
               <Form.Item name={['prices', i, 'price3dPaise']} style={{ margin: 0 }}>
-                <MoneyInput aria-label={`3D price ${r.name}`} disabled={disabled} />
+                <MoneyInput aria-label={`3D extra ${r.name}`} disabled={disabled || !threeD} />
               </Form.Item>
             </td>
           </tr>

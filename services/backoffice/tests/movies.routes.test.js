@@ -385,7 +385,7 @@ describe('movie timings and share weeks (A26, A3.9)', () => {
 });
 
 describe('distributors and people', () => {
-  test('staff of one cinema read them and change none (D123)', async () => {
+  test('staff of one cinema change them with the right to films, and not without it (D124)', async () => {
     const own = { distributors: await distributor('Shared'), people: await person('Shared Star') };
     await withPrincipal(ADMIN_A, { cinemaIds: [100] }, async () => {
       for (const [key, row] of Object.entries(own)) {
@@ -398,7 +398,17 @@ describe('distributors and people', () => {
           await as(ADMIN_A, request(app).put(`${url}/${row.id}`)).send({ code: 'x1', name: 'X', rowVersion }),
           await as(ADMIN_A, request(app).post(`${url}/${row.id}/deactivate`)).send({ rowVersion }),
         ];
-        expect(answers.map((r) => r.status)).toEqual([403, 403, 403]);
+        expect(answers.map((r) => r.status)).toEqual([201, 200, 409]);
+      }
+    });
+    await withPrincipal(ADMIN_A, { cinemaIds: [100], permissions: { Movies: ['read'] } }, async () => {
+      for (const [key, row] of Object.entries(own)) {
+        const url = `/api/admin/masters/${key}`;
+        const answers = [
+          await as(ADMIN_A, request(app).post(url)).send({ code: 'new2', name: 'New' }),
+          await as(ADMIN_A, request(app).put(`${url}/${row.id}`)).send({ code: 'x2', name: 'X' }),
+        ];
+        expect(answers.map((r) => r.status)).toEqual([403, 403]);
       }
     });
   });
@@ -855,13 +865,13 @@ describe('movie tabs', () => {
   });
 });
 
-describe('N5: a film belongs to every cinema of the company', () => {
+describe('films and staff of some cinemas (D124)', () => {
   const restricted = (fn) => withPrincipal(ADMIN_A, { cinemaIds: [100] }, fn);
 
-  test('staff limited to some cinemas cannot create, edit, deactivate or save a tab; nothing changes', async () => {
+  test('with the right to films they create, edit and deactivate them; without it nothing changes', async () => {
     const m = await movie();
-    const before = JSON.stringify(M.Movie.rows);
-    await restricted(async () => {
+    const reading = { cinemaIds: [100], permissions: { Movies: ['read'] } };
+    await withPrincipal(ADMIN_A, reading, async () => {
       const post = (path, body = {}) => as(ADMIN_A, request(app).post(`${BASE}${path}`)).send(body);
       const { rowVersion } = m;
       const tries = [
@@ -888,8 +898,30 @@ describe('N5: a film belongs to every cinema of the company', () => {
       expect((await as(ADMIN_A, request(app).get(`${BASE}/${m.id}`))).status).toBe(200);
     });
     expect(M.Movie.rows).toHaveLength(1);
-    expect(M.Movie.rows[0].DurationMinutes).toBe(JSON.parse(before)[0].DurationMinutes);
+    expect(M.Movie.rows[0].DurationMinutes).toBe(m.durationMinutes);
     expect(M.Movie.rows[0].IsActive).toBe(true);
+    await restricted(async () => {
+      const made = await as(ADMIN_A, request(app).post(BASE)).send(movieBody({ code: 'M002' }));
+      expect(made.status).toBe(201);
+      const url = `${BASE}/${m.id}`;
+      const edited = await as(ADMIN_A, request(app).put(url)).send({
+        ...movieBody({ durationMinutes: 90 }),
+        rowVersion: m.rowVersion,
+      });
+      expect([edited.status, edited.body.durationMinutes]).toEqual([200, 90]);
+      const { rowVersion } = edited.body;
+      const credits = await put(ADMIN_A, m.id, 'credits', { rowVersion, items: [] });
+      expect(credits.status).toBe(200);
+      const certificate = await put(ADMIN_A, m.id, 'certificate', {
+        rowVersion: credits.body.rowVersion,
+        certificate: null,
+      });
+      expect(certificate.status).toBe(200);
+      const off = await as(ADMIN_A, request(app).post(`${url}/deactivate`)).send({
+        rowVersion: certificate.body.rowVersion,
+      });
+      expect(off.status).toBe(200);
+    });
   });
 
   test("another tenant's film stays a 404 for them", async () => {

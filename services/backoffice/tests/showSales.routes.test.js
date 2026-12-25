@@ -167,7 +167,7 @@ describe('opening a show', () => {
     );
   });
 
-  test('every category needs a price above 0 in the column the show sells at', async () => {
+  test('every category needs a price above 0, and a 3D show an extra on top, which may be 0', async () => {
     M.ShowPrice.rows[1].PricePaise = '0';
     const plain = refused(await act('open'), 422);
     expect(plain.details).toEqual({
@@ -178,8 +178,19 @@ describe('opening a show', () => {
     show().MovieFormatId = 2;
     M.ShowPrice.rows[0].Price3dPaise = null;
     const threeD = refused(await act('open'), 422);
-    expect([threeD.details.column, threeD.details.categories.length]).toEqual(['price3dPaise', 2]);
+    expect([threeD.details.column, threeD.details.categories.length]).toEqual(['pricePaise', 1]);
+    M.ShowPrice.rows[1].PricePaise = '25000';
+    M.ShowPrice.rows[1].Price3dPaise = '0';
+    const noExtra = refused(await act('open'), 422);
+    expect(noExtra.details).toMatchObject({
+      column: 'price3dPaise',
+      categories: [{ seatCategoryId: 1 }],
+    });
     expect(show().Status).toBe('DRAFT');
+    M.ShowPrice.rows[0].Price3dPaise = '3000';
+    tax.mockClear();
+    expect((await act('open')).status).toBe(200);
+    expect(tax.mock.calls.map(([, i]) => i.sellingPricePaise).sort()).toEqual([25000, 28000]);
   });
 
   test('a price the tax procedure refuses names its category (D105); a wrong fact names its reason', async () => {

@@ -63,7 +63,7 @@ together that evening → next topic (D78). Anything new goes onto the topic lis
 ### Show creation and schedule
 - Add/edit show: cinema, screen, film; one language per show from the film's allowed languages; 3D only
   when both screen and film allow it; sound format, censor, interval and credits editable per show
-- Price per seat category with an extra 3D price column; tax from the client's tax procedure (D75, D77)
+- Price per seat category with an extra amount for 3D shows (D124); tax from the client's tax procedure (D75, D77)
 - Sales channels per show; flags such as special show or paid preview (for reporting)
 - Schedule manager: day and week view by screen; copy/paste a show; copy previous/next day; bulk copy
 - Copying to a screen with different seat categories leaves prices blank; the show cannot open until priced
