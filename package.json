@@ -37,8 +37,6 @@
     "gen:spec": "npm run gen:spec --workspaces --if-present",
     "gen:api": "npm run gen:api --workspaces --if-present",
     "keys:generate": "node scripts/generate-keys.js",
-    "worker": "npm run worker -w services/booking",
-    "worker:backoffice": "npm run worker -w services/backoffice",
     "platform:create-admin": "npm run platform:create-admin -w services/backoffice",
     "prepare": "node scripts/enable-hooks.js"
   },

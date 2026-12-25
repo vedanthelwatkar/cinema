@@ -106,8 +106,8 @@ Needs a screen with a published layout and its formats, and an active film with 
       show ask first.
 - [ ] **Copy this day** to a few dates, then **Select shows** → Select all drafts → open them together.
 - [ ] Block a seat on the screen's **Seat blocks** tab for a time with an open show.
-- [ ] In a second terminal, `npm run worker:backoffice`: it closes shows 30 minutes after their start and releases house
-      seats. Stop it with Ctrl-C.
+- [ ] Nothing else to start: the back office closes shows 30 minutes after their start and releases house seats by itself
+      (`job done` in its log).
 
 ## 8. Users and roles
 

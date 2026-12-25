@@ -591,7 +591,7 @@ worked out at the hold (tax-engine.md).
 ## Email
 - `EmailTemplate` per tenant with safe placeholder rendering (escape everything;
   templates use a tiny `{{var}}` replacer, not a full template engine).
-- Sent via `EmailOutbox` + worker (booking service), never inline in a request.
+- Sent via `EmailOutbox` + a background job (booking service), never inline in a request.
 - Templates: booking confirmed (with QR image + details), booking cancelled,
   payment returned because no ticket could be issued, voucher issued, customer password reset. Staff get no emails (D95).
 

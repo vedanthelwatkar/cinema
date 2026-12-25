@@ -1,5 +1,5 @@
 'use strict';
-// A73: the worker's jobs are plain modules with unit tests; worker.js only boots them.
+// A73: the jobs are plain modules with unit tests; server.js hands them to bootService (D127).
 jest.mock('@cbp/db', () => {
   const calls = [];
   const state = { results: [] };

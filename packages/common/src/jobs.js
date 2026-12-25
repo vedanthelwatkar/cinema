@@ -1,7 +1,7 @@
 'use strict';
-// What every background worker shares (docs/architecture.md → Background jobs): the runner, and the loop of
-// small batches. The jobs themselves live in each service's src/jobs; its src/worker.js only boots them (A73).
-// tenancy-check: allow imported for runBatches only, which the workers' jobs call
+// What background jobs share (docs/architecture.md → Background jobs): the runner, and the loop of small batches.
+// The jobs themselves live in each service's src/jobs; bootService runs them inside the service (D127).
+// tenancy-check: allow imported for runBatches only, which the services' jobs call
 const { withSystemContext, withDeadlockRetry, getSequelize, QueryTypes } = require('@cbp/db');
 
 // A failed run is tried again after this long at most: a daily job doesn't wait for the next day.
@@ -77,7 +77,7 @@ async function runBatches({ name, sql, counts = 'deleted', values = {} }, { batc
   const done = (skipped) => ({ [counts]: total, batches, skipped });
   while (batches < maxBatches) {
     const [row] = await withDeadlockRetry(() =>
-      // tenancy-check: allow a worker's job over every company's rows; never reached from a request
+      // tenancy-check: allow a background job over every company's rows; never reached from a request
       withSystemContext(`job:${name}`, () =>
         getSequelize().query(sql, {
           replacements: { ...values, batch: batchSize },

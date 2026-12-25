@@ -2,7 +2,7 @@
 
 **Status:** the design is settled for Week 5 (D113–D117); the seat tables (Week 4), holds, release, expiry and the seat map (D119), the website's routes with guest sessions (D120), and cancelling a show with its bookings (D121) exist; payment and confirm are being built.
 
-Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + worker).
+Lives in `packages/booking-core` (logic) and `services/booking` (HTTP + background jobs).
 `services/partner` calls the same `booking-core` functions.
 
 **Guarantee:** a seat for a show can be sold to at most one confirmed booking,
@@ -71,7 +71,7 @@ Phase 1; a purge of old ones that never became a booking and never had a payment
   of the layout version for the show's business date. A draft show has no rows. "Published" in
   older text means opened.
 - **How long the rows stay (D105):** they are needed while the show can sell, be cancelled or be refunded. After that
-  `BookingSeat` holds who sat where. The back-office worker deletes the rows of shows that ended more than 90 days ago, in small batches.
+  `BookingSeat` holds who sat where. A back-office job deletes the rows of shows that ended more than 90 days ago, in small batches.
   Without that the table grows by an estimated 55 GB a year at 300 cinemas.
 - Publishing another layout later does not affect open shows (they point at their version).
 - Seat-map read = one query on the clustered key: `WHERE TenantId = @t AND ShowId = @showId`.

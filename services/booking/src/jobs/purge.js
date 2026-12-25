@@ -3,7 +3,7 @@
 // batches of BATCH_SIZE rows, one short transaction per batch (locks held for milliseconds, log
 // growth bounded), each an index range on the column named below (migration
 // 202612101100-purge-indexes). Every batch first takes an application lock with LockTimeout 0:
-// if another worker instance holds it, this one skips the run instead of queueing (A60).
+// if another instance holds it, this one skips the run instead of queueing (A60).
 // They run under withSystemContext: the rows belong to every tenant (and to platform users).
 const { runBatches } = require('@cbp/common/jobs');
 
@@ -86,7 +86,7 @@ SELECT @r AS locked, @n AS deleted;`,
   },
   {
     // An hour's grace, so a hold being made in a session's last seconds never meets this. Sessions with a hold are
-    // never deleted, so only 90 days are looked through (a worker that
+    // never deleted, so only 90 days are looked through (a service that
     // stood still for weeks still catches up); otherwise every run would walk past all of them.
     // The index on GuestSessionId of holds and bookings answers the two checks. A session with a hold stays: the
     // hold (and later the payment) still belongs to it.

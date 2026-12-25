@@ -1,5 +1,5 @@
 'use strict';
-// The runner and the batch loop every background worker shares (A73).
+// The runner and the batch loop every background job shares (A73).
 const mockQuery = jest.fn();
 jest.mock('@cbp/db', () => ({
   QueryTypes: { SELECT: 'SELECT' },

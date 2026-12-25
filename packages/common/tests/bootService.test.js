@@ -11,12 +11,16 @@ const mockLogger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
 jest.mock('../src/logger', () => ({ configureLogger: () => mockLogger }));
 jest.mock('../src/http/startServer', () => ({ startServer: jest.fn() }));
 
+const { EventEmitter } = require('node:events');
 const { startServer } = require('../src/http/startServer');
 const { bootService } = require('../src/http/bootService');
 
 let exit;
+let server;
 beforeEach(() => {
   jest.clearAllMocks();
+  server = new EventEmitter();
+  startServer.mockReturnValue(server);
   exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
 });
 afterEach(() => exit.mockRestore());
@@ -38,6 +42,24 @@ test('config → pools → app → strict database check in production → liste
   await startServer.mock.calls[0][0].onShutdown();
   expect(order).toEqual(['beforeApp', 'stop app', 'closeDb']);
   expect(exit).not.toHaveBeenCalled();
+});
+
+test('the jobs start once it listens; stopping waits for the one that runs, before the pools close (D127)', async () => {
+  const order = [];
+  let finish;
+  const run = jest.fn(() => new Promise((r) => (finish = r)).then(() => order.push('job ended')));
+  mockDb.closeDb.mockImplementation(async () => order.push('closeDb'));
+  await bootService(service({ jobs: [{ name: 'tidy', intervalMs: 1000, run }] }));
+  expect(run).not.toHaveBeenCalled(); // the port may be taken
+  server.emit('listening');
+  await new Promise(setImmediate);
+  expect(run).toHaveBeenCalledTimes(1);
+  const stopped = startServer.mock.calls[0][0].onShutdown();
+  await new Promise(setImmediate);
+  expect(order).toEqual([]);
+  finish();
+  await stopped;
+  expect(order).toEqual(['job ended', 'closeDb']);
 });
 
 test('a bad config exits 1 with the list of problems and opens nothing', async () => {
