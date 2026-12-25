@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { tokenStore } from '../api/http';
+import { useAuth } from '../auth/store';
 import { UsersPage } from './UsersPage';
 import { listAll, objectKey, refs } from '../masters/resources';
 
@@ -12,6 +13,8 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => {
+  cleanup();
+  useAuth.setState({ me: null });
   vi.unstubAllGlobals();
   tokenStore.set(null);
 });
@@ -63,6 +66,34 @@ describe('UsersPage (A86)', () => {
     answerUser();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
   });
+});
+
+test('B21: staff who only read users see the roles without asking for the assignable ones (403)', async () => {
+  useAuth.setState({ me: { id: 1, permissions: { Users: ['read'] }, tenantWide: false } as never });
+  const urls: string[] = [];
+  const held = { ...user, roles: [{ id: 3, name: 'box_office', isSystem: true }] };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      urls.push(url);
+      return url === '/api/admin/users/5'
+        ? json(200, held)
+        : json(200, { items: [held], page: 1, pageSize: 25, total: 1 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AntApp>
+        <MemoryRouter>
+          <UsersPage />
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+  await userEvent.click(await screen.findByRole('tab', { name: 'Roles' }));
+  expect(await screen.findByRole('checkbox', { name: /box_office/ })).toBeDisabled();
+  expect(urls.filter((u) => u.includes('assignable'))).toEqual([]);
 });
 
 describe('reference lists (A7.5, R23)', () => {

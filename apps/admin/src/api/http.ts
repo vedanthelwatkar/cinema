@@ -24,7 +24,7 @@ export class ApiError extends Error {
 
 let accessToken: string | null = null;
 /** ok: new access token; ended: the server refused the session; unreachable: try again later. */
-type RefreshResult = 'ok' | 'ended' | 'unreachable';
+export type RefreshResult = 'ok' | 'ended' | 'unreachable';
 let refreshing: { epoch: number; result: Promise<RefreshResult> } | null = null;
 let onSessionEnded: () => void = () => {};
 /** Bumped whenever the session ends here: a refresh started before can't revive it (A82). */
@@ -32,7 +32,7 @@ let epoch = 0;
 /** Who this tab is signed in as; a refreshed token for anyone else ends the session (A7.3). */
 let identity: { sub: string; tid: number | null } | null = null;
 
-/** Refresh gives up after this; a hung request would hold the cross-tab lock forever (A7.7). */
+/** Requests under the cross-tab lock give up after this; a hung one would hold it forever (A7.7). */
 export const REFRESH_TIMEOUT_MS = 15_000;
 
 export const tokenStore = {
@@ -73,7 +73,7 @@ const NO_REFRESH = [
   '/api/admin/auth/change-password', // holds the refresh lock itself (withRefreshLock)
 ];
 
-/** One tab at a time may use or replace the shared refresh cookie. */
+/** One at a time, in every tab, may use or replace the shared refresh cookie; in the order asked. */
 export function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   return locks ? (locks.request('cbp-admin-refresh', fn) as Promise<T>) : fn();
@@ -112,8 +112,8 @@ async function doRefresh(started: number): Promise<RefreshResult> {
   }
 }
 
-/** One refresh per session: a new sign-in never waits on (or takes) the previous session's. */
-function refresh(): Promise<RefreshResult> {
+/** One refresh per session: a new sign-in never takes the previous session's. */
+export function refreshSession(): Promise<RefreshResult> {
   if (refreshing?.epoch === epoch) return refreshing.result;
   const started = epoch;
   const mine = {
@@ -133,7 +133,7 @@ function refresh(): Promise<RefreshResult> {
  * shared, so the tab that waits sends the already-rotated cookie.
  */
 export async function refreshAccessToken(): Promise<boolean> {
-  return (await refresh()) === 'ok';
+  return (await refreshSession()) === 'ok';
 }
 
 /** 401 → one refresh, then the request again. Only a refused refresh ends the session. */
@@ -147,7 +147,7 @@ async function withRefresh(url: string, init: RequestInit): Promise<Response> {
   if (epoch !== started) return res;
   // Another request already refreshed while this one was out: retry with that token (A85).
   if (accessToken && accessToken !== used) return send(url, init);
-  const r = await refresh();
+  const r = await refreshSession();
   if (epoch !== started) return res;
   if (r === 'ok') return send(url, init);
   if (r === 'ended') onSessionEnded();

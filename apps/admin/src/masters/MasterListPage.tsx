@@ -22,7 +22,7 @@ import { describeError, isStale, STALE_MESSAGE } from '../api/errors';
 import { useCanCreateResource, useCanEditResource } from './useCanEditResource';
 import { useAfterSave } from '../lib/afterSave';
 import { GuardedForm } from '../lib/GuardedForm';
-import { pageParams, positiveInt, useListParams } from '../lib/listParams';
+import { pageParams, positiveInt, useLastRealPage, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import { FieldsGrid, RefSearchSelect, newRecordValues, toBody, toFormValues } from './fields';
 import type { FieldDef, RefSource } from './fields';
@@ -91,7 +91,7 @@ function FilterSelect({
 }
 
 export function MasterListPage({ resource }: { resource: MasterResource }) {
-  const { sp, setParam, pagination } = useListParams();
+  const { sp, setParam, pagination, correctPage } = useListParams();
   const canEdit = useCanEditResource(resource);
   const canCreate = useCanCreateResource(resource);
   const navigate = useNavigate();
@@ -103,6 +103,7 @@ export function MasterListPage({ resource }: { resource: MasterResource }) {
     queryKey,
     queryFn: () => resource.api.list(params),
   });
+  useLastRealPage(list.data, correctPage);
 
   const pageLabel = usePageLabels(resource.columns, list.data?.items ?? []);
 

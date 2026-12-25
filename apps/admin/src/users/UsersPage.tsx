@@ -31,7 +31,7 @@ import { refs } from '../masters/resources';
 import { useAuth } from '../auth/store';
 import { useCan } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
-import { pageParams, positiveInt, useListParams } from '../lib/listParams';
+import { pageParams, positiveInt, useLastRealPage, useListParams } from '../lib/listParams';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import { SearchBox } from '../masters/SearchBox';
 import { validated } from '../lib/forms';
@@ -55,9 +55,12 @@ export function userListParams(sp: URLSearchParams): api.ListUsersParams {
 // Sign-in times are shown in IST with the zone named, never in the browser's own zone (A86).
 const fmt = (utc: string | null) => (utc ? `${formatDateTime(utc, STAFF_TZ)} IST` : '—');
 
+/** The roles this user may give; the server answers only those who may create or edit users. */
 function useAssignable(enabled = true) {
+  const canCreate = useCan('Users', 'create');
+  const canEdit = useCan('Users', 'edit');
   return useQuery({
-    enabled,
+    enabled: enabled && (canCreate || canEdit),
     queryKey: ['assignable-roles'],
     queryFn: async () => ((await api.listAssignableRoles()).data as RoleRefList).items,
     staleTime: 60_000,
@@ -407,8 +410,7 @@ function UserDrawer({
 }
 
 export function UsersPage() {
-  const { sp, setParam, pagination } = useListParams();
-  const canEdit = useCan('Users', 'edit');
+  const { sp, setParam, pagination, correctPage } = useListParams();
   const canCreate = useCan('Users', 'create');
   const canReadRoles = useCan('Roles', 'read');
   const afterSave = useAfterSave();
@@ -417,6 +419,7 @@ export function UsersPage() {
     queryKey: ['users', 'list', params],
     queryFn: async () => (await api.listUsers(params)).data as UserPage,
   });
+  useLastRealPage(list.data, correctPage);
   // The role filter: every role, or for staff who can't read roles the ones they can assign.
   const allRoles = useQuery({
     enabled: canReadRoles,
@@ -424,7 +427,7 @@ export function UsersPage() {
     queryFn: async () => ((await api.listRoles({ pageSize: 100 })).data as RolePage).items,
     staleTime: 60_000,
   });
-  const assignable = useAssignable(!canReadRoles && (canEdit || canCreate));
+  const assignable = useAssignable(!canReadRoles);
   const roles: { id: number; name: string }[] = (canReadRoles ? allRoles.data : assignable.data) ?? [];
   const [open, setOpen] = useState<number | 'new' | null>(null);
 

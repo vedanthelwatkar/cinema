@@ -88,7 +88,10 @@ export function ShowDrawer({
   const show = loaded?.show ?? null;
   const mayCreate = useCan('Schedules', 'create');
   const mayEdit = useCan('Schedules', 'edit');
-  const mayPrice = useCan('Pricing', 'edit');
+  // First prices need only create (D128); on a saved show every price field is a change.
+  const mayChangePrices = useCan('Pricing', 'edit');
+  const mayAddPrices = useCan('Pricing', 'create');
+  const mayPrice = mayChangePrices || (isNew && mayAddPrices);
   const seesHistory = useCan('Pricing', 'read');
   const isDraft = isNew ? mayCreate : mayEdit && show?.status === 'DRAFT';
   // A show on sale keeps its film, screen and time; its prices and channels may change.

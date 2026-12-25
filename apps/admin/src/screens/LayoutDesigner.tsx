@@ -346,6 +346,8 @@ export function LayoutDesigner({
     try {
       await api.unscheduleScreenLayout(screenId, v.id, { rowVersion: v.rowVersion });
       void message.success(`Layout v${v.version} is a draft again`);
+      // The edits here are dropped, as the question said: the page need not ask about them.
+      unsaved.clear();
       void afterSave('screens', 'seat-blocks');
       if (!onScreenChanged(SCREEN_CHANGED)) await load();
     } catch (err) {

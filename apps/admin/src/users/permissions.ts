@@ -52,3 +52,8 @@ export function toggle(grid: Grid, module: string, action: RolePermissionsItem, 
 /** Whether the signed-in user holds this permission (cosmetic: greys out what they can't grant). */
 export const holds = (mine: Record<string, string[]> | undefined, module: string, action: string) =>
   Boolean(mine?.[module]?.includes(action));
+
+/** Whether the signed-in user holds everything a role grants (no user known: yes, the server decides). */
+export const withinMine = (mine: Record<string, string[]> | undefined, grid: Record<string, string[]>) =>
+  mine === undefined ||
+  Object.entries(grid).every(([module, actions]) => actions.every((a) => holds(mine, module, a)));

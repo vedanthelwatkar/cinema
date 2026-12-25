@@ -1,9 +1,10 @@
 // A Form that remembers unsaved edits and locks itself while a file is uploading: a row removed
 // or a form saved in the middle of an upload would put the file on the wrong row, or lose it.
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Form } from 'antd';
 import type { FormProps } from 'antd';
+import { formNames } from './placeFieldErrors';
 import type { Unsaved } from './unsaved';
 
 const UploadTracker = createContext<(upload: Promise<unknown>) => void>(() => {});
@@ -32,27 +33,30 @@ export function GuardedForm<V extends object>({
   onUploading?: (uploading: boolean) => void;
   children: ReactNode;
 }) {
+  // The tabs of a record stay mounted: without a name, two forms with the same field share its DOM id.
+  const name = useId();
+  if (rest.form) formNames.set(rest.form, name);
   const [uploads, setUploads] = useState(0);
+  const uploading = uploads > 0;
+  useEffect(() => {
+    onUploading?.(uploading);
+    return () => onUploading?.(false);
+  }, [uploading, onUploading]);
   const track = useCallback(
     (upload: Promise<unknown>) => {
       setUploads((n) => n + 1);
-      onUploading?.(true);
-      void upload
-        .then(unsaved.mark, () => {})
-        .finally(() => {
-          setUploads((n) => n - 1);
-          onUploading?.(false);
-        });
+      void upload.then(unsaved.mark, () => {}).finally(() => setUploads((n) => n - 1));
     },
-    [unsaved, onUploading],
+    [unsaved],
   );
   return (
     <UploadTracker.Provider value={track}>
       <MarkUnsaved.Provider value={unsaved.mark}>
         <Form<V>
+          name={name}
           layout="vertical"
           {...rest}
-          disabled={disabled || uploads > 0}
+          disabled={disabled || uploading}
           onValuesChange={(changed, all) => {
             unsaved.mark();
             onValuesChange?.(changed, all);

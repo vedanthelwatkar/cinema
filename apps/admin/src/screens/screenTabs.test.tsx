@@ -7,6 +7,7 @@ import { App as AntApp } from 'antd';
 import type { ReactNode } from 'react';
 import { blockableVersions, versionToday } from './seatBlocks';
 import type { ScreenLayout } from '../api/generated/backoffice';
+import { hasUnsaved } from '../lib/unsaved';
 import { LayoutDesigner } from './LayoutDesigner';
 import { SeatBlocksTab } from './SeatBlocksTab';
 
@@ -120,6 +121,21 @@ describe('LayoutDesigner', () => {
       url: '/api/admin/screens/3/layouts/2/unschedule',
       body: { rowVersion: scheduled.rowVersion },
     });
+  });
+
+  test('B21: taking back drops the edits first, so the page does not ask about them', async () => {
+    serve({ '/layouts/2/unschedule': { ...scheduled, status: 'DRAFT', seats: [] } });
+    const onScreenChanged = vi.fn(() => !hasUnsaved());
+    designer({ onScreenChanged });
+    const cols = await screen.findByLabelText('Grid columns');
+    await waitFor(() => expect(cols).toBeEnabled());
+    await userEvent.clear(cols);
+    await userEvent.type(cols, '12');
+    await userEvent.tab();
+    expect(hasUnsaved()).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Take back v2' }));
+    await confirmPopup();
+    await waitFor(() => expect(onScreenChanged).toHaveReturnedWith(true));
   });
 
   test('the grid size is taken when the field is left, not at each digit', async () => {

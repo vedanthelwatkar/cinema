@@ -8,7 +8,7 @@ import type { TaxPolicy, TaxPolicyPage } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
 import { useCanTenantWide } from '../auth/useCan';
 import { enumOptions } from '../lib/labels';
-import { pageParams, useListParams } from '../lib/listParams';
+import { pageParams, useLastRealPage, useListParams } from '../lib/listParams';
 import { formatDateTime, STAFF_TZ } from '../lib/time';
 import { useRefLabel } from '../masters/refLabels';
 import { refs } from '../masters/resources';
@@ -18,7 +18,7 @@ import { PolicyStatus } from './PolicyStatus';
 export function TaxPoliciesPage() {
   const navigate = useNavigate();
   const canCreate = useCanTenantWide('Tax', 'create');
-  const { sp, setParam, pagination } = useListParams();
+  const { sp, setParam, pagination, correctPage } = useListParams();
   const params = pageParams(sp);
   const scope = sp.get('scope') || undefined;
   const status = sp.get('status') || undefined;
@@ -33,6 +33,7 @@ export function TaxPoliciesPage() {
         })
       ).data as TaxPolicyPage,
   });
+  useLastRealPage(q.data, correctPage);
   const stateLabel = useRefLabel(refs.state);
 
   return (

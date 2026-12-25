@@ -99,3 +99,17 @@ test('staff limited to some cinemas see the icon but cannot change it', async ()
   for (const name of [/Remove/, /Replace/, 'Save', 'New seat category'])
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });
+
+// B7: a static message lives outside the page, without its theme, and its timer outlives a test.
+test('no screen uses the static message, notification or Modal calls of antd', () => {
+  const sources = import.meta.glob('../**/*.tsx', { query: '?raw', import: 'default', eager: true });
+  const bad = Object.entries(sources)
+    .filter(([file]) => !file.includes('.test.'))
+    .filter(([, text]) =>
+      /import \{[^}]*\b(message|notification)\b[^}]*\} from 'antd'|\bModal\.(confirm|info|success|error|warning)\(/.test(
+        String(text),
+      ),
+    )
+    .map(([file]) => file);
+  expect(bad).toEqual([]);
+});

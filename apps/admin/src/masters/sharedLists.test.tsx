@@ -8,6 +8,7 @@ import type { Me } from '../api/generated/backoffice';
 import { MasterListPage } from './MasterListPage';
 import { SIMPLE_MASTERS } from './resources';
 import { SHARED_LISTS } from './sharedLists';
+import { allFields, CINEMAS } from './resources';
 
 const india = { id: 3, name: 'India', iso2: 'IN', phoneCode: '+91', isActive: true, rowVersion: 'AAAA' };
 const page = (items: unknown[]) =>
@@ -132,4 +133,13 @@ describe('shared lists (D100)', () => {
     const own = SIMPLE_MASTERS.map((l) => l.key);
     for (const key of [...moved, 'regions', 'cinema-ratings']) expect(own).not.toContain(key);
   });
+});
+
+test('B21: a field with a default can’t be left empty: the server would save its default instead', () => {
+  const open = [...SHARED_LISTS, CINEMAS].flatMap((r) =>
+    allFields(r.groups)
+      .filter((f) => f.defaultValue !== undefined && f.kind !== 'switch' && !f.required)
+      .map((f) => `${r.key}.${f.name}`),
+  );
+  expect(open).toEqual([]);
 });

@@ -117,3 +117,17 @@ test('without the screen list the screens of the shows are listed, and the page 
   expect(await screen.findByRole('list', { name: 'Shows on Screen 1' })).toBeInTheDocument();
   expect(screen.getByText(/Could not load the screens/)).toBeInTheDocument();
 });
+
+test('another date or view starts with nothing picked', async () => {
+  stubServer([show]);
+  renderSchedule();
+  await userEvent.click(await screen.findByRole('button', { name: 'Select shows' }));
+  await userEvent.click(await screen.findByRole('button', { name: /The Film, 18:30/ }));
+  expect(screen.getByText('1 selected')).toBeInTheDocument();
+  await userEvent.click(screen.getByText('Week'));
+  expect(await screen.findByRole('table', { name: 'Week view' })).toBeInTheDocument();
+  expect(screen.getByText('0 selected')).toBeInTheDocument();
+  await userEvent.click(screen.getByText('Day'));
+  await screen.findByRole('region', { name: 'Day view' });
+  expect(screen.getByText('0 selected')).toBeInTheDocument();
+});

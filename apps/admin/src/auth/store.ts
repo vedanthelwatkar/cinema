@@ -6,15 +6,24 @@ import {
   postApiAdminAuthLogin,
   postApiAdminAuthLogout,
 } from '../api/generated/backoffice';
-import { refreshAccessToken, tokenStore, withRefreshLock } from '../api/http';
+import {
+  ApiError,
+  REFRESH_TIMEOUT_MS,
+  refreshAccessToken,
+  refreshSession,
+  tokenStore,
+  withRefreshLock,
+} from '../api/http';
 import { queryClient } from '../api/queryClient';
 
-type Status = 'unknown' | 'authenticated' | 'anonymous';
+/** unreachable: the server didn't answer on page load, so whether the session is still good isn't known */
+type Status = 'unknown' | 'authenticated' | 'anonymous' | 'unreachable';
 
 /**
- * A sign-out that didn't reach the server leaves the refresh cookie valid. This flag (not a
- * token) survives F5 so the next page load signs out first instead of refreshing into the
- * previous user's session (A7.2).
+ * Set from the click on Sign out until the server has confirmed it, because until then the
+ * refresh cookie is valid. This flag (not a token) survives F5 so the next page load signs out
+ * first instead of refreshing into the previous user's session (A7.2). A new sign-in removes it:
+ * the cookie is then the next person's.
  */
 export const LOGOUT_PENDING_KEY = 'cbp-admin-logout-pending';
 
@@ -40,7 +49,7 @@ interface AuthState {
   clearEnded: () => void;
 }
 
-const identityOf = (me: Me) => ({ sub: String(me.id), tid: me.tenantId });
+const identityOf = (me: Pick<Me, 'id' | 'tenantId'>) => ({ sub: String(me.id), tid: me.tenantId });
 
 async function loadMe(): Promise<Me> {
   const res = await getApiAdminAuthMe();
@@ -49,17 +58,7 @@ async function loadMe(): Promise<Me> {
 
 const storage = (): Storage | null => (typeof localStorage !== 'undefined' ? localStorage : null);
 
-/** Ask the server to revoke the refresh cookie; true when it did. */
-async function serverLogout(): Promise<boolean> {
-  try {
-    await postApiAdminAuthLogout();
-    storage()?.removeItem(LOGOUT_PENDING_KEY);
-    return true;
-  } catch {
-    storage()?.setItem(LOGOUT_PENDING_KEY, '1');
-    return false;
-  }
-}
+const timeLimit = () => ({ signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
 
 export const useAuth = create<AuthState>((set, get) => {
   /** Forget everything this tab knows about the session, at once and before any network call. */
@@ -72,12 +71,33 @@ export const useAuth = create<AuthState>((set, get) => {
     if (broadcast) channel?.postMessage({ type: 'ended' } satisfies AuthMessage);
   };
 
+  /**
+   * Ask the server to revoke the refresh cookie; true when nothing is left to revoke. Sign-out and
+   * sign-in take turns (in every tab), so this never sends or clears the cookie of a sign-in that
+   * is under way, and one that got there first has removed the flag: its session stays.
+   */
+  const serverLogout = (): Promise<boolean> =>
+    withRefreshLock(async () => {
+      let done = true;
+      if (storage()?.getItem(LOGOUT_PENDING_KEY) !== null) {
+        try {
+          await postApiAdminAuthLogout(timeLimit());
+          storage()?.removeItem(LOGOUT_PENDING_KEY);
+        } catch {
+          done = false;
+        }
+      }
+      set({ logoutPending: !done });
+      return done;
+    });
+
   const signedIn = (me: Me) => {
     tokenStore.setIdentity(identityOf(me));
     set({ status: 'authenticated', me, logoutPending: false });
   };
 
   channel?.addEventListener('message', (e: MessageEvent<AuthMessage>) => {
+    if (e.data.type === 'login') set({ logoutPending: false });
     const { status, me } = get();
     if (status !== 'authenticated' || !me) return;
     if (e.data.type === 'ended') endLocally(false);
@@ -94,19 +114,32 @@ export const useAuth = create<AuthState>((set, get) => {
     ended: false,
     // On page load the access token is gone (memory only): try the refresh cookie once.
     async bootstrap() {
+      set({ status: 'unknown' });
       if (storage()?.getItem(LOGOUT_PENDING_KEY) && !(await serverLogout()))
-        return set({ status: 'anonymous', me: null, logoutPending: true });
-      if (!(await refreshAccessToken())) return set({ status: 'anonymous', me: null });
+        return set({ status: 'anonymous', me: null });
+      const session = await refreshSession();
+      if (session !== 'ok')
+        return set({ status: session === 'ended' ? 'anonymous' : 'unreachable', me: null });
       try {
         signedIn(await loadMe());
-      } catch {
+      } catch (err) {
         tokenStore.endSession();
-        set({ status: 'anonymous', me: null });
+        const refused = err instanceof ApiError && (err.status === 401 || err.status === 403);
+        set({ status: refused ? 'anonymous' : 'unreachable', me: null });
       }
     },
     async login(email, password) {
       queryClient.clear();
-      const res = await postApiAdminAuthLogin({ email, password });
+      const res = await withRefreshLock(async () => {
+        const answer = await postApiAdminAuthLogin({ email, password }, timeLimit());
+        if (answer.status === 200) {
+          // From here the cookie is this person's: no earlier sign-out may use it, in any tab.
+          storage()?.removeItem(LOGOUT_PENDING_KEY);
+          const { id, tenantId } = answer.data.user;
+          channel?.postMessage({ type: 'login', ...identityOf({ id, tenantId }) } satisfies AuthMessage);
+        }
+        return answer;
+      });
       if (res.status !== 200) return;
       tokenStore.set(res.data.accessToken);
       let me: Me;
@@ -116,26 +149,21 @@ export const useAuth = create<AuthState>((set, get) => {
         tokenStore.endSession();
         throw err;
       }
-      storage()?.removeItem(LOGOUT_PENDING_KEY);
       signedIn(me);
-      channel?.postMessage({ type: 'login', ...identityOf(me) } satisfies AuthMessage);
     },
     async logout() {
       endLocally(true);
-      if (!(await serverLogout())) set({ logoutPending: true });
+      storage()?.setItem(LOGOUT_PENDING_KEY, '1');
+      await serverLogout();
     },
-    async retryLogout() {
-      const ok = await serverLogout();
-      set({ logoutPending: !ok });
-      return ok;
-    },
+    retryLogout: serverLogout,
     async changePassword(currentPassword, newPassword) {
       const before = get().me;
       // A fresh token first: the change itself can't refresh, it holds the refresh lock. Without
       // the lock, a refresh sent with the cookie this call replaces would end the session.
       await refreshAccessToken();
       await withRefreshLock(async () => {
-        const res = await changePassword({ currentPassword, newPassword });
+        const res = await changePassword({ currentPassword, newPassword }, timeLimit());
         // Signed out (or someone else signed in) while waiting: that session's token isn't ours.
         if (res.status === 200 && get().me === before) tokenStore.set(res.data.accessToken);
       });

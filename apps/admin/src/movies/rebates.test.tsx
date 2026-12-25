@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
@@ -19,7 +19,7 @@ test('percent text → basis points from the digits; anything else is a field er
   for (const bad of ['50%', '1.005', '-5', 'half']) expect(percentProblem(bad)).toMatch(/percent/);
 });
 
-async function saveWith(correctionAvailable: boolean, answer: 'Yes' | 'No') {
+async function openQuestion(correctionAvailable: boolean) {
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal(
     'fetch',
@@ -49,6 +49,11 @@ async function saveWith(correctionAvailable: boolean, answer: 'Yes' | 'No') {
   expect(bodies).toHaveLength(0); // nothing is sent before the answer
   const yes = screen.getByRole('button', { name: 'Yes' });
   expect(yes.hasAttribute('disabled')).toBe(!correctionAvailable);
+  return bodies;
+}
+
+async function saveWith(correctionAvailable: boolean, answer: 'Yes' | 'No') {
+  const bodies = await openQuestion(correctionAvailable);
   await userEvent.click(screen.getByRole('button', { name: answer }));
   await vi.waitFor(() => expect(bodies).toHaveLength(1));
   return bodies[0];
@@ -61,6 +66,20 @@ test('every save asks; Yes and No are sent as answered', async () => {
 test('procedure not connected: Yes is disabled, No still saves', async () => {
   expect(await saveWith(false, 'No')).toMatchObject({ correctPastBookings: false });
 });
+
+test.each(['{Enter}', '{Escape}'])(
+  '%s cancels: nothing is saved or corrected, and Save works again',
+  async (key) => {
+    const bodies = await openQuestion(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+    await userEvent.keyboard(key);
+    await settle();
+    // /Save/: the spinner's icon leaves with an animation, which never ends here
+    expect(screen.getByRole('button', { name: /Save/ })).not.toHaveClass('ant-btn-loading');
+    expect(bodies).toHaveLength(0);
+    expect(screen.queryByText('Saved')).toBeNull();
+  },
+);
 
 test('F10: staff limited to some cinemas see the rebates read-only, with the reason', async () => {
   const { useAuth } = await import('../auth/store');

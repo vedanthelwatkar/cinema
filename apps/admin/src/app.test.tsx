@@ -1,8 +1,13 @@
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App as AntApp } from 'antd';
 import { visibleNav } from './nav';
 import { apiFetch, refreshAccessToken, tokenStore } from './api/http';
+import { App } from './App';
+import { AppLayout } from './layout/AppLayout';
+import { useUnsaved } from './lib/unsaved';
 import { LoginPage } from './pages/LoginPage';
 import { useAuth } from './auth/store';
 
@@ -100,4 +105,55 @@ test('A7.8: after a session ends the next sign-in starts at "/"; a first visit k
   );
   await screen.findByText('/');
   expect(useAuth.getState().ended).toBe(false);
+});
+
+test('B21: a reload while the server is down offers Retry, not the sign-in page', async () => {
+  const answers = [
+    new Response('Bad Gateway', { status: 502 }),
+    json(401, { error: { code: 'UNAUTHENTICATED' } }),
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => answers.shift()!),
+  );
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByLabelText('Email')).toBeNull();
+  await userEvent.click(retry);
+  expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+});
+
+test('B21: Sign out asks before unsaved edits are lost', async () => {
+  const logout = vi.fn(async () => {});
+  const real = useAuth.getState().logout;
+  useAuth.setState({ logout });
+  function Editor() {
+    return <button onClick={useUnsaved().mark}>type</button>;
+  }
+  render(
+    <AntApp>
+      <MemoryRouter>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Editor />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AntApp>,
+  );
+  const signOut = () => userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await userEvent.click(screen.getByRole('button', { name: 'type' }));
+  await signOut();
+  expect(logout).not.toHaveBeenCalled();
+  await signOut();
+  expect(logout).toHaveBeenCalledTimes(1);
+  expect(ask).toHaveBeenCalledTimes(2);
+  ask.mockRestore();
+  cleanup();
+  useAuth.setState({ logout: real });
 });
