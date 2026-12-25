@@ -81,12 +81,12 @@ even if the client scales out. While a service is down its jobs wait, and run as
 | `sendEmails` | booking | 15 s | drain `EmailOutbox` with retry/backoff |
 | `closeShows` | backoffice | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
-| `purgeShowSeats` | backoffice | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111) |
+| `purgeShowSeats` | backoffice | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111); a show with none left is marked (`SeatsPurgedAtUtc`) and never read again (D128) |
 | `purgeIdempotencyKeys` | booking | hourly | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
 | `purgeEmailOutbox` | booking | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
-| `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 90 days (D122) |
+| `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); the others are marked `IsKept` and never read again (D128) |
 
 No sale waits for a job: an expired hold frees its seats by itself, and a show that is over can't be sold.
 
@@ -101,6 +101,13 @@ How jobs are built (A5.7, A59, A73, D62):
   run, so a backlog is worked off over several runs without long locks or log growth.
 - Every batch first takes `sp_getapplock` (`@LockOwner = 'Transaction'`, `@LockTimeout = 0`): if
   another instance holds the job, this one skips instead of queueing (A60).
+
+## Health and fatal errors (D128)
+
+- `GET /health` says that the process runs. `GET /health/ready` also asks the database (one question at a time, 2 s at most, the answer kept 2 s): 503 while it can't be reached. The proxy should
+  send requests only where it is ready; a service isn't restarted because the database is away.
+- An error nobody caught (`uncaughtException`, `unhandledRejection`) is logged as `fatal error, stopping`; the service then finishes its requests and jobs as in a normal stop, 15 s at most, and ends with
+  code 1. The Windows service must be set to restart it.
 
 ## Environment variables (validated in `@cbp/common/env`)
 
@@ -136,6 +143,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `LOGIN_FAILURES_PER_IP_PER_15MIN`, `SESSION_REQUESTS_PER_IP_PER_15MIN` | backoffice: 100 refused logins, 3000 refreshes / logouts per IP and 15 minutes (D87) |
 | `REFRESH_REUSE_GRACE_SECONDS` | default 30 (0–60, 0 = off): a just-rotated refresh token presented again is not treated as theft (D87) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
+| `CREDENTIALS_ENCRYPTION_OLD_KEYS` | optional, comma list: earlier keys that may still open a secret while the key is changed (payments.md → How gateway secrets are stored). A new key also changes the hash of guests' addresses, so the seat limit per address starts afresh |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
 | `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |

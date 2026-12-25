@@ -15,7 +15,7 @@ queue with a daily review (D78); the sections below are in build order.
 - **Next:** payment and confirm (Week 6); holds and the seat map are built (D118–D123). Every channel sells at one price (Q33, D125); dynamic pricing
   comes later and only changes how the price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
-  Q35 when booking messages and logos are needed, Q36 timeline, Q38 show states (to be discussed),
+  Q36 timeline, Q38 show states (to be discussed),
   Q44 whether the closing time also stops the box office, Q45 two GSTINs in one state, Q60 who numbers the invoice, Q9 how much the convenience fee is, Q58 show swapping (to be discussed).
 
 ## Week plan (provisional)
@@ -133,7 +133,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
 - [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)
 - [x] The client's second answers (D125, D126): booking closes before or after the start as a setting, the limit of seats per booking for online only
-- [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → key id in `secretBox`, then the real gateway
+- [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → the real gateway (`secretBox` is ready, D128)
+- [ ] Booking messages (D129): confirmation and cancellation by email first (templates, the outbox and its job), WhatsApp and SMS when a provider account and approved templates exist; each company switches each kind on or off
+- [ ] Vouchers (D129), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 
@@ -144,9 +146,9 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
 ## Hardening & handover
-- [ ] From the third outside review, before going live: switch off or reset a platform admin (script, ends sessions, audited); a blocked seat that disappears in a new layout without going back on sale; publishing a layout
-  names the shows that keep the old one; opening a show compares age rating and length with the film; a seat rule whose label disappears is asked about; `/ready` that asks the database, migrations compared at start, last success
-  of each job; "Correct past bookings?" without the focus on Yes; an outage at page load isn't a sign-out; log files; how long holds are kept (Q39); Node 24 before the load test
+- [ ] From the third outside review, before going live (platform admins, `/health/ready`, the rebate question and an outage at page load are done, D128): a blocked seat that disappears in a new layout without going back on sale; publishing a layout
+  names the shows that keep the old one; opening a show compares age rating and length with the film; a seat rule whose label disappears is asked about; migrations compared at start, last success
+  of each job; log files; how long holds are kept (Q39); Node 24 before the load test
 - [ ] Load test (k6 or autocannon) against the agreed target: browse (the show list counts free seats live from `ShowSeat`), seat map, hold, confirm; record results
 - [ ] End-to-end test in a real browser (Playwright, with the Edge or Chrome already installed) against the running services, with a demo company:
   masters, screens and layouts, movies, schedule (add, price, open, block seats, copy, close, cancel), then holding, paying for and confirming a booking
@@ -163,13 +165,11 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 ## Planned after Phase 1 (parked, D73/D79)
 Kept for when the client schedules them; no work in Phase 1.
 
-### Customer website, vouchers, email, branding
+### Customer website, branding
 - [ ] Tenant resolution by host; branding endpoint
 - [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`), TenantSetting edit
 - [ ] Customer sign-up/login/reset (email + password); the customer principal loader compares the token's `ver` with `Customer.TokenVersion` (TODO + `test.todo` in `@cbp/common/auth/principal`, A5.11)
 - [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings (no cancelling, D107)
-- [ ] Vouchers: CRUD, bulk generate, redemption in booking-core under applock
-- [ ] Email templates, outbox, worker; confirmation/cancel/reset emails; WhatsApp if the client wants it (D108)
 - [ ] Admin: bookings search/detail/staff cancel
 
 ### Inventory

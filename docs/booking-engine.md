@@ -209,7 +209,7 @@ rounds or splits tax. What each seat keeps is listed in tax-engine.md → Snapsh
   receivable amount: price less rebate, equal to the price without one (F5; Q54 asks the client to confirm).
 - `SeatHold.TotalPaise` is the sum of `PayablePaise`. Payments and partners are checked against it.
 
-A total of 0 is refused (422 `ZERO_TOTAL`): only a voucher may make a ticket free, and vouchers are parked (D79).
+A total of 0 is refused (422 `ZERO_TOTAL`): only a voucher may make a ticket free, and vouchers come after payments (D129).
 
 The rates are those of the day of the quote (Q52). **Q33 (pricing approach) changes only step 1:** whatever rule the client agrees on ends in
 one price per seat at quote time; the claim, the stored amounts and the confirm stay as they are.
@@ -277,16 +277,16 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 - **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (600, the client's answer to Q14; D124). The
   environment variable of that name is gone. Both are kept between 60 and 3600 seconds.
 - **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except
-  when it has a live payment** (CREATED or PENDING; one that FAILED or EXPIRED, or never asked for an order, doesn't count): 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
+  when it has a live payment** (CREATED or PENDING, or one with `CaptureSeenAtUtc` that isn't CAPTURED yet, D128; one that is settled, that FAILED or EXPIRED without money, or that never asked for an order, doesn't count): 409 `PAYMENT_IN_PROGRESS`, because money may be on its way. The buyer can
   release it explicitly and start over; a payment that still arrives is refunded. Partners and the POS serve many
   buyers, so they may have many holds per show. Two first holds of one guest at the same moment meet at the unique index: the one that
-  loses runs the claim again and then replaces the other (three times at most, then 409 `HOLD_IN_PROGRESS`).
+  loses runs the claim again and then replaces the other (three times at most, then 503 `SERVICE_BUSY` with `HOLD_IN_PROGRESS`: a 409 would be stored for its key, D128).
 - **Quota refused:** an expired hold keeps its places until the sweeper has run. So on a refusal the claim rolls back, ends this show's expired holds in
   short transactions of 500 (the sweeper's steps, until none is left, D122) and tries once more, also when there was none to end: another buyer may just have done it. Only then 409.
 - **Hoarding (D123, `hoarding.js`):** a session is free to make, so what counts is seats held **at the same time**, asked from the ACTIVE holds in the database: at most 20 per
-  session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`; many phones share one address).
+  session over all shows (or one full booking where the company allows more than 20 seats, D122), and for guests at most 40 per IP address and show (setting `MAX_HELD_SEATS_PER_ADDRESS`, never less than one full booking, D128; many phones share one address).
   The quote asks for a quick answer. **The claim asks again under two application locks**, one for the session and then one for show + address, taken after the show and before any
-  hold: 30 requests sent together would otherwise all read "none held yet" and take the whole show. Only buyers of one session or one address in one show wait for each other, 2 seconds for both locks together, then 409 `HOLD_IN_PROGRESS`: whoever waits keeps a database connection.
+  hold: 30 requests sent together would otherwise all read "none held yet" and take the whole show. Only buyers of one session or one address in one show wait for each other, 2 seconds for both locks together, then 503 `SERVICE_BUSY` with `HOLD_IN_PROGRESS` (D128): whoever waits keeps a database connection.
 - **For how long:** one session may hold seats of one show for two hold times (20 minutes) in any hour, released and expired holds included (with holds longer than 15 minutes: in any four hold times). The last hold is cut to what is left, and with less than a minute left it is
   409 `HELD_TOO_LONG`. The time of a payment doesn't count; it has its own limits (D115, and two payments per session and show, below). A new session starts again, but only within the limit per address.
 - The session stores a keyed hash of the address, never the address. Starting holds is also limited, 20 in 10 min per session.
@@ -309,7 +309,7 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 Asked for by its owner, or part of a new hold that replaces it. One transaction:
 
 0. The shared lock on the show, as in every path.
-1. `UPDATE SeatHold SET Status = 'RELEASED' … WHERE TenantId AND Id AND Status = 'ACTIVE'`. **0 rows → stop, touch nothing else.**
+1. `UPDATE SeatHold SET Status = 'RELEASED' … WHERE TenantId AND Id AND Status = 'ACTIVE'` (EXPIRED when its time was already over, D128). **0 rows → stop, touch nothing else.**
    The answer is the hold as it is now (CONVERTED, RELEASED, EXPIRED), so a repeat is harmless.
 2. Give back its quota places (`SeatHoldQuota`), by the stored number.
 3. `UPDATE ShowSeat SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`, from the hold's
@@ -362,7 +362,7 @@ channels** update the show row first. So each side either comes first and is see
 1. `UPDATE Show SET Status = 'CANCELLED' … WHERE Status = @expected`. The layout version stays for now (step 5 decides). It waits for every hold and confirm already running, and every later
    one waits for it.
 2. Then look for CONFIRMED bookings. There are some and the request didn't say `cancelBookings: true` → 409 `HAS_BOOKINGS` with their
-   number, and step 1 rolls back too. With `cancelBookings` the user needs `Bookings:edit` as well (403).
+   number (from Week 6 also how many of them are checked in: those people sit in the hall, D128), and step 1 rolls back too. With `cancelBookings` the user needs `Bookings:edit` as well (403).
 3. End its ACTIVE holds (RELEASED). A payment that still arrives for one is refunded automatically.
 4. Cancel its bookings and their `BookingSeat` rows with set-based statements, and set `ShowSeat` rows that are HELD or BOOKED to AVAILABLE and `UsedSeats` to 0. No refunds: customers get their money at the box office (D107).
 5. A show that never had a booking gives up its seats, quotas and layout version, as today (D110). **One that ever had a booking, cancelled
@@ -387,7 +387,7 @@ Started by a verified payment (payments.md), or by a partner or the POS that too
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
    From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
 4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.
-5. The confirmation message goes in the outbox once messages are built (D108).
+5. The confirmation message goes in the outbox once messages are built (D108, D129).
 
 The quota places stay used; the block state is not checked, because the hold was allowed.
 
@@ -436,6 +436,7 @@ broken: roll back, log at error level, settle as `SEATS_LOST`.
 | status of a show | one letter per seat in the layout's order (`A` available, `T` taken, `B` broken), prices per category, and per category whether it is open on this channel (`opensAtUtc`, sold out by quota). `Cache-Control: no-store` |
 
 - **Prices are not in the cached part:** they can change while a show is on sale.
+- The layout and the letters come from one layout version: a show that was opened again on another one in between is a 404, never a mixed map the browser keeps (D128).
 - Only shows this channel may sell are listed; any other show is 404 for a partner.
 - Reading needs no guest session: anyone on the company's web address sees shows and seats (D120). A session starts when somebody wants to hold.
 - A category that opens later on this channel counts 0 seats left and says when it opens. The list is asked by cinema, by film or both, always for one business date.

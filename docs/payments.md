@@ -9,7 +9,8 @@ behind an adapter so the choice doesn't leak into booking logic.
 createOrder({ tenantConfig, amountPaise, currency, receipt, customer, returnUrl, expiresAtUtc })
   -> { gatewayOrderId, checkoutPayload }      // same receipt again → the same order
 fetchOrderStatus({ tenantConfig, gatewayOrderId, receipt })
-  -> { status: 'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, currency, method }], checkoutPayload }
+  -> { status: 'NOT_FOUND'|'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, currency, method }], checkoutPayload }
+     // NOT_FOUND = the gateway answered that it has no order with this id or receipt; a time-out or a 5xx is an error, never NOT_FOUND
      // CLOSED = this ORDER can never be paid any more: its time is over AND its last attempt has ended (at some
      // gateways an attempt begun in time can still succeed later). A failed attempt alone is still PENDING.
      // captures = every one of them: some gateways can take money twice for one order.
@@ -18,9 +19,11 @@ fetchOrderStatus({ tenantConfig, gatewayOrderId, receipt })
 minOrderSeconds                               // the gateway's shortest order time
 settleSeconds                                 // how long an attempt begun in time may still take
 verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid, eventId, gatewayOrderId, receipt, type, data }
-createRefund({ tenantConfig, gatewayPaymentId, amountPaise, refundRef })
-  -> { gatewayRefundId, status }
-fetchRefundStatus(...)
+createRefund({ tenantConfig, gatewayOrderId, gatewayPaymentId, amountPaise, refundRef })
+  -> { gatewayRefundId, status }              // "already refunded" → the adapter looks the refund up and returns it
+fetchRefundStatus({ tenantConfig, gatewayOrderId, refundRef })
+     // Some gateways refund an order, not a payment. To check in the sandbox before `settle` is written: how a refund
+     // names one of two captures on the same order, and the shortest order time (it may ask for a longer payment window)
 ```
 
 **Automatic capture is required** and set on every order by the adapter. Without it a gateway only blocks the customer's money and gives it back
@@ -76,9 +79,10 @@ happened" can't be stored. The time in between is covered by `CaptureSeenAtUtc` 
 1. Transaction: shared lock on the show (still OPEN or CLOSED, and not over), then the hold by its owner **with an update lock** (`UPDLOCK`). It must be ACTIVE, not expired and still own all
    its seats, **also when a payment already exists**: nobody is sent to pay for a hold that has ended. **One exception: the hold is CONVERTED** → answer with its booking.
    Somebody who has paid and taps Pay again must see the ticket, not "hold expired". Then, in a new statement:
-   - a live payment (CREATED or PENDING) exists → continue with that one, never a second, as long as its order can still be paid (`OrderExpiresAtUtc`; after that 409 `PAYMENT_IN_PROGRESS` until
-     `settle` has closed it, and the page goes on asking for its status). A filtered unique index on the hold guarantees it. The minimum time below is **not** asked here: a customer who comes back from the checkout continues the same order;
-   - else store the buyer's details on the hold, extend it (booking-engine.md → While the customer pays) and insert `Payment` CREATED with the hold's `TotalPaise`. For this **new** order there must be at least `minOrderSeconds + PAYMENT_SETTLE_SECONDS` left, else 409 `HOLD_EXPIRED`.
+   - a live payment exists (CREATED or PENDING, or one with `CaptureSeenAtUtc` that isn't CAPTURED yet: money is there and `settle` is still trying; D128) → continue with that one, never a second, as long as its order can still be paid (`OrderExpiresAtUtc`; after that 503 `SERVICE_BUSY` with `Retry-After` until
+     `settle` has closed it, never a 409, which would be stored for the key (D128); the page goes on asking for its status). A filtered unique index on the hold guarantees it. The minimum time below is **not** asked here: a customer who comes back from the checkout continues the same order;
+   - else store the buyer's details on the hold, extend it **and its `ShowSeat` rows** (booking-engine.md → While the customer pays), and only then insert `Payment` CREATED with the hold's `TotalPaise` and a
+     `NextCheckAtUtc`: `ShowSeat` before `Payment` is the lock order of the confirm too, and a row without a next check would be forgotten if the process stops before step 2 (D128). For this **new** order there must be at least `minOrderSeconds + PAYMENT_SETTLE_SECONDS` left, else 409 `HOLD_EXPIRED`.
      A failed attempt is tried again **in the same order**, which stays open until its time is over. Once an order is closed its hold is nearly over too and is never extended again, so the
      customer gets that 409 and holds the seats again, which is allowed because no payment is live (booking-engine.md → Hold, and the limit of two under While the customer pays).
 2. **After the commit**, `createOrder` with `receipt = Payment.PublicId` and an expiry `PAYMENT_SETTLE_SECONDS` before the hold ends. No lock is held while
@@ -105,8 +109,11 @@ gateway needs it.
 ### One capture, one outcome: `settle(payment, facts)`
 The only way to CAPTURED. The status check after the redirect, the webhook and the reconciliation job all call it with what the **gateway** said.
 
+**The captures are sorted first**, the same way in every process (D128): exactly the right amount and currency with nothing refunded before the others, then the oldest, then the lowest `gatewayPaymentId`.
+
 0. Captured → **first note it**, in a statement of its own: `CaptureSeenAtUtc`, `GatewayPaymentId`, `CapturedPaise`, `CapturedCurrency` and the order id, where none was noted yet.
-   Whatever goes wrong after this, we know that there is money.
+   Whatever goes wrong after this, we know that there is money. **Then read the noted capture back**, in a new statement: it is the *primary* one, and steps 2 and 3 judge only that one, never the one in our own
+   memory. Another process may have noted a different capture first, and a short payment would get a ticket on the strength of the other one (D128).
 1. No capture: the order is still open → change nothing (a UPI payment may take minutes, and one failed attempt isn't the end). The order is closed →
    CREATED/PENDING → FAILED or EXPIRED; the hold runs out by itself, or the customer replaces it with a new one.
 2. Captured, nothing of it refunded yet, and the amount and currency are exactly right → **transaction A**: the confirm (booking-engine.md → Confirm), whose last step sets CAPTURED and
@@ -116,27 +123,30 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
    `Refund` for the **captured** amount, less `refundedPaise`.
    **Money that went back already** (somebody refunded it in the gateway's dashboard while our confirm kept failing) never becomes a ticket: reason `REFUNDED_OUTSIDE`. Refunded in full → the
    `Refund` row is written as SETTLED_OUTSIDE at once and nothing is sent.
-4. 0 rows in A or B → it is settled already: read and return that result.
-5. **Every capture counts.** A capture whose `GatewayPaymentId` isn't the noted one is a second payment on the same order. It gets a `Payment` row of its own (`DuplicateOfId` = the first
-   one, CAPTURED, `REFUND_DUE`, reason `DUPLICATE_CAPTURE`) and its `Refund`, in one transaction. `(TenantId, Provider, GatewayPaymentId)` is unique, so it happens once.
+4. 0 rows in A or B → it is settled already: read that result, **and go on with step 5**.
+5. **Every capture counts, in every call of `settle`**, also when the payment was CAPTURED long ago (D128). A capture whose `GatewayPaymentId` isn't the noted one is a second payment on the same order. It gets a `Payment` row of its own (`DuplicateOfId` = the first
+   one, CAPTURED, `REFUND_DUE`, reason `DUPLICATE_CAPTURE`) and its `Refund`, in one transaction, by the same rule as in step 3: less `refundedPaise`, and SETTLED_OUTSIDE when nothing is left. `(TenantId, Provider, GatewayPaymentId)` is unique, so it happens once.
 
 - **A crash anywhere** leaves the payment not captured on our side. The webhook or the job runs `settle` again, and it ends the same way once.
 - **A second payment for one hold** (a slow UPI payment after a new try): the first to settle gets the booking, the other `ALREADY_BOOKED` and its
   money back.
-- The currency is fixed when the payment starts: the cinema's, else the company's, else the country's.
+- The currency is fixed when the payment starts: the cinema's, else the company's, else the state's, else the country's (cinema → state → country). It must have two decimals, else no payment starts (D128).
 - Starting payments is limited per session and per IP address, like holds.
 - `AMOUNT_MISMATCH` is refunded and logged at error level for staff. Never a ticket for a short payment. (Switch off gateway-side offers in the
   merchant dashboard.)
 - The browser's redirect is only a hint to ask the gateway. `GET /payments/:id` doesn't ask once the payment is CAPTURED, and at most every 3 seconds before.
 
 ### Webhook
-- `POST /api/booking/webhooks/:provider/:configId` (the public id of the `PaymentGatewayConfig`; it names the company too), with `express.raw()` **before** `express.json()`; the signature is checked with **that account's**
+- `POST /api/booking/webhooks/:provider/:configId` (the public id of the `PaymentGatewayConfig`; it names the company too), with `express.raw({ type: '*/*', limit: '256kb' })` **before** `express.json()` (without `type`, Express leaves a JSON body
+  unread and every signature fails, D128); the signature is checked with **that account's**
   secret in constant time. After a change of merchant account the old payments are still signed with the old secret, and their address still names the old config. A bad signature is 401, logged, and not stored: anybody could fill the table.
 - Store `PaymentWebhookEvent` (unique on company, provider and event id; ids and type only, not the body, which holds contact details), **answer 200 at once**, then run `settle` and set `ProcessedAtUtc`.
   Gateways want an answer within seconds and switch a slow webhook off. If the process stops in between, the job takes over after 20 seconds.
 - **A repeated event is skipped only when `ProcessedAtUtc` is set.** Otherwise it is processed again: the first run may have crashed.
 - Always 200 once stored. A failure is logged and left for the job.
-- The route has its own limit per IP address and a body limit of 256 KB, because it is mounted before the general ones. An unknown config id gets the same 401 as a bad signature.
+- The route has its own limit per IP address, **in front of the raw body**, and a body limit of 256 KB, because it is mounted before the general ones and before the limit of requests in flight per address: a gateway sends
+  the webhooks of all companies from a few addresses. So bad signatures are limited strictly, and good ones only against a flood (D128).
+- `settle` after the answer runs on its own (`withDetachedTransaction`, not tied to the request that has ended), a few at a time, and stopping the service waits for it (D128). An unknown config id gets the same 401 as a bad signature.
 - Events that aren't about a payment are stored and marked processed. Processed events are deleted after 90 days.
 - Unknown order → stored, marked processed, 200, logged at error level. The tenant is never guessed.
 - What the event says is only a reason to look: `settle` gets its facts from `fetchOrderStatus`.
@@ -148,17 +158,17 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
   filtered index).
 - **A payment with `CaptureSeenAtUtc` never ages out.** It is tried until it is settled; from the fifth failure on every try is logged at error level, and staff see it in the
   list of payments that need attention.
-- A payment is taken with a compare-and-set on `NextCheckAtUtc`, so two workers never ask about the same one, and the gateway is called with no transaction open.
+- A payment is taken with a compare-and-set that moves `NextCheckAtUtc` forward by `OUTBOUND_TIMEOUT_MS` + 30 s **before** the call, so two workers never ask about the same one, and the gateway is called with no transaction open.
 - **Every CAPTURED gateway payment is asked twice more, whatever its outcome** (D123; booked or refund due): when its order ends and after 72 hours. A second capture on the same order can arrive late and its webhook can get lost.
 - At most 10 gateway calls at once and 4 per company, the orders nearest to their end first: one slow gateway must not delay the check that saves another customer's late payment. The job
   lock is held only while rows are taken, never during a gateway call.
-- Still CREATED after 15 min with no order at the gateway (asked by receipt) → EXPIRED.
+- Still CREATED after 15 min and the gateway says `NOT_FOUND` (asked by receipt) → EXPIRED. An order found by its receipt → its id is stored and CREATED becomes PENDING (D128).
 - The job finds its rows across companies, then does each one in a transaction of **that** company, so row-level security works as in a request. It and `sendRefunds` also run for a
   company that is suspended, as does the webhook: money already taken must still end as a booking or a refund.
 
 ## Refunds (D8, D107)
 - **Only for money that got no ticket.** A confirmed booking is never refunded here, whoever cancels it: the customer goes to the box office.
-- The `Refund` row is made in transaction B, for the full captured amount. **One per payment** (unique index on `PaymentId`), so there is no sum of
+- The `Refund` row is made in transaction B, for the captured amount less what the gateway already gave back (`settle`, steps 3 and 5). **One per payment** (unique index on `PaymentId`), so there is no sum of
   earlier refunds to get wrong.
 
 | Status | Next |
@@ -173,7 +183,7 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
   on `NextAttemptAtUtc`, moved forward by more than `OUTBOUND_TIMEOUT_MS` so no second worker sends it meanwhile, and growing gaps follow a failure.
 - Staff restricted to cinemas see and retry only refunds of shows in their cinemas (refund → payment → hold → show), else 404.
 - A lost answer from the gateway is sent again with the same `refundRef`, which the gateway must treat as the same refund. An adapter whose gateway can't do
-  that has to look the refund up by reference before it sends. "Try again" raises `Attempt`, and so uses a new reference, only after the gateway
+  that has to look the refund up by reference before it sends, and "already refunded" is never FAILED: the refund is looked up on the payment and its id stored (D128). "Try again" raises `Attempt`, and so uses a new reference, only after the gateway
   confirmed that the old one failed.
 
 ## Partner and POS payments
@@ -181,18 +191,23 @@ They take the money themselves. Confirm writes a `Payment` directly as CAPTURED 
 box office, the `PaymentModeId` from the client's own list. No gateway call and never a `Refund`.
 
 ## Free bookings
-Parked with vouchers (D79). Until then a total of 0 is refused at the hold.
+They come with vouchers (D129). Until then a total of 0 is refused at the hold.
 
 ## Rules for the payment tables (D123)
 - Amounts are compared **in SQL**. BIGINT arrives as text in JavaScript, so a right payment could look wrong there and be refunded.
 - CHECK: a payment with `Outcome = 'BOOKED'` through a gateway has `CapturedPaise = AmountPaise` and `CapturedCurrency = Currency`.
 - `CreatedAtUtc` is needed: the 72-hour rule counts from it.
+- `Payment` and `Refund` also have `UpdatedAtUtc`, `LastError` and `FailedTries`; `Payment` has `LastCheckedAtUtc` (the 3 seconds between two questions of `GET /payments/:id` must hold over several processes);
+  `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; `Tenant` has `TicketSigningKeyEncrypted` for the QR code, and the one before it while it is changed (D128).
+- An amount off the ticket (a voucher, D129) gets its own column, so the tables need no change for it.
 - The gateway's ids have a binary collation, like `PartnerRef`: they differ in upper and lower case.
 - **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (our proposal, with Q39).
 
-## Before the first gateway secret is stored
-`secretBox` gets a key id in front of each secret (so the key can be changed) and binds the secret to its company (as additional data), so a value copied
-to another company's row can't be read.
+## How gateway secrets are stored (D128)
+`@cbp/common/secretBox`: `createSecretBox(env)` gives `seal(text, place)` and `open(sealed, place)`, with `place = { table, tenantId, column, rowId? }`.
+- The place is bound in as additional data: a value copied to another company, row or column can't be read.
+- `gcm2:<key id>:…` names its key. To change the key: put the old one in `CREDENTIALS_ENCRYPTION_OLD_KEYS`, set the new `CREDENTIALS_ENCRYPTION_KEY`, seal the stored secrets again, then remove the old one.
+- No key, or text that isn't sealed, is an error. Nothing is ever stored or read as plain text.
 
 ## Tests
 - Signature good, bad, missing; a repeated event; an event repeated after a crash before `ProcessedAtUtc`; events out of order.
@@ -208,6 +223,8 @@ to another company's row can't be read.
 - The show is over when the payment is seen → refund. One gateway answers slowly → payments of other companies are still checked in time.
 - First capture ends as a refund, then a second capture whose webhook is lost → the later check finds it: two refunds, one per capture. Staff settle a PENDING or SENT refund by hand → refused.
 - Hold, start a payment, release, again and again → the third start is refused.
+- Two captures on one order, one short and one right, seen by two processes in a different order → one booking for the right one, a refund for the short one.
+- Already CAPTURED, then a second capture → its refund, however `settle` is called.
 - Wrong amount, too low and too high → refund of what was captured, no booking.
 - The customer's connection drops while the order is being made → the order id is still saved. Two starts at once → one order.
 - Continuing a payment whose hold was released or taken over → 409, no checkout.

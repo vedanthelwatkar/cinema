@@ -82,7 +82,8 @@ Query cache (`src/api/queryClient.ts`) and show the sign-in page at once, before
 asked, so the next person at a shared counter PC never sees the previous user's data; the next
 sign-in starts at `/`. A sign-out the server didn't get (offline, 5xx) leaves the refresh cookie
 valid: the sign-in page says so with Retry, and a flag (not a token) in `localStorage` makes the
-next page load sign out first instead of resuming that session.
+next page load sign out first instead of resuming that session. The flag is set on the click and removed by the server's answer or by a new sign-in. Sign-in, sign-out and refresh take turns (one lock for all
+tabs, 15 s at most), so a slow sign-out never ends the session of the next person (D128). Sign out asks first when there are unsaved edits. When the server can't be reached at page load, a Retry page comes, not the sign-in page.
 Tabs share the refresh cookie, so they share sign-in and sign-out through a `BroadcastChannel`:
 signing out in one tab signs out the others, and another user signing in ends this tab's
 session. A refreshed token for a different user or tenant than this tab's is refused, and a
@@ -207,7 +208,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
     chosen one, by screen. Every page of `GET /shows` is loaded, without a cap. Blocks are buttons with the film, times and status as text.
   - Drawer (`ShowDrawer`): one save for the show, its prices and channels. Language, format and sound list only what the film and the
     screen offer; a saved value no longer offered stays, marked. Choosing another film clears what came from the old one. Prices are
-    left out of the request without `Pricing:edit`, channels when untouched (the server then decides, D109). For a new show or
+    left out of the request without `Pricing:edit` (a new show: `Pricing:create` is enough, D128), channels when untouched (the server then decides, D109). For a new show or
     another film the channels come from the film, without those that don't sell tickets.
   - Errors land on the field, a hidden id's on the price box or the channel list (`onVisibleFields`), and the first one is scrolled into view. `SHOW_OVERLAP`
     lists the shows in the way; `STALE_WRITE` and a status changed meanwhile keep the input and offer Reload (`showErrors.ts`).
