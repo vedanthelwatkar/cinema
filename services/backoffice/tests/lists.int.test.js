@@ -88,6 +88,8 @@ beforeAll(async () => {
         pan: `LISTC000${i}L`,
       }),
     );
+  for (const c of companies)
+    await post('/payment-accounts', { companyId: c.id, appId: `APP-${c.id}`, secretKey: 'list-test' });
   for (const i of [1, 2])
     await post('/masters/brands', { companyId: companies[0].id, code: `B${i}`, name: `Brand ${i}` });
   const cinemas = [];
@@ -213,6 +215,7 @@ const GLOBAL = [
  * three: a row shorter than the test's parameter list makes Jest treat the last one as done(). */
 const TENANT_LISTS = [
   ['/cinemas', () => '/cinemas'],
+  ['/payment-accounts', () => '/payment-accounts'],
   ['/screens', () => '/screens'],
   ['/screens/{id}/layouts', () => `/screens/${ids.screenId}/layouts`],
   ['/screens/{id}/seat-blocks', () => `/screens/${ids.screenId}/seat-blocks`],

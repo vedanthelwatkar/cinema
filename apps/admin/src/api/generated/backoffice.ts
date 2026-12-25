@@ -4313,6 +4313,43 @@ export interface OpenShowsResult {
   items: OpenShowsResultItemsItem[];
 }
 
+export type PaymentAccountEnvironment = typeof PaymentAccountEnvironment[keyof typeof PaymentAccountEnvironment];
+
+
+export const PaymentAccountEnvironment = {
+  SANDBOX: 'SANDBOX',
+  PRODUCTION: 'PRODUCTION',
+} as const;
+
+export type PaymentAccountProvider = typeof PaymentAccountProvider[keyof typeof PaymentAccountProvider];
+
+
+export const PaymentAccountProvider = {
+  CASHFREE: 'CASHFREE',
+} as const;
+
+export interface PaymentAccount {
+  appId: string;
+  /** @nullable */
+  companyId: number | null;
+  createdAtUtc: string;
+  environment: PaymentAccountEnvironment;
+  id: number;
+  isActive: boolean;
+  /** Active, and of the environment this installation uses */
+  isInUse: boolean;
+  provider: PaymentAccountProvider;
+  rowVersion: string;
+  updatedAtUtc: string;
+}
+
+export interface PaymentAccountPage {
+  items: PaymentAccount[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface PaymentGateway {
   /**
      * @maxLength 20
@@ -8200,6 +8237,72 @@ export type ReplaceMovieSalesChannelsBodyItemsItem = {
 export type ReplaceMovieSalesChannelsBody = {
   /** @maxItems 100 */
   items: ReplaceMovieSalesChannelsBodyItemsItem[];
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListPaymentAccountsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListPaymentAccountsSort;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  companyId?: number;
+  isActive?: boolean;
+};
+
+export type ListPaymentAccountsSort = typeof ListPaymentAccountsSort[keyof typeof ListPaymentAccountsSort];
+
+
+export const ListPaymentAccountsSort = {
+  createdAt: 'createdAt',
+  '-createdAt': '-createdAt',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreatePaymentAccountBody = {
+  /**
+     * @maxLength 100
+     * @pattern ^[\x21-\x7e]+$
+     */
+  appId: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     * @nullable
+     */
+  companyId: number | null;
+  /**
+     * @maxLength 200
+     * @pattern ^[\x21-\x7e]+$
+     */
+  secretKey: string;
+};
+
+export type ActivatePaymentAccountBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ChangePaymentAccountKeyBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @maxLength 200
+     * @pattern ^[\x21-\x7e]+$
+     */
+  secretKey: string;
+};
+
+export type DeactivatePaymentAccountBody = {
   /** @pattern ^[A-Za-z0-9+/]{11}=$ */
   rowVersion: string;
 };
@@ -29777,6 +29880,730 @@ export const useReplaceMovieSalesChannels = <TError = BadRequestResponse | Unaut
         TContext
       > => {
       return useMutation(getReplaceMovieSalesChannelsMutationOptions(options), queryClient);
+    }
+
+export type listPaymentAccountsResponse200 = {
+  data: PaymentAccountPage
+  status: 200
+}
+
+export type listPaymentAccountsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listPaymentAccountsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listPaymentAccountsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listPaymentAccountsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listPaymentAccountsResponseSuccess = (listPaymentAccountsResponse200) & {
+  headers: Headers;
+};
+export type listPaymentAccountsResponseError = (listPaymentAccountsResponse400 | listPaymentAccountsResponse401 | listPaymentAccountsResponse403 | listPaymentAccountsResponse404) & {
+  headers: Headers;
+};
+
+export type listPaymentAccountsResponse = (listPaymentAccountsResponseSuccess | listPaymentAccountsResponseError)
+
+export const getListPaymentAccountsUrl = (params?: ListPaymentAccountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/payment-accounts?${stringifiedParams}` : `/api/admin/payment-accounts`
+}
+
+/**
+ * @summary Payment gateway accounts, newest first, without their secret keys (Settings:read)
+ */
+export const listPaymentAccounts = async (params?: ListPaymentAccountsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listPaymentAccountsResponse> => {
+
+  return apiFetch<listPaymentAccountsResponse>(getListPaymentAccountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPaymentAccountsQueryKey = (params?: ListPaymentAccountsParams,) => {
+    return [
+    `/api/admin/payment-accounts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPaymentAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listPaymentAccounts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListPaymentAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPaymentAccountsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPaymentAccounts>>> = ({ signal }) => listPaymentAccounts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPaymentAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listPaymentAccounts>>>
+export type ListPaymentAccountsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Payment gateway accounts, newest first, without their secret keys (Settings:read) */
+export function useListPaymentAccounts<TData = Awaited<ReturnType<typeof listPaymentAccounts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListPaymentAccountsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payment gateway accounts, newest first, without their secret keys (Settings:read) */
+export function useListPaymentAccounts<TData = Awaited<ReturnType<typeof listPaymentAccounts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentAccounts>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentAccounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payment gateway accounts, newest first, without their secret keys (Settings:read) */
+export function useListPaymentAccounts<TData = Awaited<ReturnType<typeof listPaymentAccounts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payment gateway accounts, newest first, without their secret keys (Settings:read) */
+export function useListPaymentAccounts<TData = Awaited<ReturnType<typeof listPaymentAccounts>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentAccountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentAccounts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPaymentAccountsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createPaymentAccountResponse201 = {
+  data: PaymentAccount
+  status: 201
+}
+
+export type createPaymentAccountResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createPaymentAccountResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createPaymentAccountResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createPaymentAccountResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createPaymentAccountResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createPaymentAccountResponseSuccess = (createPaymentAccountResponse201) & {
+  headers: Headers;
+};
+export type createPaymentAccountResponseError = (createPaymentAccountResponse400 | createPaymentAccountResponse401 | createPaymentAccountResponse403 | createPaymentAccountResponse404 | createPaymentAccountResponse409) & {
+  headers: Headers;
+};
+
+export type createPaymentAccountResponse = (createPaymentAccountResponseSuccess | createPaymentAccountResponseError)
+
+export const getCreatePaymentAccountUrl = () => {
+
+
+
+
+  return `/api/admin/payment-accounts`
+}
+
+/**
+ * @summary The Cashfree account of a company, or with companyId null of every company without its own. One in use per company; head office only (Settings:create)
+ */
+export const createPaymentAccount = async (createPaymentAccountBody: CreatePaymentAccountBody, options?: Parameters<typeof apiFetch>[1]): Promise<createPaymentAccountResponse> => {
+
+  return apiFetch<createPaymentAccountResponse>(getCreatePaymentAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createPaymentAccountBody)
+  }
+);}
+
+
+
+
+
+export const getCreatePaymentAccountMutationKey = () => ['createPaymentAccount'] as const;
+
+export const getCreatePaymentAccountMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaymentAccount>>, TError,CreatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPaymentAccount>>, TError,CreatePaymentAccountMutationVariables, TContext> => {
+
+const mutationKey = getCreatePaymentAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPaymentAccount>>, CreatePaymentAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPaymentAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePaymentAccountMutationResult = NonNullable<Awaited<ReturnType<typeof createPaymentAccount>>>
+    export type CreatePaymentAccountMutationBody = CreatePaymentAccountBody
+    export type CreatePaymentAccountMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreatePaymentAccountMutationVariables = {data: CreatePaymentAccountBody}
+
+    /** @summary The Cashfree account of a company, or with companyId null of every company without its own. One in use per company; head office only (Settings:create) */
+export const useCreatePaymentAccount = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaymentAccount>>, TError,CreatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPaymentAccount>>,
+        TError,
+        CreatePaymentAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePaymentAccountMutationOptions(options), queryClient);
+    }
+
+export type getPaymentAccountResponse200 = {
+  data: PaymentAccount
+  status: 200
+}
+
+export type getPaymentAccountResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getPaymentAccountResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getPaymentAccountResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getPaymentAccountResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getPaymentAccountResponseSuccess = (getPaymentAccountResponse200) & {
+  headers: Headers;
+};
+export type getPaymentAccountResponseError = (getPaymentAccountResponse400 | getPaymentAccountResponse401 | getPaymentAccountResponse403 | getPaymentAccountResponse404) & {
+  headers: Headers;
+};
+
+export type getPaymentAccountResponse = (getPaymentAccountResponseSuccess | getPaymentAccountResponseError)
+
+export const getGetPaymentAccountUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/payment-accounts/${id}`
+}
+
+/**
+ * @summary One account, without its secret key (Settings:read)
+ */
+export const getPaymentAccount = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getPaymentAccountResponse> => {
+
+  return apiFetch<getPaymentAccountResponse>(getGetPaymentAccountUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPaymentAccountQueryKey = (id: number,) => {
+    return [
+    `/api/admin/payment-accounts/${id}`
+    ] as const;
+    }
+
+
+export const getGetPaymentAccountQueryOptions = <TData = Awaited<ReturnType<typeof getPaymentAccount>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPaymentAccountQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPaymentAccount>>> = ({ signal }) => getPaymentAccount(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPaymentAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getPaymentAccount>>>
+export type GetPaymentAccountQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One account, without its secret key (Settings:read) */
+export function useGetPaymentAccount<TData = Awaited<ReturnType<typeof getPaymentAccount>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentAccount>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentAccount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One account, without its secret key (Settings:read) */
+export function useGetPaymentAccount<TData = Awaited<ReturnType<typeof getPaymentAccount>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentAccount>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentAccount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One account, without its secret key (Settings:read) */
+export function useGetPaymentAccount<TData = Awaited<ReturnType<typeof getPaymentAccount>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One account, without its secret key (Settings:read) */
+export function useGetPaymentAccount<TData = Awaited<ReturnType<typeof getPaymentAccount>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentAccount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPaymentAccountQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type activatePaymentAccountResponse200 = {
+  data: PaymentAccount
+  status: 200
+}
+
+export type activatePaymentAccountResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type activatePaymentAccountResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type activatePaymentAccountResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type activatePaymentAccountResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type activatePaymentAccountResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type activatePaymentAccountResponseSuccess = (activatePaymentAccountResponse200) & {
+  headers: Headers;
+};
+export type activatePaymentAccountResponseError = (activatePaymentAccountResponse400 | activatePaymentAccountResponse401 | activatePaymentAccountResponse403 | activatePaymentAccountResponse404 | activatePaymentAccountResponse409) & {
+  headers: Headers;
+};
+
+export type activatePaymentAccountResponse = (activatePaymentAccountResponseSuccess | activatePaymentAccountResponseError)
+
+export const getActivatePaymentAccountUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/payment-accounts/${id}/activate`
+}
+
+/**
+ * @summary Take payments with this account (Settings:edit)
+ */
+export const activatePaymentAccount = async (id: number,
+    activatePaymentAccountBody: ActivatePaymentAccountBody, options?: Parameters<typeof apiFetch>[1]): Promise<activatePaymentAccountResponse> => {
+
+  return apiFetch<activatePaymentAccountResponse>(getActivatePaymentAccountUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(activatePaymentAccountBody)
+  }
+);}
+
+
+
+
+
+export const getActivatePaymentAccountMutationKey = () => ['activatePaymentAccount'] as const;
+
+export const getActivatePaymentAccountMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activatePaymentAccount>>, TError,ActivatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activatePaymentAccount>>, TError,ActivatePaymentAccountMutationVariables, TContext> => {
+
+const mutationKey = getActivatePaymentAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activatePaymentAccount>>, ActivatePaymentAccountMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activatePaymentAccount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivatePaymentAccountMutationResult = NonNullable<Awaited<ReturnType<typeof activatePaymentAccount>>>
+    export type ActivatePaymentAccountMutationBody = ActivatePaymentAccountBody
+    export type ActivatePaymentAccountMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ActivatePaymentAccountMutationVariables = {id: number;data: ActivatePaymentAccountBody}
+
+    /** @summary Take payments with this account (Settings:edit) */
+export const useActivatePaymentAccount = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activatePaymentAccount>>, TError,ActivatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activatePaymentAccount>>,
+        TError,
+        ActivatePaymentAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivatePaymentAccountMutationOptions(options), queryClient);
+    }
+
+export type changePaymentAccountKeyResponse200 = {
+  data: PaymentAccount
+  status: 200
+}
+
+export type changePaymentAccountKeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type changePaymentAccountKeyResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type changePaymentAccountKeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type changePaymentAccountKeyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type changePaymentAccountKeyResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type changePaymentAccountKeyResponseSuccess = (changePaymentAccountKeyResponse200) & {
+  headers: Headers;
+};
+export type changePaymentAccountKeyResponseError = (changePaymentAccountKeyResponse400 | changePaymentAccountKeyResponse401 | changePaymentAccountKeyResponse403 | changePaymentAccountKeyResponse404 | changePaymentAccountKeyResponse409) & {
+  headers: Headers;
+};
+
+export type changePaymentAccountKeyResponse = (changePaymentAccountKeyResponseSuccess | changePaymentAccountKeyResponseError)
+
+export const getChangePaymentAccountKeyUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/payment-accounts/${id}/change-key`
+}
+
+/**
+ * @summary A new secret key of the same account; messages signed with the one before are still accepted (Settings:edit)
+ */
+export const changePaymentAccountKey = async (id: number,
+    changePaymentAccountKeyBody: ChangePaymentAccountKeyBody, options?: Parameters<typeof apiFetch>[1]): Promise<changePaymentAccountKeyResponse> => {
+
+  return apiFetch<changePaymentAccountKeyResponse>(getChangePaymentAccountKeyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changePaymentAccountKeyBody)
+  }
+);}
+
+
+
+
+
+export const getChangePaymentAccountKeyMutationKey = () => ['changePaymentAccountKey'] as const;
+
+export const getChangePaymentAccountKeyMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePaymentAccountKey>>, TError,ChangePaymentAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof changePaymentAccountKey>>, TError,ChangePaymentAccountKeyMutationVariables, TContext> => {
+
+const mutationKey = getChangePaymentAccountKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changePaymentAccountKey>>, ChangePaymentAccountKeyMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  changePaymentAccountKey(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangePaymentAccountKeyMutationResult = NonNullable<Awaited<ReturnType<typeof changePaymentAccountKey>>>
+    export type ChangePaymentAccountKeyMutationBody = ChangePaymentAccountKeyBody
+    export type ChangePaymentAccountKeyMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ChangePaymentAccountKeyMutationVariables = {id: number;data: ChangePaymentAccountKeyBody}
+
+    /** @summary A new secret key of the same account; messages signed with the one before are still accepted (Settings:edit) */
+export const useChangePaymentAccountKey = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePaymentAccountKey>>, TError,ChangePaymentAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof changePaymentAccountKey>>,
+        TError,
+        ChangePaymentAccountKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChangePaymentAccountKeyMutationOptions(options), queryClient);
+    }
+
+export type deactivatePaymentAccountResponse200 = {
+  data: PaymentAccount
+  status: 200
+}
+
+export type deactivatePaymentAccountResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deactivatePaymentAccountResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deactivatePaymentAccountResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deactivatePaymentAccountResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deactivatePaymentAccountResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deactivatePaymentAccountResponseSuccess = (deactivatePaymentAccountResponse200) & {
+  headers: Headers;
+};
+export type deactivatePaymentAccountResponseError = (deactivatePaymentAccountResponse400 | deactivatePaymentAccountResponse401 | deactivatePaymentAccountResponse403 | deactivatePaymentAccountResponse404 | deactivatePaymentAccountResponse409) & {
+  headers: Headers;
+};
+
+export type deactivatePaymentAccountResponse = (deactivatePaymentAccountResponseSuccess | deactivatePaymentAccountResponseError)
+
+export const getDeactivatePaymentAccountUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/payment-accounts/${id}/deactivate`
+}
+
+/**
+ * @summary Take no new payments with this account; those it took are still settled and refunded with it. The company does not move to the account for all (Settings:edit)
+ */
+export const deactivatePaymentAccount = async (id: number,
+    deactivatePaymentAccountBody: DeactivatePaymentAccountBody, options?: Parameters<typeof apiFetch>[1]): Promise<deactivatePaymentAccountResponse> => {
+
+  return apiFetch<deactivatePaymentAccountResponse>(getDeactivatePaymentAccountUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deactivatePaymentAccountBody)
+  }
+);}
+
+
+
+
+
+export const getDeactivatePaymentAccountMutationKey = () => ['deactivatePaymentAccount'] as const;
+
+export const getDeactivatePaymentAccountMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivatePaymentAccount>>, TError,DeactivatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deactivatePaymentAccount>>, TError,DeactivatePaymentAccountMutationVariables, TContext> => {
+
+const mutationKey = getDeactivatePaymentAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deactivatePaymentAccount>>, DeactivatePaymentAccountMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deactivatePaymentAccount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeactivatePaymentAccountMutationResult = NonNullable<Awaited<ReturnType<typeof deactivatePaymentAccount>>>
+    export type DeactivatePaymentAccountMutationBody = DeactivatePaymentAccountBody
+    export type DeactivatePaymentAccountMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeactivatePaymentAccountMutationVariables = {id: number;data: DeactivatePaymentAccountBody}
+
+    /** @summary Take no new payments with this account; those it took are still settled and refunded with it. The company does not move to the account for all (Settings:edit) */
+export const useDeactivatePaymentAccount = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivatePaymentAccount>>, TError,DeactivatePaymentAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deactivatePaymentAccount>>,
+        TError,
+        DeactivatePaymentAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeactivatePaymentAccountMutationOptions(options), queryClient);
     }
 
 export type platformListBanksResponse200 = {

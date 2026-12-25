@@ -83,6 +83,8 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `SHOW_ENDED` | cancelling an opened show, or taking it off sale, more than 24 hours after its end (D111) |
 | `SEATS_SOLD` | taking a show off sale while somebody is buying a seat; holds that ran out don't count |
 | `REF_INACTIVE` | a write or reactivation names a referenced row that is inactive |
+| `ACCOUNT_EXISTS` | adding or activating a payment account while another one is in use for the same company, or for all |
+| `OTHER_ENVIRONMENT` | activating a test account where real payments are taken, or the other way round |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |
 | `NO_LAYOUT` | blocking seats on a screen with no published layout; opening a show on a date without one |

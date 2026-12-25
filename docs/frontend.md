@@ -227,8 +227,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs
-- Settings: tenant branding, domains, payment gateway (write-only secrets),
-  email templates
+- Settings: payment accounts (built, `src/settings/PaymentAccountsPage.tsx`, D135: the secret key is typed in and never shown);
+  tenant branding, domains, email templates
 - Platform (platform_admin only): tenants list, create tenant, shared lists
   (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and
   time zones, D100; cinema tiers, grades and territories, film territories and payment modes, D101; business hours and modules, D102; same list page as Masters)

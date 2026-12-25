@@ -88,7 +88,15 @@ export const NAV: NavGroup[] = [
   {
     key: 'settings',
     label: 'Settings',
-    items: [{ key: 'settings', label: 'Settings', path: '/settings', modules: ['Settings'] }],
+    items: [
+      {
+        key: 'payment-accounts',
+        label: 'Payment accounts',
+        path: '/settings/payment-accounts',
+        modules: ['Settings'],
+      },
+      { key: 'settings', label: 'Settings', path: '/settings', modules: ['Settings'] },
+    ],
   },
   {
     key: 'platform',

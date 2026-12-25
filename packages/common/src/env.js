@@ -195,6 +195,13 @@ const parts = {
       .pattern(/^\s*[0-9a-f]{64}\s*(,\s*[0-9a-f]{64}\s*)*$/i)
       .messages({ 'string.pattern.base': '{#label} must be keys of 64 hex characters, separated by commas' }),
   },
+  // Which of the gateway's two worlds this installation uses. An account belongs to the one it was made in, so test
+  // keys can't take real bookings, and real ones aren't used by a test server.
+  gateway: {
+    PAYMENT_ENVIRONMENT: Joi.string()
+      .valid('SANDBOX', 'PRODUCTION')
+      .when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.any().default('SANDBOX') }),
+  },
   smtp: {
     SMTP_HOST: Joi.string().allow(''),
     SMTP_PORT: Joi.number().integer().min(1).max(65535),

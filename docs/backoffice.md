@@ -579,6 +579,19 @@ worked out at the hold (tax-engine.md).
   and the admin sends the next part itself. Every show opened is its own transaction, so one refusal doesn't undo the others.
 - Show closing job: shows past start + 30 minutes and past the end of online booking, or over → CLOSED (D126). Show tax at closure comes after Phase 1.
 
+## Payment accounts
+`/api/admin/payment-accounts` (module Settings; D135): the Cashfree account of each company, or one for every company without its own (`companyId: null`, always said explicitly).
+- List (filters `companyId`, `isActive`), read, create `{ companyId, appId, secretKey }`, `/:id/change-key`, `/:id/activate`, `/:id/deactivate`.
+- The secret key goes in and never comes out: no answer, audit row or log has it. The environment is the installation's, not a field.
+- One account in use per company: the unique index decides, also when two people save at once (409 `ACCOUNT_EXISTS`).
+- An App ID is stored once per company of ours and environment (409 `DUPLICATE`): a second row would keep an old key for the first one's refunds. A secret key typed as App ID is refused.
+- An account of the other environment is shown as not used (`isInUse` false) and can't be activated (409 `OTHER_ENVIRONMENT`); its key can still be changed, for its old payments.
+- Deactivating a company's own account stops its online sales; it doesn't move to the account for all (payments.md → Credentials).
+- App ID and company never change: payments, refunds and messages belong to the account that took them. Another account = deactivate this one, add a new one.
+- After a change of key the one used until then is still accepted for messages. The same key again is refused: it would push the earlier one out. After a mistyped key the one before the mistake is gone too (then the check every 30 s finds the payment instead of the message); a leaked key is out after two changes.
+- Writes for head office only (staff of some cinemas read), with the `rowVersion`, audited.
+- We don't ask Cashfree whether the keys work; a wrong key shows at the first payment.
+
 ## Vouchers
 - CRUD with rules: FLAT/PERCENT, max discount, min order, validity, total limit,
   per-customer limit, scopes (cinema/movie/category/channel).

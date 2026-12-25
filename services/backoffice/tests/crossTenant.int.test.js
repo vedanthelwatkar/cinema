@@ -103,6 +103,9 @@ beforeAll(async () => {
     pan: 'CROSS0001X',
   });
   ids['masters/companies'] = company.id;
+  ids['payment-accounts'] = (
+    await post('/payment-accounts', { companyId: company.id, appId: 'APP', secretKey: 'cross-tenant' })
+  ).id;
   ids['masters/brands'] = (
     await post('/masters/brands', { companyId: company.id, code: 'B1', name: 'Brand' })
   ).id;
@@ -208,7 +211,7 @@ async function draftRowVersion() {
 async function bodyFor(method, specPath, url) {
   const p = specPath.replace(API, '');
   const parent = url.replace(
-    /\/(activate|deactivate|publish|copy|reset-password|release|open|take-off-sale|close|cancel|sales|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
+    /\/(activate|deactivate|change-key|publish|copy|reset-password|release|open|take-off-sale|close|cancel|sales|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
@@ -242,6 +245,7 @@ async function bodyFor(method, specPath, url) {
   if (p.endsWith('/release')) return {};
   if (p.endsWith('/reset-password'))
     return { rowVersion: await rowVersion(parent), newPassword: 'a passphrase for the matrix' };
+  if (p.endsWith('/change-key')) return { rowVersion: await rowVersion(parent), secretKey: 'the-other-key' };
   if (p.endsWith('/sales')) return { rowVersion: await rowVersion(parent) };
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
@@ -448,6 +452,19 @@ describe('G11: every write is audited', () => {
       'masters/brands': brand.id,
       cinemas: cinema.id,
     });
+  });
+
+  test('payment account: add, change the key, stop and start', async () => {
+    const account = '/payment-accounts/{id}';
+    const act = async (name, extra) =>
+      write('post', `${account}/${name}`, {
+        rowVersion: await rv(`/payment-accounts/${ids['payment-accounts']}`),
+        ...extra,
+      });
+    await create('/payment-accounts', { companyId: null, appId: 'ALL', secretKey: 'for-all-of-them' });
+    await act('change-key', { secretKey: 'a-new-key' });
+    await act('deactivate');
+    await act('activate');
   });
 
   test('shows: edit, open, sell, close and cancel', async () => {

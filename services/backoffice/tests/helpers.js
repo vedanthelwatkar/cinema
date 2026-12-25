@@ -46,6 +46,7 @@ function makeEnv(extra = {}) {
       parts.upload,
       parts.privateUpload,
       parts.credentials,
+      parts.gateway,
       parts.clientProcedures,
     ],
     {
@@ -62,6 +63,7 @@ function makeEnv(extra = {}) {
       UPLOAD_ROOT: path.join(uploadRoot, 'public'),
       UPLOAD_PRIVATE_ROOT: path.join(uploadRoot, 'private'),
       MAX_UPLOAD_MB: '1',
+      CREDENTIALS_ENCRYPTION_KEY: 'ab'.repeat(32),
       ...extra,
     },
   );

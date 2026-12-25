@@ -144,6 +144,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `REFRESH_REUSE_GRACE_SECONDS` | default 30 (0–60, 0 = off): a just-rotated refresh token presented again is not treated as theft (D87) |
 | `CREDENTIALS_ENCRYPTION_KEY` | 64 hex chars, required in production |
 | `CREDENTIALS_ENCRYPTION_OLD_KEYS` | optional, comma list: earlier keys that may still open a secret while the key is changed (payments.md → How gateway secrets are stored). A new key also changes the hash of guests' addresses, so the seat limit per address starts afresh |
+| `PAYMENT_ENVIRONMENT` | backoffice, and booking once payments start: `SANDBOX` (test money) or `PRODUCTION`, the same in both; required in production, default `SANDBOX` elsewhere (D135) |
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
 | `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |

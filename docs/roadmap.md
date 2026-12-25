@@ -126,6 +126,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Payment adapter for Cashfree, checked against its sandbox (D130)
 - [x] Payment tables: gateway accounts, payments, webhook events, refunds, with the rules held by the database (D132)
 - [x] `settle`: what the gateway says becomes a ticket or a refund that is due (D133)
+- [x] Payment accounts in the back office: each company's Cashfree account, the key sealed (D135)
 - [ ] Payment create/status, webhook (raw body), reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
 - [x] Automatic refund when the seats are lost: stored as due by `settle` (the job that sends it is in the line above)
