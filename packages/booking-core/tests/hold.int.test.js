@@ -301,15 +301,20 @@ describe('limits when requests arrive together (D123)', () => {
   test('a buyer who can’t get the locks is refused after 2 seconds, not kept waiting', async () => {
     const show = await t.openShow();
     const [first, second] = [await t.guest('shared'), await t.guest('shared')];
+    // The second buyer is started out here, so it never runs in the first one's transaction.
+    let holdsTheLocks;
     let waited;
+    const other = new Promise((resolve) => (holdsTheLocks = resolve)).then(async () => {
+      const from = Date.now();
+      const refused = await refusal(hold(second, show, ['A2']));
+      waited = Date.now() - from;
+      return refused;
+    });
     await hold(first, show, ['A1'], (fn) =>
       withTransaction(t.ctx, async () => {
         const out = await fn();
-        const from = Date.now();
-        // On its own connection: this transaction still has the lock of the address.
-        const other = await als.exit(() => refusal(hold(second, show, ['A2'])));
-        waited = Date.now() - from;
-        expect(other).toEqual({ code: 'CONFLICT', details: { reason: 'HOLD_IN_PROGRESS' } });
+        holdsTheLocks();
+        expect(await other).toEqual({ code: 'CONFLICT', details: { reason: 'HOLD_IN_PROGRESS' } });
         return out;
       }),
     );
