@@ -1,0 +1,81 @@
+/* No spacing of the browser's own: the frame fills the window, and Ant Design sets the rest. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* Slim, round scrollbars without arrows, instead of those of Windows. */
+:root {
+  --scrollbar: #c8c4cf;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* The clear border keeps the bar away from the edge: it looks 6 wide and is 10 wide to grab. */
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: var(--scrollbar) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 1px;
+}
+
+/* Firefox has no such parts. Not for the others: there this would switch the rules above off. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+}
+
+/* The chosen entry is told by more than its colour. */
+.ant-menu-item-selected {
+  font-weight: 600;
+}
+
+/* A table is a card on the grey page. */
+.ant-table-wrapper .ant-table {
+  overflow: hidden;
+  border: 1px solid #e4e1e8;
+  border-radius: 12px;
+}
+
+/* Tabs that choose a list: pills instead of a line. */
+.pill-tabs > .ant-tabs-nav::before,
+.pill-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  display: none;
+}
+
+.pill-tabs > .ant-tabs-nav .ant-tabs-tab {
+  margin: 0 8px 0 0;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: #e9e7ee;
+}
+
+.pill-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: #6554e0;
+}
+
+.pill-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #fff;
+}

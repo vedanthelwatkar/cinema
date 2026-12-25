@@ -1,17 +1,16 @@
-// "Change password" in the header, for every signed-in user. The server checks the current
+// "Change password" in the account menu, for every signed-in user. The server checks the current
 // password and the policy; it ends every other session and this one continues on new tokens.
 import { useState } from 'react';
-import { App as AntApp, Button, Form, Input, Modal } from 'antd';
+import { App as AntApp, Form, Input, Modal } from 'antd';
 import { placeFieldErrors } from '../lib/placeFieldErrors';
 import { validated } from '../lib/forms';
 import { POLICY_HINT } from '../lib/policyHint';
 import { useAuth } from './store';
 
-export function ChangePassword() {
+export function ChangePassword({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = AntApp.useApp();
   const changePassword = useAuth((s) => s.changePassword);
   const [form] = Form.useForm();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -21,7 +20,7 @@ export function ChangePassword() {
     try {
       await changePassword(v.currentPassword, v.newPassword);
       void message.success('Password changed. Your other sessions are signed out.');
-      setOpen(false);
+      onClose();
     } catch (err) {
       const rest = placeFieldErrors(form, err);
       if (rest) void message.error(rest);
@@ -32,14 +31,13 @@ export function ChangePassword() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Change password</Button>
       <Modal
         open={open}
         title="Change password"
         okText="Change password"
         confirmLoading={busy}
         onOk={() => void save()}
-        onCancel={() => !busy && setOpen(false)}
+        onCancel={() => !busy && onClose()}
         destroyOnHidden
       >
         <Form form={form} layout="vertical" preserve={false} disabled={busy}>

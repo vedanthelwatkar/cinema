@@ -86,7 +86,7 @@ function ClassificationTab({ id, record }: TabProps) {
         (Object.keys(sources) as (keyof typeof sources)[]).map((k) => {
           const chosen = (form.getFieldValue(k) as number[] | undefined) ?? [];
           return (
-            <Form.Item key={k} name={k} label={names[k]} style={{ maxWidth: 640 }}>
+            <Form.Item key={k} name={k} label={names[k]}>
               <Select
                 mode="multiple"
                 aria-label={names[k]}
@@ -139,7 +139,7 @@ function MediaTab({ id, record }: TabProps) {
     >
       {() => (
         <>
-          <Form.Item name="trailerUrl" label="Trailer URL (YouTube or Vimeo)" style={{ maxWidth: 640 }}>
+          <Form.Item name="trailerUrl" label="Trailer URL (YouTube or Vimeo)">
             <Input placeholder="https://" />
           </Form.Item>
           <Form.Item name="poster" label="Poster">
@@ -197,7 +197,7 @@ function SalesChannelsTab({ id, record }: TabProps) {
               pagination={false}
               rowKey="key"
               dataSource={rows.map((r) => ({ key: r.key, name: r.name }))}
-              style={{ maxWidth: 640, marginBottom: 16 }}
+              style={{ marginBottom: 16 }}
               columns={[
                 {
                   title: 'Channel',

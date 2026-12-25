@@ -49,6 +49,14 @@ export function toggle(grid: Grid, module: string, action: RolePermissionsItem, 
   return next;
 }
 
+/** Toggle one action for several modules, by the same rules as one cell. */
+export const toggleColumn = (
+  grid: Grid,
+  modules: readonly string[],
+  action: RolePermissionsItem,
+  on: boolean,
+): Grid => modules.reduce((g, module) => toggle(g, module, action, on), grid);
+
 /** Whether the signed-in user holds this permission (cosmetic: greys out what they can't grant). */
 export const holds = (mine: Record<string, string[]> | undefined, module: string, action: string) =>
   Boolean(mine?.[module]?.includes(action));

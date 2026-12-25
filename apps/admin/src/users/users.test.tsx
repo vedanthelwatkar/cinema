@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStore } from '../api/http';
 import { useAuth } from '../auth/store';
+import type { Grid } from './permissions';
 import { MODULES_COMPLETE, toggle } from './permissions';
-import { RolesPage } from './RolesPage';
+import { PermissionGrid, RolesPage } from './RolesPage';
 import { userListParams, UsersPage } from './UsersPage';
 
 const json = (status: number, body: unknown) =>
@@ -62,6 +64,26 @@ describe('permission grid', () => {
     g = toggle(g, 'Screens', 'edit', false);
     expect(g).toEqual({ Screens: ['read', 'delete'] });
     expect(toggle(g, 'Screens', 'read', false)).toEqual({});
+  });
+
+  test('the box in a heading sets the whole column, only where you hold the permission', async () => {
+    let grid: Grid = {};
+    function Editor() {
+      const [value, setValue] = useState<Grid>({ Screens: ['read'] });
+      grid = value;
+      return <PermissionGrid value={value} onChange={setValue} disabled={false} mine={ME.permissions} />;
+    }
+    render(<Editor />);
+    const column = (name: string) => screen.getByRole('checkbox', { name: `${name} for every module` });
+    expect(column('Read')).toBePartiallyChecked();
+    await userEvent.click(column('Edit'));
+    expect(grid).toEqual({ Screens: ['read'], Users: ['read', 'edit'], Roles: ['read', 'edit'] });
+    expect(column('Edit')).toBeChecked();
+    expect(column('Read')).toBeChecked(); // edit pulled in read
+    await userEvent.click(column('Edit'));
+    expect(grid).toEqual({ Screens: ['read'], Users: ['read'], Roles: ['read'] });
+    await userEvent.click(column('Read'));
+    expect(grid).toEqual({});
   });
 });
 

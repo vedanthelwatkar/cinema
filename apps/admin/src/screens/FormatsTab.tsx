@@ -54,7 +54,7 @@ export function FormatsTab({ screenId, record }: { screenId: number; record: Rec
       <Select
         mode="multiple"
         aria-label="Movie formats"
-        style={{ width: '100%', maxWidth: 560 }}
+        style={{ width: '100%' }}
         value={ids}
         disabled={tab.locked}
         onChange={(v) => {

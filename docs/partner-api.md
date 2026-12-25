@@ -29,7 +29,7 @@ contract), we write a thin adapter in `services/partner/adapters/<partner>/`
 that maps their calls onto `booking-core`. That work depends on the client
 getting us their docs + sandbox; until then we build our generic API below.
 
-## Rate limits (design; built in Week 7 with the partner API, A44/D60)
+## Rate limits (design; built in Week 8 with the partner API, A44/D60)
 
 Two layers, both in memory per process (no Redis):
 

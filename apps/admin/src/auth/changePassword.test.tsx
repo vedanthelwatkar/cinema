@@ -54,12 +54,12 @@ test('a wrong current password lands on its field; success swaps the access toke
         : json(200, { accessToken: 'new-token', tokenType: 'Bearer', expiresIn: 900 });
     }),
   );
+  const onClose = vi.fn();
   render(
     <AntApp>
-      <ChangePassword />
+      <ChangePassword open onClose={onClose} />
     </AntApp>,
   );
-  await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
   const dialog = await screen.findByRole('dialog');
   await userEvent.type(within(dialog).getByLabelText('Current password'), 'old one');
   await userEvent.type(within(dialog).getByLabelText('New password'), 'a brand new passphrase');
@@ -70,6 +70,7 @@ test('a wrong current password lands on its field; success swaps the access toke
   await userEvent.type(within(dialog).getByLabelText('Current password'), '!');
   await userEvent.click(within(dialog).getByRole('button', { name: /Change password$/ }));
   expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(sent[1]).toEqual({ currentPassword: 'old one!', newPassword: 'a brand new passphrase' });
   expect(tokenStore.get()).toBe('new-token');
 });

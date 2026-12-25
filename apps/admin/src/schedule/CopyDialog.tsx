@@ -170,7 +170,7 @@ export function CopyDialog({
         />
       ) : (
         <Form<Values> form={form} layout="vertical" disabled={sending} initialValues={{ dates: [first] }}>
-          <p>
+          <p style={{ margin: '12px 0' }}>
             Copies are drafts with the same prices and sales channels.
             {day !== null && ' Cancelled shows are left out.'}
           </p>
