@@ -10,7 +10,7 @@ const id = Joi.number().integer().min(1).max(MAX_INT);
 const MIN_DATE = '1900-01-01';
 const MAX_DATE = '2099-12-31';
 const showId = { showId: id.required() };
-const holdId = { holdId: Joi.string().guid({ separator: '-', wrapper: false }).required() };
+const publicId = Joi.string().guid({ separator: '-', wrapper: false }).required();
 
 module.exports = {
   listShows: {
@@ -31,7 +31,8 @@ module.exports = {
     }).or('cinemaId', 'movieId'),
   },
   oneShow: { params: showId },
-  oneHold: { params: holdId },
+  oneHold: { params: { holdId: publicId } },
+  oneBooking: { params: { bookingId: publicId } },
   hold: {
     body: {
       ...showId,

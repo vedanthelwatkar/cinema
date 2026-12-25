@@ -65,4 +65,4 @@ const getHold = (ctx, seller, holdPublicId) =>
     return holdView(hold, await rows(HOLD_SEATS_SQL, { tenantId: ctx.tenantId, holdId: hold.Id }));
   });
 
-module.exports = { holdView, findHold, getHold };
+module.exports = { holdView, seatView, findHold, getHold };

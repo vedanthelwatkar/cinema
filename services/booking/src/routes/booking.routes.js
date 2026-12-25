@@ -3,7 +3,7 @@ const { routeTable, pageOf } = require('@cbp/common/http/routeTable');
 const { respondIdempotent } = require('@cbp/common/idempotency');
 const { addressKey } = require('@cbp/common/rateLimiters');
 const { ref } = require('@cbp/common/http/joiOpenApi');
-const { SHOW_STATUS, HOLD_STATUS, SEAT_TYPES } = require('@cbp/common/constants');
+const { SHOW_STATUS, HOLD_STATUS, BOOKING_STATUS, SEAT_TYPES } = require('@cbp/common/constants');
 const v = require('../validators/booking.validators');
 
 const sessionsTable = (sessions) =>
@@ -135,6 +135,24 @@ const holdsTable = (booking) =>
     ],
   });
 
+const bookingsTable = (booking) =>
+  routeTable({
+    base: '/api/booking/bookings',
+    tag: 'Bookings',
+    routes: [
+      {
+        method: 'get',
+        path: '/:bookingId',
+        perm: 'guest',
+        schema: v.oneBooking,
+        operationId: 'getBooking',
+        summary: 'One of the guest’s own bookings: the ticket, with its code and the text of its QR code',
+        response: 'Booking',
+        handler: (req) => booking.getBooking(req.ctx, req.params.bookingId),
+      },
+    ],
+  });
+
 const int = { type: 'integer' };
 const text = { type: 'string' };
 const flag = { type: 'boolean' };
@@ -235,6 +253,28 @@ const SCHEMAS = {
     totalPaise: int,
     seats: listOf(ref('HeldSeat')),
   }),
+  Booking: object({
+    id: { type: 'string', format: 'uuid' },
+    bookingCode: { ...text, description: 'for reading out and typing in', example: '7K2M9QX4TB' },
+    qr: { ...text, description: 'the text to draw as a QR code' },
+    status: { type: 'string', enum: Object.values(BOOKING_STATUS) },
+    confirmedAtUtc: utc,
+    cancelledAtUtc: orNull(utc),
+    totalPaise: int,
+    show: object({
+      id: int,
+      movie: text,
+      language: text,
+      format: text,
+      censorRating: text,
+      cinema: text,
+      screen: text,
+      startsAtUtc: utc,
+      timeZone: text,
+    }),
+    seller: object({ legalName: orNull(text), gstin: orNull(text) }),
+    seats: listOf(ref('HeldSeat')),
+  }),
 };
 
-module.exports = { sessionsTable, showsTable, holdsTable, SCHEMAS };
+module.exports = { sessionsTable, showsTable, holdsTable, bookingsTable, SCHEMAS };

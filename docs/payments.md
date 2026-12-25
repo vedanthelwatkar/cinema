@@ -230,7 +230,7 @@ They come with vouchers (D129). Until then a total of 0 is refused at the hold.
 - CHECK: a payment with `Outcome = 'BOOKED'` through a gateway has `CapturedPaise = AmountPaise` and `CapturedCurrency = Currency`.
 - `CreatedAtUtc` is needed: the 72-hour rule counts from it.
 - `Payment` and `Refund` also have `UpdatedAtUtc`, `LastError` and `FailedTries`; `Payment` has `LastCheckedAtUtc` (the 3 seconds between two questions of `GET /payments/:id` must hold over several processes);
-  `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; `Tenant` has `TicketSigningKeyEncrypted` for the QR code, and the one before it while it is changed (D128).
+  `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; the key of the QR code needs no column (D131).
 - An amount off the ticket (a voucher, D129) gets its own column, so the tables need no change for it.
 - The gateway's ids have a binary collation, like `PartnerRef`: they differ in upper and lower case.
 - **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (our proposal, with Q39).

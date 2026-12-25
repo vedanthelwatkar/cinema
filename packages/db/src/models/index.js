@@ -1149,6 +1149,8 @@ function defineModels(sequelize) {
       Status: { type: STRING(10), allowNull: false, defaultValue: 'CONFIRMED' },
       SeatCount: { type: SMALLINT, allowNull: false },
       TotalPaise: { type: BIGINT, allowNull: false },
+      SellerLegalName: { type: STRING(150) },
+      SellerGstin: { type: STRING(15) },
       ConfirmedAtUtc: { type: DATETIME2(), allowNull: false },
       CheckedInAtUtc: { type: DATETIME2() },
       CancelledAtUtc: { type: DATETIME2() },

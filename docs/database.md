@@ -313,7 +313,7 @@ state is a CHECK; money is BIGINT paise.
 - `SeatHoldSeat` (HoldId, SeatId, SeatLabel, SeatCategoryId, **amounts**): the price shown is the price charged. PK (HoldId, SeatId)
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
 - `Booking` BIGINT (PublicId, BookingCode unique per tenant, ShowId, HoldId **unique**, SalesChannelId, Side, PartnerId / GuestSessionId, PartnerRef (unique per
-  partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
+  partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, SellerLegalName and SellerGstin (as they were at the sale, `202612301090-booking-seller`), ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
   CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
   WHERE Status = 'CONFIRMED'` is the last safety net against double booking; unique `(TenantId, BookingId, SeatId)`
