@@ -116,3 +116,22 @@ test('an instance that cannot take the job lock skips the run (LockTimeout 0, no
     expect(out).toEqual({ deleted: 0, batches: 0, skipped: true });
   });
 });
+
+test('PaymentWebhookEvent: gone 90 days after it came, not a day before', async () => {
+  const [{ accountId }] = await sql(
+    `INSERT INTO dbo.PaymentGatewayConfig (TenantId, Provider, Environment, MerchantId, SecretEncrypted)
+     OUTPUT INSERTED.Id AS accountId VALUES (:t, 'CASHFREE', 'SANDBOX', 'app', 'gcm2:x')`,
+    { t: A.id },
+  );
+  const insert = (days) =>
+    sql(
+      `INSERT INTO dbo.PaymentWebhookEvent (TenantId, PaymentGatewayConfigId, Provider, EventId, EventType, ReceivedAtUtc, NextTryAtUtc)
+       OUTPUT INSERTED.Id AS id VALUES (:t, :a, 'CASHFREE', :e, 'X', DATEADD(DAY, :ago, SYSUTCDATETIME()), NULL)`,
+      { t: A.id, a: accountId, e: hash(), ago: -days },
+    ).then(([row]) => Number(row.id));
+  const old = await insert(91);
+  const kept = await insert(89);
+  expect((await purge(byName('purgeWebhookEvents'), { batchSize: 1 })).skipped).toBe(false);
+  const left = await sql('SELECT Id FROM dbo.PaymentWebhookEvent WHERE Id IN (:ids)', { ids: [old, kept] });
+  expect(left.map((r) => Number(r.Id))).toEqual([kept]);
+});

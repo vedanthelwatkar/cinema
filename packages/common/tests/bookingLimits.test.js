@@ -2,7 +2,14 @@
 // The limits of the public booking routes (docs/tenancy-and-security.md → Rate limiting).
 const express = require('express');
 const request = require('supertest');
-const { guestSessionLimiter, holdLimiter, browseLimiter, addressKey } = require('../src/rateLimiters');
+const {
+  guestSessionLimiter,
+  holdLimiter,
+  browseLimiter,
+  webhookFloodLimiter,
+  webhookRefusalLimiter,
+  addressKey,
+} = require('../src/rateLimiters');
 const { errorHandler } = require('../src/errorHandler');
 
 const appWith = (limiter) => {
@@ -37,4 +44,26 @@ test('without options the documented limits apply', async () => {
     const res = await request(appWith(make())).get('/').set('x-guest', '1');
     expect(res.headers['ratelimit-policy']).toContain(`q=${limit}`);
   }
+});
+
+test('gateway messages: refused ones per account, nothing else counts; all of them only as a flood', async () => {
+  const app = express();
+  app.post('/:accountId', webhookRefusalLimiter({ limit: 2 }), (req, res) =>
+    res.status(Number(req.get('x-answer'))).json({}),
+  );
+  app.use(errorHandler());
+  const send = async (account, answer) =>
+    (await request(app).post(`/${account}`).set('x-answer', String(answer))).status;
+  const out = [];
+  for (const [account, answer] of [
+    ['a', 200],
+    ['a', 503],
+    ['a', 401],
+    ['A', 401],
+    ['a', 200],
+    ['b', 200],
+  ])
+    out.push(await send(account, answer));
+  expect(out).toEqual([200, 503, 401, 401, 429, 200]);
+  expect(await statuses(appWith(webhookFloodLimiter({ limit: 1 })), [1, 2])).toEqual([200, 429]);
 });

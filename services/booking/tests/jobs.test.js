@@ -63,6 +63,7 @@ describe('purge (A5.7, A59)', () => {
       'purgeRefreshTokens',
       'purgePasswordResetTokens',
       'purgeEmailOutbox',
+      'purgeWebhookEvents',
       'purgeGuestSessions',
     ]);
     for (const { sql } of PURGES) {
@@ -74,9 +75,10 @@ describe('purge (A5.7, A59)', () => {
     // the links into the batch are cleared before its rows go (self-FK)
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
-    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(4).fill(24 * HOUR)]);
+    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(5).fill(24 * HOUR)]);
     expect(bookingJobs(env).map((j) => j.name)).toEqual([
       'releaseExpiredHolds',
+      'finishWebhooks',
       'reconcilePayments',
       'sendRefunds',
       ...PURGES.map((p) => p.name),
@@ -92,14 +94,19 @@ describe('purge (A5.7, A59)', () => {
     expect(db.__calls[0].sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
   });
 
-  test('payments are checked every 30 seconds and refunds sent every minute', async () => {
+  test('messages and payments are checked every 30 seconds, refunds sent every minute', async () => {
     const jobs = {
+      finishWebhooks: jest.fn(async () => 'finished'),
       reconcilePayments: jest.fn(async () => 'checked'),
       sendRefunds: jest.fn(async () => 'sent'),
     };
-    const [check, send] = moneyJobs(env, jobs);
-    expect([check.intervalMs, send.intervalMs]).toEqual([30 * 1000, 60 * 1000]);
-    expect([await check.run(), await send.run()]).toEqual(['checked', 'sent']);
+    const [finish, check, send] = moneyJobs(env, jobs);
+    expect([finish, check, send].map((j) => j.intervalMs)).toEqual([30 * 1000, 30 * 1000, 60 * 1000]);
+    expect([await finish.run(), await check.run(), await send.run()]).toEqual([
+      'finished',
+      'checked',
+      'sent',
+    ]);
   });
 
   test('a purge job runs its purge', async () => {

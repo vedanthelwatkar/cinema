@@ -164,14 +164,15 @@ test('the state of a payment is for guests, and never kept by a browser', async 
 });
 
 test('the gateway sends the customer back to the address they came to, in production always by https', async () => {
-  for (const [isProduction, url] of [
-    [false, 'http://a.test/payment/p'],
-    [true, 'https://a.test/payment/p'],
+  for (const [isProduction, url, notify] of [
+    [false, 'http://a.test/payment/p', null],
+    [true, 'https://a.test/payment/p', 'https://a.test/api/booking/webhooks/cashfree/acc'],
   ]) {
     const service = createBookingService({ booking: engine, isProduction });
-    const site = { protocol: 'http', host: 'a.test' };
+    const site = { protocol: 'http', host: isProduction ? 'A.test:8443' : 'a.test' };
     await service.startPayment({ tenantId: 1 }, 'h', {}, site, (fn) => fn());
-    expect(engine.startPayment.mock.lastCall[4]('p')).toBe(url);
+    const urls = engine.startPayment.mock.lastCall[4];
+    expect([urls.returnUrlOf('p'), urls.notifyUrlOf('cashfree', 'acc')]).toEqual([url, notify]);
   }
 });
 

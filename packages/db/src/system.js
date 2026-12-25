@@ -542,6 +542,33 @@ async function resolveTenantByHost(rawHost) {
   return lookup;
 }
 
+// ---- payment gateway -------------------------------------------------------------------------
+
+/**
+ * The account a gateway's message names in its address, with its sealed keys. Also one that isn't used for new payments
+ * any more, and one of a suspended company: money that was taken must still end as a ticket or a refund.
+ */
+function findPaymentAccount({ publicId, provider, environment }) {
+  // The message has to be stored even when its sender hangs up.
+  return withoutRequestSignal(
+    () =>
+      withSystemContext(
+        'payment:webhook-account',
+        async () => {
+          const [row] = await select(
+            `SELECT Id, TenantId, Provider, Environment, MerchantId, SecretEncrypted, SecretOldEncrypted,
+                TenantId AS AccountTenantId, PublicId AS AccountPublicId
+           FROM dbo.PaymentGatewayConfig
+          WHERE PublicId = CAST($publicId AS UNIQUEIDENTIFIER) AND Provider = $provider AND Environment = $environment`,
+            { publicId, provider, environment },
+          );
+          return row || null;
+        },
+        { level: 'debug' },
+      ), // one per message: routine, not an audit event
+  );
+}
+
 /** The AuditLog insert, inside whatever transaction is open (A35 folds it into the write). */
 async function insertAudit({
   tenantId = null,
@@ -594,5 +621,6 @@ module.exports = {
   clearHostCache,
   normaliseHost,
   HOST_CACHE_TTL_MS,
+  findPaymentAccount,
   recordAuthAudit,
 };

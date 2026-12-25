@@ -1,6 +1,6 @@
 'use strict';
-// The two jobs that finish what a customer or the gateway left open (docs/payments.md → Reconciliation job, Refunds):
-// asking about payments that aren't settled, and sending back the money that got no ticket. Rows are found across
+// The jobs that finish what a customer or the gateway left open (docs/payments.md → Reconciliation job, Refunds):
+// the gateway's messages nobody finished, asking about payments that aren't settled, and sending back the money that got no ticket. Rows are found across
 // companies; each one is then worked on in its own company's transactions, also when that company is suspended.
 // tenancy-check: allow imported for taking due rows only, in the booking service's jobs
 const { withTransaction, withSystemContext, withDeadlockRetry } = require('@cbp/db');
@@ -10,6 +10,7 @@ const { REFUND_STATUS } = require('@cbp/common/constants');
 const { rows, count } = require('./query');
 const { settle } = require('./settle');
 const { configOf } = require('./payment');
+const { createWebhooks } = require('./webhooks');
 
 // Calls to the gateway at once: one slow account must not delay the check that saves another customer's late payment.
 const SLOTS = 10;
@@ -67,6 +68,32 @@ OUTPUT INSERTED.FailedTries AS n, CASE WHEN INSERTED.Status = 'CREATED' AND INSE
          WHEN DATEDIFF(SECOND, p.OrderExpiresAtUtc, SYSUTCDATETIME()) > 21600 THEN 21600
          ELSE DATEDIFF(SECOND, p.OrderExpiresAtUtc, SYSUTCDATETIME()) END, SYSUTCDATETIME()) END AS Later) x
  WHERE p.TenantId = $tenantId AND p.Id = $paymentId AND p.NextCheckAtUtc = CAST($lease AS DATETIME2(3));`;
+
+const TAKE_EVENTS_SQL = `DECLARE @due TABLE (Id BIGINT NOT NULL PRIMARY KEY, NextTryAtUtc DATETIME2(3) NOT NULL);
+INSERT INTO @due (Id, NextTryAtUtc)
+SELECT TOP ($slots) x.Id, x.NextTryAtUtc
+  FROM (SELECT e.Id, e.NextTryAtUtc, ISNULL(b.Running, 0) + ROW_NUMBER() OVER (PARTITION BY e.TenantId ORDER BY e.NextTryAtUtc, e.Id) AS Nth
+          FROM dbo.PaymentWebhookEvent e
+          JOIN dbo.PaymentGatewayConfig a ON a.TenantId = e.TenantId AND a.Id = e.PaymentGatewayConfigId AND a.Environment = $environment
+          LEFT JOIN OPENJSON($busy) WITH (TenantId INT, Running INT) b ON b.TenantId = e.TenantId
+         WHERE e.NextTryAtUtc <= SYSUTCDATETIME()) x
+ WHERE x.Nth <= $perCompany
+ ORDER BY x.NextTryAtUtc, x.Id;
+UPDATE e SET NextTryAtUtc = DATEADD(SECOND, $leaseSeconds, SYSUTCDATETIME())
+OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.PaymentGatewayConfigId, INSERTED.Provider, INSERTED.EventType, INSERTED.Receipt,
+       a.TenantId AS AccountTenantId, a.PublicId AS AccountPublicId, a.Environment, a.MerchantId, a.SecretEncrypted, a.SecretOldEncrypted
+  FROM @due d
+  JOIN dbo.PaymentWebhookEvent e WITH (ROWLOCK) ON e.Id = d.Id
+  JOIN dbo.PaymentGatewayConfig a ON a.TenantId = e.TenantId AND a.Id = e.PaymentGatewayConfigId
+ WHERE e.NextTryAtUtc = d.NextTryAtUtc
+OPTION (LOOP JOIN, MAXDOP 1);`;
+
+// Again after as long as it has been here, a minute at least. After a day the payment's own checks have to do.
+const EVENT_LATER_SQL = `UPDATE dbo.PaymentWebhookEvent
+   SET NextTryAtUtc = CASE WHEN ReceivedAtUtc > DATEADD(DAY, -1, SYSUTCDATETIME())
+         THEN DATEADD(SECOND, CASE WHEN DATEDIFF(SECOND, ReceivedAtUtc, SYSUTCDATETIME()) < 60 THEN 60 ELSE DATEDIFF(SECOND, ReceivedAtUtc, SYSUTCDATETIME()) END, SYSUTCDATETIME()) END
+ WHERE TenantId = $tenantId AND Id = $eventRowId AND ProcessedAtUtc IS NULL;
+SELECT @@ROWCOUNT AS n;`;
 
 const TAKE_REFUNDS_SQL = `DECLARE @due TABLE (Id BIGINT NOT NULL PRIMARY KEY, NextAttemptAtUtc DATETIME2(3) NOT NULL);
 INSERT INTO @due (Id, NextAttemptAtUtc)
@@ -147,6 +174,7 @@ async function drain({ take, work }, { runMs = RUN_MS } = {}) {
 /** @param {{ gateways: { of: Function }, secrets: object, env: object }} deps env: validated config with parts.gateway */
 function createPaymentJobs({ gateways, secrets, env }) {
   // Longer than all calls of one operation together.
+  const { processEvent } = createWebhooks({ gateways, secrets, env });
   const settleSeconds = env.PAYMENT_SETTLE_SECONDS;
   const leaseSeconds = Math.ceil((env.OUTBOUND_TIMEOUT_MS ?? 0) / 1000) + 30;
   const taking = (name, sql) => (room) =>
@@ -157,6 +185,18 @@ function createPaymentJobs({ gateways, secrets, env }) {
       ),
     );
   const inCompany = (ctx, fn) => withDeadlockRetry(() => withTransaction(ctx, fn));
+
+  async function finishEvent(row) {
+    try {
+      await processEvent(row);
+    } catch (err) {
+      logger.warn('a webhook could not be finished; it is tried again', { eventRowId: row.Id, err });
+      await inCompany({ tenantId: row.TenantId }, () =>
+        count(EVENT_LATER_SQL, { tenantId: row.TenantId, eventRowId: row.Id }),
+      );
+      throw err;
+    }
+  }
 
   async function checkPayment(row) {
     const ctx = { tenantId: row.TenantId };
@@ -244,6 +284,8 @@ function createPaymentJobs({ gateways, secrets, env }) {
   }
 
   return {
+    finishWebhooks: (opts) =>
+      drain({ take: taking('finishWebhooks', TAKE_EVENTS_SQL), work: finishEvent }, opts),
     reconcilePayments: (opts) =>
       drain({ take: taking('reconcilePayments', TAKE_PAYMENTS_SQL), work: checkPayment }, opts),
     sendRefunds: (opts) => drain({ take: taking('sendRefunds', TAKE_REFUNDS_SQL), work: handleRefund }, opts),

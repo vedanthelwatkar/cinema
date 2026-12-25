@@ -409,6 +409,8 @@ function createCashfree({ timeoutMs, fetch: send = createFetch() }) {
     createRefund,
     fetchRefundStatus,
     verifyWebhook,
+    /** Whether a message of this type says that money was taken. */
+    reportsPayment: (type) => type === 'PAYMENT_SUCCESS_WEBHOOK',
   };
 }
 

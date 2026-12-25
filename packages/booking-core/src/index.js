@@ -11,6 +11,7 @@ const { confirm, NoBookingError, OUTCOMES } = require('./confirm');
 const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
 const { settle } = require('./settle');
 const { createPayments, assertPaymentTimes, PAYMENT_STATES } = require('./payment');
+const { createWebhooks } = require('./webhooks');
 const { createPaymentJobs } = require('./paymentJobs');
 const { createGateways } = require('./payments');
 const { createBookingView } = require('./bookingView');
@@ -27,6 +28,7 @@ const { countBookings, endShowSales } = require('./cancelShow');
  */
 function createBooking({ procedures, env, gateways = createGateways(env) }) {
   const quote = createQuote({ procedures });
+  const secrets = createGatewaySecrets(env);
   return {
     quote,
     claim,
@@ -36,7 +38,8 @@ function createBooking({ procedures, env, gateways = createGateways(env) }) {
     getHold,
     confirm,
     settle,
-    ...createPayments({ gateways, secrets: createGatewaySecrets(env), env }),
+    ...createPayments({ gateways, secrets, env }),
+    receiveWebhook: createWebhooks({ gateways, secrets, env }).receiveWebhook,
     ...createBookingView(createTickets(env)),
     listShows,
     showLayout,

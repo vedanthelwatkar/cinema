@@ -199,6 +199,9 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - The browser's redirect is only a hint to ask the gateway. `GET /payments/:id` doesn't ask once the payment is CAPTURED, and at most every 3 seconds before.
 
 ### Webhook
+Built (D137): `packages/booking-core/src/webhooks.js`, the route in `services/booking/src/http/webhooks.js`, tests in `payment.int.test.js` and `webhooks.test.js`.
+- **Nothing to set up at the gateway:** every order carries its own notify address, `https://<the company's web address>/api/booking/webhooks/cashfree/<public id of the account>`. That address must be reachable from the internet, through the same proxy as the web app.
+  In production it is always https. A developer's machine on http sends none: there the status check and the job find out.
 - `POST /api/booking/webhooks/:provider/:configId` (the public id of the `PaymentGatewayConfig`; it names the company too), with `express.raw({ type: '*/*', limit: '256kb' })` **before** `express.json()` (without `type`, Express leaves a JSON body
   unread and every signature fails, D128); the signature is checked with **that account's**
   secret in constant time. After a change of merchant account the old payments are still signed with the old secret, and their address still names the old config. A bad signature is 401, logged, and not stored: anybody could fill the table.
@@ -208,14 +211,21 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
 - Always 200 once stored. A failure is logged and left for the job.
 - The route has its own limit per IP address, **in front of the raw body**, and a body limit of 256 KB, because it is mounted before the general ones and before the limit of requests in flight per address: a gateway sends
   the webhooks of all companies from a few addresses. So bad signatures are limited strictly, and good ones only against a flood (D128).
-- `settle` after the answer runs on its own (`withDetachedTransaction`, not tied to the request that has ended), a few at a time, and stopping the service waits for it (D128). An unknown config id gets the same 401 as a bad signature.
+- `settle` after the answer runs on its own (`withDetachedTransaction`, not tied to the request that has ended), and stopping the service waits for it (D128). At most 10 at once in one process and 4 of one company; the others are answered and wait for the job.
+- An unknown config id gets the same 401 as a bad signature.
 - Events that aren't about a payment are stored and marked processed. Processed events are deleted after 90 days.
-- Unknown order → stored, marked processed, 200, logged at error level. The tenant is never guessed.
+- A message about an order whose refund is on its way also has `sendRefunds` ask now instead of after its long gap.
+- The account is looked up by its public id, provider and this installation's `PAYMENT_ENVIRONMENT`, also when it isn't used for new payments any more or its company is suspended.
+- Unknown order (also one of another account) → stored, marked processed, 200, logged at error level. The tenant is never guessed.
+- A message that says money was taken while the gateway's own answer doesn't show it yet stays open: the job asks again.
+- At most 50 messages of one account a minute ask the gateway in one process, so that customers and the other jobs aren't refused; the others wait for the job.
+- At most 50 messages are being received at once, and a body has 5 seconds to come. Senders who announce bodies and never send them can't take the places of customers.
+- A refused message is logged with the company and the account when the account exists: a wrong key has to be found.
 - What the event says is only a reason to look: `settle` gets its facts from `fetchOrderStatus`.
 
 ### Reconciliation job (`reconcilePayments`, every 30 s)
-Built: `packages/booking-core/src/paymentJobs.js` (D136), except the first point, which comes with the webhook.
-- Webhook events stored but not processed for more than 20 seconds → `settle` again, for 24 h; after that the payment's own checks below go on.
+Built: `packages/booking-core/src/paymentJobs.js` (D136).
+- Webhook events stored but not processed for more than 20 seconds have a job of their own, `finishWebhooks`, also every 30 s (D137): `settle` again, with gaps as long as the event is old and at least a minute, for 24 h; after that the payment's own checks below go on.
 - Payments that aren't CAPTURED, **FAILED and EXPIRED included**, are asked at the gateway at 3 min, **always once 10 seconds after the order's end** (so a payment made
   at the last moment still finds its hold, which lives 2 minutes longer), then with growing gaps, until 72 h after they were created (`NextCheckAtUtc`,
   filtered index).
