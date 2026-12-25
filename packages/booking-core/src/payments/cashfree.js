@@ -3,8 +3,10 @@
 // addressed by an id we choose: the order id is our receipt, so asking again never makes a second order.
 const { createHash, createHmac, timingSafeEqual } = require('node:crypto');
 const { ServiceBusyError } = require('@cbp/common/errors');
+const { logger } = require('@cbp/common/logger');
 const { assertPaise, formatRupees } = require('@cbp/common/money');
 const { GatewayError } = require('./gatewayError');
+const { createFetch } = require('./transport');
 
 // Fixed addresses: an account's stored settings can't point the service at another host.
 const HOSTS = Object.freeze({
@@ -31,16 +33,24 @@ const REFUND_STATUS = Object.freeze({
 const REFUND_CHECK_AFTER_MS = 5 * 60 * 1000;
 
 const busy = (message) => new ServiceBusyError(message, { reason: 'GATEWAY' }, 5);
+/** The company's keys are wrong: the customer hears "try again or pay at the box office", the log names the cause. */
+const wrongKeys = (status) =>
+  Object.assign(busy('Online payment isn’t available right now. Try again later or buy at the box office.'), {
+    cause: new GatewayError('The gateway doesn’t accept the account’s keys.', { status }),
+  });
+
+/** Why no answer came, in one word to count log lines by. After `dns` nothing was sent at all. */
+function causeOf(err) {
+  if (err?.name === 'TimeoutError') return { category: 'timeout', code: null };
+  const code = err?.code ?? err?.cause?.code ?? null;
+  return { category: ['EAI_AGAIN', 'ENOTFOUND'].includes(code) ? 'dns' : 'network', code };
+}
 
 /** Rupees as the gateway writes them (223.6) → paise. More than two decimals is an answer we don't understand. */
-function toPaise(rupees) {
-  const paise = Math.round(Number(rupees) * 100);
-  if (
-    typeof rupees !== 'number' ||
-    !Number.isSafeInteger(paise) ||
-    paise <= 0 ||
-    Math.abs(rupees * 100 - paise) > 1e-4
-  )
+function toPaise(amount) {
+  const rupees = /^\d+(\.\d+)?$/.test(amount) ? Number(amount) : NaN;
+  const paise = Math.round(rupees * 100);
+  if (!Number.isSafeInteger(paise) || paise <= 0 || Math.abs(rupees * 100 - paise) > 1e-4)
     throw new GatewayError('The gateway sent an amount we can’t read.');
   return paise;
 }
@@ -64,15 +74,15 @@ const noteFor = (gatewayPaymentId) => `No ticket for payment ${idOf(gatewayPayme
 const paymentOf = (refund) =>
   /^No ticket for payment ([\w-]+)$/.exec(refund.refund_note ?? '')?.[1] ?? idOf(refund.cf_payment_id);
 
-/** Ten digits, without +91. */
+/** Ten digits, without 0 or +91 in front. A foreign number is refused, not cut to somebody else's Indian one. */
 function phoneOf(mobile) {
-  const digits = /^(?:\+?91)?(\d{10})$/.exec(String(mobile ?? '').replace(/[\s-]/g, ''))?.[1];
+  const digits = /^(?:0|91)?(\d{10})$/.exec(String(mobile ?? '').replace(/\D/g, ''))?.[1];
   if (!digits) throw new GatewayError('The gateway needs a mobile number of 10 digits.');
   return digits;
 }
 
 /** @param {{ timeoutMs: number, fetch?: typeof fetch }} deps */
-function createCashfree({ timeoutMs, fetch: send = fetch }) {
+function createCashfree({ timeoutMs, fetch: send = createFetch() }) {
   /**
    * One account, for one operation: however many calls it takes, together they get `timeoutMs`.
    * A 404 is given back by the call, because "no such order" is an answer.
@@ -80,12 +90,23 @@ function createCashfree({ timeoutMs, fetch: send = fetch }) {
    */
   function connect({ environment, credentials }) {
     if (!Object.hasOwn(HOSTS, environment)) throw new GatewayError('Unknown gateway environment.');
-    // Checked here: inside the call a wrong key would look like a gateway that is away, and be tried for ever.
-    if (![credentials?.appId, credentials?.secretKey].every((key) => /^[\x21-\x7e]+$/.test(key ?? '')))
-      throw new GatewayError('The gateway account has no valid keys.');
+    // Checked here: inside the call a wrong key would look like a gateway that is away.
+    if (![credentials?.appId, credentials?.secretKey].every((key) => /^[\x21-\x7e]+$/.test(key ?? ''))) {
+      logger.error('payment gateway account has no valid keys', { environment });
+      throw wrongKeys(null);
+    }
     const signal = AbortSignal.timeout(timeoutMs);
 
     return async function call(method, path, body) {
+      const startedAt = Date.now();
+      // Never their text, the keys or what we sent: only words of ours, their short code, and our order id.
+      const failed = (facts) =>
+        logger.warn('payment gateway call failed', {
+          call: `${method} ${path}`,
+          environment,
+          elapsedMs: Date.now() - startedAt,
+          ...facts,
+        });
       let res;
       let text;
       try {
@@ -103,25 +124,33 @@ function createCashfree({ timeoutMs, fetch: send = fetch }) {
           signal,
         });
         text = await res.text();
-      } catch {
+      } catch (err) {
+        failed(causeOf(err));
         // Whether it arrived isn't known: whoever called asks for the state before trying again.
         throw busy('The payment gateway can’t be reached. Try again shortly.');
       }
-      if (res.status === 429 || res.status >= 500)
+      if (res.status === 429 || res.status >= 500) {
+        failed({ category: res.status === 429 ? 'rate_limit' : 'http_5xx', gatewayStatus: res.status });
         throw busy('The payment gateway is busy. Try again shortly.');
+      }
+      if (res.status === 401 || res.status === 403) {
+        failed({ category: 'auth', gatewayStatus: res.status });
+        throw wrongKeys(res.status);
+      }
       let answer = null;
       try {
         answer = parse(text);
       } catch {
         // Not JSON: refused below.
       }
-      if (typeof answer !== 'object' || answer === null)
+      if (typeof answer !== 'object' || answer === null) {
+        failed({ category: 'unreadable', gatewayStatus: res.status });
         throw new GatewayError('The gateway sent an answer we can’t read.', { status: res.status });
+      }
       if (res.ok || res.status === 404 || res.status === 409) return { status: res.status, body: answer };
-      throw new GatewayError('The gateway refused the request.', {
-        status: res.status,
-        gatewayCode: /^\w{1,60}$/.test(answer.code) ? answer.code : null,
-      });
+      const gatewayCode = /^\w{1,60}$/.test(answer.code) ? answer.code : null;
+      failed({ category: 'http_4xx', gatewayStatus: res.status, gatewayCode });
+      throw new GatewayError('The gateway refused the request.', { status: res.status, gatewayCode });
     };
   }
 
@@ -248,6 +277,8 @@ function createCashfree({ timeoutMs, fetch: send = fetch }) {
         currency: p.payment_currency,
         method: Object.keys(p.payment_method ?? {})[0] ?? null,
         capturedAtUtc: new Date(p.payment_completion_time ?? p.payment_time),
+        // Only for the log of a wrong amount: an offer of the Cashfree dashboard made it short. It excuses nothing.
+        offerIds: [p.payment_offers ?? []].flat().flatMap((o) => (o?.offer_id ? [String(o.offer_id)] : [])),
       })),
       checkoutPayload: null,
     };
@@ -324,22 +355,24 @@ function createCashfree({ timeoutMs, fetch: send = fetch }) {
    * ask for the order's status, so an old one that is sent again does no harm.
    */
   function verifyWebhook({ tenantConfig, rawBody, headers }) {
-    const no = { valid: false };
+    // The reason is for the log: a wrong key, a wrong route and a scanner need different repairs.
+    const no = (reason) => ({ valid: false, reason });
     const signature = Buffer.from(String(headers['x-webhook-signature'] ?? ''), 'base64');
     const time = String(headers['x-webhook-timestamp'] ?? '');
-    if (!Buffer.isBuffer(rawBody) || !time || signature.length !== 32) return no;
+    if (!Buffer.isBuffer(rawBody) || !rawBody.length) return no('NO_RAW_BODY');
+    if (!time || signature.length !== 32) return no('NO_SIGNATURE');
     const { secretKey, previousSecretKey } = tenantConfig.credentials;
     const signed = [secretKey, previousSecretKey]
       .filter(Boolean)
       .some((key) =>
         timingSafeEqual(createHmac('sha256', key).update(time).update(rawBody).digest(), signature),
       );
-    if (!signed) return no;
+    if (!signed) return no('SIGNATURE_MISMATCH');
     let event;
     try {
       event = parse(rawBody.toString('utf8'));
     } catch {
-      return no;
+      return no('NOT_JSON');
     }
     const data = event?.data ?? {};
     const orderId = data.order?.order_id ?? data.refund?.order_id ?? data.auto_refund?.order_id;

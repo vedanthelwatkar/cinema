@@ -121,8 +121,8 @@ function createFakeCashfree({ appId = 'app', secretKey = 'secret' } = {}) {
     /** The next call isn't answered normally: `run(next)` may answer, throw, or call next() first. */
     failNext: (run) => failures.push(run),
     /** A webhook as they sign it. */
-    webhook(body, { key = secretKey, time = String(Date.now()) } = {}) {
-      const rawBody = Buffer.from(JSON.stringify(body));
+    webhook(body, { key = secretKey, time = String(Date.now()), raw = false } = {}) {
+      const rawBody = Buffer.from(raw ? body : JSON.stringify(body));
       const signature = createHmac('sha256', key).update(time).update(rawBody).digest('base64');
       return { rawBody, headers: { 'x-webhook-signature': signature, 'x-webhook-timestamp': time } };
     },

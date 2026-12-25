@@ -89,6 +89,7 @@ its own model or table.
 | Security | helmet, cors allow-list, express-rate-limit, hpp |
 | Logging | winston (JSON), request id on every log line |
 | Uploads | multer (memory) → magic-number check → sharp → local shared folder |
+| Payment calls | undici (`fetch` with its own connections, D130) |
 | Email | nodemailer (SMTP) via an outbox table |
 | API docs | swagger-jsdoc → `openapi/<service>.json`; Orval generates frontend clients |
 | Lint | ESLint (back end), Oxlint with the React hook rules (apps, D112), Prettier |

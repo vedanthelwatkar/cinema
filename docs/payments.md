@@ -10,17 +10,19 @@ behind an adapter so the choice doesn't leak into booking logic.
 createOrder({ tenantConfig, amountPaise, currency, receipt, customer: { id, name, mobile, email }, returnUrl, notifyUrl, expiresAtUtc })
   -> { gatewayOrderId, checkoutPayload }      // same receipt again → the same order
 fetchOrderStatus({ tenantConfig, gatewayOrderId, receipt })
-  -> { status: 'NOT_FOUND'|'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, refundPendingPaise, currency, method, capturedAtUtc }], checkoutPayload }
+  -> { status: 'NOT_FOUND'|'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, refundPendingPaise, currency, method, capturedAtUtc, offerIds }], checkoutPayload }
      // NOT_FOUND = the gateway answered that it has no order with this id or receipt; a time-out or a 5xx is an error, never NOT_FOUND
      // CLOSED = this ORDER can never be paid any more: its time is over AND its last attempt has ended (at some
      // gateways an attempt begun in time can still succeed later). A failed attempt alone is still PENDING.
      // captures = every one of them: some gateways can take money twice for one order.
      // Money that is only authorised is not a capture: the order counts as PENDING
      // refundedPaise = what went back already, also when somebody did it in the gateway's own dashboard;
+     // offerIds = the gateway's own offers that made it cheaper: only for the log of AMOUNT_MISMATCH, never an excuse
      // refundPendingPaise = on its way back, and may still be rejected: no ticket, but not "the money is back" either
 minOrderSeconds                               // the gateway's shortest order time
 settleSeconds                                 // how long an attempt begun in time may still take
-verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid, eventId, gatewayOrderId, receipt, type }
+verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid: true, eventId, gatewayOrderId, receipt, type }
+  -> { valid: false, reason: 'NO_RAW_BODY'|'NO_SIGNATURE'|'SIGNATURE_MISMATCH'|'NOT_JSON' }   // for the log; the caller only hears 401
 createRefund({ tenantConfig, gatewayOrderId, gatewayPaymentId, amountPaise, refundRef })
   -> { gatewayRefundId, gatewayPaymentId, amountPaise, status: 'PENDING'|'SUCCEEDED'|'FAILED' }   // the same reference again → the same refund
                                               // amountPaise = what is really sent: never more than is left of this payment
@@ -51,8 +53,13 @@ Measured in the sandbox with `npm run dev:cashfree-check` (order, payment, refun
   between our look and our call; `settle` logs an order that gave back more than it owed at error level.
 - The same refund reference twice is refused with a 400, not repeated. So the adapter looks the refund up before it sends and after a refusal.
 - A webhook's id is a hash of its body: Cashfree's own id stands in a header that isn't signed.
-- Webhook signature: base64 of HMAC-SHA256 with the account's secret key over the time header followed by the raw body. Their pages also show it with a dot between; the first real webhook decides (it needs a public
-  address, so not on a development machine). Until then the status check and the job find every payment.
+- Webhook signature: base64 of HMAC-SHA256 with the account's secret key over the time header followed by the raw body, nothing between. One of their pages shows a dot; QBusto, which receives real webhooks, checks it without.
+  The time header can be in seconds or milliseconds. We don't refuse an old one: a repeat has the same id and is only a reason to ask for the status.
+- **Learned from QBusto's live problems:** connections stay open and are at most 24; an address the name server gave is used for up to 10 minutes when it fails to answer again; one time limit for all calls of an operation, and it really
+  cancels them; every failed call is logged with one word for the cause (`dns`, `timeout`, `network`, `rate_limit`, `auth`, `http_4xx`, `http_5xx`, `unreadable`), its duration and our order id. Wrong keys are 503 for the customer,
+  not a 500, and `auth` in the log. An offer switched on in the dashboard is the usual reason for a short payment, so its id is given along.
+- **Not taken from QBusto, on purpose:** the made-up phone number for a buyer without one (the mobile number is needed to find a paid ticket, Q59) and the last ten digits of a foreign number (they are somebody else's). The payment form
+  must ask for a 10-digit Indian mobile number.
 - Ids are longer than a JavaScript number holds: always text. Order and refund ids are sent in lower case, because SQL Server gives a UUID back in capitals.
 
 **In tests** `packages/booking-core/tests/fakeCashfree.js` plays Cashfree's side in memory: GitHub's tests have no internet account, and a lost answer or a double payment can't be ordered from the sandbox.

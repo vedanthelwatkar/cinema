@@ -1,6 +1,7 @@
 'use strict';
 // The Cashfree adapter against a fake of their side (docs/payments.md → Cashfree).
 const { randomUUID } = require('node:crypto');
+const { logger } = require('@cbp/common/logger');
 const { createGateways, GatewayError, PROVIDERS } = require('../src/payments');
 const { createFakeCashfree } = require('./fakeCashfree');
 
@@ -9,7 +10,11 @@ let bank;
 let gateway;
 let tenantConfig;
 let receipt;
+let warned;
+afterEach(() => jest.restoreAllMocks());
 beforeEach(() => {
+  warned = jest.spyOn(logger, 'warn').mockReturnValue(logger);
+  jest.spyOn(logger, 'error').mockReturnValue(logger);
   bank = createFakeCashfree();
   gateway = createGateways({ OUTBOUND_TIMEOUT_MS: 1000 }, { fetch: bank.fetch }).of(PROVIDERS.CASHFREE);
   tenantConfig = {
@@ -63,6 +68,14 @@ describe('making an order', () => {
     expect(bank.order(receipt).asked.customer_details).not.toHaveProperty('customer_email');
   });
 
+  test.each(['98765 43210', '098765-43210', '+91 (98765) 43210', '919876543210'])(
+    'the mobile number %s is sent as ten digits',
+    async (mobile) => {
+      await order({ customer: { id: 'abc', mobile } });
+      expect(bank.order(receipt).asked.customer_details.customer_phone).toBe('9876543210');
+    },
+  );
+
   test('asked again, also after a lost answer: the same order', async () => {
     bank.failNext((next) => {
       next();
@@ -87,6 +100,7 @@ describe('making an order', () => {
 
   test('a mobile number that isn’t one, and an id with a path in it, are never sent', async () => {
     await expect(order({ customer: { id: 'abc', mobile: '12345' } })).rejects.toThrow('10 digits');
+    await expect(order({ customer: { id: 'abc', mobile: '+44 7911 123456' } })).rejects.toThrow('10 digits');
     await expect(order({ receipt: '../refunds' })).rejects.toThrow('order id');
     await expect(order({ receipt: undefined })).rejects.toThrow('order id');
     await expect(order({ amountPaise: 0 })).rejects.toThrow('above 0');
@@ -184,6 +198,12 @@ describe('the status of an order', () => {
     expect((await status()).captures.map((c) => c.refundedPaise)).toEqual([0, PAISE]);
   });
 
+  test('amounts written as text are read too, and an offer that made a payment short is named', async () => {
+    await order();
+    bank.pay(receipt, { payment_amount: '203.60', payment_offers: [{ offer_id: 'offer-1' }] });
+    expect((await status()).captures[0]).toMatchObject({ amountPaise: 20360, offerIds: ['offer-1'] });
+  });
+
   test.each([
     ['half a paisa', { payment_amount: 223.605 }, 'an amount we can’t read'],
     ['a negative amount', { payment_amount: -5 }, 'an amount we can’t read'],
@@ -223,18 +243,36 @@ describe('when they don’t answer as they should', () => {
     }
   });
 
-  test('wrong keys: an error that names neither key nor answer', async () => {
-    tenantConfig.credentials = { appId: 'app', secretKey: 'top-secret' };
-    const err = await status().catch((e) => e);
-    expect(err).toMatchObject({ gatewayStatus: 401, gatewayCode: 'request_failed' });
-    expect(JSON.stringify({ ...err, message: err.message, stack: err.stack })).not.toContain('top-secret');
+  test.each([
+    ['dns', () => Promise.reject(Object.assign(new TypeError('x'), { cause: { code: 'EAI_AGAIN' } }))],
+    ['network', () => Promise.reject(Object.assign(new TypeError('x'), { cause: { code: 'ECONNRESET' } }))],
+    ['rate_limit', () => new Response('{}', { status: 429 })],
+    ['http_5xx', () => new Response('{}', { status: 503 })],
+    ['unreadable', () => new Response('<html>', { status: 200 })],
+    ['http_4xx', () => new Response('{"code":"order_expired"}', { status: 400 })],
+  ])('the log says why: %s', async (category, answer) => {
+    bank.failNext(answer);
+    await expect(status()).rejects.toThrow();
+    expect(warned).toHaveBeenCalledWith(
+      'payment gateway call failed',
+      expect.objectContaining({ category, call: `GET /orders/${receipt}`, elapsedMs: expect.any(Number) }),
+    );
   });
 
-  test.each([[undefined], [{ appId: 'app' }], [{ appId: 'app', secretKey: 'line\nbreak' }]])(
-    'keys that can’t be keys are named, not taken for a gateway that is away',
-    async (credentials) => {
-      tenantConfig.credentials = credentials;
-      await expect(status()).rejects.toThrow('no valid keys');
+  test.each([
+    ['refused', { appId: 'app', secretKey: 'top-secret' }, 401],
+    ['missing', undefined, null],
+    ['half there', { appId: 'app' }, null],
+    ['no text for a header', { appId: 'app', secretKey: 'line\nbreak' }, null],
+  ])(
+    'keys that are %s: 503 for the customer, the cause for us, the key for nobody',
+    async (_, keys, gatewayStatus) => {
+      tenantConfig.credentials = keys;
+      const err = await status().catch((e) => e);
+      expect(err).toMatchObject({ status: 503, details: { reason: 'GATEWAY' }, cause: { gatewayStatus } });
+      expect(err.cause).toBeInstanceOf(GatewayError);
+      const seen = JSON.stringify([{ ...err }, err.stack, err.cause.stack, warned.mock.calls]);
+      expect(seen).not.toContain('top-secret');
     },
   );
 
@@ -247,6 +285,7 @@ describe('when they don’t answer as they should', () => {
       return next();
     });
     await expect(status()).rejects.toMatchObject({ status: 503 });
+    expect(warned.mock.calls[0][1].category).toBe('timeout');
   });
 
   test('an unknown provider or environment calls nobody', async () => {
@@ -386,20 +425,21 @@ describe('webhooks', () => {
   test('the key before a change is still accepted, another one is not', () => {
     const hook = bank.webhook(event());
     const changed = { ...tenantConfig, credentials: { appId: 'app', secretKey: 'new' } };
-    expect(verify(hook, changed)).toEqual({ valid: false });
+    expect(verify(hook, changed)).toEqual({ valid: false, reason: 'SIGNATURE_MISMATCH' });
     changed.credentials.previousSecretKey = bank.secretKey;
     expect(verify(hook, changed).valid).toBe(true);
   });
 
-  test('a changed body or time, no signature, a parsed body, or text that isn’t JSON: refused', () => {
+  test('a changed body or time, no signature, a parsed body, or text that isn’t JSON: refused, and why', () => {
     const hook = bank.webhook(event());
     const wrong = [
-      { ...hook, rawBody: Buffer.concat([hook.rawBody, Buffer.from(' ')]) },
-      { ...hook, headers: { ...hook.headers, 'x-webhook-timestamp': '1' } },
-      { ...hook, headers: { ...hook.headers, 'x-webhook-signature': 'abc' } },
-      { ...hook, headers: {} },
-      { ...hook, rawBody: event() },
+      [{ ...hook, rawBody: Buffer.concat([hook.rawBody, Buffer.from(' ')]) }, 'SIGNATURE_MISMATCH'],
+      [{ ...hook, headers: { ...hook.headers, 'x-webhook-timestamp': '1' } }, 'SIGNATURE_MISMATCH'],
+      [{ ...hook, headers: { ...hook.headers, 'x-webhook-signature': 'abc' } }, 'NO_SIGNATURE'],
+      [{ ...hook, headers: {} }, 'NO_SIGNATURE'],
+      [{ ...hook, rawBody: event() }, 'NO_RAW_BODY'],
+      [bank.webhook('not json', { raw: true }), 'NOT_JSON'],
     ];
-    for (const h of wrong) expect(verify(h)).toEqual({ valid: false });
+    for (const [h, reason] of wrong) expect(verify(h)).toEqual({ valid: false, reason });
   });
 });
