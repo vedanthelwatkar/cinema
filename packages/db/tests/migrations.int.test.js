@@ -468,6 +468,7 @@ describe('D101: lists the client shares between all companies', () => {
           `DELETE FROM dbo.MovieShareTerm; DELETE FROM dbo.MovieDistributor; DELETE FROM dbo.FilmTerritoryState;
           UPDATE dbo.Cinema SET CinemaTierId = NULL, CinemaRatingId = NULL, RegionId = NULL;
           ${USERS.map(([table, , fk]) => `ALTER TABLE dbo.${table} DROP CONSTRAINT ${fk};`).join('\n')}
+          ALTER TABLE dbo.Payment DROP CONSTRAINT FK_Payment_PaymentMode;
           ${NEW.map((n) => `DROP TABLE Master.${n};`).join('\n')}
           INSERT INTO dbo.Tenant (Code, Name) VALUES ('d101-a', N'D101 A'), ('d101-b', N'D101 B');`,
         );
@@ -643,6 +644,7 @@ describe('D102: cinema types, sales channels, business hours and modules', () =>
         await h.runBypassed(
           qi,
           `UPDATE dbo.ShowSeat SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL, BookingId = NULL WHERE Status <> 'AVAILABLE';
+          DELETE FROM dbo.Refund; DELETE FROM dbo.Payment;
           DELETE FROM dbo.BookingSeat; DELETE FROM dbo.Booking; DELETE FROM dbo.SeatHoldQuota; DELETE FROM dbo.SeatHoldSeat; DELETE FROM dbo.SeatHold;
           DELETE FROM dbo.PartnerCinema; DELETE FROM dbo.Partner;
           DELETE FROM dbo.ShowOnlineQuota; DELETE FROM dbo.ShowSalesChannel; DELETE FROM dbo.OnlineSeatRule; DELETE FROM dbo.MovieSalesChannel; UPDATE dbo.Cinema SET CinemaTypeId = NULL;

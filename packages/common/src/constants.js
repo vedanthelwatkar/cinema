@@ -258,6 +258,38 @@ const HOLD_STATUS = Object.freeze({
 });
 const BOOKING_STATUS = Object.freeze({ CONFIRMED: 'CONFIRMED', CANCELLED: 'CANCELLED' });
 
+// Payments (docs/payments.md; CHECKs in migration 202612301100-payments).
+const GATEWAY_PROVIDERS = Object.freeze({ CASHFREE: 'CASHFREE' });
+// A partner and the box office take the money themselves.
+const PAYMENT_PROVIDERS = Object.freeze({ ...GATEWAY_PROVIDERS, PARTNER: 'PARTNER', OFFLINE: 'OFFLINE' });
+const GATEWAY_ENVIRONMENTS = Object.freeze({ SANDBOX: 'SANDBOX', PRODUCTION: 'PRODUCTION' });
+const PAYMENT_STATUS = Object.freeze({
+  CREATED: 'CREATED',
+  PENDING: 'PENDING',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  CAPTURED: 'CAPTURED',
+});
+const PAYMENT_OUTCOMES = Object.freeze({ BOOKED: 'BOOKED', REFUND_DUE: 'REFUND_DUE' });
+// Why captured money got no ticket. The first four are the confirm's own (booking-core, NoBookingError).
+const REFUND_REASONS = Object.freeze({
+  HOLD_ENDED: 'HOLD_ENDED',
+  SEATS_LOST: 'SEATS_LOST',
+  SHOW_CANCELLED: 'SHOW_CANCELLED',
+  SHOW_OVER: 'SHOW_OVER',
+  REFUNDED_OUTSIDE: 'REFUNDED_OUTSIDE',
+  ALREADY_BOOKED: 'ALREADY_BOOKED',
+  AMOUNT_MISMATCH: 'AMOUNT_MISMATCH',
+  DUPLICATE_CAPTURE: 'DUPLICATE_CAPTURE',
+});
+const REFUND_STATUS = Object.freeze({
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
+});
+
 // Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
 // FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
 // the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
@@ -310,6 +342,13 @@ module.exports = {
   PARTNER_TYPES,
   HOLD_STATUS,
   BOOKING_STATUS,
+  GATEWAY_PROVIDERS,
+  PAYMENT_PROVIDERS,
+  GATEWAY_ENVIRONMENTS,
+  PAYMENT_STATUS,
+  PAYMENT_OUTCOMES,
+  REFUND_REASONS,
+  REFUND_STATUS,
   FILM_TYPES,
   REBATE_BENEFITS,
   TAX_SCOPES,
