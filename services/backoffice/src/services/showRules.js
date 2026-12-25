@@ -129,9 +129,12 @@ function startOf(input, film, clock, saved) {
   if (input.businessDate > addDays(clock.today(), MAX_AHEAD_DAYS))
     problems.push(detail('businessDate', 'must be at most two years ahead', 'date.max'));
   problems.push(...releaseProblems(input, film));
-  const closes = addMinutes(start, -input.bookingClosesMinutesBefore);
-  if (input.bookingOpensAtUtc && new Date(input.bookingOpensAtUtc) >= closes)
-    problems.push(detail('bookingOpensAtUtc', 'must be before booking closes', 'date.max'));
+  // Booking may close after the start, but always opens before it.
+  const last = addMinutes(start, Math.min(0, input.bookingClosesMinutes));
+  if (input.bookingOpensAtUtc && new Date(input.bookingOpensAtUtc) >= last)
+    problems.push(
+      detail('bookingOpensAtUtc', 'must be before the start and before booking closes', 'date.max'),
+    );
   return { start, problems };
 }
 
@@ -176,7 +179,7 @@ function showFrom(input, existing, { screen, film, refs, clock, intervalMinutes 
       CleaningMinutes:
         existing && existing.ScreenId === screen.Id ? existing.CleaningMinutes : screen.CleaningMinutes,
       BookingOpensAtUtc: input.bookingOpensAtUtc ? new Date(input.bookingOpensAtUtc) : null,
-      BookingClosesMinutesBefore: input.bookingClosesMinutesBefore,
+      BookingClosesMinutes: input.bookingClosesMinutes,
       IsSpecialShow: input.isSpecialShow,
       IsPaidPreview: input.isPaidPreview,
       Remarks: input.remarks,

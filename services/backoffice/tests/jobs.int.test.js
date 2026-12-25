@@ -169,6 +169,9 @@ test('closeShows: open shows that started 30 minutes ago, once, with an audit ro
   const early = await openShow(-28 * MINUTE);
   // Over before the 30 minutes: it must not stay on sale.
   const short = await openShow(-20 * MINUTE, { EndsAtUtc: new Date(Date.now() - MINUTE) });
+  // Online booking goes on for two hours after the start (D126): it stays open until then.
+  const selling = await openShow(-60 * MINUTE, { BookingClosesMinutes: 120 });
+  const sold = await openShow(-60 * MINUTE, { BookingClosesMinutes: 45 });
   const cancelled = await openShow(-60 * MINUTE, { Status: 'CANCELLED', CancelledAtUtc: new Date() });
   const opts = { batchSize: 1, maxBatches: 1000 };
   const out = await runBatches(CLOSE_SHOWS, opts);
@@ -178,6 +181,8 @@ test('closeShows: open shows that started 30 minutes ago, once, with an audit ro
   expect((await readShow(due)).Status).toBe('CLOSED');
   expect((await readShow(short)).Status).toBe('CLOSED');
   expect((await readShow(early)).Status).toBe('OPEN');
+  expect((await readShow(selling)).Status).toBe('OPEN');
+  expect((await readShow(sold)).Status).toBe('CLOSED');
   expect((await readShow(cancelled)).Status).toBe('CANCELLED');
   const rows = await auditOf(due, 'SHOW_CLOSED');
   expect(rows).toEqual([{ TenantId: A.id, UserId: null, AfterJson: '{"status":"CLOSED"}' }]);

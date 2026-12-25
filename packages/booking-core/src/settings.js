@@ -1,7 +1,7 @@
 'use strict';
 // The settings of a hold and what they may be: a typing mistake must not lock seats for a year.
 const { withTenant, getModels, Op } = require('@cbp/db');
-const { TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
+const { TENANT_SETTING_DEFAULTS, SALE_SIDES } = require('@cbp/common/constants');
 const { limitsOf } = require('./hoarding');
 
 const SETTINGS = Object.freeze({
@@ -9,6 +9,10 @@ const SETTINGS = Object.freeze({
   MAX_SEATS_PER_BOOKING: { min: 1, max: 50 },
   MAX_HELD_SEATS_PER_ADDRESS: { min: 1, max: 1000 },
 });
+// The company's limit is for customers and partners; a counter sells to school groups too (D126). This one only
+// is technical:
+// the answer must fit the 64 KB an Idempotency-Key keeps, or a counter whose answer got lost can't ask for it again.
+const MAX_SEATS_AT_BOX_OFFICE = 200;
 const within = ({ min, max }, n) => Math.min(max, Math.max(min, n));
 
 async function loadSettings(ctx) {
@@ -31,4 +35,8 @@ async function loadSettings(ctx) {
 const holdLimits = (settings, seller) =>
   limitsOf(settings, within(SETTINGS.HOLD_TTL_SECONDS, seller.holdTtlSeconds ?? settings.HOLD_TTL_SECONDS));
 
-module.exports = { loadSettings, holdLimits };
+/** The most seats this seller may ask for at once. */
+const maxSeats = (settings, seller) =>
+  seller.side === SALE_SIDES.POS ? MAX_SEATS_AT_BOX_OFFICE : settings.MAX_SEATS_PER_BOOKING;
+
+module.exports = { loadSettings, holdLimits, maxSeats, MAX_SEATS_AT_BOX_OFFICE };

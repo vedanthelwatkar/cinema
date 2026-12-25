@@ -277,7 +277,7 @@ test('new show: starts on the chosen screen and date, offers what film and scree
     time: '00:30',
     // the cinema's usual ones
     trailerMinutes: 12,
-    bookingClosesMinutesBefore: 10,
+    bookingClosesMinutes: -30,
   });
   // left to the server: the film's own interval and credits, and every channel it may be sold on
   for (const left of ['intervalMinutes', 'endCreditMinutes', 'salesChannels'])

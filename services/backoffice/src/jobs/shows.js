@@ -2,7 +2,8 @@
 // The jobs that are one statement per batch, for every company (runBatches in @cbp/common/jobs).
 // Static SQL only; :batch is a replacement.
 
-// OPEN → CLOSED 30 minutes after the start, or at the end of a shorter show (docs/backoffice.md → One state).
+// OPEN → CLOSED 30 minutes after the start, later when online booking goes on longer (D126), and always at the end
+// of the show (docs/backoffice.md → One state).
 // A show somebody is changing or buying a seat of at that moment is skipped and closed by the next run. That
 // needs all three: XLOCK, because an update lock gets past a buyer's shared lock and then waits; and the row found by
 // its primary key, because READPAST skips only where the row is read, not where it is written. Audited like a close by staff, without a user.
@@ -20,13 +21,15 @@ BEGIN
   INSERT INTO @due (Id)
   SELECT sh.Id FROM dbo.Show sh
    WHERE sh.Status = 'OPEN' AND sh.StartsAtUtc <= SYSUTCDATETIME()
-     AND (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME()) OR sh.EndsAtUtc <= SYSUTCDATETIME());
+     AND (sh.EndsAtUtc <= SYSUTCDATETIME() OR (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME())
+       AND DATEADD(MINUTE, sh.BookingClosesMinutes, sh.StartsAtUtc) <= SYSUTCDATETIME()));
   UPDATE TOP (:batch) sh
      SET Status = 'CLOSED', UpdatedAtUtc = SYSUTCDATETIME(), UpdatedBy = NULL
   OUTPUT INSERTED.TenantId, INSERTED.Id INTO @closed (TenantId, Id)
     FROM @due d JOIN dbo.Show sh WITH (INDEX (PK_Show), FORCESEEK, ROWLOCK, XLOCK, READPAST) ON sh.Id = d.Id
    WHERE sh.Status = 'OPEN' AND sh.StartsAtUtc <= SYSUTCDATETIME()
-     AND (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME()) OR sh.EndsAtUtc <= SYSUTCDATETIME())
+     AND (sh.EndsAtUtc <= SYSUTCDATETIME() OR (sh.StartsAtUtc <= DATEADD(MINUTE, -30, SYSUTCDATETIME())
+       AND DATEADD(MINUTE, sh.BookingClosesMinutes, sh.StartsAtUtc) <= SYSUTCDATETIME()))
   OPTION (LOOP JOIN, MAXDOP 1);
   SET @n = @@ROWCOUNT;
   INSERT INTO dbo.AuditLog (TenantId, Action, Entity, EntityId, BeforeJson, AfterJson)

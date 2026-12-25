@@ -88,7 +88,7 @@ const show = (extra) => ({
   EndsAtUtc: inHours(26),
   OpenedAtUtc: OPENED,
   BookingOpensAtUtc: null,
-  BookingClosesMinutesBefore: 10,
+  BookingClosesMinutes: -10,
   ...extra,
 });
 const seat = (Id, extra) => ({
@@ -366,6 +366,16 @@ describe('the quote refuses before anything is locked', () => {
     answers.asked = [];
     expect((await refused()).code).toBe('VALIDATION_ERROR');
     expect(kinds()).toContain('asked');
+  });
+
+  test('the setting is for online only: the box office may sell a group', async () => {
+    const seatIds = Array.from({ length: 60 }, (_, i) => i + 1);
+    answers.asked = seatIds.map((n) => seat(n));
+    expect((await refused(guest, { showId: 3, seatIds })).code).toBe('VALIDATION_ERROR');
+    offline();
+    expect((await booking.quote(ctx, pos, { showId: 3, seatIds })).seats).toHaveLength(60);
+    const tooMany = Array.from({ length: 201 }, (_, i) => i + 1);
+    expect((await refused(pos, { showId: 3, seatIds: tooMany })).code).toBe('VALIDATION_ERROR');
   });
 
   test('a booking as large as the company allows fits, even above the limit per session', async () => {

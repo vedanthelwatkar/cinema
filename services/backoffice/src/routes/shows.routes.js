@@ -198,7 +198,7 @@ const show = {
   trailerMinutes: int,
   cleaningMinutes: int,
   bookingOpensAtUtc: ndt,
-  bookingClosesMinutesBefore: int,
+  bookingClosesMinutes: int,
   status: { type: 'string', enum: Object.values(SHOW_STATUS) },
   isSpecialShow: bool,
   isPaidPreview: bool,

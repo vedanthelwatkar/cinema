@@ -16,7 +16,7 @@ queue with a daily review (D78); the sections below are in build order.
   comes later and only changes how the price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
   Q35 when booking messages and logos are needed, Q36 timeline, Q38 show states (to be discussed),
-  Q44 booking window, Q45 two GSTINs in one state, Q60 who numbers the invoice, Q9 how much the convenience fee is, Q58 show swapping (to be discussed).
+  Q44 whether the closing time also stops the box office, Q45 two GSTINs in one state, Q60 who numbers the invoice, Q9 how much the convenience fee is, Q58 show swapping (to be discussed).
 
 ## Week plan (provisional)
 
@@ -125,12 +125,13 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Concurrency test: 200 parallel holds on one seat → 1 winner
 - [ ] Payment adapter (client's gateway), payment create/status, webhook (raw body), `settle`, reconciliation and refund jobs; automatic refund only when a payment got no ticket (D107)
 - [ ] Confirm, booking code + QR, seats-lost auto refund; tax breakup per booking line exactly as the procedure returns it
+- [ ] A gateway order ends before the show does, or a buyer in the last minutes pays only to be refunded (D126)
 - [ ] For payment and confirm, from the review after Week 5 (D122): `endOwnHold` must look at the payment's status, not only at `PaymentStartedAtUtc`; a longer hold at
   payment start changes `SeatHold` and `ShowSeat` in one transaction; `BookingSeat` inserts use `LOOP JOIN, MAXDOP 1`; the webhook finds a suspended company too
   (not by its web address); customers' contact details are never logged; decide what cancelling a show does to checked-in bookings; test cancelling a show against a confirm
 - [x] Limits on held seats that hold when requests arrive together, and a time limit per session (D123)
 - [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)
-- [ ] The client's second answers (D125): booking closes before or after the start as a setting, the limit of seats per booking for online only
+- [x] The client's second answers (D125, D126): booking closes before or after the start as a setting, the limit of seats per booking for online only
 - [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → key id in `secretBox`, then the real gateway
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment

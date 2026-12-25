@@ -676,6 +676,12 @@ export interface Cinema {
      */
   currencyId: number | null;
   /**
+     * @minimum -1440
+     * @maximum 1440
+     * @nullable
+     */
+  defaultBookingClosesMinutes: number | null;
+  /**
      * @minimum 0
      * @maximum 60
      * @nullable
@@ -1053,6 +1059,11 @@ export interface CinemaInput {
      * @nullable
      */
   currencyId?: number | null;
+  /**
+     * @minimum -1440
+     * @maximum 1440
+     */
+  defaultBookingClosesMinutes?: number;
   /**
      * @minimum 0
      * @maximum 60
@@ -1523,6 +1534,11 @@ export interface CinemaUpdate {
      * @nullable
      */
   currencyId?: number | null;
+  /**
+     * @minimum -1440
+     * @maximum 1440
+     */
+  defaultBookingClosesMinutes?: number;
   /**
      * @minimum 0
      * @maximum 60
@@ -5410,7 +5426,7 @@ export const ShowStatus = {
 } as const;
 
 export interface Show {
-  bookingClosesMinutesBefore: number;
+  bookingClosesMinutes: number;
   /** @nullable */
   bookingOpensAtUtc: string | null;
   businessDate: string;
@@ -5482,7 +5498,7 @@ export interface ShowSalesChannel {
 }
 
 export interface ShowDetail {
-  bookingClosesMinutesBefore: number;
+  bookingClosesMinutes: number;
   /** @nullable */
   bookingOpensAtUtc: string | null;
   businessDate: string;
@@ -9814,10 +9830,10 @@ export type CreateShowBodySalesChannelsItem = {
 
 export type CreateShowBody = {
   /**
-     * @minimum 0
+     * @minimum -1440
      * @maximum 1440
      */
-  bookingClosesMinutesBefore?: number;
+  bookingClosesMinutes?: number;
   /**
      * @maxLength 40
      * @nullable
@@ -9986,10 +10002,10 @@ export type UpdateShowBodySalesChannelsItem = {
 
 export type UpdateShowBody = {
   /**
-     * @minimum 0
+     * @minimum -1440
      * @maximum 1440
      */
-  bookingClosesMinutesBefore?: number;
+  bookingClosesMinutes?: number;
   /**
      * @maxLength 40
      * @nullable

@@ -57,7 +57,7 @@ const SHOW_ATTRS = [
   'TrailerMinutes',
   'CleaningMinutes',
   'BookingOpensAtUtc',
-  'BookingClosesMinutesBefore',
+  'BookingClosesMinutes',
   'Status',
   'IsSpecialShow',
   'IsPaidPreview',
@@ -89,7 +89,7 @@ const showDto = (r, clock, { screenName, movieTitle }) => ({
   trailerMinutes: r.TrailerMinutes,
   cleaningMinutes: r.CleaningMinutes,
   bookingOpensAtUtc: isoOrNull(r.BookingOpensAtUtc),
-  bookingClosesMinutesBefore: r.BookingClosesMinutesBefore,
+  bookingClosesMinutes: r.BookingClosesMinutes,
   status: r.Status,
   isSpecialShow: Boolean(r.IsSpecialShow),
   isPaidPreview: Boolean(r.IsPaidPreview),
@@ -231,13 +231,25 @@ async function holdCinema(ctx, cinemaId) {
   return cinema && clockOfCinema(ctx, cinemaId);
 }
 
-/** Trailers and advertisements of a new show, as the cinema has set them (D124). */
-async function defaultTrailerMinutes(ctx, cinemaId) {
-  const cinema = await m().Cinema.findOne({
-    where: withTenant(ctx, { Id: cinemaId }),
-    attributes: ['DefaultTrailerMinutes'],
-  });
-  return cinema.DefaultTrailerMinutes;
+/** What was left out: an existing show keeps its own, a new one starts with what is usual at the cinema (D124, D126). */
+async function withUsualMinutes(ctx, input, existing, cinemaId) {
+  if (input.trailerMinutes !== undefined && input.bookingClosesMinutes !== undefined) return input;
+  let usual = existing;
+  if (!usual) {
+    const cinema = await m().Cinema.findOne({
+      where: withTenant(ctx, { Id: cinemaId }),
+      attributes: ['DefaultTrailerMinutes', 'DefaultBookingClosesMinutes'],
+    });
+    usual = {
+      TrailerMinutes: cinema.DefaultTrailerMinutes,
+      BookingClosesMinutes: cinema.DefaultBookingClosesMinutes,
+    };
+  }
+  return {
+    ...input,
+    trailerMinutes: input.trailerMinutes ?? usual.TrailerMinutes,
+    bookingClosesMinutes: input.bookingClosesMinutes ?? usual.BookingClosesMinutes,
+  };
 }
 
 /**
@@ -259,10 +271,7 @@ async function resolve(ctx, input, existing) {
     (existing && existing.MovieId === film.Id
       ? existing.IntervalMinutes
       : await rules.filmInterval(ctx, film, screen.CinemaId));
-  const trailerMinutes =
-    input.trailerMinutes ??
-    (existing ? existing.TrailerMinutes : await defaultTrailerMinutes(ctx, screen.CinemaId));
-  const complete = { ...input, trailerMinutes };
+  const complete = await withUsualMinutes(ctx, input, existing, screen.CinemaId);
   return { clock, ...rules.showFrom(complete, existing, { screen, film, refs, clock, intervalMinutes }) };
 }
 

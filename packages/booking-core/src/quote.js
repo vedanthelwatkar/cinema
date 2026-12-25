@@ -11,7 +11,7 @@ const { createTicketTax, TaxError } = require('@cbp/tax/ticket');
 const { rows } = require('./query');
 const { ownerOf, scoped, findShow } = require('./seller');
 const { assertMayHold } = require('./hoarding');
-const { loadSettings, holdLimits } = require('./settings');
+const { loadSettings, holdLimits, maxSeats } = require('./settings');
 const rules = require('./showRules');
 
 // The asked seats of the show's own layout version, and how many seats their couple group has.
@@ -100,14 +100,14 @@ function createQuote({ procedures }) {
         'EndsAtUtc',
         'OpenedAtUtc',
         'BookingOpensAtUtc',
-        'BookingClosesMinutesBefore',
+        'BookingClosesMinutes',
       ]);
       // A draft was never announced, so it isn't there; nor is anything told about a show of another channel.
       if (show.Status === SHOW_STATUS.DRAFT) throw new NotFoundError('Show not found.');
       await rules.assertChannelSells(ctx, seller, { showId, movieId: show.MovieId });
       rules.assertOnSale(show, seller.side, new Date());
       const settings = await loadSettings(ctx);
-      const ids = sortedIds(seatIds, settings.MAX_SEATS_PER_BOOKING);
+      const ids = sortedIds(seatIds, maxSeats(settings, seller));
       const seats = await rows(SEATS_SQL, {
         tenantId: ctx.tenantId,
         layoutId: show.ScreenLayoutId,

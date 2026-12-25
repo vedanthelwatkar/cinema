@@ -82,8 +82,8 @@ beforeEach(() => {
     throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
   });
   M.Cinema.rows.push(
-    seed({ Id: 100, DefaultTrailerMinutes: 0 }),
-    seed({ Id: 200, DefaultTrailerMinutes: 0 }),
+    seed({ Id: 100, DefaultTrailerMinutes: 0, DefaultBookingClosesMinutes: -10 }),
+    seed({ Id: 200, DefaultTrailerMinutes: 0, DefaultBookingClosesMinutes: -10 }),
   );
   M.Screen.rows.push(
     seed({ Id: 1, CinemaId: 100, Name: 'Screen 1', CleaningMinutes: 15 }),
@@ -159,7 +159,7 @@ describe('adding a show', () => {
       soundFormatId: null,
       screenLayoutId: null,
       bookingOpensAtUtc: null,
-      bookingClosesMinutesBefore: 10,
+      bookingClosesMinutes: -10,
       isSpecialShow: false,
       isPaidPreview: false,
       remarks: null,
@@ -216,6 +216,20 @@ describe('adding a show', () => {
     expect((await made({ screenId: 2, trailerMinutes: 0 })).trailerMinutes).toBe(0);
   });
 
+  test('online booking closes when the cinema says, before or after the start, unless the show says otherwise', async () => {
+    M.Cinema.rows[0].DefaultBookingClosesMinutes = 120;
+    const show = await made();
+    expect(show.bookingClosesMinutes).toBe(120);
+    M.Cinema.rows[0].DefaultBookingClosesMinutes = -60;
+    const saved = await save(show.id, { rowVersion: show.rowVersion });
+    expect([saved.status, saved.body.bookingClosesMinutes]).toEqual([200, 120]);
+    expect((await made({ screenId: 2, bookingClosesMinutes: -120 })).bookingClosesMinutes).toBe(-120);
+    // It opens before the start, also when it closes after it.
+    const opens = { bookingOpensAtUtc: `${DAY}T10:00:00Z`, bookingClosesMinutes: 120 };
+    expect(paths(await create({ screenId: 3, ...opens }))).toContain('body.bookingOpensAtUtc');
+    expect(paths(await create({ bookingClosesMinutes: 1441 }))).toEqual(['body.bookingClosesMinutes']);
+  });
+
   test("a time before the cinema's day start is early the next calendar day", async () => {
     const show = await made({ time: '00:30' });
     expect(show).toMatchObject({ businessDate: DAY, time: '00:30', startsAtUtc: utc(DAY, '19:00') });
@@ -256,7 +270,7 @@ describe('adding a show', () => {
     ],
     [
       'sales that open only when they close',
-      { bookingOpensAtUtc: `${DAY}T07:00:00Z`, bookingClosesMinutesBefore: 1440 },
+      { bookingOpensAtUtc: `${DAY}T07:00:00Z`, bookingClosesMinutes: -1440 },
       ['body.bookingOpensAtUtc'],
     ],
     [

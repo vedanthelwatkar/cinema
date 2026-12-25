@@ -64,7 +64,7 @@ const show = (Id, extra = {}) => {
       TrailerMinutes: 0,
       CleaningMinutes: 15,
       BookingOpensAtUtc: null,
-      BookingClosesMinutesBefore: 10,
+      BookingClosesMinutes: -10,
       Status: 'DRAFT',
       IsSpecialShow: false,
       IsPaidPreview: false,
@@ -139,7 +139,7 @@ describe('copying some shows', () => {
       TrailerMinutes: 7,
       CensorRatingId: 2,
       BookingOpensAtUtc: at(addDays(DAY, -2), '09:00'),
-      BookingClosesMinutesBefore: 25,
+      BookingClosesMinutes: -25,
       IsSpecialShow: true,
       Remarks: 'for the club',
     });
@@ -174,7 +174,7 @@ describe('copying some shows', () => {
       CleaningMinutes: 20,
       CensorRatingId: 2,
       BookingOpensAtUtc: at(addDays(DAY, -1), '09:00'),
-      BookingClosesMinutesBefore: 25,
+      BookingClosesMinutes: -25,
       IsSpecialShow: true,
       Remarks: 'for the club',
     });

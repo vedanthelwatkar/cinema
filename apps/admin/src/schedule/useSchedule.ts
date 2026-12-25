@@ -20,6 +20,7 @@ export function useCinemaClock(cinemaId: number | null) {
         timeZone: zone.ianaName,
         dayStartHour: cinema.businessDayStartHour,
         trailerMinutes: cinema.defaultTrailerMinutes ?? 0,
+        bookingClosesMinutes: cinema.defaultBookingClosesMinutes ?? -10,
       };
     },
   });

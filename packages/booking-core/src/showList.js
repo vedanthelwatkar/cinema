@@ -42,7 +42,7 @@ SELECT t.Total, p.Id
 const SHOWS_SQL = `SELECT sh.Id, sh.CinemaId, ISNULL(ci.DisplayName, ci.Name) AS Cinema, tz.TimeZoneCode AS TimeZone, sc.Name AS Screen,
        sh.MovieId, mv.Title, l.Name AS Language, f.Name AS Format, f.Is3D, cr.Code AS CensorRating, cr.MinAge,
        CONVERT(CHAR(10), sh.BusinessDate, 23) AS BusinessDate, sh.StartsAtUtc, sh.EndsAtUtc, sh.Status,
-       sh.BookingOpensAtUtc, sh.BookingClosesMinutesBefore
+       sh.BookingOpensAtUtc, sh.BookingClosesMinutes
   FROM OPENJSON($showIds) WITH (Id INT '$') x
   JOIN dbo.Show sh ON sh.TenantId = $tenantId AND sh.Id = x.Id
   JOIN dbo.Cinema ci ON ci.TenantId = sh.TenantId AND ci.Id = sh.CinemaId

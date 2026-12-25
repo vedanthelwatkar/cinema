@@ -787,6 +787,7 @@ function defineModels(sequelize) {
     BusinessDayStartHour: { type: TINYINT, allowNull: false, defaultValue: 6 },
     ShowBrokenSeatsOnline: { type: BOOLEAN, allowNull: false, defaultValue: false },
     DefaultTrailerMinutes: { type: SMALLINT, allowNull: false, defaultValue: 0 },
+    DefaultBookingClosesMinutes: { type: SMALLINT, allowNull: false, defaultValue: -10 },
     GstinOverride: { type: STRING(15) },
     FssaiNumber: { type: STRING(14) },
     FssaiExpiresOn: { type: DATEONLY },
@@ -956,7 +957,8 @@ function defineModels(sequelize) {
     TrailerMinutes: { type: SMALLINT, allowNull: false, defaultValue: 0 },
     CleaningMinutes: { type: SMALLINT, allowNull: false },
     BookingOpensAtUtc: { type: DATETIME2() },
-    BookingClosesMinutesBefore: { type: SMALLINT, allowNull: false, defaultValue: 10 },
+    // From the start of the show; negative = before it (D126).
+    BookingClosesMinutes: { type: SMALLINT, allowNull: false, defaultValue: -10 },
     Status: { type: STRING(12), allowNull: false, defaultValue: 'DRAFT' },
     IsSpecialShow: { type: BOOLEAN, allowNull: false, defaultValue: false },
     IsPaidPreview: { type: BOOLEAN, allowNull: false, defaultValue: false },

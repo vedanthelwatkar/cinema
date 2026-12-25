@@ -6,6 +6,7 @@ const { sortedIds, assertWholeCouples } = require('../src/quote');
 const { quotaChanges, seatRow } = require('../src/claim');
 const { saleProblem } = require('../src/showRules');
 const { holdView } = require('../src/holdView');
+const { MAX_SEATS_AT_BOX_OFFICE } = require('../src/settings');
 
 test('a channel sells a film when it is active, sells tickets and the film is not refused on it', () => {
   const channel = { IsActive: true, AllowedModules: '["TICKETING","FNB"]' };
@@ -129,6 +130,27 @@ describe('the amounts of a seat', () => {
   });
 });
 
+test('the largest hold of a box office fits the answer an Idempotency-Key keeps (64 KB)', () => {
+  const parts = ['Price', 'Rebate', 'Payable', 'Net', 'Cgst', 'Sgst', 'ServiceCharge', 'Tmc', 'Cess', 'Lbet'];
+  const row = {
+    SeatId: 1234567,
+    SeatLabel: 'AA100',
+    SeatCategoryId: 12345,
+    Category: 'Premium Recliner Couple Lounge',
+    ...Object.fromEntries(parts.map((p) => [`${p}Paise`, 123456])),
+  };
+  const hold = {
+    PublicId: 'x'.repeat(36),
+    ShowId: 1,
+    Status: 'ACTIVE',
+    ExpiresAtUtc: new Date(),
+    TotalPaise: 1,
+  };
+  const answer = JSON.stringify(holdView(hold, Array(MAX_SEATS_AT_BOX_OFFICE).fill(row)));
+  expect(answer).toContain('"lbetPaise":123456');
+  expect(Buffer.byteLength(answer)).toBeLessThan(64 * 1024);
+});
+
 test('when a show sells: the last online moment is exactly the closing time, the box office goes on', () => {
   const at = (hhmm) => new Date(`2027-01-01T${hhmm}:00Z`);
   const show = {
@@ -136,12 +158,18 @@ test('when a show sells: the last online moment is exactly the closing time, the
     StartsAtUtc: at('10:00'),
     EndsAtUtc: at('12:00'),
     BookingOpensAtUtc: at('08:00'),
-    BookingClosesMinutesBefore: 10,
+    BookingClosesMinutes: -10,
   };
   expect(saleProblem(show, 'ONLINE', at('07:59'))).toMatch(/not opened/);
   expect(saleProblem(show, 'ONLINE', at('08:00'))).toBeNull();
   expect(saleProblem(show, 'ONLINE', at('09:49'))).toBeNull();
   expect(saleProblem(show, 'ONLINE', at('09:50'))).toMatch(/closed/);
+  // After the start (D126), and never after the end.
+  const late = (minutes) => ({ ...show, BookingClosesMinutes: minutes });
+  expect(saleProblem(late(60), 'ONLINE', at('10:59'))).toBeNull();
+  expect(saleProblem(late(60), 'ONLINE', at('11:00'))).toMatch(/closed/);
+  expect(saleProblem(late(0), 'ONLINE', at('10:00'))).toMatch(/closed/);
+  expect(saleProblem(late(1440), 'ONLINE', at('12:00'))).toMatch(/not on sale/);
   expect(saleProblem(show, 'POS', at('10:15'))).toBeNull();
   expect(saleProblem(show, 'POS', at('12:00'))).toMatch(/not on sale/);
   expect(saleProblem({ ...show, Status: 'CLOSED' }, 'POS', at('09:00'))).toMatch(/not on sale/);
