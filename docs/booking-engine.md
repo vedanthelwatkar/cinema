@@ -338,12 +338,12 @@ Housekeeping, not correctness: the claim already treats an expired seat as free.
 The old grace period only stopped the sweeper; another buyer could still take the seat. Instead, **starting a payment extends the
 hold, once**, on both tables, in the transaction that creates the payment (payments.md → Starting a payment):
 
-- `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 900). `PaymentStartedAtUtc` is set with it; a hold
+- `ExpiresAtUtc` = the later of the current one and now + `PAYMENT_WINDOW_SECONDS` (default 1560, D130). `PaymentStartedAtUtc` is set with it; a hold
   that has it is never extended again, so nobody keeps seats by starting payments over and over.
 - **At most two holds per session and show in an hour may start a payment**, not counting those that became a booking; a third is 409 `HELD_TOO_LONG`. Otherwise hold, start a payment,
   release and hold again would keep seats for ever, because the time of a payment isn't counted above. Counted under the buyer's locks.
 - Only while the show isn't over and the hold is ACTIVE, not expired, and **all** its seats still carry its id (rowcount); else 409 `HOLD_EXPIRED`.
-- The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 120, and at least the adapter's `settleSeconds`) **before** the hold, so a payment made at the last
+- The gateway order expires `PAYMENT_SETTLE_SECONDS` (default 600, and at least the adapter's `settleSeconds`) **before** the hold, so a payment made at the last
   second still finds its seats when the message about it is a little late. The gateway's own shortest order time decides the final
   numbers (Q2).
 

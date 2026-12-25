@@ -101,6 +101,7 @@ its own model or table.
 npm install                      # all workspaces
 npm run dev:setup                # new machine: .env files, token keys, upload folders (docs/local-setup.md)
 npm run dev:company              # development only: a demo company and its two sign-ins
+npm run dev:cashfree-check       # development only: our gateway code against the Cashfree sandbox (needs internet and test keys)
 npm run db:migrate               # packages/db: sequelize-cli db:migrate
 npm run db:seed                  # platform master data (countries, states, statuses...)
 npm run db:test-tax-rates        # development only: made-up rates for the client's tax procedure

@@ -3,34 +3,59 @@
 One gateway in scope: **Cashfree**, for the website and app (D124). The POS takes its own payments and BookMyShow/District theirs. Build
 behind an adapter so the choice doesn't leak into booking logic.
 
-## Adapter contract (`packages/booking-core/payments/adapter.js`)
+## Adapter contract (`packages/booking-core/src/payments`, `createGateways(env).of(provider)`)
 
 ```js
-createOrder({ tenantConfig, amountPaise, currency, receipt, customer, returnUrl, expiresAtUtc })
+// tenantConfig = { environment: 'SANDBOX'|'PRODUCTION', credentials: { appId, secretKey, previousSecretKey? } }, secrets opened
+createOrder({ tenantConfig, amountPaise, currency, receipt, customer: { id, name, mobile, email }, returnUrl, notifyUrl, expiresAtUtc })
   -> { gatewayOrderId, checkoutPayload }      // same receipt again → the same order
 fetchOrderStatus({ tenantConfig, gatewayOrderId, receipt })
-  -> { status: 'NOT_FOUND'|'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, currency, method }], checkoutPayload }
+  -> { status: 'NOT_FOUND'|'PENDING'|'CLOSED', captures: [{ gatewayPaymentId, amountPaise, refundedPaise, refundPendingPaise, currency, method, capturedAtUtc }], checkoutPayload }
      // NOT_FOUND = the gateway answered that it has no order with this id or receipt; a time-out or a 5xx is an error, never NOT_FOUND
      // CLOSED = this ORDER can never be paid any more: its time is over AND its last attempt has ended (at some
      // gateways an attempt begun in time can still succeed later). A failed attempt alone is still PENDING.
      // captures = every one of them: some gateways can take money twice for one order.
      // Money that is only authorised is not a capture: the order counts as PENDING
-     // refundedPaise = what went back already, also when somebody did it in the gateway's own dashboard
+     // refundedPaise = what went back already, also when somebody did it in the gateway's own dashboard;
+     // refundPendingPaise = on its way back, and may still be rejected: no ticket, but not "the money is back" either
 minOrderSeconds                               // the gateway's shortest order time
 settleSeconds                                 // how long an attempt begun in time may still take
-verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid, eventId, gatewayOrderId, receipt, type, data }
+verifyWebhook({ tenantConfig, rawBody, headers }) -> { valid, eventId, gatewayOrderId, receipt, type }
 createRefund({ tenantConfig, gatewayOrderId, gatewayPaymentId, amountPaise, refundRef })
-  -> { gatewayRefundId, status }              // "already refunded" → the adapter looks the refund up and returns it
+  -> { gatewayRefundId, gatewayPaymentId, amountPaise, status: 'PENDING'|'SUCCEEDED'|'FAILED' }   // the same reference again → the same refund
+                                              // amountPaise = what is really sent: never more than is left of this payment
+  -> { status: 'REFUNDED_OUTSIDE' }           // all of this payment went back another way: SETTLED_OUTSIDE
+  -> 503 GATEWAY while another refund of it is on its way
 fetchRefundStatus({ tenantConfig, gatewayOrderId, refundRef })
-     // Some gateways refund an order, not a payment. To check in the sandbox before `settle` is written: how a refund
-     // names one of two captures on the same order, and the shortest order time (it may ask for a longer payment window)
+  -> the same, or { status: 'NOT_FOUND' }
 ```
 
-**Automatic capture is required** and set on every order by the adapter. Without it a gateway only blocks the customer's money and gives it back
+**Automatic capture is required**, by the adapter on every order or as a setting of the account (Cashfree). Without it a gateway only blocks the customer's money and gives it back
 when nobody captures it (D123).
 
 One implementation file per provider. Nothing outside the adapter knows the
-provider's field names.
+provider's field names. A gateway that is away, busy (429) or failing (5xx) is 503 `SERVICE_BUSY` with `GATEWAY`: whether the call arrived isn't known, so
+whoever called asks again. A refusal or an answer we can't read is a `GatewayError` (500), which never holds a key or the gateway's own text, only its short code. All calls of one operation share `OUTBOUND_TIMEOUT_MS`. Amounts are numbers: a BIGINT
+read from the database is text and is converted first.
+
+## Cashfree (D130, API version 2026-01-01)
+Measured in the sandbox with `npm run dev:cashfree-check` (order, payment, refund with our real code; keys from `services/booking/.env`, development only):
+- **The order id is our receipt**, so asking twice gives 409 and we read the first order. Its amount and currency are compared before it is used.
+- **An order lives at least 15 minutes** (400 below that), and an attempt begun in time may succeed for as long as the account's setting "TTL" says: 10 minutes at least. So `minOrderSeconds` = 900 and
+  `settleSeconds` = 600, and a hold lives 26 minutes once payment starts. **To set in every company's Cashfree dashboard:** TTL 10 minutes, no service fee and no offers (the amount would differ), no pre-authorisation.
+  A success after the TTL is sent back by Cashfree itself.
+- An order is CLOSED when it is paid or over **and** no attempt is open. A status word we don't know counts as open.
+- **Calls are limited per account and minute** (production: order status 400, payments of an order 100, refund status 30). So an order nobody paid costs one call, and refunds aren't asked for an ordinary payment (the only one, in time) of the last 5 minutes.
+- **A refund names the order, not the payment.** Cashfree picks the payment it goes back on. Ours name their payment in the note, and are counted for that one. Cashfree also sends duplicate
+  payments back by itself, so the adapter reads the order's refunds **before** it sends: with two payments a refund for the one that is back already would be taken from the other. What is left is a refund of theirs made
+  between our look and our call; `settle` logs an order that gave back more than it owed at error level.
+- The same refund reference twice is refused with a 400, not repeated. So the adapter looks the refund up before it sends and after a refusal.
+- A webhook's id is a hash of its body: Cashfree's own id stands in a header that isn't signed.
+- Webhook signature: base64 of HMAC-SHA256 with the account's secret key over the time header followed by the raw body. Their pages also show it with a dot between; the first real webhook decides (it needs a public
+  address, so not on a development machine). Until then the status check and the job find every payment.
+- Ids are longer than a JavaScript number holds: always text. Order and refund ids are sent in lower case, because SQL Server gives a UUID back in capitals.
+
+**In tests** `packages/booking-core/tests/fakeCashfree.js` plays Cashfree's side in memory: GitHub's tests have no internet account, and a lost answer or a double payment can't be ordered from the sandbox.
 
 ## Credentials
 Per tenant, in `PaymentGatewayConfig`, secrets encrypted with AES-256-GCM.
@@ -115,14 +140,14 @@ The only way to CAPTURED. The status check after the redirect, the webhook and t
    Whatever goes wrong after this, we know that there is money. **Then read the noted capture back**, in a new statement: it is the *primary* one, and steps 2 and 3 judge only that one, never the one in our own
    memory. Another process may have noted a different capture first, and a short payment would get a ticket on the strength of the other one (D128).
 1. No capture: the order is still open → change nothing (a UPI payment may take minutes, and one failed attempt isn't the end). The order is closed →
-   CREATED/PENDING → FAILED or EXPIRED; the hold runs out by itself, or the customer replaces it with a new one.
-2. Captured, nothing of it refunded yet, and the amount and currency are exactly right → **transaction A**: the confirm (booking-engine.md → Confirm), whose last step sets CAPTURED and
+   CREATED/PENDING → FAILED or EXPIRED, and its hold is released (booking-engine.md → Release), so the seats are free without waiting for the hold's end (D130).
+2. Captured, nothing of it refunded or on its way back, and the amount and currency are exactly right → **transaction A**: the confirm (booking-engine.md → Confirm), whose last step sets CAPTURED and
    BOOKED. From **any** earlier status, FAILED and EXPIRED included.
 3. The confirm answers with one of its named reasons, or the amount is wrong → A has rolled back, then **transaction B**:
    `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'REFUND_DUE', OutcomeReason = … WHERE Id AND Status <> 'CAPTURED'` and, only with 1 row, insert
    `Refund` for the **captured** amount, less `refundedPaise`.
    **Money that went back already** (somebody refunded it in the gateway's dashboard while our confirm kept failing) never becomes a ticket: reason `REFUNDED_OUTSIDE`. Refunded in full → the
-   `Refund` row is written as SETTLED_OUTSIDE at once and nothing is sent.
+   `Refund` row is written as SETTLED_OUTSIDE at once and nothing is sent. Only **on its way back** (`refundPendingPaise`) → a normal PENDING `Refund`: `createRefund` waits until the other one is decided (D130).
 4. 0 rows in A or B → it is settled already: read that result, **and go on with step 5**.
 5. **Every capture counts, in every call of `settle`**, also when the payment was CAPTURED long ago (D128). A capture whose `GatewayPaymentId` isn't the noted one is a second payment on the same order. It gets a `Payment` row of its own (`DuplicateOfId` = the first
    one, CAPTURED, `REFUND_DUE`, reason `DUPLICATE_CAPTURE`) and its `Refund`, in one transaction, by the same rule as in step 3: less `refundedPaise`, and SETTLED_OUTSIDE when nothing is left. `(TenantId, Provider, GatewayPaymentId)` is unique, so it happens once.
