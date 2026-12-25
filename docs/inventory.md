@@ -80,12 +80,12 @@ MovementType: GRN_IN, PURCHASE_RETURN_OUT, TRANSFER_OUT, TRANSFER_IN, SALE_OUT,
 
 `StockBalance (TenantId, StoreId, ProductId, BatchId NULL, QtyBase, AvgCostPaise)`
 is updated **in the same transaction** as each ledger insert, with a conditional
-UPDATE so stock can't go negative unless the store allows it:
+UPDATE so stock can't go negative (D134):
 
 ```sql
 UPDATE StockBalance SET QtyBase = QtyBase - @qty, UpdatedAtUtc = SYSUTCDATETIME()
- WHERE TenantId=@t AND StoreId=@s AND ProductId=@p AND (QtyBase >= @qty OR @allowNegative = 1);
--- 0 rows → 409 INSUFFICIENT_STOCK (unless allowNegative)
+ WHERE TenantId=@t AND StoreId=@s AND ProductId=@p AND QtyBase >= @qty;
+-- 0 rows → 409 INSUFFICIENT_STOCK
 ```
 
 - Ledger rows are never updated or deleted; corrections are new rows.
@@ -122,6 +122,6 @@ stock on hand (by store/product/batch), stock ledger with filters, expiry report
 
 ## Tests
 - Recipe deduction maths (yield, portion, packaging, combos), UOM conversion.
-- Concurrent sales of the last unit → one succeeds when negative stock is not allowed.
+- Concurrent sales of the last unit → one succeeds: stock never goes below zero (Q13, D134).
 - GRN approval twice → one stock movement. Sale replay with same key → one deduction.
 - Ledger/balance consistency after a randomized sequence of movements.

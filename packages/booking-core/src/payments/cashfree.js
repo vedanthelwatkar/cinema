@@ -54,6 +54,10 @@ function toPaise(amount) {
     throw new GatewayError('The gateway sent an amount we can’t read.');
   return paise;
 }
+function toCurrency(code) {
+  if (!/^[A-Z]{3}$/.test(code)) throw new GatewayError('The gateway sent a currency we can’t read.');
+  return code;
+}
 function toRupees(paise) {
   if (assertPaise(paise) <= 0) throw new GatewayError('Only an amount above 0 can be paid or sent back.');
   return Number(formatRupees(paise));
@@ -255,7 +259,12 @@ function createCashfree({ timeoutMs, fetch: send = createFetch() }) {
     if (order.order_id !== orderId) throw new GatewayError('The gateway answered for another order.');
     // ACTIVE means that nothing has succeeded: one call, because the next one has the smaller limit.
     if (order.order_status === 'ACTIVE')
-      return { status: 'PENDING', captures: [], checkoutPayload: checkoutOf(tenantConfig, order) };
+      return {
+        status: 'PENDING',
+        gatewayOrderId: orderId,
+        captures: [],
+        checkoutPayload: checkoutOf(tenantConfig, order),
+      };
 
     const attempts = await listOf(call, `${path}/payments`);
     const taken = attempts.filter(isCaptured);
@@ -270,11 +279,12 @@ function createCashfree({ timeoutMs, fetch: send = createFetch() }) {
         ENDED_ORDERS.has(order.order_status) && !open && !(order.order_status === 'PAID' && !taken.length)
           ? 'CLOSED'
           : 'PENDING',
+      gatewayOrderId: orderId,
       captures: taken.map((p) => ({
         gatewayPaymentId: idOf(p.cf_payment_id),
         amountPaise: toPaise(p.payment_amount),
         ...backOf(refunds, idOf(p.cf_payment_id)),
-        currency: p.payment_currency,
+        currency: toCurrency(p.payment_currency),
         method: Object.keys(p.payment_method ?? {})[0] ?? null,
         capturedAtUtc: new Date(p.payment_completion_time ?? p.payment_time),
         // Only for the log of a wrong amount: an offer of the Cashfree dashboard made it short. It excuses nothing.

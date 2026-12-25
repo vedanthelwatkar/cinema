@@ -129,6 +129,7 @@ test('what the services get', () => {
       'listShows',
       'quote',
       'release',
+      'settle',
       'showLayout',
       'showStatus',
     ].sort(),

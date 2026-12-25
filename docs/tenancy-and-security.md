@@ -426,7 +426,7 @@ phones, email and remarks come back empty. `src/http/sharedReads.js` holds the r
 
 `audit(ctx, { action, entity, entityId, before, after })` writes `AuditLog`
 inside the same transaction for: every create/update/delete on masters,
-price and tax changes, refunds, manual seat blocks, role/permission changes,
+price and tax changes, what staff do to refunds, manual seat blocks, role/permission changes,
 partner key changes, logins (success/failure), and every platform bypass.
 `crossTenant.int.test.js` performs every write in the backoffice API spec and requires an audit row
 with that request's id; a new write route fails it until it is covered or listed there with a reason.

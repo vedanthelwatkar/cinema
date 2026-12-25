@@ -128,6 +128,8 @@ describe('holds that ran out', () => {
   });
 
   test('one run ends the holds of two companies, each with its own seats and quota', async () => {
+    // What other suites, or a run that was stopped, left behind.
+    await sweep();
     const other = await coreSetup();
     const held = [];
     for (const c of [t, other]) {

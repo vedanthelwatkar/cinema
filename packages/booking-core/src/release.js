@@ -30,6 +30,16 @@ OPTION (LOOP JOIN, FORCE ORDER, MAXDOP 1);
 SELECT @@ROWCOUNT AS n;`;
 
 /**
+ * Ends a hold that is still ACTIVE, in the caller's transaction with the show locked: quota places and seats come back.
+ * One that has ended already gave everything back, and is left alone.
+ */
+async function endHold(at) {
+  if ((await count(RELEASE_HOLD_SQL, { tenantId: at.tenantId, holdId: at.holdId })) !== 1) return;
+  await count(RETURN_QUOTA_SQL, at);
+  await count(FREE_SEATS_SQL, at);
+}
+
+/**
  * Ends the seller's own hold and answers with it as it then is. Repeating it is harmless: a hold that has
  * already ended, or was turned into a booking, is returned untouched. May run in the caller's transaction
  * (an idempotent route); the caller then retries deadlocks itself.
@@ -38,16 +48,11 @@ async function release(ctx, seller, holdPublicId) {
   const work = () =>
     withTransaction(ctx, async () => {
       const hold = await holds.findHold(ctx, seller, holdPublicId);
-      const at = { tenantId: ctx.tenantId, showId: hold.ShowId, holdId: hold.Id };
       await lockShow(ctx, hold.ShowId);
-      // 0 rows: somebody else ended it first and has given everything back.
-      if ((await count(RELEASE_HOLD_SQL, { tenantId: at.tenantId, holdId: at.holdId })) === 1) {
-        await count(RETURN_QUOTA_SQL, at);
-        await count(FREE_SEATS_SQL, at);
-      }
+      await endHold({ tenantId: ctx.tenantId, showId: hold.ShowId, holdId: hold.Id });
       return holds.getHold(ctx, seller, holdPublicId);
     });
   return currentTransaction() ? work() : withDeadlockRetry(work);
 }
 
-module.exports = { release, FREE_SEATS_SQL };
+module.exports = { release, endHold, FREE_SEATS_SQL };
