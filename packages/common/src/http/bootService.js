@@ -1,17 +1,20 @@
 'use strict';
 // The one boot sequence of every service: config (a bad variable stops the boot with a clear
-// list) → logger → database pools → app → database checks → listen; closeDb on shutdown.
+// list) → logger → database pools → app → database checks → listen → background jobs (D127). On shutdown the jobs
+// end first, then the pools close.
 const { initDb, closeDb, assertDatabase } = require('@cbp/db');
 const { configureLogger } = require('../logger');
+const { createRunner } = require('../jobs');
 const { startServer } = require('./startServer');
 
 /**
  * @param {{ name: string, loadConfig: () => object, createApp: (env: object) => import('express').Express,
+ *   jobs?: { name: string, intervalMs: number, run: () => Promise<object> }[],
  *   beforeApp?: (env: object, logger: object) => void,
  *   onShutdown?: (app: import('express').Express) => Promise<void> }} service
- *   beforeApp: set-up that needs the config; onShutdown: runs before the pools close
+ *   jobs: run on their interval while the service listens; beforeApp: set-up that needs the config; onShutdown: runs before the pools close
  */
-async function bootService({ name, loadConfig, createApp, beforeApp, onShutdown }) {
+async function bootService({ name, loadConfig, createApp, jobs = [], beforeApp, onShutdown }) {
   let env;
   try {
     env = loadConfig();
@@ -33,15 +36,19 @@ async function bootService({ name, loadConfig, createApp, beforeApp, onShutdown 
     process.exit(1);
     return;
   }
-  startServer({
+  const runner = createRunner({ jobs, logger });
+  const server = startServer({
     app,
     env,
     logger,
     onShutdown: async () => {
+      await runner.stop();
       if (onShutdown) await onShutdown(app);
       await closeDb();
     },
   });
+  // Not before: a second copy that finds the port taken stops at once and must not begin any job.
+  server.once('listening', () => runner.start());
 }
 
 module.exports = { bootService };

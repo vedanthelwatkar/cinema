@@ -63,37 +63,36 @@ built; confirm, cancel and payments follow (roadmap).
 | Package | Contents |
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
-| `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the workers' runner), constants |
+| `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the runner of the background jobs), constants |
 | `@cbp/booking-core` | `createBooking({ procedures })`: seat map, quote, hold, release; the expiry job's statement. **Not built yet (roadmap):** confirm, cancel, payments, voucher apply |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
 ## Background jobs
 
-No in-process cron spread across services. One worker entry point per service
-that needs it, each job guarded by `sp_getapplock` so only one instance runs it
-even if the client scales out. A job that calls a gateway holds that lock only while it takes its rows, never during the call (payments.md):
+Nothing to install or schedule beside the services: no cron, no Windows Task Scheduler, no separate worker programs. Two services run their jobs
+themselves, on a timer, while they listen (D127). Each job is guarded by `sp_getapplock`, so only one instance runs it
+even if the client scales out. While a service is down its jobs wait, and run as soon as it starts again. A job that calls a gateway holds that lock only while it takes its rows, never during the call (payments.md):
 
 | Job | Where | Interval | Purpose |
 | --- | --- | --- | --- |
-| `releaseExpiredHolds` | booking worker | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
-| `reconcilePayments` | booking worker | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
-| `sendRefunds` | booking worker | 1 min | send refunds that are due and follow them until final (D8) |
-| `sendEmails` | booking worker | 15 s | drain `EmailOutbox` with retry/backoff |
-| `closeShows` | backoffice worker | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
-| `releaseHouseSeats` | backoffice worker | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
-| `purgeShowSeats` | backoffice worker | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111) |
-| `purgeIdempotencyKeys` | booking worker | hourly | delete expired keys (24 h TTL) |
-| `purgeRefreshTokens` | booking worker | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
-| `purgePasswordResetTokens` | booking worker | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
-| `purgeEmailOutbox` | booking worker | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
-| `purgeGuestSessions` | booking worker | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 90 days (D122) |
+| `releaseExpiredHolds` | booking | 30 s | HELD → AVAILABLE for expired holds; mark holds EXPIRED |
+| `reconcilePayments` | booking | 30 s | settle webhook events left unprocessed; ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
+| `sendRefunds` | booking | 1 min | send refunds that are due and follow them until final (D8) |
+| `sendEmails` | booking | 15 s | drain `EmailOutbox` with retry/backoff |
+| `closeShows` | backoffice | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
+| `releaseHouseSeats` | backoffice | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
+| `purgeShowSeats` | backoffice | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111) |
+| `purgeIdempotencyKeys` | booking | hourly | delete expired keys (24 h TTL) |
+| `purgeRefreshTokens` | booking | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
+| `purgePasswordResetTokens` | booking | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
+| `purgeEmailOutbox` | booking | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
+| `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); looks back 90 days (D122) |
 
-Run as separate processes: `npm run worker` (booking) and `npm run worker:backoffice`. On the
-server each is a Windows service (see Windows services below).
+No sale waits for a job: an expired hold frees its seats by itself, and a show that is over can't be sold.
 
 How jobs are built (A5.7, A59, A73, D62):
-- `src/worker.js` only boots (config, database checks, runner, shutdown). Jobs live in
-  `src/jobs/*.js` with unit tests and integration tests. `@cbp/common/jobs` has what the workers share: the runner (each job on its
+- `src/server.js` hands the jobs to `bootService`, which starts them once the service listens. Jobs live in
+  `src/jobs/*.js` with unit tests and integration tests. `@cbp/common/jobs` has what they share: the runner (each job on its
   interval, never overlapping itself in one process, each run logged as `job done` / `job failed`, a failed
   one tried again after 5 minutes at most) and the loop of batches. Stopping waits for the runs in progress, 15 s at most.
 - Purges delete `TOP (4000)` per batch (under SQL Server's ~5000-lock escalation point, so a batch
@@ -144,7 +143,7 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the customer email worker (not built yet; staff get no emails, D95) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the job that sends customer emails (not built yet; staff get no emails, D95) |
 | `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | Week 6: how long a hold lives once payment starts (900), and how much earlier the gateway order ends (120). The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |
@@ -199,8 +198,8 @@ in-flight slot before its body arrives, so without buffering slow senders hold s
 `address:port` (IIS ARR) is fine: the services drop the port (D87).
 
 ### Windows services
-- One Windows service per process: the five APIs and the two workers (booking, backoffice), through a service wrapper such
-  as NSSM or WinSW (the client's choice). The service runs `node src/server.js` (worker: `node src/worker.js`)
+- One Windows service per API, five in all (the background jobs run inside them, D127), through a service wrapper such
+  as NSSM or WinSW (the client's choice). The service runs `node src/server.js`
   in the service's folder, **not** `npm start`: npm puts another process in between, which doesn't pass on
   the stop signal.
 - **Stopping:** Windows has no `SIGTERM`; ending the process kills it in the middle of requests. The wrapper
@@ -213,12 +212,12 @@ in-flight slot before its body arrives, so without buffering slow senders hold s
 
 ### Process lifecycle
 Every service boots through `@cbp/common/http/bootService` (config → logger → database pools → app →
-database checks → listen) and serves through `@cbp/common/http/startServer`:
+database checks → listen → background jobs) and serves through `@cbp/common/http/startServer`:
 - `requestTimeout` = `HTTP_REQUEST_TIMEOUT_MS`; `headersTimeout` = the smaller of that and 60 s;
   `keepAliveTimeout` = 65 s, above the 60 s idle timeout of nginx / IIS ARR, so the proxy
   closes idle connections first (no intermittent 502s). Proxy samples (week 8) keep their idle
   timeout under 65 s.
 - `SIGTERM` / `SIGINT`: stop accepting connections, let in-flight requests finish, close idle
-  keep-alive sockets, close the DB pool, exit 0; after a 15 s grace period, exit 1. The
+  keep-alive sockets, wait for the background job that is running, close the DB pool, exit 0; after a 15 s grace period, exit 1. The
   process manager's stop timeout should be longer than 15 s.
-- A config that fails validation exits 1 at boot (services and the workers).
+- A config that fails validation exits 1 at boot.

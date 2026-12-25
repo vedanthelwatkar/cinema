@@ -1,6 +1,6 @@
 'use strict';
 // Ending holds that ran out (docs/booking-engine.md → Expiry sweeper). Housekeeping: a claim already treats an
-// expired seat as free. The worker runs it for every company; a hold refused by a full quota runs it for its own
+// expired seat as free. A job runs it for every company; a hold refused by a full quota runs it for its own
 // show, because an expired hold keeps its quota places until then.
 const { withTransaction, withDeadlockRetry, getSequelize, QueryTypes } = require('@cbp/db');
 
@@ -56,7 +56,7 @@ BEGIN
 END
 SELECT @r AS locked, @n AS expired;`;
 
-/** For runBatches (@cbp/common/jobs) in the booking worker. */
+/** For runBatches (@cbp/common/jobs) in the booking service. */
 const RELEASE_EXPIRED_HOLDS = Object.freeze({
   name: 'releaseExpiredHolds',
   counts: 'expired',
