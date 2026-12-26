@@ -14,6 +14,7 @@ let A;
 let B;
 let mh;
 let D; // its own tenant: the PAN and GSTIN below are taken in A
+let E; // and one for the tests of several GSTINs
 let platform;
 const C = '/api/admin/masters/companies';
 const as = (t, req) => req.set('Authorization', t.auth);
@@ -23,9 +24,12 @@ beforeAll(async () => {
     app,
     env,
     platform,
-    tenants: [A, B, D],
-  } = await setup(3));
-  [mh] = await sql("SELECT TOP 1 StateId AS Id FROM Master.State WHERE GSTStateCode = '27'");
+    tenants: [A, B, D, E],
+  } = await setup(4));
+  [mh] = await sql(
+    `SELECT TOP 1 s.StateId AS Id, c.CityId, (SELECT TOP 1 TimeZoneId FROM Master.TimeZone WHERE TimeZoneCode = 'Asia/Kolkata') AS TimeZoneId
+       FROM Master.State s JOIN Master.City c ON c.StateId = s.StateId AND c.IsActive = 1 WHERE s.GSTStateCode = '27' ORDER BY c.CityId`,
+  );
 });
 afterAll(() => closeDb());
 
@@ -62,6 +66,154 @@ test('GST tab: valid GSTIN saved; a refused save rolls back the rowVersion bump;
     }),
   );
   expect(rows[0].n).toBe(1);
+});
+
+describe('several GSTINs in one state (D144)', () => {
+  const [ONE, TWO] = ['27AAPFU0939F1ZV', '27AAPFU0939F2ZU'];
+  const row = (gstin, extra) => ({ stateId: mh.Id, gstin, registrationType: 'REGULAR', ...extra });
+  const save = (t, c, items) =>
+    as(t, request(app).put(`${C}/${c.id}/gst`)).send({ rowVersion: c.rowVersion, items });
+  const inDb = (t, c) =>
+    withSystemContext('test:company-gst-rows', () =>
+      sql(
+        'SELECT Gstin, IsMain, IsActive FROM dbo.CompanyGst WHERE TenantId = :t AND CompanyId = :id ORDER BY Id',
+        {
+          t: t.id,
+          id: c.id,
+        },
+      ),
+    );
+  /** Straight into the table, past every check of the service. */
+  const insertMain = (c, gstin) =>
+    withSystemContext('test:company-gst-insert', () =>
+      sql(
+        `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType, IsMain) OUTPUT INSERTED.Id
+         VALUES (:t, :id, :stateId, :gstin, 'REGULAR', 1)`,
+        { t: E.id, id: c.id, stateId: mh.Id, gstin },
+      ),
+    );
+  const MAIN_INDEX = /UQ_CompanyGst_TenantId_CompanyId_StateId_Main/;
+  let c;
+  beforeEach(async () => {
+    c = await company(E, { name: `Gst ${(n += 1)}`, pan: 'AAPFU0939F' });
+  });
+  // The next test's company has the same PAN and GSTINs.
+  afterEach(() =>
+    withSystemContext('test:company-gst-clear', async () => {
+      const at = { t: E.id, id: c.id };
+      await sql('DELETE FROM dbo.CompanyGst OUTPUT DELETED.Id WHERE TenantId = :t AND CompanyId = :id', at);
+      await sql('DELETE FROM dbo.Cinema OUTPUT DELETED.Id WHERE TenantId = :t AND CompanyId = :id', at);
+      await sql('DELETE FROM dbo.Company OUTPUT DELETED.Id WHERE TenantId = :t AND Id = :id', at);
+    }),
+  );
+  let n = 0;
+
+  test('saved with one main; one alone is main by itself', async () => {
+    const alone = await save(E, c, [row(ONE)]);
+    expect([alone.status, alone.body.items[0].isMain]).toEqual([200, true]);
+    c.rowVersion = alone.body.rowVersion;
+    const both = await save(E, c, [row(ONE), row(TWO, { isMain: true })]);
+    expect(both.status).toBe(200);
+    expect(await inDb(E, c)).toEqual([
+      { Gstin: ONE, IsMain: false, IsActive: true },
+      { Gstin: TWO, IsMain: true, IsActive: true },
+    ]);
+  });
+
+  test('two mains: refused by the service and, past it, by the database', async () => {
+    const res = await save(E, c, [row(ONE, { isMain: true }), row(TWO, { isMain: true })]);
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('body.items.1.isMain');
+    await insertMain(c, ONE);
+    await expect(insertMain(c, TWO)).rejects.toMatchObject({
+      parent: { message: expect.stringMatching(MAIN_INDEX) },
+    });
+    expect(await inDb(E, c)).toHaveLength(1);
+  });
+
+  test('two people at the same moment: one save wins; past the service, one row', async () => {
+    const saves = await Promise.all([
+      save(E, c, [row(ONE, { isMain: true }), row(TWO)]),
+      save(E, c, [row(ONE), row(TWO, { isMain: true })]),
+    ]);
+    expect(saves.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await inDb(E, c)).filter((r) => r.IsMain)).toHaveLength(1);
+    c.rowVersion = saves.find((r) => r.status === 200).body.rowVersion;
+    expect((await save(E, c, [])).status).toBe(200);
+    const rows = await Promise.allSettled([insertMain(c, ONE), insertMain(c, TWO)]);
+    expect(rows.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await inDb(E, c)).toHaveLength(1);
+  });
+
+  describe('chosen by a cinema', () => {
+    const CINEMAS = '/api/admin/cinemas';
+    const body = (extra) => ({
+      companyId: c.id,
+      code: `G${n}`,
+      name: `Gst cinema ${n}`,
+      stateId: mh.Id,
+      cityId: mh.CityId,
+      addressLine1: 'Main Road',
+      timeZoneId: mh.TimeZoneId,
+      ...extra,
+    });
+    const open = (t, extra) => as(t, request(app).post(CINEMAS)).send(body(extra));
+
+    test('it can’t be removed, and the cinema is named; once the choice is gone it can', async () => {
+      const saved = await save(E, c, [row(ONE, { isMain: true }), row(TWO)]);
+      c.rowVersion = saved.body.rowVersion;
+      const cinema = await open(E, { gstinOverride: TWO });
+      expect(cinema.status).toBe(201);
+      const refused = await save(E, c, [row(ONE)]);
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details[0].message).toContain(`Gst cinema ${n}`);
+      const cleared = await as(E, request(app).put(`${CINEMAS}/${cinema.body.id}`)).send({
+        ...body(),
+        rowVersion: cinema.body.rowVersion,
+      });
+      expect([cleared.status, cleared.body.gstinOverride]).toEqual([200, null]);
+      expect((await save(E, c, [row(ONE)])).status).toBe(200);
+    });
+
+    test('chosen and removed at the same moment: never a cinema with a GSTIN that is gone', async () => {
+      for (let round = 0; round < 4; round += 1) {
+        const saved = await save(E, c, [row(ONE, { isMain: true }), row(TWO)]);
+        expect(saved.status).toBe(200);
+        c.rowVersion = saved.body.rowVersion;
+        const code = `G${n}R${round}`;
+        const [cinema, removed] = await Promise.all([
+          open(E, { code, name: `Gst cinema ${code}`, gstinOverride: TWO }),
+          save(E, c, [row(ONE)]),
+        ]);
+        expect([
+          [201, 400],
+          [400, 200],
+        ]).toContainEqual([cinema.status, removed.status]);
+        if (removed.status === 200) c.rowVersion = removed.body.rowVersion;
+        else {
+          const done = await as(E, request(app).put(`${CINEMAS}/${cinema.body.id}`)).send({
+            ...body({ code, name: `Gst cinema ${code}` }),
+            rowVersion: cinema.body.rowVersion,
+          });
+          expect(done.status).toBe(200);
+        }
+      }
+    });
+
+    test('another company or tenant can neither see nor use it', async () => {
+      const saved = await save(E, c, [row(ONE)]);
+      expect(saved.status).toBe(200);
+      const other = await company(E, { name: `Other ${n}`, pan: 'AAAAA5555A' });
+      const theirs = await open(E, { companyId: other.id, gstinOverride: ONE });
+      expect([theirs.status, theirs.body.error.details[0].type]).toEqual([400, 'gstin.pan']);
+      expect((await as(B, request(app).get(`${C}/${c.id}/gst`))).status).toBe(404);
+      expect((await save(B, c, [])).status).toBe(404);
+      // B has a company with the same PAN, but has not listed this GSTIN.
+      const twin = await company(B, { name: 'Same PAN' });
+      const used = await open(B, { companyId: twin.id, gstinOverride: ONE });
+      expect([used.status, used.body.error.details[0].type]).toEqual([400, 'ref.invalid']);
+    });
+  });
 });
 
 test('documents: own PDF attached and downloaded; tenant B → 404 on the download', async () => {

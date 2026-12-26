@@ -37,9 +37,10 @@ const companyTabs = {
         .required(),
       registeredOn: f.isoDate().allow(null),
       isActive: Joi.boolean().default(true),
+      isMain: Joi.boolean().default(false),
     },
     40,
-    ['stateId', 'gstin'],
+    ['gstin'],
   ),
   contacts: tab(
     {

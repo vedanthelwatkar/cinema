@@ -34,25 +34,25 @@ function show(field: FieldDef) {
   return screen.getByLabelText(field.label);
 }
 
-const gstin: FieldDef = {
-  name: 'gstinOverride',
-  label: 'GSTIN override',
+const phone: FieldDef = {
+  name: 'phone',
+  label: 'Phone',
   kind: 'text',
   tenantWideOnly: true,
 };
 
 test('restricted staff: read-only, with the reason', () => {
   useAuth.setState({ me: me(false) });
-  expect(show(gstin).hasAttribute('disabled')).toBe(true);
+  expect(show(phone).hasAttribute('disabled')).toBe(true);
   expect(screen.getByText(TENANT_WIDE_ONLY_HELP)).toBeTruthy();
 });
 
 test('tenant-wide staff, or no user known yet: editable', () => {
   useAuth.setState({ me: me(true) });
-  expect(show(gstin).hasAttribute('disabled')).toBe(false);
+  expect(show(phone).hasAttribute('disabled')).toBe(false);
   unmount?.();
   useAuth.setState({ me: null });
-  expect(show(gstin).hasAttribute('disabled')).toBe(false);
+  expect(show(phone).hasAttribute('disabled')).toBe(false);
 });
 
 test('the cinema form marks exactly the fields the server guards', () => {

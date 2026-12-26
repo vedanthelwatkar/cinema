@@ -12,6 +12,7 @@ jest.mock('@cbp/db', () =>
       UQ_CinemaOperatingHours_TenantId_CinemaId_DayOfWeek: ['TenantId', 'CinemaId', 'DayOfWeek'],
     },
     Company: {},
+    CompanyGst: {},
     Brand: {},
     CinemaType: {},
     CinemaBusinessHours: {},
@@ -93,6 +94,14 @@ beforeEach(() => {
     seed({ Id: 2, TenantId: 10, Name: 'Other', Pan: 'AAAAA1111A' }),
     seed({ Id: 3, TenantId: 10, Name: 'Closed', Pan: 'AAAAA2222A', IsActive: false }),
     seed({ Id: 9, TenantId: 20, Name: 'B Co', Pan: 'AAPFU0939F' }),
+  );
+  const gst = (Id, Gstin, extra) =>
+    seed({ Id, TenantId: 10, CompanyId: 1, StateId: 1, Gstin, IsMain: false, ...extra });
+  M.CompanyGst.rows.push(
+    gst(1, '27AAPFU0939F1ZV', { IsMain: true }),
+    gst(2, '27AAPFU0939F2ZU'),
+    gst(3, '27AAPFU0939F3ZT', { IsActive: false }),
+    gst(4, '27AAPFU0939F4ZS', { TenantId: 20, CompanyId: 9 }),
   );
   M.Brand.rows.push(
     seed({ Id: 1, TenantId: 10, CompanyId: 1, Name: 'Uttam Gold', Code: 'GOLD' }),
@@ -241,6 +250,26 @@ describe('cinema master', () => {
     );
     expect(pan.body.error.details[0].type).toBe('gstin.pan');
     expect((await create({ gstinOverride: '27aapfu0939f1zv' })).gstinOverride).toBe('27AAPFU0939F1ZV');
+  });
+
+  test('D144: a new GSTIN is an active one of the company in this state; a saved one stays valid', async () => {
+    const save = (c, extra) =>
+      as(ADMIN_A, request(app).put(`${BASE}/${c.id}`)).send({ ...cinema(extra), rowVersion: c.rowVersion });
+    const c = await create({ gstinOverride: '27AAPFU0939F2ZU' });
+    // switched off, of tenant B's company with the same PAN, and in nobody's list
+    for (const gstinOverride of ['27AAPFU0939F3ZT', '27AAPFU0939F4ZS', '27AAPFU0939F5ZR']) {
+      const res = await save(c, { gstinOverride });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([
+        expect.objectContaining({ path: 'body.gstinOverride', type: 'ref.invalid' }),
+      ]);
+    }
+    // One that was typed before there was a list.
+    db.__models.Cinema.rows.find((r) => r.Id === c.id).GstinOverride = '27AAPFU0939F5ZR';
+    const kept = await save(c, { name: 'Renamed', gstinOverride: '27AAPFU0939F5ZR' });
+    expect([kept.status, kept.body.gstinOverride]).toEqual([200, '27AAPFU0939F5ZR']);
+    const main = await save(kept.body, { gstinOverride: null });
+    expect([main.status, main.body.gstinOverride]).toEqual([200, null]);
   });
 
   test('duplicate code → 409 DUPLICATE on code; tenant B gets 404; box office (no Cinemas) 403', async () => {

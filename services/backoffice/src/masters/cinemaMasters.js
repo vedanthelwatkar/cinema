@@ -126,6 +126,30 @@ async function cinemaRules(ctx, input, { op, existing }) {
       pan: company ? company.Pan : null,
     });
     if (problem) throw fieldError('body.gstinOverride', problem.message, problem.type);
+    // D144: a new choice is one of the company's active GSTINs in this state. One saved earlier stays valid, also
+    // when it was never in that list. The lock on the company above makes the GST tab wait (assertNotChosen).
+    const kept =
+      existing &&
+      existing.GstinOverride === input.gstinOverride &&
+      existing.CompanyId === input.companyId &&
+      existing.StateId === input.stateId;
+    const listed =
+      kept ||
+      (await models.CompanyGst.findOne({
+        where: withTenant(ctx, {
+          CompanyId: input.companyId,
+          StateId: input.stateId,
+          Gstin: input.gstinOverride,
+          IsActive: true,
+        }),
+        attributes: ['Id'],
+      }));
+    if (!listed)
+      throw fieldError(
+        'body.gstinOverride',
+        "is not an active GSTIN of this company in this state; add it on the company's GST tab first",
+        'ref.invalid',
+      );
   }
 
   if ((input.latitude === null) !== (input.longitude === null))

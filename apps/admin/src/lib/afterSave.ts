@@ -12,6 +12,7 @@ const REFERENCE_KEYS = [
   'ref-page-labels',
   'assignable-roles',
   'cinema-zone',
+  'company-gstins',
 ] as const;
 /** Looked up for a PIN being typed: never fetched again under the open form, only next time. */
 const PINCODE_KEY = 'pincode';

@@ -26,7 +26,7 @@ import { useRecord } from '../masters/useRecord';
 import { RecordShell, RecordTabs } from './RecordShell';
 
 const GST_FIELDS: FieldDef[] = [
-  { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true, span: 5 },
+  { name: 'stateId', label: 'State', kind: 'ref', ref: refs.state, required: true, span: 4 },
   { name: 'gstin', label: 'GSTIN', kind: 'text', required: true, span: 5 },
   {
     name: 'registrationType',
@@ -38,6 +38,8 @@ const GST_FIELDS: FieldDef[] = [
   },
   { name: 'registeredOn', label: 'Registered on', kind: 'date', span: 4 },
   { name: 'isActive', label: 'Active', kind: 'switch', span: 2, defaultValue: true },
+  // The server marks the only active GSTIN of a state by itself.
+  { name: 'isMain', label: 'Main', kind: 'switch', span: 2, defaultValue: false },
 ];
 
 const CONTACT_FIELDS: FieldDef[] = [
@@ -162,7 +164,7 @@ export function CompanyPage() {
                 }
                 record={rec.link}
                 fields={GST_FIELDS}
-                newItem={() => ({ isActive: true, registrationType: 'REGULAR' })}
+                newItem={() => ({ isActive: true, isMain: false, registrationType: 'REGULAR' })}
                 max={40}
                 addLabel="Add GST registration"
               />

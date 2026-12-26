@@ -86,38 +86,52 @@ test('a paid hold becomes a ticket: seats, price and tax as they were held, the 
   expect((await bookings(show))[0]).toMatchObject({ CustomerName: 'आशा', CustomerMobile: '9876543210' });
 });
 
-test('the seller’s GSTIN: the cinema’s own, else the company’s in that state, else none', async () => {
+test('the seller’s GSTIN: the cinema’s own, else the company’s main one in that state, else none', async () => {
   const show = await t.openShow();
+  const sold = [];
+  const sellerOf = async (publicId) => (await t.booking.getBooking(t.ctx, web, publicId)).seller.gstin;
   const gstin = async (label) => {
     const made = await confirm(await hold(web, show, [label]));
-    return (await t.booking.getBooking(t.ctx, web, made.publicId)).seller.gstin;
+    const seller = await sellerOf(made.publicId);
+    sold.push([made.publicId, seller]);
+    // One booking for one hold, however many GSTINs the company has.
+    expect(await bookings(show)).toHaveLength(sold.length);
+    return seller;
   };
   // Registered in another state only: not the seller here.
   await t.rows(
-    `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType)
-     SELECT ci.TenantId, ci.CompanyId, s.StateId, :other, 'REGULAR'
+    `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType, IsMain)
+     SELECT ci.TenantId, ci.CompanyId, s.StateId, :other, 'REGULAR', 1
        FROM dbo.Cinema ci CROSS APPLY (SELECT TOP 1 StateId FROM Master.State WHERE StateId <> ci.StateId ORDER BY StateId) s
       WHERE ci.TenantId = :t AND ci.Id = :id`,
     { other: `${GSTIN}C`, id: t.cinemaId },
   );
   expect(await gstin('A1')).toBeNull();
   const own = `${GSTIN}A`;
-  const companys = `${GSTIN}B`;
+  const [companys, second] = [`${GSTIN}B`, `${GSTIN}D`];
+  // Two active ones in the cinema's state (D144).
   await t.rows(
-    `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType)
-     SELECT TenantId, CompanyId, StateId, :companys, 'REGULAR' FROM dbo.Cinema WHERE TenantId = :t AND Id = :id`,
-    { companys, id: t.cinemaId },
+    `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType, IsMain)
+     SELECT ci.TenantId, ci.CompanyId, ci.StateId, v.Gstin, 'REGULAR', v.IsMain
+       FROM dbo.Cinema ci CROSS JOIN (VALUES (:second, 0), (:companys, 1)) v (Gstin, IsMain)
+      WHERE ci.TenantId = :t AND ci.Id = :id`,
+    { companys, second, id: t.cinemaId },
   );
   expect(await gstin('A2')).toBe(companys);
-  await t.rows('UPDATE dbo.CompanyGst SET IsActive = 0 WHERE TenantId = :t AND Gstin = :companys', {
-    companys,
+  await t.rows('UPDATE dbo.CompanyGst SET IsActive = 0 WHERE TenantId = :t AND Gstin IN (:both)', {
+    both: [companys, second],
   });
   expect(await gstin('A4')).toBeNull();
   await t.rows('UPDATE dbo.Cinema SET GstinOverride = :own WHERE TenantId = :t AND Id = :id', {
     own,
     id: t.cinemaId,
   });
+  await t.rows('UPDATE dbo.CompanyGst SET IsActive = 1 WHERE TenantId = :t AND Gstin IN (:both)', {
+    both: [companys, second],
+  });
   expect(await gstin('A3')).toBe(own);
+  // The earlier bookings keep the GSTIN they were sold with.
+  for (const [publicId, seller] of sold) expect(await sellerOf(publicId)).toBe(seller);
 });
 
 test('confirmed many times at once: one booking, and only one says it made it', async () => {

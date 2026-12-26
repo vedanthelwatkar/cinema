@@ -232,6 +232,71 @@ describe('D99: the create permission', () => {
   });
 });
 
+describe('D144: several GSTINs of one company in a state', () => {
+  const mig = list('migrations').find((m) => m.name.includes('two-gstins')).mod;
+  const { runBypassed, objectExists } = require('../src/migrationHelpers');
+  let db;
+  beforeAll(() => {
+    db = migratorSequelize();
+  });
+  afterAll(() => db.close());
+
+  const CODE = 'zz-two-gstins';
+  const cleanup = ['CompanyGst', 'Company']
+    .map((t) => `DELETE x FROM dbo.${t} x JOIN dbo.Tenant t ON t.Id = x.TenantId WHERE t.Code = '${CODE}';`)
+    .concat(`DELETE FROM dbo.Tenant WHERE Code = '${CODE}';`)
+    .join('\n  ');
+  /** GSTIN's last two characters:IsMain:is it as old as it was made */
+  const expectRows = (rows) =>
+    runBypassed(
+      db.getQueryInterface(),
+      `DECLARE @seen NVARCHAR(400) = (SELECT STRING_AGG(CONCAT(RIGHT(g.Gstin, 2), ':', g.IsMain, ':', IIF(g.UpdatedAtUtc = '2026-01-01', 1, 0)), ',') WITHIN GROUP (ORDER BY g.Gstin)
+       FROM dbo.CompanyGst g JOIN dbo.Tenant t ON t.Id = g.TenantId WHERE t.Code = '${CODE}');
+  IF ISNULL(@seen, '') <> '${rows}' THROW 50009, @seen, 1;`,
+    );
+
+  test('active GSTINs become main and nothing else changes; a re-run keeps what people chose since', async () => {
+    const qi = db.getQueryInterface();
+    // The table as it was before. Other test files may have left two GSTINs in a state, which the old rule refuses.
+    await runBypassed(
+      qi,
+      `${cleanup}
+  DELETE FROM dbo.CompanyGst WHERE IsMain = 0;
+  DROP INDEX UQ_CompanyGst_TenantId_CompanyId_StateId_Main ON dbo.CompanyGst;
+  DROP INDEX IX_CompanyGst_TenantId_CompanyId ON dbo.CompanyGst;
+  ALTER TABLE dbo.CompanyGst DROP CONSTRAINT DF_CompanyGst_IsMain;
+  ALTER TABLE dbo.CompanyGst DROP COLUMN IsMain;
+  ALTER TABLE dbo.CompanyGst ADD CONSTRAINT UQ_CompanyGst_TenantId_CompanyId_StateId UNIQUE (TenantId, CompanyId, StateId);
+  INSERT INTO dbo.Tenant (Code, Name) VALUES ('${CODE}', N'Two GSTINs');
+  INSERT INTO dbo.Company (TenantId, Name, ShortName, CompanyType, Pan)
+    SELECT Id, N'Two GSTINs', N'Two', 'LLP', 'AAPFU0939F' FROM dbo.Tenant WHERE Code = '${CODE}';
+  INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType, IsActive, UpdatedAtUtc)
+    SELECT c.TenantId, c.Id, s.StateId, v.Gstin, 'REGULAR', v.IsActive, '2026-01-01'
+      FROM dbo.Company c JOIN dbo.Tenant t ON t.Id = c.TenantId
+     CROSS JOIN (VALUES ('27AAPFU0939F1ZA', 1, 1), ('29AAPFU0939F1ZB', 0, 2)) v (Gstin, IsActive, Nth)
+      JOIN (SELECT StateId, ROW_NUMBER() OVER (ORDER BY StateId) AS Nth FROM Master.State) s ON s.Nth = v.Nth
+     WHERE t.Code = '${CODE}';`,
+    );
+    try {
+      await mig.up(qi);
+      await expectRows('ZA:1:1,ZB:0:1');
+      expect(await objectExists(qi, 'dbo.UQ_CompanyGst_TenantId_CompanyId_StateId')).toBe(false);
+      // A second active GSTIN in the first state, not the main one: a re-run must leave it so.
+      await runBypassed(
+        qi,
+        `INSERT INTO dbo.CompanyGst (TenantId, CompanyId, StateId, Gstin, RegistrationType, UpdatedAtUtc)
+    SELECT TenantId, CompanyId, StateId, '27AAPFU0939F2ZC', 'SEZ', '2026-01-01' FROM dbo.CompanyGst WHERE Gstin = '27AAPFU0939F1ZA';`,
+      );
+      await mig.up(qi);
+      await expectRows('ZA:1:1,ZC:0:1,ZB:0:1');
+      await expect(mig.down(qi)).rejects.toThrow(/refuses to drop dbo\.CompanyGst\.IsMain/);
+    } finally {
+      await mig.up(qi);
+      await runBypassed(qi, cleanup);
+    }
+  });
+});
+
 describe('D100: the client’s geography tables', () => {
   const mig = list('migrations').find((m) => m.name.includes('client-geography')).mod;
   const first = list('migrations').find((m) => m.name.includes('040902-global-masters')).mod;

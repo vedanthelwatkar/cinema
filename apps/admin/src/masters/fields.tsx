@@ -21,6 +21,7 @@ import {
 import { UploadOutlined } from '@ant-design/icons';
 import { postApiAdminUploadsEntity } from '../api/generated/backoffice';
 import { describeError } from '../api/errors';
+import { GstinSelect } from './GstinSelect';
 import { PincodeInput } from './PincodeInput';
 import { useAuth } from '../auth/store';
 
@@ -61,6 +62,8 @@ export interface FieldDef {
     | 'refs'
     /** a PIN code that fills the state and city of the same form (`fills`) */
     | 'pincode'
+    /** one of the active GSTINs of the form's company in the form's state (companyId, stateId) */
+    | 'gstin'
     | 'image';
   required?: boolean;
   options?: Option[];
@@ -469,6 +472,8 @@ function control(field: FieldDef, readOnly: boolean) {
       return <RefsField field={field} disabled={disabled} />;
     case 'pincode':
       return <PincodeField field={field} disabled={disabled} />;
+    case 'gstin':
+      return <GstinSelect disabled={disabled} />;
     case 'image':
       return <ImageField entity={field.entity!} />;
     default:

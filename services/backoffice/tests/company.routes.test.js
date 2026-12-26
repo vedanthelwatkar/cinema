@@ -5,10 +5,7 @@ jest.mock('@cbp/db', () =>
   require('./fakeDb').createFakeDb({
     Company: { UQ_Company_TenantId_Name: ['TenantId', 'Name'], UQ_Company_TenantId_Pan: ['TenantId', 'Pan'] },
     Brand: { UQ_Brand_TenantId_Code: ['TenantId', 'Code'], UQ_Brand_TenantId_Name: ['TenantId', 'Name'] },
-    CompanyGst: {
-      UQ_CompanyGst_TenantId_CompanyId_StateId: ['TenantId', 'CompanyId', 'StateId'],
-      UQ_CompanyGst_TenantId_Gstin: ['TenantId', 'Gstin'],
-    },
+    CompanyGst: { UQ_CompanyGst_TenantId_Gstin: ['TenantId', 'Gstin'] },
     CompanyContact: {},
     CompanyDocument: { UQ_CompanyDocument_TenantId_FilePath: ['TenantId', 'FilePath'] },
     Cinema: {},
@@ -333,7 +330,7 @@ describe('company GST tab', () => {
     });
   });
 
-  test('one registration per state; a GSTIN used by another company of the tenant → 400', async () => {
+  test('a GSTIN twice in the list, or used by another company of the tenant → 400', async () => {
     const c = await createCompany();
     const twice = await as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({
       rowVersion: c.rowVersion,
@@ -352,6 +349,105 @@ describe('company GST tab', () => {
       items: [gst()],
     });
     expect(res.body.error.details[0]).toMatchObject({ path: 'body.items.0.gstin', type: 'any.duplicate' });
+  });
+
+  describe('several GSTINs in one state (D144)', () => {
+    const [ONE, TWO, THREE] = ['27AAPFU0939F1ZV', '27AAPFU0939F2ZU', '27AAPFU0939F3ZT'];
+    const KARNATAKA = '29AAPFU0939F1ZR';
+    const put = async (c, items) =>
+      as(ADMIN_A, request(app).put(`${C}/${c.id}/gst`)).send({ rowVersion: await rv(c.id), items });
+    const mains = (res) => Object.fromEntries(res.body.items.map((i) => [i.gstin, i.isMain]));
+    const refusal = (res) => {
+      expect(res.status).toBe(400);
+      return res.body.error.details.map((d) => [d.path, d.type]);
+    };
+
+    test('each state has its own main; the only active one is main without being marked', async () => {
+      const c = await createCompany();
+      const res = await put(c, [
+        gst({ gstin: ONE }),
+        gst({ gstin: TWO, isMain: true }),
+        gst({ gstin: KARNATAKA, stateId: 2 }),
+      ]);
+      expect(res.status).toBe(200);
+      expect(mains(res)).toEqual({ [ONE]: false, [TWO]: true, [KARNATAKA]: true });
+    });
+
+    test('no main or two mains → 400 on the row; nothing is saved', async () => {
+      const c = await createCompany();
+      const other = gst({ gstin: KARNATAKA, stateId: 2 });
+      expect(refusal(await put(c, [other, gst({ gstin: ONE }), gst({ gstin: TWO })]))).toEqual([
+        ['body.items.1.isMain', 'any.required'],
+      ]);
+      const two = [gst({ gstin: ONE, isMain: true }), other, gst({ gstin: TWO, isMain: true })];
+      expect(refusal(await put(c, two))).toEqual([['body.items.2.isMain', 'any.duplicate']]);
+      expect(db.__models.CompanyGst.rows).toEqual([]);
+    });
+
+    test('an inactive GSTIN is never main: the one left becomes it, of two left one must be marked', async () => {
+      const c = await createCompany();
+      const off = gst({ gstin: ONE, isMain: true, isActive: false });
+      const res = await put(c, [off, gst({ gstin: TWO })]);
+      expect(mains(res)).toEqual({ [ONE]: false, [TWO]: true });
+      expect(refusal(await put(c, [off, gst({ gstin: TWO }), gst({ gstin: THREE })]))).toEqual([
+        ['body.items.1.isMain', 'any.required'],
+      ]);
+      expect(mains(await put(c, [off]))).toEqual({ [ONE]: false });
+    });
+
+    test('one that cinemas have chosen is neither removed nor deactivated; the refusal names them', async () => {
+      const c = await createCompany();
+      const both = [gst({ gstin: ONE, isMain: true }), gst({ gstin: TWO })];
+      expect((await put(c, both)).status).toBe(200);
+      const chosen = (Id, Name, extra) => ({
+        Id,
+        TenantId: 10,
+        CompanyId: c.id,
+        Name,
+        GstinOverride: TWO,
+        ...extra,
+      });
+      db.__models.Cinema.rows.push(
+        chosen(1, 'Uttam Pune'),
+        chosen(2, 'Uttam Andheri', { IsActive: false }),
+        chosen(3, 'Typed by hand', { GstinOverride: THREE }),
+        chosen(4, 'Of tenant B', { TenantId: 20 }),
+      );
+      const off = await put(c, [both[0], { ...both[1], isActive: false }]);
+      expect(off.body.error.details).toEqual([
+        { path: 'body.items.1.isActive', type: 'any.locked', message: 'chosen by Uttam Andheri, Uttam Pune' },
+      ]);
+      const gone = await put(c, [both[0]]);
+      expect(gone.body.error.details).toEqual([
+        {
+          path: 'body.items',
+          type: 'any.locked',
+          message: `${TWO} can't be removed: chosen by Uttam Andheri, Uttam Pune`,
+        },
+      ]);
+      expect(db.__models.CompanyGst.rows).toHaveLength(2);
+      // Everything else may change: the other GSTIN goes, and the chosen one becomes main.
+      expect(mains(await put(c, [both[1]]))).toEqual({ [TWO]: true });
+      // Never in this list, so it stops nothing.
+      db.__models.Cinema.rows.splice(0, 2);
+      expect((await put(c, [])).status).toBe(200);
+    });
+
+    test('many cinemas: five are named, the rest counted', async () => {
+      const c = await createCompany();
+      await put(c, [gst()]);
+      for (let n = 1; n <= 7; n += 1)
+        db.__models.Cinema.rows.push({
+          Id: n,
+          TenantId: 10,
+          CompanyId: c.id,
+          Name: `C${n}`,
+          GstinOverride: ONE,
+        });
+      expect((await put(c, [])).body.error.details[0].message).toMatch(
+        /chosen by C1, C2, C3, C4, C5 and 2 more$/,
+      );
+    });
   });
 
   test('PAN cannot change while GST registrations exist', async () => {

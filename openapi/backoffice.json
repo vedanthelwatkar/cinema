@@ -3826,6 +3826,10 @@
                   "default": true,
                   "type": "boolean"
                 },
+                "isMain": {
+                  "default": false,
+                  "type": "boolean"
+                },
                 "registeredOn": {
                   "nullable": true,
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
@@ -3878,6 +3882,10 @@
                 },
                 "isActive": {
                   "default": true,
+                  "type": "boolean"
+                },
+                "isMain": {
+                  "default": false,
                   "type": "boolean"
                 },
                 "registeredOn": {

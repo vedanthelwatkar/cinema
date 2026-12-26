@@ -718,6 +718,7 @@ function defineModels(sequelize) {
     RegistrationType: { type: STRING(20), allowNull: false },
     RegisteredOn: { type: DATEONLY },
     IsActive: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    IsMain: { type: BOOLEAN, allowNull: false, defaultValue: false },
     ...timestamps,
     ...audited,
   });
