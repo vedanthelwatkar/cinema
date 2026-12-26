@@ -48,12 +48,13 @@ const CLOSE_SQL = `UPDATE dbo.Payment
 SELECT @@ROWCOUNT AS n;`;
 
 // Asked again when the order ends and after 72 hours: a second capture can come late, and its webhook can get lost.
-const BOOKED_SQL = `UPDATE dbo.Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = $bookingId, Method = LEFT($method, 30), UpdatedAtUtc = SYSUTCDATETIME(),
+// The failed tries start again at 0, or a payment that is settled would stay in the staff's list (D141).
+const BOOKED_SQL = `UPDATE dbo.Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = $bookingId, Method = LEFT($method, 30), FailedTries = 0, LastError = NULL, UpdatedAtUtc = SYSUTCDATETIME(),
        NextCheckAtUtc = CASE WHEN OrderExpiresAtUtc > SYSUTCDATETIME() THEN DATEADD(SECOND, 10, OrderExpiresAtUtc)
          WHEN DATEADD(HOUR, 72, CreatedAtUtc) > SYSUTCDATETIME() THEN DATEADD(HOUR, 72, CreatedAtUtc) END
  WHERE TenantId = $tenantId AND Id = $paymentId AND Status <> 'CAPTURED';
 SELECT @@ROWCOUNT AS n;`;
-const REFUND_DUE_SQL = `UPDATE dbo.Payment SET Status = 'CAPTURED', Outcome = 'REFUND_DUE', OutcomeReason = $reason, Method = LEFT($method, 30), UpdatedAtUtc = SYSUTCDATETIME(),
+const REFUND_DUE_SQL = `UPDATE dbo.Payment SET Status = 'CAPTURED', Outcome = 'REFUND_DUE', OutcomeReason = $reason, Method = LEFT($method, 30), FailedTries = 0, LastError = NULL, UpdatedAtUtc = SYSUTCDATETIME(),
        NextCheckAtUtc = CASE WHEN OrderExpiresAtUtc > SYSUTCDATETIME() THEN DATEADD(SECOND, 10, OrderExpiresAtUtc)
          WHEN DATEADD(HOUR, 72, CreatedAtUtc) > SYSUTCDATETIME() THEN DATEADD(HOUR, 72, CreatedAtUtc) END
  WHERE TenantId = $tenantId AND Id = $paymentId AND Status <> 'CAPTURED';

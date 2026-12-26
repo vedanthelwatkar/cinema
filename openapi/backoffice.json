@@ -391,6 +391,452 @@
         ],
         "type": "object"
       },
+      "Booking": {
+        "properties": {
+          "bookingCode": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "confirmedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/BookingCustomer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner": {
+            "nullable": true,
+            "type": "string"
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "totalPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "bookingCode",
+          "status",
+          "seatCount",
+          "totalPaise",
+          "confirmedAtUtc",
+          "channel",
+          "partner",
+          "customer",
+          "show"
+        ],
+        "type": "object"
+      },
+      "BookingCustomer": {
+        "properties": {
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mobile": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mobile",
+          "email"
+        ],
+        "type": "object"
+      },
+      "BookingDetail": {
+        "properties": {
+          "bookingCode": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "checkedInAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "confirmedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/BookingCustomer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner": {
+            "nullable": true,
+            "type": "string"
+          },
+          "partnerRef": {
+            "nullable": true,
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/BookingPayment"
+            },
+            "type": "array"
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/BookingSeat"
+            },
+            "type": "array"
+          },
+          "seller": {
+            "properties": {
+              "gstin": {
+                "nullable": true,
+                "type": "string"
+              },
+              "legalName": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "legalName",
+              "gstin"
+            ],
+            "type": "object"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "totalPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "bookingCode",
+          "status",
+          "seatCount",
+          "totalPaise",
+          "confirmedAtUtc",
+          "channel",
+          "partner",
+          "customer",
+          "show",
+          "partnerRef",
+          "checkedInAtUtc",
+          "cancelledAtUtc",
+          "cancelReason",
+          "seller",
+          "seats",
+          "payments"
+        ],
+        "type": "object"
+      },
+      "BookingPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "BookingPayment": {
+        "properties": {
+          "amountPaise": {
+            "type": "integer"
+          },
+          "capturedCurrency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "capturedPaise": {
+            "description": "In the smallest unit of capturedCurrency",
+            "nullable": true,
+            "type": "integer"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gatewayOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatewayPaymentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "BOOKED",
+              "REFUND_DUE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "CASHFREE",
+              "PARTNER",
+              "OFFLINE"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "HOLD_ENDED",
+              "SEATS_LOST",
+              "SHOW_CANCELLED",
+              "SHOW_OVER",
+              "REFUNDED_OUTSIDE",
+              "ALREADY_BOOKED",
+              "AMOUNT_MISMATCH",
+              "DUPLICATE_CAPTURE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "reference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refund": {
+            "nullable": true,
+            "properties": {
+              "amountPaise": {
+                "type": "integer"
+              },
+              "completedAtUtc": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "settledOutsideRef": {
+                "nullable": true,
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "PENDING",
+                  "SENT",
+                  "SUCCEEDED",
+                  "FAILED",
+                  "SETTLED_OUTSIDE"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "amountPaise",
+              "settledOutsideRef",
+              "completedAtUtc"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "PENDING",
+              "FAILED",
+              "EXPIRED",
+              "CAPTURED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "status",
+          "outcome",
+          "reason",
+          "amountPaise",
+          "capturedPaise",
+          "capturedCurrency",
+          "method",
+          "reference",
+          "gatewayOrderId",
+          "gatewayPaymentId",
+          "createdAtUtc",
+          "refund"
+        ],
+        "type": "object"
+      },
+      "BookingSeat": {
+        "properties": {
+          "breakup": {
+            "properties": {
+              "cessPaise": {
+                "type": "integer"
+              },
+              "cgstPaise": {
+                "type": "integer"
+              },
+              "lbetPaise": {
+                "type": "integer"
+              },
+              "netPaise": {
+                "type": "integer"
+              },
+              "serviceChargePaise": {
+                "type": "integer"
+              },
+              "sgstPaise": {
+                "type": "integer"
+              },
+              "tmcPaise": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "netPaise",
+              "cgstPaise",
+              "sgstPaise",
+              "serviceChargePaise",
+              "tmcPaise",
+              "cessPaise",
+              "lbetPaise"
+            ],
+            "type": "object"
+          },
+          "category": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "pricePaise": {
+            "type": "integer"
+          },
+          "rebatePaise": {
+            "type": "integer"
+          },
+          "seatId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seatId",
+          "label",
+          "category",
+          "pricePaise",
+          "rebatePaise",
+          "payablePaise",
+          "breakup"
+        ],
+        "type": "object"
+      },
+      "BookingShow": {
+        "properties": {
+          "cinema": {
+            "type": "string"
+          },
+          "cinemaId": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "movie": {
+            "type": "string"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "startsAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "movie",
+          "cinemaId",
+          "cinema",
+          "screen",
+          "startsAtUtc",
+          "timeZone"
+        ],
+        "type": "object"
+      },
       "Brand": {
         "properties": {
           "code": {
@@ -6831,6 +7277,132 @@
         ],
         "type": "object"
       },
+      "PaymentAttention": {
+        "properties": {
+          "amountPaise": {
+            "type": "integer"
+          },
+          "booking": {
+            "nullable": true,
+            "properties": {
+              "bookingCode": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "bookingCode"
+            ],
+            "type": "object"
+          },
+          "capturedCurrency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "capturedPaise": {
+            "description": "In the smallest unit of capturedCurrency",
+            "nullable": true,
+            "type": "integer"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/BookingCustomer"
+          },
+          "failedTries": {
+            "type": "integer"
+          },
+          "gatewayOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatewayPaymentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isMoneySeen": {
+            "description": "The gateway has shown money for it",
+            "type": "boolean"
+          },
+          "nextCheckAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "BOOKED",
+              "REFUND_DUE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "PENDING",
+              "FAILED",
+              "EXPIRED",
+              "CAPTURED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "outcome",
+          "isMoneySeen",
+          "amountPaise",
+          "capturedPaise",
+          "capturedCurrency",
+          "failedTries",
+          "gatewayOrderId",
+          "gatewayPaymentId",
+          "createdAtUtc",
+          "nextCheckAtUtc",
+          "booking",
+          "customer",
+          "show"
+        ],
+        "type": "object"
+      },
+      "PaymentAttentionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttention"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
       "PaymentGateway": {
         "properties": {
           "code": {
@@ -7556,6 +8128,180 @@
           "code",
           "name",
           "rowVersion"
+        ],
+        "type": "object"
+      },
+      "Refund": {
+        "properties": {
+          "amountPaise": {
+            "description": "In the smallest unit of currency",
+            "type": "integer"
+          },
+          "attempt": {
+            "description": "Send it back with a decision about this refund",
+            "type": "integer"
+          },
+          "booking": {
+            "nullable": true,
+            "properties": {
+              "bookingCode": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "bookingCode"
+            ],
+            "type": "object"
+          },
+          "canRetry": {
+            "description": "FAILED, and of an account this installation sends for",
+            "type": "boolean"
+          },
+          "completedAtUtc": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/BookingCustomer"
+          },
+          "failedTries": {
+            "description": "Times in a row the gateway could not be asked",
+            "type": "integer"
+          },
+          "gatewayOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatewayPaymentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "HOLD_ENDED",
+              "SEATS_LOST",
+              "SHOW_CANCELLED",
+              "SHOW_OVER",
+              "REFUNDED_OUTSIDE",
+              "ALREADY_BOOKED",
+              "AMOUNT_MISMATCH",
+              "DUPLICATE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "settledOutsideRef": {
+            "nullable": true,
+            "type": "string"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "SUCCEEDED",
+              "FAILED",
+              "SETTLED_OUTSIDE"
+            ],
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "attempt",
+          "amountPaise",
+          "currency",
+          "reason",
+          "failedTries",
+          "canRetry",
+          "settledOutsideRef",
+          "method",
+          "gatewayOrderId",
+          "gatewayPaymentId",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "completedAtUtc",
+          "booking",
+          "customer",
+          "show"
+        ],
+        "type": "object"
+      },
+      "RefundPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Refund"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "RefundResult": {
+        "properties": {
+          "attempt": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "SUCCEEDED",
+              "FAILED",
+              "SETTLED_OUTSIDE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "attempt"
         ],
         "type": "object"
       },
@@ -11733,6 +12479,145 @@
         "summary": "Rotate the refresh cookie and get a new access token. Reusing an old token revokes the family. Needs Content-Type application/json and an allowed Origin.",
         "tags": [
           "Auth"
+        ]
+      }
+    },
+    "/api/admin/bookings": {
+      "get": {
+        "operationId": "searchBookings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mobile",
+            "required": false,
+            "schema": {
+              "pattern": "^[6-9]\\d{9}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bookingCode",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{10}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CONFIRMED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read)",
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/admin/bookings/{id}": {
+      "get": {
+        "operationId": "getBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One booking with its seats, and every payment for it with its refund (Bookings:read)",
+        "tags": [
+          "Bookings"
         ]
       }
     },
@@ -21868,6 +22753,62 @@
         ]
       }
     },
+    "/api/admin/payments/needing-attention": {
+      "get": {
+        "operationId": "listPaymentsNeedingAttention",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttentionPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read)",
+        "tags": [
+          "Refunds"
+        ]
+      }
+    },
     "/api/admin/platform/masters/banks": {
       "get": {
         "operationId": "platformListBanks",
@@ -30351,6 +31292,250 @@
         "summary": "Set a new password for one of the tenant's admins, found by email, and end their sessions (platform admin only).",
         "tags": [
           "Platform"
+        ]
+      }
+    },
+    "/api/admin/refunds": {
+      "get": {
+        "operationId": "listRefunds",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "SENT",
+                "SUCCEEDED",
+                "FAILED",
+                "SETTLED_OUTSIDE"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read)",
+        "tags": [
+          "Refunds"
+        ]
+      }
+    },
+    "/api/admin/refunds/{id}/retry": {
+      "post": {
+        "operationId": "retryRefund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "attempt": {
+                    "maximum": 32766,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (REFUND_CHANGED, OTHER_ENVIRONMENT), IDEMPOTENCY_KEY_REUSED"
+          }
+        },
+        "summary": "Send a FAILED refund to the gateway once more, as a new attempt; audited (Refunds:edit)",
+        "tags": [
+          "Refunds"
+        ]
+      }
+    },
+    "/api/admin/refunds/{id}/settle-outside": {
+      "post": {
+        "operationId": "settleRefundOutside",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "attempt": {
+                    "maximum": 32767,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reference": {
+                    "maxLength": 100,
+                    "minLength": 3,
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "attempt",
+                  "reference"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "CONFLICT (REFUND_CHANGED), IDEMPOTENCY_KEY_REUSED"
+          }
+        },
+        "summary": "Say that the money of a FAILED refund went back another way. Final; audited (Refunds:edit)",
+        "tags": [
+          "Refunds"
         ]
       }
     },

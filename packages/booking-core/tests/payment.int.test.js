@@ -11,7 +11,7 @@ const {
 } = require('@cbp/db');
 const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
 const { logger } = require('@cbp/common/logger');
-const { createBooking, paymentJobs } = require('../src');
+const { createBooking, paymentJobs, retryRefund } = require('../src');
 const { settle } = require('../src/settle');
 const { createGateways } = require('../src/payments');
 const { createFakeCashfree } = require('./fakeCashfree');
@@ -697,6 +697,19 @@ describe('the job that sends refunds', () => {
       NextAttemptAtUtc: null,
       CompletedAtUtc: null,
     });
+
+    // Staff try it again: a second refund at the gateway under a new reference, and only one, also after another click.
+    const staff = { ...t.ctx, cinemaIds: null };
+    const { PublicId } = await refundOf(refused);
+    const again = () =>
+      withTransaction(staff, () => retryRefund(staff, PublicId, { attempt: 1, environment: 'SANDBOX' }));
+    expect(await again()).toMatchObject({ status: 'PENDING', attempt: 2 });
+    await expect(again()).rejects.toMatchObject({ details: { reason: 'REFUND_CHANGED' } });
+    await refundDue(refused);
+    await jobs.sendRefunds();
+    expect(await refundOf(refused)).toMatchObject({ Status: 'SENT', Attempt: 2 });
+    expect(back(refused).map((r) => r.status === 'REJECTED')).toEqual([true, false]);
+    expect(new Set(back(refused).map((r) => r.id)).size).toBe(2);
   });
 });
 

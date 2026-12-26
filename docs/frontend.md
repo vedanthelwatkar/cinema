@@ -231,7 +231,9 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   - Price history with `Pricing:read`; names of the people with `Users:read`.
   - Still to come: the server's tax preview, copying only the prices, drag to place shows.
 - Vouchers: list, form, bulk generate, usage
-- Bookings: search by code/phone/email, detail, staff cancel (no refund, D107)
+- Bookings (built, `src/bookings`, D141): search by mobile number or booking code in one box, or by show (cinema, business date, show; only with `Schedules:read` and `Cinemas:read`); a booking opens in a drawer (`?open=`).
+  Refunds: first what needs attention, failed ones with "Try again" and "Settled outside". One `Idempotency-Key` per decision, kept while the answer is unknown. Payments to check: the ones that keep failing.
+  Still to come: search by email, staff cancel (no refund, D107)
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs

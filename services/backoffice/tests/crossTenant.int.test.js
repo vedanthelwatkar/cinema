@@ -197,6 +197,9 @@ const SKIPPED = {
   '/address/pincodes/{pin}':
     'a PIN of the shared address list, the same for every company: address.int.test.js (D103)',
   '/movies/{id}/certificate/download': 'movies.int.test.js (needs an uploaded PDF)',
+  '/bookings/{id}': 'bookings.int.test.js (needs a sale)',
+  '/refunds/{id}/retry': 'bookings.int.test.js (needs a refund that failed)',
+  '/refunds/{id}/settle-outside': 'bookings.int.test.js (needs a refund that failed)',
 };
 const isMatrixPath = (p) =>
   p.includes('{') && !p.startsWith('/global-masters/') && !p.startsWith('/platform/') && !SKIPPED[p];
@@ -366,6 +369,8 @@ describe('G11: every write is audited', () => {
   const WRITES = ['post', 'put', 'patch', 'delete'];
   const NOT_AUDITED = {
     'POST /tax/simulate': 'reads only',
+    'POST /refunds/{id}/retry': 'audited: bookings.int.test.js (needs a refund that failed)',
+    'POST /refunds/{id}/settle-outside': 'audited: bookings.int.test.js (needs a refund that failed)',
     'POST /tax/breakup': 'reads only',
     'POST /uploads/{entity}': 'stores a file; the save that attaches it is audited',
     'POST /auth/login': 'security events, written by auth.service (backoffice.int.test.js)',

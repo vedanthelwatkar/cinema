@@ -131,7 +131,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Starting a payment, its state, and the jobs that check payments and send refunds; a refund only when a payment got no ticket (D107, D136)
 - [x] Webhook of the gateway (raw body), its events in the job, and the clean-up of events after 90 days (D137)
 - [ ] With the load tests (Week 9): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
-- [ ] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference
+- [x] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference (D141)
 - [x] Contact details of holds that never became a booking are blanked after 30 days, unless their money is still open (Q39, D140)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
 - [x] Automatic refund when the seats are lost: stored as due by `settle` (D133), sent by its job (D136)
@@ -148,13 +148,13 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Two GSTINs of one company in a state (D134)
 - [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
 - [ ] Vouchers (D129), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
-- [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
+- [x] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59, D141)
 - [x] **Milestone:** end-to-end booking with sandbox payment, over the API (D139); the demo for the client follows with a website or the POS
 
 ## Screens and features still missing (Week 7, D138)
 Needed before the full test and before a customer website. The details of some stand above under "Booking engine"; tick
 both places.
-- [ ] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention
+- [x] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention (D141)
 - [ ] Vouchers: engine and screen (D129)
 - [ ] Booking messages: templates, outbox job, on/off per company and kind (D129)
 - [x] Settings screen: the company's settings (D140)

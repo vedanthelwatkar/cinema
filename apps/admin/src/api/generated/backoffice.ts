@@ -223,6 +223,216 @@ export interface BankUpdate {
   sortOrder?: number;
 }
 
+export type BookingStatus = typeof BookingStatus[keyof typeof BookingStatus];
+
+
+export const BookingStatus = {
+  CONFIRMED: 'CONFIRMED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export interface BookingCustomer {
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  mobile: string | null;
+  /** @nullable */
+  name: string | null;
+}
+
+export interface BookingShow {
+  cinema: string;
+  cinemaId: number;
+  id: number;
+  movie: string;
+  screen: string;
+  startsAtUtc: string;
+  /** IANA name */
+  timeZone: string;
+}
+
+export interface Booking {
+  bookingCode: string;
+  channel: string;
+  confirmedAtUtc: string;
+  customer: BookingCustomer;
+  id: string;
+  /** @nullable */
+  partner: string | null;
+  seatCount: number;
+  show: BookingShow;
+  status: BookingStatus;
+  totalPaise: number;
+}
+
+export type BookingDetailSeller = {
+  /** @nullable */
+  gstin: string | null;
+  /** @nullable */
+  legalName: string | null;
+};
+
+export type BookingDetailStatus = typeof BookingDetailStatus[keyof typeof BookingDetailStatus];
+
+
+export const BookingDetailStatus = {
+  CONFIRMED: 'CONFIRMED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BookingPaymentOutcome = typeof BookingPaymentOutcome[keyof typeof BookingPaymentOutcome] | null;
+
+
+export const BookingPaymentOutcome = {
+  BOOKED: 'BOOKED',
+  REFUND_DUE: 'REFUND_DUE',
+} as const;
+
+export type BookingPaymentProvider = typeof BookingPaymentProvider[keyof typeof BookingPaymentProvider];
+
+
+export const BookingPaymentProvider = {
+  CASHFREE: 'CASHFREE',
+  PARTNER: 'PARTNER',
+  OFFLINE: 'OFFLINE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BookingPaymentReason = typeof BookingPaymentReason[keyof typeof BookingPaymentReason] | null;
+
+
+export const BookingPaymentReason = {
+  HOLD_ENDED: 'HOLD_ENDED',
+  SEATS_LOST: 'SEATS_LOST',
+  SHOW_CANCELLED: 'SHOW_CANCELLED',
+  SHOW_OVER: 'SHOW_OVER',
+  REFUNDED_OUTSIDE: 'REFUNDED_OUTSIDE',
+  ALREADY_BOOKED: 'ALREADY_BOOKED',
+  AMOUNT_MISMATCH: 'AMOUNT_MISMATCH',
+  DUPLICATE_CAPTURE: 'DUPLICATE_CAPTURE',
+} as const;
+
+export type BookingPaymentRefundStatus = typeof BookingPaymentRefundStatus[keyof typeof BookingPaymentRefundStatus];
+
+
+export const BookingPaymentRefundStatus = {
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
+} as const;
+
+export type BookingPaymentStatus = typeof BookingPaymentStatus[keyof typeof BookingPaymentStatus];
+
+
+export const BookingPaymentStatus = {
+  CREATED: 'CREATED',
+  PENDING: 'PENDING',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  CAPTURED: 'CAPTURED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BookingPaymentRefund = {
+  amountPaise: number;
+  /** @nullable */
+  completedAtUtc: string | null;
+  id: string;
+  /** @nullable */
+  settledOutsideRef: string | null;
+  status: BookingPaymentRefundStatus;
+} | null;
+
+export interface BookingPayment {
+  amountPaise: number;
+  /** @nullable */
+  capturedCurrency: string | null;
+  /**
+     * In the smallest unit of capturedCurrency
+     * @nullable
+     */
+  capturedPaise: number | null;
+  createdAtUtc: string;
+  /** @nullable */
+  gatewayOrderId: string | null;
+  /** @nullable */
+  gatewayPaymentId: string | null;
+  id: string;
+  /** @nullable */
+  method: string | null;
+  /** @nullable */
+  outcome: BookingPaymentOutcome;
+  provider: BookingPaymentProvider;
+  /** @nullable */
+  reason: BookingPaymentReason;
+  /** @nullable */
+  reference: string | null;
+  /** @nullable */
+  refund: BookingPaymentRefund;
+  status: BookingPaymentStatus;
+}
+
+export type BookingSeatBreakup = {
+  cessPaise: number;
+  cgstPaise: number;
+  lbetPaise: number;
+  netPaise: number;
+  serviceChargePaise: number;
+  sgstPaise: number;
+  tmcPaise: number;
+};
+
+export interface BookingSeat {
+  breakup: BookingSeatBreakup;
+  category: string;
+  label: string;
+  payablePaise: number;
+  pricePaise: number;
+  rebatePaise: number;
+  seatId: number;
+}
+
+export interface BookingDetail {
+  bookingCode: string;
+  /** @nullable */
+  cancelReason: string | null;
+  /** @nullable */
+  cancelledAtUtc: string | null;
+  channel: string;
+  /** @nullable */
+  checkedInAtUtc: string | null;
+  confirmedAtUtc: string;
+  customer: BookingCustomer;
+  id: string;
+  /** @nullable */
+  partner: string | null;
+  /** @nullable */
+  partnerRef: string | null;
+  payments: BookingPayment[];
+  seatCount: number;
+  seats: BookingSeat[];
+  seller: BookingDetailSeller;
+  show: BookingShow;
+  status: BookingDetailStatus;
+  totalPaise: number;
+}
+
+export interface BookingPage {
+  items: Booking[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface Brand {
   /**
      * @maxLength 20
@@ -4362,6 +4572,71 @@ export interface PaymentAccountPage {
   total: number;
 }
 
+/**
+ * @nullable
+ */
+export type PaymentAttentionBooking = {
+  bookingCode: string;
+  id: string;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PaymentAttentionOutcome = typeof PaymentAttentionOutcome[keyof typeof PaymentAttentionOutcome] | null;
+
+
+export const PaymentAttentionOutcome = {
+  BOOKED: 'BOOKED',
+  REFUND_DUE: 'REFUND_DUE',
+} as const;
+
+export type PaymentAttentionStatus = typeof PaymentAttentionStatus[keyof typeof PaymentAttentionStatus];
+
+
+export const PaymentAttentionStatus = {
+  CREATED: 'CREATED',
+  PENDING: 'PENDING',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  CAPTURED: 'CAPTURED',
+} as const;
+
+export interface PaymentAttention {
+  amountPaise: number;
+  /** @nullable */
+  booking: PaymentAttentionBooking;
+  /** @nullable */
+  capturedCurrency: string | null;
+  /**
+     * In the smallest unit of capturedCurrency
+     * @nullable
+     */
+  capturedPaise: number | null;
+  createdAtUtc: string;
+  customer: BookingCustomer;
+  failedTries: number;
+  /** @nullable */
+  gatewayOrderId: string | null;
+  /** @nullable */
+  gatewayPaymentId: string | null;
+  id: string;
+  /** The gateway has shown money for it */
+  isMoneySeen: boolean;
+  nextCheckAtUtc: string;
+  /** @nullable */
+  outcome: PaymentAttentionOutcome;
+  show: BookingShow;
+  status: PaymentAttentionStatus;
+}
+
+export interface PaymentAttentionPage {
+  items: PaymentAttention[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface PaymentGateway {
   /**
      * @maxLength 20
@@ -4734,6 +5009,95 @@ export interface ProjectionTypeUpdate {
      * @maximum 32767
      */
   sortOrder?: number;
+}
+
+/**
+ * @nullable
+ */
+export type RefundBooking = {
+  bookingCode: string;
+  id: string;
+} | null;
+
+export type RefundReason = typeof RefundReason[keyof typeof RefundReason];
+
+
+export const RefundReason = {
+  HOLD_ENDED: 'HOLD_ENDED',
+  SEATS_LOST: 'SEATS_LOST',
+  SHOW_CANCELLED: 'SHOW_CANCELLED',
+  SHOW_OVER: 'SHOW_OVER',
+  REFUNDED_OUTSIDE: 'REFUNDED_OUTSIDE',
+  ALREADY_BOOKED: 'ALREADY_BOOKED',
+  AMOUNT_MISMATCH: 'AMOUNT_MISMATCH',
+  DUPLICATE_CAPTURE: 'DUPLICATE_CAPTURE',
+} as const;
+
+export type RefundStatus = typeof RefundStatus[keyof typeof RefundStatus];
+
+
+export const RefundStatus = {
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
+} as const;
+
+export interface Refund {
+  /** In the smallest unit of currency */
+  amountPaise: number;
+  /** Send it back with a decision about this refund */
+  attempt: number;
+  /** @nullable */
+  booking: RefundBooking;
+  /** FAILED, and of an account this installation sends for */
+  canRetry: boolean;
+  /** @nullable */
+  completedAtUtc: string | null;
+  createdAtUtc: string;
+  /** @nullable */
+  currency: string | null;
+  customer: BookingCustomer;
+  /** Times in a row the gateway could not be asked */
+  failedTries: number;
+  /** @nullable */
+  gatewayOrderId: string | null;
+  /** @nullable */
+  gatewayPaymentId: string | null;
+  id: string;
+  /** @nullable */
+  method: string | null;
+  reason: RefundReason;
+  /** @nullable */
+  settledOutsideRef: string | null;
+  show: BookingShow;
+  status: RefundStatus;
+  updatedAtUtc: string;
+}
+
+export interface RefundPage {
+  items: Refund[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export type RefundResultStatus = typeof RefundResultStatus[keyof typeof RefundResultStatus];
+
+
+export const RefundResultStatus = {
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
+} as const;
+
+export interface RefundResult {
+  attempt: number;
+  id: string;
+  status: RefundResultStatus;
 }
 
 export type RolePermissionsItem = typeof RolePermissionsItem[keyof typeof RolePermissionsItem];
@@ -6767,6 +7131,34 @@ export type ListPincodeAreas200 = {
   total: number;
 };
 
+export type SearchBookingsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  /** @minimum 1 */
+  page?: number;
+  /** @pattern ^[6-9]\d{9}$ */
+  mobile?: string;
+  /** @pattern ^[0-9A-HJKMNP-TV-Z]{10}$ */
+  bookingCode?: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  showId?: number;
+  status?: SearchBookingsStatus;
+};
+
+export type SearchBookingsStatus = typeof SearchBookingsStatus[keyof typeof SearchBookingsStatus];
+
+
+export const SearchBookingsStatus = {
+  CONFIRMED: 'CONFIRMED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
 export type ListCinemasParams = {
   /** @minimum 1 */
   page?: number;
@@ -8319,6 +8711,16 @@ export type DeactivatePaymentAccountBody = {
   rowVersion: string;
 };
 
+export type ListPaymentsNeedingAttentionParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+};
+
 export type PlatformListBanksParams = {
   /** @minimum 1 */
   page?: number;
@@ -9053,6 +9455,50 @@ export const GetApiAdminPlatformTenantsStatus = {
   ACTIVE: 'ACTIVE',
   SUSPENDED: 'SUSPENDED',
 } as const;
+
+export type ListRefundsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  status?: ListRefundsStatus;
+};
+
+export type ListRefundsStatus = typeof ListRefundsStatus[keyof typeof ListRefundsStatus];
+
+
+export const ListRefundsStatus = {
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
+} as const;
+
+export type RetryRefundBody = {
+  /**
+     * @minimum 1
+     * @maximum 32766
+     */
+  attempt: number;
+};
+
+export type SettleRefundOutsideBody = {
+  /**
+     * @minimum 1
+     * @maximum 32767
+     */
+  attempt: number;
+  /**
+     * @minLength 3
+     * @maxLength 100
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  reference: string;
+};
 
 export type ListRolesParams = {
   /** @minimum 1 */
@@ -11717,6 +12163,283 @@ export const usePostApiAdminAuthRefresh = <TError = UnauthenticatedResponse | Fo
       > => {
       return useMutation(getPostApiAdminAuthRefreshMutationOptions(options), queryClient);
     }
+
+export type searchBookingsResponse200 = {
+  data: BookingPage
+  status: 200
+}
+
+export type searchBookingsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type searchBookingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type searchBookingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type searchBookingsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type searchBookingsResponseSuccess = (searchBookingsResponse200) & {
+  headers: Headers;
+};
+export type searchBookingsResponseError = (searchBookingsResponse400 | searchBookingsResponse401 | searchBookingsResponse403 | searchBookingsResponse404) & {
+  headers: Headers;
+};
+
+export type searchBookingsResponse = (searchBookingsResponseSuccess | searchBookingsResponseError)
+
+export const getSearchBookingsUrl = (params?: SearchBookingsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/bookings?${stringifiedParams}` : `/api/admin/bookings`
+}
+
+/**
+ * @summary Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read)
+ */
+export const searchBookings = async (params?: SearchBookingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<searchBookingsResponse> => {
+
+  return apiFetch<searchBookingsResponse>(getSearchBookingsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchBookingsQueryKey = (params?: SearchBookingsParams,) => {
+    return [
+    `/api/admin/bookings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchBookingsQueryOptions = <TData = Awaited<ReturnType<typeof searchBookings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: SearchBookingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchBookingsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchBookings>>> = ({ signal }) => searchBookings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchBookingsQueryResult = NonNullable<Awaited<ReturnType<typeof searchBookings>>>
+export type SearchBookingsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read) */
+export function useSearchBookings<TData = Awaited<ReturnType<typeof searchBookings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  SearchBookingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchBookings>>,
+          TError,
+          Awaited<ReturnType<typeof searchBookings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read) */
+export function useSearchBookings<TData = Awaited<ReturnType<typeof searchBookings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: SearchBookingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchBookings>>,
+          TError,
+          Awaited<ReturnType<typeof searchBookings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read) */
+export function useSearchBookings<TData = Awaited<ReturnType<typeof searchBookings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: SearchBookingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bookings by mobile number, booking code or show (one at least), newest first; only of the caller’s cinemas. Mobile and email are shortened without Bookings:edit (Bookings:read) */
+export function useSearchBookings<TData = Awaited<ReturnType<typeof searchBookings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: SearchBookingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchBookings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchBookingsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getBookingResponse200 = {
+  data: BookingDetail
+  status: 200
+}
+
+export type getBookingResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getBookingResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getBookingResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getBookingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getBookingResponseSuccess = (getBookingResponse200) & {
+  headers: Headers;
+};
+export type getBookingResponseError = (getBookingResponse400 | getBookingResponse401 | getBookingResponse403 | getBookingResponse404) & {
+  headers: Headers;
+};
+
+export type getBookingResponse = (getBookingResponseSuccess | getBookingResponseError)
+
+export const getGetBookingUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/bookings/${id}`
+}
+
+/**
+ * @summary One booking with its seats, and every payment for it with its refund (Bookings:read)
+ */
+export const getBooking = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<getBookingResponse> => {
+
+  return apiFetch<getBookingResponse>(getGetBookingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBookingQueryKey = (id: string,) => {
+    return [
+    `/api/admin/bookings/${id}`
+    ] as const;
+    }
+
+
+export const getGetBookingQueryOptions = <TData = Awaited<ReturnType<typeof getBooking>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBookingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBooking>>> = ({ signal }) => getBooking(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBookingQueryResult = NonNullable<Awaited<ReturnType<typeof getBooking>>>
+export type GetBookingQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One booking with its seats, and every payment for it with its refund (Bookings:read) */
+export function useGetBooking<TData = Awaited<ReturnType<typeof getBooking>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBooking>>,
+          TError,
+          Awaited<ReturnType<typeof getBooking>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One booking with its seats, and every payment for it with its refund (Bookings:read) */
+export function useGetBooking<TData = Awaited<ReturnType<typeof getBooking>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBooking>>,
+          TError,
+          Awaited<ReturnType<typeof getBooking>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One booking with its seats, and every payment for it with its refund (Bookings:read) */
+export function useGetBooking<TData = Awaited<ReturnType<typeof getBooking>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One booking with its seats, and every payment for it with its refund (Bookings:read) */
+export function useGetBooking<TData = Awaited<ReturnType<typeof getBooking>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBooking>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBookingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type listCinemasResponse200 = {
   data: CinemaPage
@@ -30643,6 +31366,148 @@ export const useDeactivatePaymentAccount = <TError = BadRequestResponse | Unauth
       return useMutation(getDeactivatePaymentAccountMutationOptions(options), queryClient);
     }
 
+export type listPaymentsNeedingAttentionResponse200 = {
+  data: PaymentAttentionPage
+  status: 200
+}
+
+export type listPaymentsNeedingAttentionResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listPaymentsNeedingAttentionResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listPaymentsNeedingAttentionResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listPaymentsNeedingAttentionResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listPaymentsNeedingAttentionResponseSuccess = (listPaymentsNeedingAttentionResponse200) & {
+  headers: Headers;
+};
+export type listPaymentsNeedingAttentionResponseError = (listPaymentsNeedingAttentionResponse400 | listPaymentsNeedingAttentionResponse401 | listPaymentsNeedingAttentionResponse403 | listPaymentsNeedingAttentionResponse404) & {
+  headers: Headers;
+};
+
+export type listPaymentsNeedingAttentionResponse = (listPaymentsNeedingAttentionResponseSuccess | listPaymentsNeedingAttentionResponseError)
+
+export const getListPaymentsNeedingAttentionUrl = (params?: ListPaymentsNeedingAttentionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/payments/needing-attention?${stringifiedParams}` : `/api/admin/payments/needing-attention`
+}
+
+/**
+ * @summary Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read)
+ */
+export const listPaymentsNeedingAttention = async (params?: ListPaymentsNeedingAttentionParams, options?: Parameters<typeof apiFetch>[1]): Promise<listPaymentsNeedingAttentionResponse> => {
+
+  return apiFetch<listPaymentsNeedingAttentionResponse>(getListPaymentsNeedingAttentionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPaymentsNeedingAttentionQueryKey = (params?: ListPaymentsNeedingAttentionParams,) => {
+    return [
+    `/api/admin/payments/needing-attention`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPaymentsNeedingAttentionQueryOptions = <TData = Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListPaymentsNeedingAttentionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPaymentsNeedingAttentionQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>> = ({ signal }) => listPaymentsNeedingAttention(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPaymentsNeedingAttentionQueryResult = NonNullable<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>>
+export type ListPaymentsNeedingAttentionQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read) */
+export function useListPaymentsNeedingAttention<TData = Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListPaymentsNeedingAttentionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentsNeedingAttention>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentsNeedingAttention>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read) */
+export function useListPaymentsNeedingAttention<TData = Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentsNeedingAttentionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPaymentsNeedingAttention>>,
+          TError,
+          Awaited<ReturnType<typeof listPaymentsNeedingAttention>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read) */
+export function useListPaymentsNeedingAttention<TData = Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentsNeedingAttentionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Payments that failed to be checked or settled five times or more and are still tried, newest first; only of the caller’s cinemas (Refunds:read) */
+export function useListPaymentsNeedingAttention<TData = Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListPaymentsNeedingAttentionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPaymentsNeedingAttention>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPaymentsNeedingAttentionQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export type platformListBanksResponse200 = {
   data: BankPage
   status: 200
@@ -46834,6 +47699,372 @@ export const useSetTenantAdminPassword = <TError = BadRequestResponse | Unauthen
         TContext
       > => {
       return useMutation(getSetTenantAdminPasswordMutationOptions(options), queryClient);
+    }
+
+export type listRefundsResponse200 = {
+  data: RefundPage
+  status: 200
+}
+
+export type listRefundsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listRefundsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listRefundsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listRefundsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listRefundsResponseSuccess = (listRefundsResponse200) & {
+  headers: Headers;
+};
+export type listRefundsResponseError = (listRefundsResponse400 | listRefundsResponse401 | listRefundsResponse403 | listRefundsResponse404) & {
+  headers: Headers;
+};
+
+export type listRefundsResponse = (listRefundsResponseSuccess | listRefundsResponseError)
+
+export const getListRefundsUrl = (params?: ListRefundsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/refunds?${stringifiedParams}` : `/api/admin/refunds`
+}
+
+/**
+ * @summary Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read)
+ */
+export const listRefunds = async (params?: ListRefundsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listRefundsResponse> => {
+
+  return apiFetch<listRefundsResponse>(getListRefundsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRefundsQueryKey = (params?: ListRefundsParams,) => {
+    return [
+    `/api/admin/refunds`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListRefundsQueryOptions = <TData = Awaited<ReturnType<typeof listRefunds>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRefundsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRefunds>>> = ({ signal }) => listRefunds(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRefundsQueryResult = NonNullable<Awaited<ReturnType<typeof listRefunds>>>
+export type ListRefundsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read) */
+export function useListRefunds<TData = Awaited<ReturnType<typeof listRefunds>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListRefundsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRefunds>>,
+          TError,
+          Awaited<ReturnType<typeof listRefunds>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read) */
+export function useListRefunds<TData = Awaited<ReturnType<typeof listRefunds>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRefunds>>,
+          TError,
+          Awaited<ReturnType<typeof listRefunds>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read) */
+export function useListRefunds<TData = Awaited<ReturnType<typeof listRefunds>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Refunds of one status, newest first; without a status the ones that need attention: failed, or five failed tries and still tried; only of the caller’s cinemas. Mobile and email are shortened without Refunds:edit (Refunds:read) */
+export function useListRefunds<TData = Awaited<ReturnType<typeof listRefunds>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListRefundsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRefunds>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRefundsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type retryRefundResponse200 = {
+  data: RefundResult
+  status: 200
+}
+
+export type retryRefundResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type retryRefundResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type retryRefundResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type retryRefundResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type retryRefundResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type retryRefundResponseSuccess = (retryRefundResponse200) & {
+  headers: Headers;
+};
+export type retryRefundResponseError = (retryRefundResponse400 | retryRefundResponse401 | retryRefundResponse403 | retryRefundResponse404 | retryRefundResponse409) & {
+  headers: Headers;
+};
+
+export type retryRefundResponse = (retryRefundResponseSuccess | retryRefundResponseError)
+
+export const getRetryRefundUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/refunds/${id}/retry`
+}
+
+/**
+ * @summary Send a FAILED refund to the gateway once more, as a new attempt; audited (Refunds:edit)
+ */
+export const retryRefund = async (id: string,
+    retryRefundBody: RetryRefundBody, options?: Parameters<typeof apiFetch>[1]): Promise<retryRefundResponse> => {
+
+  return apiFetch<retryRefundResponse>(getRetryRefundUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(retryRefundBody)
+  }
+);}
+
+
+
+
+
+export const getRetryRefundMutationKey = () => ['retryRefund'] as const;
+
+export const getRetryRefundMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryRefund>>, TError,RetryRefundMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryRefund>>, TError,RetryRefundMutationVariables, TContext> => {
+
+const mutationKey = getRetryRefundMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryRefund>>, RetryRefundMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  retryRefund(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryRefundMutationResult = NonNullable<Awaited<ReturnType<typeof retryRefund>>>
+    export type RetryRefundMutationBody = RetryRefundBody
+    export type RetryRefundMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type RetryRefundMutationVariables = {id: string;data: RetryRefundBody}
+
+    /** @summary Send a FAILED refund to the gateway once more, as a new attempt; audited (Refunds:edit) */
+export const useRetryRefund = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryRefund>>, TError,RetryRefundMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryRefund>>,
+        TError,
+        RetryRefundMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryRefundMutationOptions(options), queryClient);
+    }
+
+export type settleRefundOutsideResponse200 = {
+  data: RefundResult
+  status: 200
+}
+
+export type settleRefundOutsideResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type settleRefundOutsideResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type settleRefundOutsideResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type settleRefundOutsideResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type settleRefundOutsideResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type settleRefundOutsideResponseSuccess = (settleRefundOutsideResponse200) & {
+  headers: Headers;
+};
+export type settleRefundOutsideResponseError = (settleRefundOutsideResponse400 | settleRefundOutsideResponse401 | settleRefundOutsideResponse403 | settleRefundOutsideResponse404 | settleRefundOutsideResponse409) & {
+  headers: Headers;
+};
+
+export type settleRefundOutsideResponse = (settleRefundOutsideResponseSuccess | settleRefundOutsideResponseError)
+
+export const getSettleRefundOutsideUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/refunds/${id}/settle-outside`
+}
+
+/**
+ * @summary Say that the money of a FAILED refund went back another way. Final; audited (Refunds:edit)
+ */
+export const settleRefundOutside = async (id: string,
+    settleRefundOutsideBody: SettleRefundOutsideBody, options?: Parameters<typeof apiFetch>[1]): Promise<settleRefundOutsideResponse> => {
+
+  return apiFetch<settleRefundOutsideResponse>(getSettleRefundOutsideUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(settleRefundOutsideBody)
+  }
+);}
+
+
+
+
+
+export const getSettleRefundOutsideMutationKey = () => ['settleRefundOutside'] as const;
+
+export const getSettleRefundOutsideMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof settleRefundOutside>>, TError,SettleRefundOutsideMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof settleRefundOutside>>, TError,SettleRefundOutsideMutationVariables, TContext> => {
+
+const mutationKey = getSettleRefundOutsideMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof settleRefundOutside>>, SettleRefundOutsideMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  settleRefundOutside(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SettleRefundOutsideMutationResult = NonNullable<Awaited<ReturnType<typeof settleRefundOutside>>>
+    export type SettleRefundOutsideMutationBody = SettleRefundOutsideBody
+    export type SettleRefundOutsideMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type SettleRefundOutsideMutationVariables = {id: string;data: SettleRefundOutsideBody}
+
+    /** @summary Say that the money of a FAILED refund went back another way. Final; audited (Refunds:edit) */
+export const useSettleRefundOutside = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof settleRefundOutside>>, TError,SettleRefundOutsideMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof settleRefundOutside>>,
+        TError,
+        SettleRefundOutsideMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSettleRefundOutsideMutationOptions(options), queryClient);
     }
 
 export type listRolesResponse200 = {

@@ -34,6 +34,20 @@ export const NAV: NavGroup[] = [
     items: [{ key: 'schedules', label: 'Schedules', path: '/schedules', modules: ['Schedules'] }],
   },
   {
+    key: 'bookings',
+    label: 'Bookings',
+    items: [
+      { key: 'bookings', label: 'Bookings', path: '/bookings', modules: ['Bookings'] },
+      { key: 'refunds', label: 'Refunds', path: '/refunds', modules: ['Refunds'] },
+      {
+        key: 'payments-attention',
+        label: 'Payments to check',
+        path: '/payments/needing-attention',
+        modules: ['Refunds'],
+      },
+    ],
+  },
+  {
     key: 'tax',
     label: 'Tax Management',
     items: [

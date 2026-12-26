@@ -44,6 +44,16 @@ export function useListParams() {
     next.delete('page');
     setSp(next);
   };
+  /** Set or clear several at once; `keepPage` for what filters nothing (an open drawer). */
+  const setParams = (values: Record<string, string | null>, keepPage = false) => {
+    const next = new URLSearchParams(sp);
+    for (const [k, v] of Object.entries(values)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    if (!keepPage) next.delete('page');
+    setSp(next);
+  };
   /** Table pagination props for a loaded page of the list. */
   const pagination = (data: { page: number; pageSize: number; total: number } | undefined) => ({
     current: data?.page ?? 1,
@@ -64,5 +74,5 @@ export function useListParams() {
     next.set('page', String(page));
     setSp(next, { replace: true });
   };
-  return { sp, setParam, pagination, correctPage };
+  return { sp, setParam, setParams, pagination, correctPage };
 }

@@ -41,6 +41,11 @@ const RolesPage = screen(async () => (await import('./users/RolesPage')).RolesPa
 const PaymentAccountsPage = screen(
   async () => (await import('./settings/PaymentAccountsPage')).PaymentAccountsPage,
 );
+const BookingsPage = screen(async () => (await import('./bookings/BookingsPage')).BookingsPage);
+const RefundsPage = screen(async () => (await import('./bookings/RefundsPage')).RefundsPage);
+const PaymentsAttentionPage = screen(
+  async () => (await import('./bookings/PaymentsAttentionPage')).PaymentsAttentionPage,
+);
 
 const SettingsPage = screen(async () => (await import('./settings/SettingsPage')).SettingsPage);
 
@@ -86,6 +91,9 @@ export function App() {
         <Route path="/movies/people" element={<PeoplePage />} />
         <Route path="/movies/:id" element={<MoviePage />} />
         <Route path="/schedules" element={<SchedulePage />} />
+        <Route path="/bookings" element={<BookingsPage />} />
+        <Route path="/refunds" element={<RefundsPage />} />
+        <Route path="/payments/needing-attention" element={<PaymentsAttentionPage />} />
         <Route path="/tax" element={<TaxPoliciesPage />} />
         <Route path="/tax/policies/:id" element={<TaxPolicyPage />} />
         <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />
