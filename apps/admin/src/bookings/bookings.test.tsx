@@ -27,6 +27,7 @@ const booking = {
   status: 'CONFIRMED',
   seatCount: 1,
   totalPaise: 20000,
+  discountPaise: 0,
   confirmedAtUtc: '2026-12-24T10:00:00.000Z',
   channel: 'Website',
   partner: null,

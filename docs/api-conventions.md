@@ -86,6 +86,7 @@ JSON bodies are limited to 100 KB; `buildApp({ jsonLimits })` raises it for name
 | `ACCOUNT_EXISTS` | adding or activating a payment account while another one is in use for the same company, or for all |
 | `OTHER_ENVIRONMENT` | activating a test account where real payments are taken, or the other way round; trying a refund of such an account again (D141) |
 | `REFUND_CHANGED` | deciding about a refund that is no longer FAILED, or has had another attempt since it was read (D141) |
+| `SHARED_CODE` | generating codes for a voucher that has one code for everybody (D142) |
 | `SYSTEM_ROW` | deactivating a system row (seeded sales channel) |
 | `LAST_ADMIN` | the change would leave the tenant without an active `tenant_admin` |
 | `NO_LAYOUT` | blocking seats on a screen with no published layout; opening a show on a date without one |

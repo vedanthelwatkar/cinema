@@ -174,7 +174,14 @@ const CINEMA = defineMaster({
   plural: 'Cinemas',
   module: MODULES.Cinemas,
   // Those screens choose a cinema or show its name.
-  readableWith: [MODULES.Screens, MODULES.Schedules, MODULES.Movies, MODULES.Tax, MODULES.Users],
+  readableWith: [
+    MODULES.Screens,
+    MODULES.Schedules,
+    MODULES.Movies,
+    MODULES.Tax,
+    MODULES.Users,
+    MODULES.Vouchers,
+  ],
   present: (ctx, dto) =>
     holds(ctx, MODULES.Cinemas, ACTIONS.read)
       ? dto

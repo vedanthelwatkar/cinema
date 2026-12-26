@@ -47,6 +47,9 @@ const PaymentsAttentionPage = screen(
   async () => (await import('./bookings/PaymentsAttentionPage')).PaymentsAttentionPage,
 );
 
+const VouchersPage = screen(async () => (await import('./vouchers/VouchersPage')).VouchersPage);
+const VoucherPage = screen(async () => (await import('./vouchers/VoucherPage')).VoucherPage);
+
 const SettingsPage = screen(async () => (await import('./settings/SettingsPage')).SettingsPage);
 
 export function App() {
@@ -94,6 +97,8 @@ export function App() {
         <Route path="/bookings" element={<BookingsPage />} />
         <Route path="/refunds" element={<RefundsPage />} />
         <Route path="/payments/needing-attention" element={<PaymentsAttentionPage />} />
+        <Route path="/vouchers" element={<VouchersPage />} />
+        <Route path="/vouchers/:id" element={<VoucherPage />} />
         <Route path="/tax" element={<TaxPoliciesPage />} />
         <Route path="/tax/policies/:id" element={<TaxPolicyPage />} />
         <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />

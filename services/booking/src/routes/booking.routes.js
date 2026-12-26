@@ -140,7 +140,7 @@ const holdsTable = (booking) =>
         conflict:
           'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason HELD_TOO_LONG), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         unprocessable:
-          'UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again. VOUCHER_INVALID (details.reason CUSTOMER_LIMIT): this mobile number has used the voucher as often as allowed; remove it to go on',
+          'UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again. VOUCHER_INVALID (details.reason CUSTOMER_LIMIT): this mobile number has used the voucher as often as allowed; remove it and send a new Idempotency-Key to go on',
         handler: (req, res) =>
           booking.startPayment(
             req.ctx,

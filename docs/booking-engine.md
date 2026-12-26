@@ -209,7 +209,7 @@ rounds or splits tax. What each seat keeps is listed in tax-engine.md → Snapsh
   receivable amount: price less rebate, equal to the price without one (F5; Q54 asks the client to confirm).
 - `SeatHold.TotalPaise` is the sum of `PayablePaise`. Payments and partners are checked against it.
 
-A total of 0 is refused (422 `ZERO_TOTAL`): only a voucher may make a ticket free, and vouchers come after payments (D129).
+A total of 0 is refused (422 `ZERO_TOTAL`): only a voucher makes a ticket free, and it is applied to the hold (→ Vouchers).
 
 The rates are those of the day of the quote (Q52). **Q33 (pricing approach) changes only step 1:** whatever rule the client agrees on ends in
 one price per seat at quote time; the claim, the stored amounts and the confirm stay as they are.
@@ -414,6 +414,29 @@ noticed there first; hitting this index means something above is broken: roll ba
 **Partner and POS confirm:** the partner sends `amountPaise` (must equal the hold's total, else 409 `PRICE_MISMATCH`), its own reference
 (unique per partner, so one sale can't be recorded twice under two keys; the same reference on **another** hold is 409 `DUPLICATE`) and, at the box office, a payment mode from the client's list
 (`Master.PaymentMode`: active, `AllowOffline`; a reference number where the mode asks for one).
+
+## Vouchers
+Built: `voucher.js` (D142); the rules are made in the back office (backoffice.md → Vouchers).
+- `PUT /api/booking/holds/:holdId/voucher { code }` puts a code on the guest's own hold, in place of the one it may have; `DELETE` takes it off.
+  Both need an `Idempotency-Key` and answer with the hold: `totalPaise` (unchanged), `discountPaise`, `toPayPaise`, `voucherCode`. The client never sends an amount.
+- **Price and tax of the seats never change.** The discount stands beside them: `DiscountPaise` on the hold, the payment and the booking (Q62 may change this).
+- **The discount** is worked out on what the seats of the voucher's categories cost (all seats when it names none), rounded down, and is never more than that. It leaves
+  nothing to pay or at least ₹1, because the gateway takes no less; if it would leave less, the customer pays ₹1. What is left of a larger voucher is lost.
+- **There is no table of uses.** The hold names its code and counts as a use while it is ACTIVE or CONVERTED. So a hold that is given back, runs out or loses its payment
+  gives the use back by itself, and so does a payment without a ticket. A booking that is cancelled later, alone or with its show, stays a use. A hold that ran out counts until the sweeper has ended it, since it can still become a ticket.
+- **Never more often than allowed.** Uses are counted under an application lock (`sp_getapplock`, per code, or per voucher and mobile number), taken after the hold's row and kept
+  to the end of the transaction. Whoever waits longer than 2 seconds gets 503 `VOUCHER_IN_USE`. A shared code without a limit needs no lock.
+- **One customer = the mobile number** given at payment, which nobody verifies. So the limit per customer is checked when the payment starts, before the number is stored, and
+  again when it changes; not once money has been seen, because a paid customer gets the ticket.
+- The voucher's dates and whether it is switched on are checked when the code is put on the hold; the hold then keeps its discount for the minutes it has left.
+- A refusal is stored for its `Idempotency-Key` like any answer: after taking the voucher off, or for another try, the app sends a new key.
+- After the payment has started the voucher can't be put on, changed or taken off (409 `PAYMENT_IN_PROGRESS`): the gateway was asked for that amount.
+- **The whole price:** `POST /holds/:id/payment` makes the booking at once and answers `{ paymentId: null, bookingId }`: no gateway, no `Payment` row, no payment account needed.
+- Refused: 422 `VOUCHER_INVALID` with a reason (api-conventions.md). A code that is unknown, switched off or hasn't started gets the same answer, `NOT_FOUND`.
+  Refused codes are limited (tenancy-and-security.md → Rate limits), so codes can't be guessed.
+- **Known and accepted (D142):** holds count as uses, so somebody can keep a limited shared code busy for as long as their holds run; the limit per customer can be got around
+  with another number, and tells whoever asks whether a number has used a voucher, because nobody verifies numbers; many refused codes from one address block vouchers for all behind it, for an hour at most.
+- Only holds of our own website and app: a partner's hold, the box office's included, gets `NOT_FOR_BOOKING`. The box office follows with the partner API (Week 8).
 
 ## Cancel a booking
 

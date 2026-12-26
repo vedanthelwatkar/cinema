@@ -168,7 +168,7 @@ const TENANT_MASTERS = [
     model: 'SeatCategory',
     plural: 'SeatCategories',
     // Seat maps are drawn in the category colours, a show has a price for each, and a cinema's seat rules name them.
-    readableWith: [MODULES.Screens, MODULES.Schedules, MODULES.Cinemas],
+    readableWith: [MODULES.Screens, MODULES.Schedules, MODULES.Cinemas, MODULES.Vouchers],
     name: nameField(50),
     defaultSort: 'sortOrder',
     fields: {

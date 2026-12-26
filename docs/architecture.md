@@ -43,8 +43,8 @@ Node processes must **not** be reachable directly — only through the proxy
 
 | Service | Owns (writes) | Reads | Callers |
 | --- | --- | --- | --- |
-| booking | Customer, Booking, BookingSeat, ShowSeat state, Payment, Refund, VoucherRedemption, IdempotencyKey | shows, prices, tax, vouchers | web app, client POS |
-| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, PriceHistory, Tax*, Voucher, EmailTemplate, uploads; **creates ShowSeat rows when a show is opened** (D94) | — | admin app |
+| booking | Customer, Booking, BookingSeat, ShowSeat state, Payment, Refund, IdempotencyKey | shows, prices, tax, vouchers | web app, client POS |
+| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, PriceHistory, Tax*, Voucher, VoucherCode, VoucherScope, EmailTemplate, uploads; **creates ShowSeat rows when a show is opened** (D94) | — | admin app |
 | inventory | Product*, Recipe*, Store, Supplier, PurchaseOrder, Grn, StockTransfer, StockAdjustment, StockLedger, StockBalance, FnbSale | cinemas, users | admin app, client POS |
 | reporting | nothing (read-only DB login) | everything, via views | client reporting UI |
 | partner | PartnerApiKey usage logs; bookings **through booking's service layer** | shows, availability | BookMyShow, District, POS |
@@ -56,7 +56,7 @@ not HTTP). Example: partner imports `@cbp/booking-core` functions for hold/confi
 To make that possible, the booking business logic will live in
 `packages/booking-core` (hold, confirm, cancel, pricing), used by both
 `services/booking` and `services/partner`. Keep HTTP concerns out of it. Holds, release, the seat map,
-confirm and payments are built; cancelling a booking and vouchers follow (roadmap).
+confirm, payments and vouchers are built; cancelling a booking follows (roadmap).
 
 ## Packages
 
@@ -64,7 +64,7 @@ confirm and payments are built; cancelling a booking and vouchers follow (roadma
 | --- | --- |
 | `@cbp/db` | `sequelize` instance, every model + associations, migrations, seeders, `withTransaction(ctx, fn)` (sets SESSION_CONTEXT); reporting views are planned (Week 7) |
 | `@cbp/common` | `env` (Joi), `logger`, `AppError` family, `errorHandler`, `requestId`, `authenticate`, `authorize`, `tenantContext`, `validate`, `rateLimiters`, `idempotency`, `upload`, `money` (paise helpers), `time` (UTC/business-day), `pagination`, `audit`, `jobs` (the runner of the background jobs), constants |
-| `@cbp/booking-core` | `createBooking({ procedures, env })`: seat map, quote, hold, release, confirm, payment start and state, `settle`; `paymentJobs(env)`; the expiry job's statement. **Not built yet (roadmap):** cancel a booking, voucher apply |
+| `@cbp/booking-core` | `createBooking({ procedures, env })`: seat map, quote, hold, release, voucher on a hold, confirm, payment start and state, `settle`; `paymentJobs(env)`; the expiry job's statement. **Not built yet (roadmap):** cancel a booking |
 | `@cbp/tax` | pure tax calculator (no DB): input = price + policy snapshot → breakup; the `TaxProvider`. `@cbp/tax/ticket` (reads the DB): a ticket's tax from the client's procedure, for backoffice and booking |
 
 ## Background jobs

@@ -118,7 +118,11 @@ export function BookingsPage() {
             { title: 'Show', render: (_, b) => <ShowCell show={b.show} /> },
             { title: 'Customer', render: (_, b) => <CustomerCell customer={b.customer} /> },
             { title: 'Seats', dataIndex: 'seatCount', align: 'right' },
-            { title: 'Total', align: 'right', render: (_, b) => formatMoney(b.totalPaise) },
+            {
+              title: 'Paid',
+              align: 'right',
+              render: (_, b) => formatMoney(b.totalPaise - b.discountPaise),
+            },
             {
               title: 'Sold',
               render: (_, b) => (

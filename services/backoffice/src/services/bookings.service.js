@@ -24,7 +24,7 @@ const SEARCH_SQL = `WITH m AS (
      AND ($showId IS NULL OR b.ShowId = $showId)
      AND ($status IS NULL OR b.Status = CAST($status AS VARCHAR(10)))
      AND ($cinemaIds IS NULL OR EXISTS (SELECT 1 FROM OPENJSON($cinemaIds) WITH (Id INT '$') x WHERE x.Id = sh.CinemaId)))
-SELECT t.Total, b.PublicId, b.BookingCode, b.Status, b.SeatCount, b.TotalPaise, b.ConfirmedAtUtc, b.CustomerName, b.CustomerMobile, b.CustomerEmail,
+SELECT t.Total, b.PublicId, b.BookingCode, b.Status, b.SeatCount, b.TotalPaise, b.DiscountPaise, b.ConfirmedAtUtc, b.CustomerName, b.CustomerMobile, b.CustomerEmail,
        ch.SalesChannelName AS Channel, pa.Name AS Partner, sh.Id AS ShowId, sh.CinemaId, ISNULL(ci.DisplayName, ci.Name) AS Cinema, tz.TimeZoneCode AS TimeZone,
        sc.Name AS Screen, mv.Title, sh.StartsAtUtc
   FROM (SELECT COUNT(*) AS Total FROM m) t
@@ -40,7 +40,7 @@ SELECT t.Total, b.PublicId, b.BookingCode, b.Status, b.SeatCount, b.TotalPaise, 
  ORDER BY p.Id DESC
 OPTION (RECOMPILE);`;
 
-const BOOKING_SQL = `SELECT b.Id, b.HoldId, b.PublicId, b.BookingCode, b.Status, b.SeatCount, b.TotalPaise, b.ConfirmedAtUtc, b.CheckedInAtUtc, b.CancelledAtUtc,
+const BOOKING_SQL = `SELECT b.Id, b.HoldId, b.PublicId, b.BookingCode, b.Status, b.SeatCount, b.TotalPaise, b.DiscountPaise, vc.Code AS VoucherCode, b.ConfirmedAtUtc, b.CheckedInAtUtc, b.CancelledAtUtc,
        b.CancelReason, b.PartnerRef, b.SellerLegalName, b.SellerGstin, b.CustomerName, b.CustomerMobile, b.CustomerEmail,
        ch.SalesChannelName AS Channel, pa.Name AS Partner, sh.Id AS ShowId, sh.CinemaId, ISNULL(ci.DisplayName, ci.Name) AS Cinema, tz.TimeZoneCode AS TimeZone,
        sc.Name AS Screen, mv.Title, sh.StartsAtUtc
@@ -52,6 +52,8 @@ const BOOKING_SQL = `SELECT b.Id, b.HoldId, b.PublicId, b.BookingCode, b.Status,
   JOIN Master.TimeZone tz ON tz.TimeZoneId = ci.TimeZoneId
   JOIN dbo.Screen sc ON sc.TenantId = sh.TenantId AND sc.Id = sh.ScreenId
   JOIN dbo.Movie mv ON mv.TenantId = sh.TenantId AND mv.Id = sh.MovieId
+  JOIN dbo.SeatHold h ON h.TenantId = b.TenantId AND h.Id = b.HoldId
+  LEFT JOIN dbo.VoucherCode vc ON vc.TenantId = h.TenantId AND vc.VoucherId = h.VoucherId AND vc.Id = h.VoucherCodeId
  WHERE b.TenantId = $tenantId AND b.PublicId = TRY_CAST($id AS UNIQUEIDENTIFIER)
    AND ($cinemaIds IS NULL OR EXISTS (SELECT 1 FROM OPENJSON($cinemaIds) WITH (Id INT '$') x WHERE x.Id = sh.CinemaId));`;
 
@@ -163,6 +165,7 @@ const bookingRow = (r, whole) => ({
   status: r.Status,
   seatCount: r.SeatCount,
   totalPaise: paise(r.TotalPaise),
+  discountPaise: paise(r.DiscountPaise),
   confirmedAtUtc: isoOrNull(r.ConfirmedAtUtc),
   channel: r.Channel,
   partner: r.Partner,
@@ -288,6 +291,7 @@ function createBookings({ env }) {
         const payments = await read(PAYMENTS_SQL, { tenantId, holdId: b.HoldId });
         return {
           ...bookingRow(b, holds(ctx, MODULES.Bookings, ACTIONS.edit)),
+          voucherCode: b.VoucherCode,
           partnerRef: b.PartnerRef,
           checkedInAtUtc: isoOrNull(b.CheckedInAtUtc),
           cancelledAtUtc: isoOrNull(b.CancelledAtUtc),

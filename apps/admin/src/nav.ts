@@ -45,6 +45,7 @@ export const NAV: NavGroup[] = [
         path: '/payments/needing-attention',
         modules: ['Refunds'],
       },
+      { key: 'vouchers', label: 'Vouchers', path: '/vouchers', modules: ['Vouchers'] },
     ],
   },
   {

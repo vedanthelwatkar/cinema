@@ -230,8 +230,8 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   - "Booking opens" (`DateTimeInput`, also in the tax pages): a half-typed date can't be saved. Every form item with it needs `dateTimeRule`.
   - Price history with `Pricing:read`; names of the people with `Users:read`.
   - Still to come: the server's tax preview, copying only the prices, drag to place shows.
-- Vouchers: list, form, bulk generate, usage
-- Bookings (built, `src/bookings`, D141): search by mobile number or booking code in one box, or by show (cinema, business date, show; only with `Schedules:read` and `Cinemas:read`); a booking opens in a drawer (`?open=`).
+- Vouchers (built, `src/vouchers`, D142): list; one page with the rules, the codes (download, generate more) and the bookings made with it. Amounts in rupees, dates in IST. Staff of some cinemas only look.
+- Bookings (built, `src/bookings`, D141): search by mobile number or booking code in one box, or by show (cinema, business date, show; only with `Schedules:read` and `Cinemas:read`); a booking opens in a drawer (`?open=`), with its voucher and what was paid after the discount.
   Refunds: first what needs attention, failed ones with "Try again" and "Settled outside". One `Idempotency-Key` per decision, kept while the answer is unknown. Payments to check: the ones that keep failing.
   Still to come: search by email, staff cancel (no refund, D107)
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,

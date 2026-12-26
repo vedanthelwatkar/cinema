@@ -17,7 +17,7 @@ paths:
   409 `SEATS_UNAVAILABLE`.
 - Hold and confirm first take a shared lock on the `Show` row (`LOCK.HOLD`), kept to commit. Cancelling
   a show updates the show first, then looks for bookings (D93). Lock order: screen lock, `Show`,
-  the buyer's application locks (session, then show + address, D123), `SeatHold`, `Booking`/`BookingSeat`, `ShowOnlineQuota`, `ShowSeat`, `Payment`, `Refund`
+  the buyer's application locks (session, then show + address, D123), `SeatHold`, the voucher's application lock (D142), `Booking`/`BookingSeat`, `ShowOnlineQuota`, `ShowSeat`, `Payment`, `Refund`
   (confirm writes its new `BookingSeat` rows after `ShowSeat`, D131).
 - Price and tax are worked out before the claim, never while seats are locked (D114). Starting a payment extends the
   hold once (D115).
@@ -31,6 +31,8 @@ paths:
   (D116); exact amount match in paise. A second payment for one hold is refunded.
 - Amounts are computed server-side from the hold; clients never send prices (partners send
   `amountPaise` only so we can reject a mismatch).
+- A voucher's uses are counted under its application lock, from `SeatHold` (ACTIVE or CONVERTED). Never a counter, never
+  a discount from the client, and never a change to a seat's price or tax (D142).
 - Webhook route needs the raw body, mounted before `express.json()`.
 - Side effects (emails, gateway refunds) happen after commit, via outbox/jobs; they never fail the booking.
 - Deadlock 1205 → retry the whole transaction (max 3, jitter): `withDeadlockRetry(() => withTransaction(...))`, outermost only.

@@ -81,6 +81,7 @@ Rules:
   partner's spec requires them — note in decisions.md if requested.
 
 ## POS usage
+Vouchers at the box office come with these endpoints; BookMyShow and District can't use them (D142).
 **Cancelling at the box office (D107):** a POS key may cancel a confirmed booking made at the box office or on our own
 website and app, for the cinemas the key is allowed to use; any other booking is 404. A BookMyShow or District ticket is
 cancelled by them, or their system would still show it as valid. The booking is cancelled and its seats are free at

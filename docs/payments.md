@@ -276,7 +276,12 @@ They take the money themselves. Confirm writes a `Payment` directly as CAPTURED 
 box office, the `PaymentModeId` from the client's own list. No gateway call and never a `Refund`.
 
 ## Free bookings
-They come with vouchers (D129). Until then a total of 0 is refused at the hold.
+A voucher that covers the whole price (D142): starting the payment confirms the hold in one step and answers with the booking and no payment. No gateway, no account, no `Payment` row.
+Without a voucher a total of 0 is refused at the hold.
+
+## Vouchers and refunds
+`Payment.AmountPaise` is the hold's total less its discount, and that is what the gateway is asked for and what a capture is compared with. A refund is what was captured, so a customer never
+gets back more than they paid. Paid but no ticket: the money goes back and the voucher can be used again (booking-engine.md → Vouchers).
 
 ## Rules for the payment tables (D123, D132)
 Built: `202612301100-payments`. The database itself refuses what must never be stored, tested in `packages/booking-core/tests/paymentTables.int.test.js`:
@@ -303,7 +308,7 @@ Also:
 - `CreatedAtUtc` is needed: the 72-hour rule counts from it.
 - `Payment` and `Refund` also have `UpdatedAtUtc`, `LastError` and `FailedTries`; `Payment` has `LastCheckedAtUtc` (the 3 seconds between two questions of `GET /payments/:id` must hold over several processes);
   `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; the key of the QR code needs no column (D131).
-- An amount off the ticket (a voucher, D129) has its own column, `DiscountPaise`: the hold's total is `AmountPaise + DiscountPaise`.
+- An amount off the ticket (a voucher, D142) has its own column, `DiscountPaise`: the hold's total is `AmountPaise + DiscountPaise`.
 - The gateway's ids have a binary collation, like `PartnerRef`: they differ in upper and lower case.
 - **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (job `blankHoldContacts`, D140). They stay while money is open, because staff may have to call:
   a payment that is CREATED or PENDING, a capture that was seen but not settled, a REFUND_DUE whose refund isn't SUCCEEDED or SETTLED_OUTSIDE.

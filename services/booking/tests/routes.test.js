@@ -22,6 +22,8 @@ const engine = {
   showLayout: jest.fn(async () => ({ showId: 5, seats: [[1, 0, 0, 0, 'A1']] })),
   showStatus: jest.fn(async () => ({ showId: 5, seats: 'A' })),
   getHold: jest.fn(async () => ({ id: 'x' })),
+  applyVoucher: jest.fn(async () => ({ id: 'x' })),
+  removeVoucher: jest.fn(async () => ({ id: 'x' })),
   startPayment: jest.fn(async () => ({ paymentId: 'p', bookingId: null })),
   getPayment: jest.fn(async () => ({ id: 'p', state: 'WAITING' })),
 };
@@ -153,6 +155,25 @@ test('paying needs a guest, a name, an Indian mobile number and an Idempotency-K
     expect((await post(body)).status).toBe(400);
   expect((await post(good)).body.error.details[0].path).toBe('headers.idempotency-key');
   expect(engine.startPayment).not.toHaveBeenCalled();
+});
+
+test('a voucher needs a guest, a code and an Idempotency-Key, and never an amount', async () => {
+  const path = `/api/booking/holds/${randomUUID()}/voucher`;
+  const put = (body, auth = bearer()) =>
+    request(app).put(path).set('Host', 'one.test').set('Authorization', auth).send(body);
+  expect((await put({ code: 'ABC' }, '')).status).toBe(401);
+  for (const body of [
+    {},
+    { code: '' },
+    { code: 'A B' },
+    { code: 'A_B' },
+    { code: 'x'.repeat(31) },
+    { code: 7 },
+    { code: 'ABC', discountPaise: 100 },
+  ])
+    expect((await put(body)).body.error.code).toBe('VALIDATION_ERROR');
+  expect((await put({ code: 'ABC' })).body.error.details[0].path).toBe('headers.idempotency-key');
+  expect(engine.applyVoucher).not.toHaveBeenCalled();
 });
 
 test('the state of a payment is for guests, and never kept by a browser', async () => {
