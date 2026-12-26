@@ -210,6 +210,8 @@ const SKIPPED = {
   '/bookings/{id}': 'bookings.int.test.js (needs a sale)',
   '/refunds/{id}/retry': 'bookings.int.test.js (needs a refund that failed)',
   '/refunds/{id}/settle-outside': 'bookings.int.test.js (needs a refund that failed)',
+  '/messages/{kind}': 'no id of a company in it; the booking emails test below',
+  '/messages/{kind}/preview': 'the booking emails test below (the company is in the query)',
 };
 const isMatrixPath = (p) =>
   p.includes('{') && !p.startsWith('/global-masters/') && !p.startsWith('/platform/') && !SKIPPED[p];
@@ -504,6 +506,16 @@ describe('G11: every write is audited', () => {
     await act('codes');
     await act('deactivate');
     await act('activate');
+  });
+
+  test('booking emails: a switch reaches only the own company, a preview only its own companies', async () => {
+    const other = (await get('/messages', B.auth)).body;
+    await write('put', '/messages/{kind}', { enabled: false }, { url: '/messages/BOOKING_CONFIRMED' });
+    expect((await get('/messages')).body).not.toEqual(other);
+    expect((await get('/messages', B.auth)).body).toEqual(other);
+    const [mine] = (await get('/masters/companies')).body.items;
+    expect((await get(`/messages/BOOKING_CONFIRMED/preview?companyId=${mine.id}`)).status).toBe(200);
+    expect((await get(`/messages/BOOKING_CONFIRMED/preview?companyId=${mine.id}`, B.auth)).status).toBe(404);
   });
 
   test('settings: each company saves its own', async () => {

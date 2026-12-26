@@ -120,7 +120,7 @@ checked too (R16).
 
 Known exceptions to the conventions, kept on purpose (renaming would rebuild keys for no gain):
 - Time columns not named `*AtUtc`: `SeatBlock.FromUtc/ToUtc`, `User.FailedWindowStartUtc`,
-  `User.LockedUntilUtc`, `Voucher.ValidFromUtc/ValidToUtc` (all UTC, DATETIME2(3)).
+  `User.LockedUntilUtc`, `EmailOutbox.NotAfterUtc`, `Voucher.ValidFromUtc/ValidToUtc` (all UTC, DATETIME2(3)).
 - `UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId` abbreviates `ComponentType`.
 - Indexes that don't start with `TenantId`, because the lookup happens before the tenant is
   known (D13): `UQ_User_Email`, `UQ_TenantDomain_Host`, the token-hash keys and token
@@ -315,7 +315,7 @@ state is a CHECK; money is BIGINT paise.
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
 - `Booking` BIGINT (PublicId, BookingCode unique per tenant, ShowId, HoldId **unique**, SalesChannelId, Side, PartnerId / GuestSessionId, PartnerRef (unique per
   partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, SellerLegalName and SellerGstin (as they were at the sale, `202612301090-booking-seller`), ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
-  CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; `(TenantId, CustomerMobile)` where it isn't NULL for the search (`202612301120-booking-search`, D141); unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`, and `(TenantId, HoldId, Id)` for `Payment`
+  CancelReason, CancelledBy, EmailDueAtUtc = an email about it has to be queued (default now, empty once the job has seen it; `202612301300-booking-emails`, D143)). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; `(TenantId, CustomerMobile)` where it isn't NULL for the search (`202612301120-booking-search`, D141); unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`, and `(TenantId, HoldId, Id)` for `Payment`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
   WHERE Status = 'CONFIRMED'` is the last safety net against double booking; unique `(TenantId, BookingId, SeatId)`
 - **amounts**, the same columns on both seat tables: PricePaise, CgstPaise, SgstPaise, ServiceChargePaise, TmcPaise, CessPaise, LbetPaise, NetPaise,
@@ -332,7 +332,7 @@ state is a CHECK; money is BIGINT paise.
 - `PaymentWebhookEvent` BIGINT (PaymentGatewayConfigId, Provider, EventId, EventType, GatewayOrderId, Receipt, ReceivedAtUtc, ProcessedAtUtc, NextTryAtUtc = when the job takes over, 20 seconds after it came, empty once it is processed or
   given up); unique `(TenantId, Provider, EventId)`; `(NextTryAtUtc)` where it isn't NULL; `(ReceivedAtUtc)` for the clean-up
 - `Refund` BIGINT (PublicId, PaymentId **unique**, PaymentOutcome (always REFUND_DUE, part of the foreign key, so a payment with a ticket can't get a refund), AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED/SETTLED_OUTSIDE, Attempt, GatewayRefundId, NextAttemptAtUtc, FailedTries, LastError, CompletedAtUtc, SettledOutsideRef,
-  SettledOutsideBy): only for a payment that got no ticket (D107); the reason stands on the payment. `(NextAttemptAtUtc)` where it isn't NULL; `(TenantId, Status, CreatedAtUtc)` for the staff's list (D141)
+  SettledOutsideBy, EmailDueAtUtc as on `Booking`): only for a payment that got no ticket (D107); the reason stands on the payment. `(NextAttemptAtUtc)` where it isn't NULL; `(TenantId, Status, CreatedAtUtc)` for the staff's list (D141)
 - `Customer` (Email unique per tenant, PasswordHash, Name, Mobile, Status), with sign-up; `SeatHold` and `Booking` then get a `CustomerId`
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
@@ -344,8 +344,8 @@ Built in Week 7 (migration `202612301200-vouchers`, D142). There is no table of 
 - `SeatHold` has VoucherId, VoucherCodeId and DiscountPaise (all or none, CHECK); `(TenantId, VoucherCodeId)` and `(TenantId, VoucherId, CustomerMobile)` count the uses. `Booking` has DiscountPaise. `TotalPaise` stays the price before the discount on both
 
 ### Email
-- `EmailTemplate` (TenantId, Key BOOKING_CONFIRMED/…, Subject, BodyHtml)
-- `EmailOutbox` (TenantId NULL for platform mail (D15), To, TemplateKey, PayloadJson, Status, Attempts, NextAttemptAtUtc, LastError)
+- `EmailOutbox` BIGINT (TenantId NULL for platform mail (D15), To, TemplateKey, PayloadJson (`{}` for booking emails: their text is made from the booking when they are sent), BookingId / RefundId = what it is about, NotAfterUtc = the show's end, Status PENDING/SENT/FAILED/SKIPPED (= not sent on purpose), Attempts, NextAttemptAtUtc, LastError, SentAtUtc). Unique `(TenantId, BookingId, TemplateKey)` and `(TenantId, RefundId)` where they aren't NULL: no email twice (`202612301300-booking-emails`, D143)
+- No table for templates: they are code (D143). The switches are rows of `TenantSetting` (`EMAIL_<kind>`)
 
 ### Partner
 - `Partner`: above, with the booking tables
@@ -385,8 +385,8 @@ files with it. CI fails if they drift from the migrations.
 - `sec` schema: created by `packages/db/scripts/create-logins.sql` (sysadmin, owner dbo);
   `cbp_migrator` then needs no IMPERSONATE. Background-job indexes that don't lead with TenantId:
   `IX_IdempotencyKey_ExpiresAtUtc`, `IX_RefreshToken_ExpiresAtUtc`, `IX_PasswordResetToken_ExpiresAtUtc`
-  and filtered `IX_EmailOutbox_UpdatedAtUtc_Done` (purges, D62) and filtered
-  `IX_EmailOutbox_NextAttemptAtUtc` (sender), filtered `IX_GuestSession_ExpiresAtUtc_NotKept` and `IX_Show_EndsAtUtc_NotPurged` (clean-up, D128) and filtered
+  and filtered `IX_EmailOutbox_UpdatedAtUtc_Finished` (purges, D62) and filtered
+  `IX_EmailOutbox_NotAfterUtc`, `IX_Booking_EmailDueAtUtc` and `IX_Refund_EmailDueAtUtc` (booking emails, D143), filtered `IX_GuestSession_ExpiresAtUtc_NotKept` and `IX_Show_EndsAtUtc_NotPurged` (clean-up, D128) and filtered
   `IX_SeatHold_ExpiresAtUtc_Active` (expired holds) and `IX_SeatHold_EndedAtUtc_Contact` (contact details, D140). IdempotencyKey's PK and ExpiresAtUtc index use
   `OPTIMIZE_FOR_SEQUENTIAL_KEY = ON` (insert hot spot, A5.7).
   FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
@@ -463,6 +463,8 @@ addresses are filled by hand. The integration tests run the same script over a s
 
 ### Audit migrations that need a maintenance window
 
+- `202612301300-booking-emails` (D143): at a quiet hour, or with the services stopped. It adds a column and an index to `Booking` and `Refund`
+  and foreign keys to them, which wait for running sales and hold up new ones for that moment. Migrate before the new version starts: cancelling a show needs the column.
 - `202612301200-vouchers` (D142): stop the services first once there are many holds. Its new columns, checks and indexes lock `SeatHold` and
   `Booking` while they read them.
 - `202612301040-booking-tables` (D113): stop the services first when many shows are open. Adding the two foreign keys to `ShowSeat` reads and

@@ -72,7 +72,7 @@ describe('purge (A5.7, A59)', () => {
       expect(sql).toMatch(/(DELETE|SELECT|UPDATE) TOP \(\$batch\)/);
       expect(sql).not.toMatch(/\$\{/);
     }
-    expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED'\)/);
+    expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED', 'SKIPPED'\)/);
     // the links into the batch are cleared before its rows go (self-FK)
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
@@ -82,6 +82,8 @@ describe('purge (A5.7, A59)', () => {
       'finishWebhooks',
       'reconcilePayments',
       'sendRefunds',
+      'queueEmails',
+      'sendEmails',
       ...PURGES.map((p) => p.name),
     ]);
   });
@@ -116,6 +118,21 @@ describe('purge (A5.7, A59)', () => {
       'checked',
       'sent',
     ]);
+  });
+
+  test('emails: queued and sent every 15 seconds; without a mail server late ones are skipped and none is sent', async () => {
+    const [queue, send] = bookingJobs(env).filter((j) => /Emails$/.test(j.name));
+    expect([queue.intervalMs, send.intervalMs]).toEqual([15 * 1000, 15 * 1000]);
+    db.__state.results = [
+      { locked: 0, seen: 3 },
+      { locked: 0, seen: 1 },
+      { locked: 0, late: 2 },
+    ];
+    expect(await queue.run()).toEqual({ bookings: 3, refunds: 1 });
+    expect(await send.run()).toEqual({ late: 2, done: 0, failed: 0 });
+    expect(db.__calls).toHaveLength(3);
+    for (const { sql } of db.__calls)
+      expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
   });
 
   test('a purge job runs its purge', async () => {

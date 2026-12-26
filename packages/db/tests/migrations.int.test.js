@@ -644,7 +644,7 @@ describe('D102: cinema types, sales channels, business hours and modules', () =>
         await h.runBypassed(
           qi,
           `UPDATE dbo.ShowSeat SET Status = 'AVAILABLE', HoldId = NULL, HoldExpiresAtUtc = NULL, BookingId = NULL WHERE Status <> 'AVAILABLE';
-          DELETE FROM dbo.Refund; DELETE FROM dbo.Payment;
+          DELETE FROM dbo.EmailOutbox; DELETE FROM dbo.Refund; DELETE FROM dbo.Payment;
           DELETE FROM dbo.BookingSeat; DELETE FROM dbo.Booking; DELETE FROM dbo.SeatHoldQuota; DELETE FROM dbo.SeatHoldSeat; DELETE FROM dbo.SeatHold;
           DELETE FROM dbo.PartnerCinema; DELETE FROM dbo.Partner;
           DELETE FROM dbo.ShowOnlineQuota; DELETE FROM dbo.ShowSalesChannel; DELETE FROM dbo.OnlineSeatRule; DELETE FROM dbo.MovieSalesChannel; UPDATE dbo.Cinema SET CinemaTypeId = NULL;

@@ -44,7 +44,7 @@ Node processes must **not** be reachable directly — only through the proxy
 | Service | Owns (writes) | Reads | Callers |
 | --- | --- | --- | --- |
 | booking | Customer, Booking, BookingSeat, ShowSeat state, Payment, Refund, IdempotencyKey | shows, prices, tax, vouchers | web app, client POS |
-| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, PriceHistory, Tax*, Voucher, VoucherCode, VoucherScope, EmailTemplate, uploads; **creates ShowSeat rows when a show is opened** (D94) | — | admin app |
+| backoffice | Tenant, User, roles/permissions, all masters, Cinema, Screen, Seat, layouts, Movie*, Show, ShowPrice, PriceHistory, Tax*, Voucher, VoucherCode, VoucherScope, uploads; **creates ShowSeat rows when a show is opened** (D94) | — | admin app |
 | inventory | Product*, Recipe*, Store, Supplier, PurchaseOrder, Grn, StockTransfer, StockAdjustment, StockLedger, StockBalance, FnbSale | cinemas, users | admin app, client POS |
 | reporting | nothing (read-only DB login) | everything, via views | client reporting UI |
 | partner | PartnerApiKey usage logs; bookings **through booking's service layer** | shows, availability | BookMyShow, District, POS |
@@ -79,14 +79,15 @@ even if the client scales out; the three that call the gateway take each row wit
 | `finishWebhooks` | booking | 30 s | settle the gateway's messages that were stored but not finished within 20 seconds, for 24 h (D137) |
 | `reconcilePayments` | booking | 30 s | ask the gateway about payments that aren't captured, for 72 h; one with a noted capture is tried until settled (D116) |
 | `sendRefunds` | booking | 1 min | send refunds that are due and follow them until final (D8) |
-| `sendEmails` | booking | 15 s | drain `EmailOutbox` with retry/backoff |
+| `queueEmails` | booking | 15 s | turn the marks on new and cancelled bookings and on refunds into rows of `EmailOutbox`, with or without a mail server (D143) |
+| `sendEmails` | booking | 15 s | skip queued emails whose show is over; with a mail server send the rest, at most 10 at once and 4 per company, tried again after 1 to 30 minutes (backoffice.md → Booking emails) |
 | `closeShows` | backoffice | 5 min | OPEN shows that started 30 minutes ago or more and whose online booking has closed (D126), or that are over → CLOSED, audited (`SHOW_CLOSED`, no user), 500 a batch; show tax after Phase 1 |
 | `releaseHouseSeats` | backoffice | 1 min | put house seats back on sale at the show's release time (booking-engine.md → House seats), one show per transaction; a busy screen waits for the next run |
 | `purgeShowSeats` | backoffice | hourly | delete the `ShowSeat` and `ShowOnlineQuota` rows of shows that ended more than 90 days ago (D105, D111); a show with none left is marked (`SeatsPurgedAtUtc`) and never read again (D128) |
 | `purgeIdempotencyKeys` | booking | hourly | delete expired keys (24 h TTL) |
 | `purgeRefreshTokens` | booking | daily | delete tokens 7 days past expiry (a row another row still replaces waits for it) |
 | `purgePasswordResetTokens` | booking | daily | delete password links 7 days past expiry; staff links stopped with D95, the table waits for customer password resets |
-| `purgeEmailOutbox` | booking | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
+| `purgeEmailOutbox` | booking | daily | delete SENT, FAILED and SKIPPED rows 14 days after their last update; PENDING never |
 | `purgeWebhookEvents` | booking | daily | delete the gateway's messages 90 days after they came (D137) |
 | `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); the others are marked `IsKept` and never read again (D128) |
 | `blankHoldContacts` | booking | daily | blank name, mobile and email of holds that ended without a booking more than 30 days ago, unless money is still open: a live or unsettled payment, a refund not yet finished (D140) |
@@ -151,11 +152,12 @@ the client sets real environment variables; no `.env` file is read (`loadDotEnv`
 | `CORS_ALLOWED_ORIGINS` | comma list; in production required, at least one origin, no wildcard, no `null` |
 | `TRUST_PROXY` | default `1` |
 | `TAX_PROCEDURE`, `REBATE_PROCEDURE` | backoffice; booking and partner need `TAX_PROCEDURE` too from Week 5 (the hold's quote): the client's stored procedures as `dbo.Name` (tax: `dbo.Calculate_Movie_Tax`, after its rates are loaded; development: `npm run db:test-tax-rates`); empty = not connected (tax-engine.md → Client procedures) |
-| `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory |
+| `UPLOAD_ROOT` | absolute path of the shared folder for public images; **outside** the code directory. Booking reads the logo of its emails there: required with `SMTP_HOST`, read access is enough (D143) |
 | `UPLOAD_PRIVATE_ROOT` | backoffice, required (D96): absolute path of the shared folder for private PDFs; the service doesn't start when it is `UPLOAD_ROOT`, inside it or around it |
 | `UPLOAD_PUBLIC_BASE` | default `/uploads` |
 | `MAX_UPLOAD_MB` | default 5 |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the job that sends customer emails (not built yet; staff get no emails, D95) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | booking only, for the emails to customers (D143; staff get none, D95). Without `SMTP_HOST` emails are queued and none is sent. With it `SMTP_FROM` is required (an address, or `Name <address>`; the name in the email is the company's), and with `SMTP_USER` also `SMTP_PASSWORD`. Port 587 by default; 465 is encrypted from the start, and on any other port a server with a user must offer STARTTLS. Without a user the emails, tickets included, travel unencrypted unless the server offers it: only for a mail server on the same machine or network |
+| `SMTP_REDIRECT_TO` | booking only (D143): every email goes to this address instead of the customer's. Required with `SMTP_HOST` unless `PAYMENT_ENVIRONMENT` is `PRODUCTION`, where it is refused: a test server with a copy of the real database must not write to real customers |
 | `PAYMENT_WINDOW_SECONDS`, `PAYMENT_SETTLE_SECONDS` | booking: how long a hold lives once payment starts (1680, D136), and how much earlier the gateway order ends (600; D130). Times that leave no room for an order stop the service at its start. The hold time itself is the tenant setting `HOLD_TTL_SECONDS`, not an environment variable (D115) |
 | `IDEMPOTENCY_STALE_SECONDS` | default 300; an IN_PROGRESS idempotency key older than this is reclaimed (api-conventions.md) |
 | `HTTP_REQUEST_TIMEOUT_MS`, `DB_REQUEST_TIMEOUT_MS`, `OUTBOUND_TIMEOUT_MS` | defaults 30000 / 30000 / 15000; each ≤ ⅓ of `IDEMPOTENCY_STALE_SECONDS`, and 2 × `DB_POOL_ACQUIRE_MS` + `DB_REQUEST_TIMEOUT_MS` + `OUTBOUND_TIMEOUT_MS` < `IDEMPOTENCY_STALE_SECONDS`, or boot fails (A45). `HTTP_REQUEST_TIMEOUT_MS` is also the request deadline: past it a request starts no new transaction (503 `DEADLINE`) |

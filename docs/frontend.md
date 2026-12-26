@@ -238,7 +238,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs
 - Settings: payment accounts (built, `src/settings/PaymentAccountsPage.tsx`, D135: the secret key is typed in and never shown); the company's settings (built, `src/settings/SettingsPage.tsx`, D140: hold time, seats per booking, held seats per address, start of the day);
-  tenant branding, domains, email templates
+  booking emails (built, `src/settings/MessagesPage.tsx`, D143: a switch for each kind, and a preview in a frame without scripts); tenant branding, domains
 - Platform (platform_admin only): tenants list, create tenant, shared lists
   (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and
   time zones, D100; cinema tiers, grades and territories, film territories and payment modes, D101; business hours and modules, D102; same list page as Masters)

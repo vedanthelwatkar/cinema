@@ -50,6 +50,7 @@ const PaymentsAttentionPage = screen(
 const VouchersPage = screen(async () => (await import('./vouchers/VouchersPage')).VouchersPage);
 const VoucherPage = screen(async () => (await import('./vouchers/VoucherPage')).VoucherPage);
 
+const MessagesPage = screen(async () => (await import('./settings/MessagesPage')).MessagesPage);
 const SettingsPage = screen(async () => (await import('./settings/SettingsPage')).SettingsPage);
 
 export function App() {
@@ -105,6 +106,7 @@ export function App() {
         <Route path="/tax/simulator" element={<TaxSimulatorPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/messages" element={<MessagesPage />} />
         <Route path="/settings/payment-accounts" element={<PaymentAccountsPage />} />
         <Route path="/roles" element={<RolesPage />} />
         <Route path="*" element={<NotFoundPage />} />

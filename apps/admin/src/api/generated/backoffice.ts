@@ -434,6 +434,30 @@ export interface BookingDetail {
   voucherCode: string | null;
 }
 
+export type BookingMessageKind = typeof BookingMessageKind[keyof typeof BookingMessageKind];
+
+
+export const BookingMessageKind = {
+  BOOKING_CONFIRMED: 'BOOKING_CONFIRMED',
+  BOOKING_CANCELLED: 'BOOKING_CANCELLED',
+  PAYMENT_RETURNED: 'PAYMENT_RETURNED',
+} as const;
+
+export interface BookingMessage {
+  enabled: boolean;
+  kind: BookingMessageKind;
+}
+
+export interface BookingMessageList {
+  items: BookingMessage[];
+}
+
+export interface BookingMessagePreview {
+  /** A whole HTML page; show it in a sandboxed frame */
+  html: string;
+  subject: string;
+}
+
 export interface BookingPage {
   items: Booking[];
   page: number;
@@ -8490,6 +8514,18 @@ export const ListTerritoriesSort = {
   code: 'code',
   '-code': '-code',
 } as const;
+
+export type UpdateMessageBody = {
+  enabled: boolean;
+};
+
+export type PreviewMessageParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  companyId?: number;
+};
 
 export type ListMoviesParams = {
   /** @minimum 1 */
@@ -28236,6 +28272,398 @@ export const useDeactivateTerritory = <TError = BadRequestResponse | Unauthentic
       > => {
       return useMutation(getDeactivateTerritoryMutationOptions(options), queryClient);
     }
+
+export type listMessagesResponse200 = {
+  data: BookingMessageList
+  status: 200
+}
+
+export type listMessagesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listMessagesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listMessagesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listMessagesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listMessagesResponseSuccess = (listMessagesResponse200) & {
+  headers: Headers;
+};
+export type listMessagesResponseError = (listMessagesResponse400 | listMessagesResponse401 | listMessagesResponse403 | listMessagesResponse404) & {
+  headers: Headers;
+};
+
+export type listMessagesResponse = (listMessagesResponseSuccess | listMessagesResponseError)
+
+export const getListMessagesUrl = () => {
+
+
+
+
+  return `/api/admin/messages`
+}
+
+/**
+ * @summary The kinds of booking email, and which of them are sent (Settings:read)
+ */
+export const listMessages = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listMessagesResponse> => {
+
+  return apiFetch<listMessagesResponse>(getListMessagesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMessagesQueryKey = () => {
+    return [
+    `/api/admin/messages`
+    ] as const;
+    }
+
+
+export const getListMessagesQueryOptions = <TData = Awaited<ReturnType<typeof listMessages>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMessagesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMessages>>> = ({ signal }) => listMessages({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMessagesQueryResult = NonNullable<Awaited<ReturnType<typeof listMessages>>>
+export type ListMessagesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary The kinds of booking email, and which of them are sent (Settings:read) */
+export function useListMessages<TData = Awaited<ReturnType<typeof listMessages>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMessages>>,
+          TError,
+          Awaited<ReturnType<typeof listMessages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The kinds of booking email, and which of them are sent (Settings:read) */
+export function useListMessages<TData = Awaited<ReturnType<typeof listMessages>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMessages>>,
+          TError,
+          Awaited<ReturnType<typeof listMessages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The kinds of booking email, and which of them are sent (Settings:read) */
+export function useListMessages<TData = Awaited<ReturnType<typeof listMessages>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The kinds of booking email, and which of them are sent (Settings:read) */
+export function useListMessages<TData = Awaited<ReturnType<typeof listMessages>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMessagesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateMessageResponse200 = {
+  data: BookingMessage
+  status: 200
+}
+
+export type updateMessageResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateMessageResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateMessageResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateMessageResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateMessageResponseSuccess = (updateMessageResponse200) & {
+  headers: Headers;
+};
+export type updateMessageResponseError = (updateMessageResponse400 | updateMessageResponse401 | updateMessageResponse403 | updateMessageResponse404) & {
+  headers: Headers;
+};
+
+export type updateMessageResponse = (updateMessageResponseSuccess | updateMessageResponseError)
+
+export const getUpdateMessageUrl = (kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',) => {
+
+
+
+
+  return `/api/admin/messages/${kind}`
+}
+
+/**
+ * @summary Switch a kind of booking email on or off; head office only (Settings:edit)
+ */
+export const updateMessage = async (kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    updateMessageBody: UpdateMessageBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateMessageResponse> => {
+
+  return apiFetch<updateMessageResponse>(getUpdateMessageUrl(kind),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateMessageBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateMessageMutationKey = () => ['updateMessage'] as const;
+
+export const getUpdateMessageMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMessage>>, TError,UpdateMessageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMessage>>, TError,UpdateMessageMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMessage>>, UpdateMessageMutationVariables> = (props) => {
+          const {kind,data} = props ?? {};
+
+          return  updateMessage(kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMessageMutationResult = NonNullable<Awaited<ReturnType<typeof updateMessage>>>
+    export type UpdateMessageMutationBody = UpdateMessageBody
+    export type UpdateMessageMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+    export type UpdateMessageMutationVariables = {kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED';data: UpdateMessageBody}
+
+    /** @summary Switch a kind of booking email on or off; head office only (Settings:edit) */
+export const useUpdateMessage = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMessage>>, TError,UpdateMessageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMessage>>,
+        TError,
+        UpdateMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMessageMutationOptions(options), queryClient);
+    }
+
+export type previewMessageResponse200 = {
+  data: BookingMessagePreview
+  status: 200
+}
+
+export type previewMessageResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type previewMessageResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type previewMessageResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type previewMessageResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type previewMessageResponseSuccess = (previewMessageResponse200) & {
+  headers: Headers;
+};
+export type previewMessageResponseError = (previewMessageResponse400 | previewMessageResponse401 | previewMessageResponse403 | previewMessageResponse404) & {
+  headers: Headers;
+};
+
+export type previewMessageResponse = (previewMessageResponseSuccess | previewMessageResponseError)
+
+export const getPreviewMessageUrl = (kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/messages/${kind}/preview?${stringifiedParams}` : `/api/admin/messages/${kind}/preview`
+}
+
+/**
+ * @summary What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read)
+ */
+export const previewMessage = async (kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams, options?: Parameters<typeof apiFetch>[1]): Promise<previewMessageResponse> => {
+
+  return apiFetch<previewMessageResponse>(getPreviewMessageUrl(kind,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewMessageQueryKey = (kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams,) => {
+    return [
+    `/api/admin/messages/${kind}/preview`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewMessageQueryOptions = <TData = Awaited<ReturnType<typeof previewMessage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewMessageQueryKey(kind,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewMessage>>> = ({ signal }) => previewMessage(kind,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: kind !== null && kind !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewMessageQueryResult = NonNullable<Awaited<ReturnType<typeof previewMessage>>>
+export type PreviewMessageQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read) */
+export function usePreviewMessage<TData = Awaited<ReturnType<typeof previewMessage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params: undefined |  PreviewMessageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewMessage>>,
+          TError,
+          Awaited<ReturnType<typeof previewMessage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read) */
+export function usePreviewMessage<TData = Awaited<ReturnType<typeof previewMessage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewMessage>>,
+          TError,
+          Awaited<ReturnType<typeof previewMessage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read) */
+export function usePreviewMessage<TData = Awaited<ReturnType<typeof previewMessage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read) */
+export function usePreviewMessage<TData = Awaited<ReturnType<typeof previewMessage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ kind: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'PAYMENT_RETURNED',
+    params?: PreviewMessageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewMessageQueryOptions(kind,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type listMoviesResponse200 = {
   data: MoviePage

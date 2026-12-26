@@ -144,7 +144,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] The client's answers: 10-minute holds that can be made longer, 3D as an extra, usual trailer minutes per cinema, films changed by everybody with the right (D124)
 - [x] The client's second answers (D125, D126): booking closes before or after the start as a setting, the limit of seats per booking for online only
 - [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → the real gateway (`secretBox` is ready, D128)
-- [ ] Booking messages (D129): confirmation and cancellation by email first (templates, the outbox and its job), WhatsApp and SMS when a provider account and approved templates exist; each company switches each kind on or off
+- [x] Booking emails (D129, D143): confirmation, cancellation and returned payment; templates, the outbox and its jobs; each company switches each kind on or off
+- [ ] Booking messages by WhatsApp and SMS, when a provider account and approved templates exist (D129)
 - [ ] Two GSTINs of one company in a state (D134)
 - [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
 - [x] Vouchers (D129, D142), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
@@ -157,7 +158,7 @@ both places.
 - [x] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention (D141)
 - [x] Vouchers: engine and screen (D129, D142)
 - [ ] Before vouchers go live: the accountant's answer about GST (Q62)
-- [ ] Booking messages: templates, outbox job, on/off per company and kind (D129)
+- [x] Booking emails: templates, queue and sender, on/off per company and kind, preview (D143); a real mail server is still to be named by the client
 - [x] Settings screen: the company's settings (D140)
 - [ ] GST invoice; two GSTINs of one company in a state (D134)
 - [ ] Dashboard home: today's shows, seats sold, what needs attention

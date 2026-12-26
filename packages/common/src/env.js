@@ -56,6 +56,18 @@ const renamed = (to) =>
     .forbidden()
     .messages({ 'any.unknown': `{#label} was renamed to ${to} (A2.3)` });
 
+const isSet = Joi.string().min(1).required();
+/** `address` or `Name <address>`. */
+const mailAddress = () =>
+  Joi.string()
+    .allow('')
+    .custom((v, h) => {
+      const address = /^[^<>\r\n]*<([^<>\r\n]+)>$/.exec(v)?.[1] ?? v;
+      return Joi.string().email({ tlds: false }).validate(address).error
+        ? h.message('{#label} must be an email address, or a name followed by <address>')
+        : v;
+    });
+
 const parts = {
   base: {
     // No default (A2.5): a production deploy that forgot it must not run with development rules
@@ -208,12 +220,32 @@ const parts = {
     PAYMENT_WINDOW_SECONDS: Joi.number().integer().min(300).max(7200).default(1680),
     PAYMENT_SETTLE_SECONDS: Joi.number().integer().min(60).max(3600).default(600),
   },
+  // The mail server (D143). Without SMTP_HOST emails are queued and none is sent; with it, what a server can't do
+  // without is asked for at boot instead of failing on every email.
   smtp: {
     SMTP_HOST: Joi.string().allow(''),
-    SMTP_PORT: Joi.number().integer().min(1).max(65535),
+    SMTP_PORT: Joi.number().integer().min(1).max(65535).empty('').default(587),
     SMTP_USER: Joi.string().allow(''),
-    SMTP_PASSWORD: Joi.string().allow(''),
-    SMTP_FROM: Joi.string().allow(''),
+    SMTP_PASSWORD: Joi.string()
+      .allow('')
+      .when('SMTP_USER', { is: isSet, then: Joi.string().min(1).disallow('').required() }),
+    // Every email goes to this address instead: required where real customers must not be written to, that is
+    // everywhere but where real money is taken. A copy of the real database may be on a test server.
+    SMTP_REDIRECT_TO: mailAddress().when('SMTP_HOST', {
+      is: isSet,
+      then: Joi.when('PAYMENT_ENVIRONMENT', {
+        is: 'PRODUCTION',
+        then: Joi.valid('').messages({ 'any.only': '{#label} is for test servers only' }),
+        otherwise: Joi.string().disallow('').required(),
+      }),
+    }),
+    SMTP_FROM: mailAddress().when('SMTP_HOST', { is: isSet, then: Joi.string().disallow('').required() }),
+  },
+  // The folder the back office keeps public images in, for the logo in an email; needs parts.smtp.
+  logos: {
+    UPLOAD_ROOT: absolutePath()
+      .allow('')
+      .when('SMTP_HOST', { is: isSet, then: Joi.string().disallow('').required() }),
   },
   // The client's stored procedures (D74, D86). Unset or empty = not connected. `dbo` only: the
   // service logins may execute nothing in other schemas (create-logins.sql).
