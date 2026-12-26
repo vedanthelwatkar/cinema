@@ -297,6 +297,11 @@ const REFUND_STATUS = Object.freeze({
   SETTLED_OUTSIDE: 'SETTLED_OUTSIDE',
 });
 
+// Vouchers (docs/backoffice.md → Vouchers; CHECKs in migration 202612301200-vouchers).
+// SHARED = one code for everybody; GENERATED = many codes, each good for one booking.
+const VOUCHER_CODE_TYPES = Object.freeze({ SHARED: 'SHARED', GENERATED: 'GENERATED' });
+const VOUCHER_DISCOUNT_TYPES = Object.freeze({ FLAT: 'FLAT', PERCENT: 'PERCENT' });
+
 // Movies (docs/backoffice.md → Movies; CHECKs in migration 202612081000-movies).
 // FilmType picks the LBET rate where a state taxes by film type (tax-engine.md): REGIONAL is
 // the spec's "Tamil" (regional-language film), OTHERS is "Bollywood & others".
@@ -356,6 +361,8 @@ module.exports = {
   PAYMENT_OUTCOMES,
   REFUND_REASONS,
   REFUND_STATUS,
+  VOUCHER_CODE_TYPES,
+  VOUCHER_DISCOUNT_TYPES,
   FILM_TYPES,
   REBATE_BENEFITS,
   TAX_SCOPES,

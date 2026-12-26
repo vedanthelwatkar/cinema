@@ -2,7 +2,7 @@
 // Booking Express app factory (no listen). Mounts:
 //   /api/booking/sessions — buying without an account
 //   /api/booking/shows    — shows on sale, seat map (anyone on the company's web address)
-//   /api/booking/holds    — holding seats (guest session)
+//   /api/booking/holds    — holding seats, and a voucher for them (guest session)
 //   /api/booking/payments — how a payment stands (guest session)
 //   /api/booking/bookings — the guest's tickets
 //   /api/booking/webhooks — the payment gateway's messages (signed)
@@ -14,6 +14,7 @@ const { tenantContext } = require('@cbp/common/auth/middleware');
 const {
   guestSessionLimiter,
   holdLimiter,
+  voucherLimiters,
   paymentLimiter,
   browseLimiter,
 } = require('@cbp/common/rateLimiters');
@@ -25,6 +26,7 @@ const {
   sessionsTable,
   showsTable,
   holdsTable,
+  vouchersTable,
   paymentsTable,
   bookingsTable,
 } = require('./routes/booking.routes');
@@ -76,6 +78,7 @@ function createApp(env, deps = {}) {
       });
       showsTable(booking).mount(app, { ...anyone, limiter: browseLimiter(limits.browse) });
       holdsTable(booking).mount(app, { ...buyer, limiter: holdLimiter(limits.holds) });
+      vouchersTable(booking).mount(app, { ...buyer, limiter: voucherLimiters(limits.vouchers) });
       paymentsTable(booking).mount(app, { ...buyer, limiter: paymentLimiter(limits.payments) });
       bookingsTable(booking).mount(app, buyer);
     },

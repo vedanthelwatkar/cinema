@@ -135,12 +135,12 @@ const holdsTable = (booking) =>
         idempotent: true,
         operationId: 'startPayment',
         summary:
-          'Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key',
+          'Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already or a voucher covers the whole price. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key',
         response: 'StartedPayment',
         conflict:
           'HOLD_EXPIRED, SHOW_NOT_OPEN, CONFLICT (details.reason HELD_TOO_LONG), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         unprocessable:
-          'UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again',
+          'UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again. VOUCHER_INVALID (details.reason CUSTOMER_LIMIT): this mobile number has used the voucher as often as allowed; remove it to go on',
         handler: (req, res) =>
           booking.startPayment(
             req.ctx,
@@ -162,6 +162,51 @@ const holdsTable = (booking) =>
         conflict: 'IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
         handler: (req, res) =>
           booking.release(req.ctx, req.params.holdId, (release) => respondIdempotent(req, res, 200, release)),
+      },
+    ],
+  });
+
+// A table of its own, because trying codes has limits of its own.
+const vouchersTable = (booking) =>
+  routeTable({
+    base: '/api/booking/holds',
+    tag: 'Holds',
+    routes: [
+      {
+        method: 'put',
+        path: '/:holdId/voucher',
+        perm: 'guest',
+        schema: v.applyVoucher,
+        limit: true,
+        idempotent: true,
+        operationId: 'applyVoucher',
+        summary:
+          'Use a voucher code for the held seats, in place of the one before; the answer has the discount and what is left to pay. When nothing is left, POST …/payment answers with the booking at once. 503 with details.reason VOUCHER_IN_USE: try again',
+        response: 'Hold',
+        conflict:
+          'HOLD_EXPIRED, CONFLICT (details.reason PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        unprocessable:
+          'VOUCHER_INVALID (details.reason NOT_FOUND, EXPIRED, NOT_FOR_BOOKING, MIN_ORDER with details.minOrderPaise, or USED_UP)',
+        handler: (req, res) =>
+          booking.applyVoucher(req.ctx, req.params.holdId, req.body.code, (apply) =>
+            respondIdempotent(req, res, 200, apply),
+          ),
+      },
+      {
+        method: 'delete',
+        path: '/:holdId/voucher',
+        perm: 'guest',
+        schema: v.oneHold,
+        idempotent: true,
+        operationId: 'removeVoucher',
+        summary: 'Take the voucher off the held seats again; the code can then be used for others',
+        response: 'Hold',
+        conflict:
+          'HOLD_EXPIRED, CONFLICT (details.reason PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS',
+        handler: (req, res) =>
+          booking.removeVoucher(req.ctx, req.params.holdId, (remove) =>
+            respondIdempotent(req, res, 200, remove),
+          ),
       },
     ],
   });
@@ -212,6 +257,13 @@ const uuid = { type: 'string', format: 'uuid' };
 const orNull = (schema) => ({ ...schema, nullable: true });
 const listOf = (items) => ({ type: 'array', items });
 const object = (properties) => ({ type: 'object', required: Object.keys(properties), properties });
+
+const AMOUNTS = {
+  totalPaise: { ...int, description: 'the seats, before a voucher' },
+  discountPaise: { ...int, description: 'what the voucher takes off; 0 without one' },
+  toPayPaise: int,
+  voucherCode: orNull(text),
+};
 
 const SCHEMAS = {
   GuestSession: object({ token: text, expiresAtUtc: utc }),
@@ -302,7 +354,7 @@ const SCHEMAS = {
     showId: int,
     status: { type: 'string', enum: Object.values(HOLD_STATUS) },
     expiresAtUtc: utc,
-    totalPaise: int,
+    ...AMOUNTS,
     seats: listOf(ref('HeldSeat')),
   }),
   StartedPayment: object({
@@ -334,7 +386,7 @@ const SCHEMAS = {
     status: { type: 'string', enum: Object.values(BOOKING_STATUS) },
     confirmedAtUtc: utc,
     cancelledAtUtc: orNull(utc),
-    totalPaise: int,
+    ...AMOUNTS,
     show: object({
       id: int,
       movie: text,
@@ -351,4 +403,12 @@ const SCHEMAS = {
   }),
 };
 
-module.exports = { sessionsTable, showsTable, holdsTable, paymentsTable, bookingsTable, SCHEMAS };
+module.exports = {
+  sessionsTable,
+  showsTable,
+  holdsTable,
+  vouchersTable,
+  paymentsTable,
+  bookingsTable,
+  SCHEMAS,
+};

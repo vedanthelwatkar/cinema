@@ -4,6 +4,7 @@ const {
   sessionsTable,
   showsTable,
   holdsTable,
+  vouchersTable,
   paymentsTable,
   bookingsTable,
   SCHEMAS,
@@ -12,7 +13,7 @@ const {
 module.exports = () => ({
   paths: Object.assign(
     {},
-    ...[sessionsTable, showsTable, holdsTable, paymentsTable, bookingsTable].map((table) =>
+    ...[sessionsTable, showsTable, holdsTable, vouchersTable, paymentsTable, bookingsTable].map((table) =>
       table({}).openapi(),
     ),
   ),

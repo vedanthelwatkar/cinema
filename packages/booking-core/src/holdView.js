@@ -7,10 +7,11 @@ const { rows } = require('./query');
 const { ownerOf, mayUseCinema } = require('./seller');
 
 // Own holds only: row-level security separates companies, not two buyers of one company.
-const FIND_HOLD_SQL = `SELECT h.Id, h.PublicId, h.ShowId, sh.CinemaId, h.Status, h.ExpiresAtUtc, h.TotalPaise,
+const FIND_HOLD_SQL = `SELECT h.Id, h.PublicId, h.ShowId, sh.CinemaId, h.Status, h.ExpiresAtUtc, h.TotalPaise, h.DiscountPaise, vc.Code AS VoucherCode,
        CASE WHEN h.Status = 'ACTIVE' AND h.ExpiresAtUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS RanOut
   FROM dbo.SeatHold h
   JOIN dbo.Show sh ON sh.TenantId = h.TenantId AND sh.Id = h.ShowId
+  LEFT JOIN dbo.VoucherCode vc ON vc.TenantId = h.TenantId AND vc.VoucherId = h.VoucherId AND vc.Id = h.VoucherCodeId
  WHERE h.TenantId = $tenantId AND h.PublicId = TRY_CAST($holdPublicId AS UNIQUEIDENTIFIER)
    AND (h.PartnerId = $partnerId OR h.GuestSessionId = $guestSessionId);`;
 
@@ -42,13 +43,21 @@ const seatView = (s) => ({
   },
 });
 
+/** What the seats cost, what a voucher takes off, and what is left to pay. A new hold has no voucher yet. */
+const amountsView = ({ TotalPaise, DiscountPaise = 0, VoucherCode = null }) => ({
+  totalPaise: paise(TotalPaise),
+  discountPaise: paise(DiscountPaise),
+  toPayPaise: paise(TotalPaise) - paise(DiscountPaise),
+  voucherCode: VoucherCode,
+});
+
 const holdView = (hold, seats) => ({
   id: hold.PublicId,
   showId: hold.ShowId,
   // Run out but not swept yet is expired to its owner: anyone may take the seats already.
   status: hold.RanOut ? HOLD_STATUS.EXPIRED : hold.Status,
   expiresAtUtc: new Date(hold.ExpiresAtUtc).toISOString(),
-  totalPaise: paise(hold.TotalPaise),
+  ...amountsView(hold),
   seats: seats.map(seatView),
 });
 
@@ -65,4 +74,4 @@ const getHold = (ctx, seller, holdPublicId) =>
     return holdView(hold, await rows(HOLD_SEATS_SQL, { tenantId: ctx.tenantId, holdId: hold.Id }));
   });
 
-module.exports = { holdView, seatView, findHold, getHold };
+module.exports = { holdView, amountsView, seatView, findHold, getHold };

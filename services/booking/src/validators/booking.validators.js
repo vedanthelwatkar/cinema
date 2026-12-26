@@ -32,6 +32,19 @@ module.exports = {
   },
   oneShow: { params: showId },
   oneHold: { params: { holdId: publicId } },
+  applyVoucher: {
+    params: { holdId: publicId },
+    // The code only: the discount is the server's (docs/booking-engine.md → Vouchers).
+    body: {
+      code: Joi.string()
+        .trim()
+        .uppercase()
+        .max(30)
+        .pattern(/^[A-Z0-9-]+$/)
+        .messages({ 'string.pattern.base': '{#label} may only have letters, digits and hyphens' })
+        .required(),
+    },
+  },
   onePayment: { params: { paymentId: publicId } },
   startPayment: {
     params: { holdId: publicId },

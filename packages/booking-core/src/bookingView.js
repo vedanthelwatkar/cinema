@@ -5,9 +5,9 @@ const { NotFoundError } = require('@cbp/common/errors');
 const { isoOrNull } = require('@cbp/common/time');
 const { rows } = require('./query');
 const { ownerOf, mayUseCinema } = require('./seller');
-const { seatView } = require('./holdView');
+const { seatView, amountsView } = require('./holdView');
 
-const FIND_BOOKING_SQL = `SELECT b.Id, b.PublicId, b.BookingCode, b.Status, b.TotalPaise, b.ConfirmedAtUtc, b.CancelledAtUtc, b.SellerLegalName,
+const FIND_BOOKING_SQL = `SELECT b.Id, b.PublicId, b.BookingCode, b.Status, b.TotalPaise, b.DiscountPaise, vc.Code AS VoucherCode, b.ConfirmedAtUtc, b.CancelledAtUtc, b.SellerLegalName,
        b.SellerGstin, b.ShowId, sh.CinemaId, ISNULL(ci.DisplayName, ci.Name) AS Cinema, tz.TimeZoneCode AS TimeZone, sc.Name AS Screen,
        mv.Title, l.Name AS Language, f.Name AS Format, cr.Code AS CensorRating, sh.StartsAtUtc
   FROM dbo.Booking b
@@ -19,6 +19,8 @@ const FIND_BOOKING_SQL = `SELECT b.Id, b.PublicId, b.BookingCode, b.Status, b.To
   JOIN dbo.Language l ON l.Id = sh.LanguageId
   JOIN dbo.MovieFormat f ON f.Id = sh.MovieFormatId
   JOIN dbo.CensorRating cr ON cr.Id = sh.CensorRatingId
+  JOIN dbo.SeatHold h ON h.TenantId = b.TenantId AND h.Id = b.HoldId
+  LEFT JOIN dbo.VoucherCode vc ON vc.TenantId = h.TenantId AND vc.VoucherId = h.VoucherId AND vc.Id = h.VoucherCodeId
  WHERE b.TenantId = $tenantId AND b.PublicId = TRY_CAST($bookingPublicId AS UNIQUEIDENTIFIER)
    AND (b.PartnerId = $partnerId OR b.GuestSessionId = $guestSessionId);`;
 
@@ -44,7 +46,7 @@ const createBookingView = (tickets) => ({
         status: b.Status,
         confirmedAtUtc: isoOrNull(b.ConfirmedAtUtc),
         cancelledAtUtc: isoOrNull(b.CancelledAtUtc),
-        totalPaise: Number(b.TotalPaise),
+        ...amountsView(b),
         show: {
           id: b.ShowId,
           movie: b.Title,

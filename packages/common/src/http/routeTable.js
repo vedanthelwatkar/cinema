@@ -2,7 +2,7 @@
 // One table per resource → the Express router AND its OpenAPI paths, from the same Joi schemas,
 // so the spec can't drift from the validator (like the master configs). Each route is:
 //   authenticate → tenantContext → authorize(module, action) → [limit] → validate(schema) → [idempotency] → handler.
-// limit: true on a route puts the table's `limiter` (passed to mount) in front of it.
+// limit: true on a route puts the table's `limiter` (passed to mount: one, or a list) in front of it.
 //
 //   routeTable({ base: '/api/admin/users', tag: 'Users', routes: [
 //     { method: 'get', path: '/:id', perm: [MODULES.Users, ACTIONS.read], schema: { params },

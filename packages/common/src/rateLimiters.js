@@ -173,6 +173,19 @@ const guestSessionLimiter = (opts = {}) => limiter({ windowMs: 60 * MIN, limit: 
 const holdLimiter = (opts = {}) =>
   limiter({ windowMs: 10 * MIN, limit: 20, keyGenerator: principalKey, ...opts });
 
+/**
+ * Refused voucher codes, so that nobody finds one by trying: 10 / 10 minutes per buyer, and 100 / hour per address,
+ * because a new guest session costs nothing. A code that is accepted doesn't count.
+ */
+const refusedVouchers = {
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== 422,
+};
+const voucherLimiters = (opts = {}) => [
+  limiter({ windowMs: 60 * MIN, limit: 100, ...refusedVouchers, ...opts.address }),
+  limiter({ windowMs: 10 * MIN, limit: 10, keyGenerator: principalKey, ...refusedVouchers, ...opts.buyer }),
+];
+
 /** 60 questions about payments / minute per buyer: a waiting page asks every 3 seconds. */
 const paymentLimiter = (opts = {}) =>
   limiter({ windowMs: MIN, limit: 60, keyGenerator: principalKey, ...opts });
@@ -215,6 +228,7 @@ const addressKey = (req) => ipKeyGenerator(req.ip);
 module.exports = {
   guestSessionLimiter,
   holdLimiter,
+  voucherLimiters,
   paymentLimiter,
   webhookFloodLimiter,
   webhookRefusalLimiter,
