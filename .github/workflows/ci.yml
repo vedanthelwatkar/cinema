@@ -331,6 +331,7 @@ jobs:
           changed="$(git status --porcelain -- db/)"
           if [ -n "$changed" ]; then
             printf '%s\n' "$changed"
+            git --no-pager diff -- db/
             echo "::error::db/ is out of date with the migrations. Run 'npm run db:migrate && npm run db:export' and commit."
             exit 1
           fi
