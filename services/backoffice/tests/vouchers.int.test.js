@@ -241,7 +241,7 @@ test('staff of some cinemas see vouchers, but change none and get no codes', asy
   const { rowVersion } = made;
   const refused = await Promise.all([
     send('post', '', input(), here),
-    send('put', `/${made.id}`, { ...input(), code: undefined, codeType: undefined, rowVersion }, here),
+    send('put', `/${made.id}`, made, here),
     send('post', `/${made.id}/codes`, { rowVersion, codeCount: 1 }, here),
     send('post', `/${made.id}/deactivate`, { rowVersion }, here),
     get(`/${made.id}/codes/download`, {}, here),
