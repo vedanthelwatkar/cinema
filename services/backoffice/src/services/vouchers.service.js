@@ -220,7 +220,7 @@ function createVouchers() {
       attributes: ['CinemaId', 'MovieId', 'SeatCategoryId'],
       order: [['Id', 'ASC']],
     });
-    const valuesIn = ({ key, column }) => [key, rows.map((r) => r[column]).filter((v) => v !== null)];
+    const valuesIn = ({ key, column }) => [key, rows.map((r) => r[column]).filter(Boolean)];
     return Object.fromEntries(SCOPES.map(valuesIn));
   }
 
