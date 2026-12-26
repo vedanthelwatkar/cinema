@@ -42,7 +42,8 @@ function createBookingService({ booking, isProduction = false }) {
       const seller = await sellerOf(ctx);
       return withDeadlockRetry(() => answer(() => booking.extend(ctx, seller, holdId)));
     },
-    getPayment: async (ctx, paymentId) => booking.getPayment(ctx, await sellerOf(ctx), paymentId),
+    getPayment: async (ctx, paymentId, address) =>
+      booking.getPayment(ctx, await sellerOf(ctx), paymentId, address),
     /**
      * The one write that is stored before its answer: the gateway may not be called inside a transaction, and a
      * repeated start goes on with the same payment (docs/api-conventions.md → Idempotency).

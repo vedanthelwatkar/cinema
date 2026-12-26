@@ -12,6 +12,7 @@ const {
 const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
 const { logger } = require('@cbp/common/logger');
 const { createBooking, paymentJobs } = require('../src');
+const { settle } = require('../src/settle');
 const { createGateways } = require('../src/payments');
 const { createFakeCashfree } = require('./fakeCashfree');
 const { coreSetup, refusal, TAX, GOLD_PAISE } = require('./coreSetup');
@@ -397,6 +398,42 @@ describe('the job that checks payments', () => {
     );
     await jobs.reconcilePayments();
     expect((await row(id)).NextCheckAtUtc).toBeNull();
+  });
+
+  test('after a rush: open payments are asked about first, and settled ones over the limit wait a minute', async () => {
+    const { id: settled } = await paying();
+    cashfree.pay(settled.toLowerCase());
+    await due(settled);
+    await jobs.reconcilePayments();
+    // The same account's other bookings, as if 16 of them were due at once.
+    const { Id } = await row(settled);
+    for (let i = 0; i < 16; i += 1) {
+      await due(settled);
+      await jobs.reconcilePayments();
+    }
+    const asked = callsFor(settled, 'GET');
+    await due(settled);
+    await jobs.reconcilePayments();
+    expect(callsFor(settled, 'GET')).toBe(asked);
+    expect(await row(settled)).toMatchObject({ Id, Status: 'CAPTURED', FailedTries: 0 });
+    near(inSeconds((await row(settled)).NextCheckAtUtc), 60);
+    // Somebody who has just paid isn't held up by it.
+    const { id: open } = await paying();
+    cashfree.pay(open.toLowerCase());
+    await Promise.all([due(settled), due(open)]);
+    await jobs.reconcilePayments();
+    expect((await row(open)).Outcome).toBe('BOOKED');
+  });
+
+  test('giving up an order never closes a payment that got its order meanwhile', async () => {
+    const { show, id } = await paying();
+    const { Id } = await row(id);
+    const giveUp = { status: 'CLOSED', captures: [], neverMade: true };
+    expect(await settle(t.ctx, Id, giveUp)).toMatchObject({ status: 'PENDING' });
+    expect(Object.keys(await t.seatStates(show.id))).toEqual(['A1']);
+    await change(id, "Status = 'CREATED', GatewayOrderId = NULL");
+    expect(await settle(t.ctx, Id, giveUp)).toMatchObject({ status: 'FAILED' });
+    expect(await t.seatStates(show.id)).toEqual({});
   });
 
   test('nobody paid: asked at the end of the order, then the seats are free and the gaps grow', async () => {

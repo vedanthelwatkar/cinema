@@ -6,10 +6,10 @@
 const { withTransaction, withSystemContext, withDeadlockRetry } = require('@cbp/db');
 const { ServiceBusyError } = require('@cbp/common/errors');
 const { logger } = require('@cbp/common/logger');
-const { REFUND_STATUS } = require('@cbp/common/constants');
+const { PAYMENT_STATUS, REFUND_STATUS } = require('@cbp/common/constants');
 const { rows, count } = require('./query');
 const { settle } = require('./settle');
-const { configOf } = require('./payment');
+const { configOf, createBudget } = require('./payment');
 const { createWebhooks } = require('./webhooks');
 
 // Calls to the gateway at once: one slow account must not delay the check that saves another customer's late payment.
@@ -18,29 +18,37 @@ const PER_COMPANY = 4;
 // No new rows after this; the next run goes on. Stopping the service waits for a run.
 const RUN_MS = 25 * 1000;
 const LOUD_AFTER_TRIES = 5;
+// Second looks at payments that are settled already, per account. After a rush hundreds are due at once, and the
+// gateway answers only 30 questions a minute about refunds: customers who are paying and refunds that are due need
+// theirs. Over it, a look waits a minute.
+const SECOND_LOOKS_PER_MINUTE = 15;
 
 // Taken with a compare-and-set that moves the next check forward past any call we could still be waiting for, so no
-// second worker asks about the same payment. The orders nearest to their end first. Never an account of the other
+// second worker asks about the same payment. Those that are settled last, then the orders nearest to their end first. Never an account of the other
 // environment: a copy of the real database on a test server must not touch real money.
 const TAKE_PAYMENTS_SQL = `DECLARE @due TABLE (Id BIGINT NOT NULL PRIMARY KEY, NextCheckAtUtc DATETIME2(3) NOT NULL);
 INSERT INTO @due (Id, NextCheckAtUtc)
 SELECT TOP ($slots) x.Id, x.NextCheckAtUtc
-  FROM (SELECT p.Id, p.NextCheckAtUtc, ABS(DATEDIFF(SECOND, SYSUTCDATETIME(), p.OrderExpiresAtUtc)) AS Distance,
-               ISNULL(b.Running, 0) + ROW_NUMBER() OVER (PARTITION BY p.TenantId ORDER BY ABS(DATEDIFF(SECOND, SYSUTCDATETIME(), p.OrderExpiresAtUtc)), p.Id) AS Nth
+  FROM (SELECT p.Id, p.NextCheckAtUtc, ABS(DATEDIFF(SECOND, SYSUTCDATETIME(), p.OrderExpiresAtUtc)) AS Distance, CASE WHEN p.Status = 'CAPTURED' THEN 1 ELSE 0 END AS IsSettled,
+               ISNULL(b.Running, 0) + ROW_NUMBER() OVER (PARTITION BY p.TenantId ORDER BY CASE WHEN p.Status = 'CAPTURED' THEN 1 ELSE 0 END, ABS(DATEDIFF(SECOND, SYSUTCDATETIME(), p.OrderExpiresAtUtc)), p.Id) AS Nth
           FROM dbo.Payment p
           JOIN dbo.PaymentGatewayConfig a ON a.TenantId = p.TenantId AND a.Id = p.PaymentGatewayConfigId AND a.Environment = $environment
           LEFT JOIN OPENJSON($busy) WITH (TenantId INT, Running INT) b ON b.TenantId = p.TenantId
          WHERE p.NextCheckAtUtc <= SYSUTCDATETIME()) x
  WHERE x.Nth <= $perCompany
- ORDER BY x.Distance, x.Id;
+ ORDER BY x.IsSettled, x.Distance, x.Id;
 UPDATE p SET NextCheckAtUtc = DATEADD(SECOND, $leaseSeconds, SYSUTCDATETIME())
-OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.PublicId, INSERTED.Provider, CONVERT(VARCHAR(23), INSERTED.NextCheckAtUtc, 126) AS Lease,
+OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.PublicId, INSERTED.Status, INSERTED.Provider, CONVERT(VARCHAR(23), INSERTED.NextCheckAtUtc, 126) AS Lease,
        a.TenantId AS AccountTenantId, a.PublicId AS AccountPublicId, a.Environment, a.MerchantId, a.SecretEncrypted, a.SecretOldEncrypted
   FROM @due d
   JOIN dbo.Payment p WITH (ROWLOCK) ON p.Id = d.Id
   JOIN dbo.PaymentGatewayConfig a ON a.TenantId = p.TenantId AND a.Id = p.PaymentGatewayConfigId
  WHERE p.NextCheckAtUtc = d.NextCheckAtUtc
 OPTION (LOOP JOIN, MAXDOP 1);`;
+
+const PUT_OFF_SQL = `UPDATE dbo.Payment SET NextCheckAtUtc = DATEADD(SECOND, 60, SYSUTCDATETIME())
+ WHERE TenantId = $tenantId AND Id = $paymentId AND NextCheckAtUtc = CAST($lease AS DATETIME2(3));
+SELECT @@ROWCOUNT AS n;`;
 
 // When to ask again; only where settle hasn't decided that itself (the lease is still there). Once 10 seconds after the
 // order's end; every minute while an open payment's seats are still held, the last time shortly before that ends: a slow
@@ -198,8 +206,19 @@ function createPaymentJobs({ gateways, secrets, env }) {
     }
   }
 
+  const secondLooks = createBudget();
+
   async function checkPayment(row) {
     const ctx = { tenantId: row.TenantId };
+    if (row.Status === PAYMENT_STATUS.CAPTURED) {
+      if (!secondLooks.has(row.AccountPublicId, SECOND_LOOKS_PER_MINUTE)) {
+        await inCompany(ctx, () =>
+          count(PUT_OFF_SQL, { tenantId: row.TenantId, paymentId: row.Id, lease: row.Lease }),
+        );
+        return;
+      }
+      secondLooks.use(row.AccountPublicId);
+    }
     const next = (error) =>
       inCompany(ctx, () =>
         rows(NEXT_CHECK_SQL, {
