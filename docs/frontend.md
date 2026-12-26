@@ -52,8 +52,10 @@ create a second payment: the server keeps one live payment per hold. The answer 
 
 ## `apps/admin` — admin dashboard (Ant Design)
 
-Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
-Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
+Layout: left nav grouped as in the mockups — Movies, Shows, Tax Management, Master Data, Users & Roles, Settings; for platform
+admins Platform. An entry is added together with its page (D140; a test opens every entry): Dashboard, Ticketing, Inventory/F&B and
+Partners follow with their screens. "/" leads to the first entry the user may see, or says that there is nothing for the role yet
+(`HomePage.tsx`); an address without a page says "Not found".
 The menu and the page scroll separately under a fixed top bar. A menu heading opens and closes its entries; the one of the
 current page opens by itself, and a heading with a single entry is a plain link. What is opened or
 chosen in the menu scrolls into view. The colours stand in one place, `src/layout/theme.ts`.
@@ -233,7 +235,7 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Inventory: products (stepper), categories, UOM, recipes, combos, menu & pricing,
   stores, suppliers, PO, GRN, returns, transfers, adjustments, stock on hand, ledger
 - Partners: partners, keys (secret shown once), request logs
-- Settings: payment accounts (built, `src/settings/PaymentAccountsPage.tsx`, D135: the secret key is typed in and never shown);
+- Settings: payment accounts (built, `src/settings/PaymentAccountsPage.tsx`, D135: the secret key is typed in and never shown); the company's settings (built, `src/settings/SettingsPage.tsx`, D140: hold time, seats per booking, held seats per address, start of the day);
   tenant branding, domains, email templates
 - Platform (platform_admin only): tenants list, create tenant, shared lists
   (`/platform/masters/<key>`, `src/masters/sharedLists.ts`: countries, states, cities, currencies and

@@ -57,7 +57,7 @@ describe('purge (A5.7, A59)', () => {
     });
   });
 
-  test('every purge is a static, lock-guarded, TOP-bounded DELETE; PENDING email is never purged', () => {
+  test('every purge is a static, lock-guarded, TOP-bounded statement; PENDING email is never purged', () => {
     expect(PURGES.map((p) => p.name)).toEqual([
       'purgeIdempotencyKeys',
       'purgeRefreshTokens',
@@ -65,17 +65,18 @@ describe('purge (A5.7, A59)', () => {
       'purgeEmailOutbox',
       'purgeWebhookEvents',
       'purgeGuestSessions',
+      'blankHoldContacts',
     ]);
     for (const { sql } of PURGES) {
       expect(sql).toMatch(/sp_getapplock[^;]*@LockOwner = 'Transaction', @LockTimeout = 0;/);
-      expect(sql).toMatch(/(DELETE|SELECT) TOP \(\$batch\)/);
+      expect(sql).toMatch(/(DELETE|SELECT|UPDATE) TOP \(\$batch\)/);
       expect(sql).not.toMatch(/\$\{/);
     }
     expect(PURGES[3].sql).toMatch(/Status IN \('SENT', 'FAILED'\)/);
     // the links into the batch are cleared before its rows go (self-FK)
     expect(PURGES[1].sql).toMatch(/SET ReplacedById = NULL WHERE ReplacedById IN [^;]*;\s*DELETE FROM/);
     const HOUR = 60 * 60 * 1000;
-    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(5).fill(24 * HOUR)]);
+    expect(purgeJobs().map((j) => j.intervalMs)).toEqual([HOUR, ...Array(6).fill(24 * HOUR)]);
     expect(bookingJobs(env).map((j) => j.name)).toEqual([
       'releaseExpiredHolds',
       'finishWebhooks',
@@ -83,6 +84,14 @@ describe('purge (A5.7, A59)', () => {
       'sendRefunds',
       ...PURGES.map((p) => p.name),
     ]);
+  });
+
+  test('contact details: blanked, never deleted, and only of holds that ended without a booking', async () => {
+    const def = PURGES.find((p) => p.name === 'blankHoldContacts');
+    expect(def.sql).not.toMatch(/DELETE/);
+    expect(def.sql).toMatch(/h\.Status IN \('RELEASED', 'EXPIRED'\) AND h\.CustomerMobile IS NOT NULL/);
+    db.__state.results = [{ locked: 0, blanked: 3 }];
+    expect(await purge(def)).toEqual({ blanked: 3, batches: 1, skipped: false });
   });
 
   test('expired holds: every 30 seconds, for every company, in batches of 500 and at most 20 a run', async () => {

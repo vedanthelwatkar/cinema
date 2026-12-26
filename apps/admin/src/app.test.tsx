@@ -1,9 +1,11 @@
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
-import { visibleNav } from './nav';
+import { NAV, visibleNav } from './nav';
+import type { MePermissionsItem } from './api/generated/backoffice';
 import { apiFetch, refreshAccessToken, tokenStore } from './api/http';
 import { App } from './App';
 import { AppLayout } from './layout/AppLayout';
@@ -20,16 +22,75 @@ afterEach(() => {
 });
 
 describe('navigation', () => {
-  test('box office sees only what it can read; platform admin sees only Platform', () => {
-    const box = visibleNav({
-      isPlatformAdmin: false,
-      permissions: { Dashboard: ['read'], Bookings: ['read', 'edit'] },
-    });
-    expect(box.map((g) => g.label)).toEqual(['Dashboard', 'Ticketing']);
-    expect(box[1]!.items.map((i) => i.label)).toEqual(['Bookings']);
+  const read: MePermissionsItem[] = ['read'];
+  const box = { isPlatformAdmin: false, permissions: { Dashboard: read, Bookings: read } };
+  const taxClerk = { isPlatformAdmin: false, permissions: { Tax: read, Users: read } };
+
+  test('staff see only what they can read; platform admin sees only Platform', () => {
+    expect(visibleNav(box)).toEqual([]);
+    expect(visibleNav(taxClerk).map((g) => g.label)).toEqual(['Tax Management', 'Users & Roles']);
+    expect(visibleNav(taxClerk)[1]!.items.map((i) => i.label)).toEqual(['Users']);
     const platform = visibleNav({ isPlatformAdmin: true, permissions: {} });
     expect(platform.map((g) => g.label)).toEqual(['Platform']);
   });
+
+  /** The app at this address, signed in; every request answers an empty list. */
+  function openAs(me: object, path: string) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(200, { items: [], page: 1, pageSize: 25, total: 0 })),
+    );
+    const real = useAuth.getState();
+    useAuth.setState({
+      status: 'authenticated',
+      me: { id: 1, name: 'Asha', tenantWide: true, ...me } as never,
+      bootstrap: async () => {},
+    });
+    const view = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AntApp>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+            <Where />
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>,
+    );
+    return () => {
+      view.unmount();
+      useAuth.setState(real, true);
+    };
+  }
+
+  test('"/" leads to the first entry the user may see, or says that there is none yet', async () => {
+    let close = openAs(taxClerk, '/');
+    expect(await screen.findByText('/tax')).toBeInTheDocument();
+    close();
+    close = openAs(box, '/');
+    expect(await screen.findByText('Nothing here for your role yet')).toBeInTheDocument();
+    close();
+  });
+
+  test('an address without a page, also of a screen not built yet, is "Not found"', async () => {
+    for (const path of ['/vouchers', '/no/such/page']) {
+      const close = openAs(taxClerk, path);
+      expect(await screen.findByText('Not found')).toBeInTheDocument();
+      close();
+    }
+  });
+
+  test.each(NAV.flatMap((g) => g.items).map((i) => [i.path, i] as const))(
+    'the menu entry %s has its page',
+    async (path, item) => {
+      const permissions = Object.fromEntries((item.modules ?? []).map((m) => [m, ['read']]));
+      const close = openAs({ isPlatformAdmin: Boolean(item.platformOnly), permissions }, path);
+      const main = screen.getByRole('main');
+      await waitFor(() => expect(main.textContent).not.toBe(''), { timeout: 20_000 });
+      expect(screen.queryByText('Not found')).not.toBeInTheDocument();
+      close();
+    },
+    30_000,
+  );
 });
 
 describe('http client', () => {

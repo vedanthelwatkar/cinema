@@ -302,7 +302,8 @@ Also:
   `Refund` has `CompletedAtUtc`, `SettledOutsideRef` and `SettledOutsideBy`; the key of the QR code needs no column (D131).
 - An amount off the ticket (a voucher, D129) has its own column, `DiscountPaise`: the hold's total is `AmountPaise + DiscountPaise`.
 - The gateway's ids have a binary collation, like `PartnerRef`: they differ in upper and lower case.
-- **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (our proposal, with Q39).
+- **Contact details** (`SeatHold.CustomerName`, `CustomerMobile`, `CustomerEmail`) are blanked 30 days after a hold ended without a booking (job `blankHoldContacts`, D140). They stay while money is open, because staff may have to call:
+  a payment that is CREATED or PENDING, a capture that was seen but not settled, a REFUND_DUE whose refund isn't SUCCEEDED or SETTLED_OUTSIDE.
 
 ## How gateway secrets are stored (D128)
 `@cbp/common/secretBox`: `createSecretBox(env)` gives `seal(text, place)` and `open(sealed, place)`, with `place = { table, tenantId, column, rowId? }`.

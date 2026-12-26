@@ -1,4 +1,5 @@
-// Left navigation, grouped as in the mockups (docs/frontend.md). Visibility by permission is
+// Left navigation, grouped as in the mockups (docs/frontend.md). An entry comes with its page (D140): every path
+// here has a route in App.tsx. Visibility by permission is
 // cosmetic only; every route is enforced by the server.
 import type { Me } from './api/generated/backoffice';
 
@@ -19,11 +20,6 @@ export interface NavGroup {
 
 export const NAV: NavGroup[] = [
   {
-    key: 'dashboard',
-    label: 'Dashboard',
-    items: [{ key: 'dashboard', label: 'Dashboard', path: '/', modules: ['Dashboard'] }],
-  },
-  {
     key: 'movies',
     label: 'Movies',
     items: [
@@ -36,15 +32,6 @@ export const NAV: NavGroup[] = [
     key: 'shows',
     label: 'Shows',
     items: [{ key: 'schedules', label: 'Schedules', path: '/schedules', modules: ['Schedules'] }],
-  },
-  {
-    key: 'ticketing',
-    label: 'Ticketing',
-    items: [
-      { key: 'pricing', label: 'Pricing', path: '/pricing', modules: ['Pricing'] },
-      { key: 'vouchers', label: 'Vouchers', path: '/vouchers', modules: ['Vouchers'] },
-      { key: 'bookings', label: 'Bookings', path: '/bookings', modules: ['Bookings'] },
-    ],
   },
   {
     key: 'tax',
@@ -63,19 +50,6 @@ export const NAV: NavGroup[] = [
       { key: 'cinemas', label: 'Cinemas', path: '/cinemas', modules: ['Cinemas'] },
       { key: 'screens', label: 'Screens & layouts', path: '/screens', modules: ['Screens'] },
     ],
-  },
-  {
-    key: 'inventory',
-    label: 'Inventory / F&B',
-    items: [
-      { key: 'inventory', label: 'Inventory', path: '/inventory', modules: ['Inventory'] },
-      { key: 'purchasing', label: 'Purchasing', path: '/purchasing', modules: ['Purchasing'] },
-    ],
-  },
-  {
-    key: 'partners',
-    label: 'Partners',
-    items: [{ key: 'partners', label: 'Partners', path: '/partners', modules: ['Partners'] }],
   },
   {
     key: 'users',
@@ -101,10 +75,7 @@ export const NAV: NavGroup[] = [
   {
     key: 'platform',
     label: 'Platform',
-    items: [
-      { key: 'tenants', label: 'Tenants', path: '/platform/tenants', platformOnly: true },
-      { key: 'shared-lists', label: 'Shared lists', path: '/platform/masters', platformOnly: true },
-    ],
+    items: [{ key: 'shared-lists', label: 'Shared lists', path: '/platform/masters', platformOnly: true }],
   },
 ];
 

@@ -8,7 +8,8 @@ const { fieldError, ForbiddenError } = require('@cbp/common/errors');
 const { holds } = require('@cbp/common/auth/middleware');
 const { isTenantWide, assertTenantWide } = require('../services/tenantWide');
 const { getModels, withTenant, cinemaScope, LOCK } = require('@cbp/db');
-const { MODULES, ACTIONS, TENANT_SETTING_DEFAULTS } = require('@cbp/common/constants');
+const { MODULES, ACTIONS } = require('@cbp/common/constants');
+const { readTenantSetting } = require('@cbp/common/tenantSettings');
 const india = require('@cbp/common/india');
 const { defineMaster, timeText } = require('./defineMaster');
 const { assertCityInState } = require('./companyMasters');
@@ -22,17 +23,14 @@ const ref = (column, model, scope, extra = {}) => ({
   ...extra,
 });
 
-/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default (TENANT_SETTING_DEFAULTS). */
+/** TenantSetting BUSINESS_DAY_START_HOUR, else the platform default. */
 async function tenantBusinessDayStart(ctx) {
   const { TenantSetting } = getModels();
   const row = await TenantSetting.findOne({
     where: withTenant(ctx, { Key: 'BUSINESS_DAY_START_HOUR' }),
     attributes: ['Value'],
   });
-  const n = Number(row ? row.Value : TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
-  return Number.isInteger(n) && n >= 0 && n <= 23
-    ? n
-    : Number(TENANT_SETTING_DEFAULTS.BUSINESS_DAY_START_HOUR);
+  return readTenantSetting('BUSINESS_DAY_START_HOUR', row?.Value);
 }
 
 // F10 (D89): these reach beyond the cinema itself: tax (company, GSTIN, state) and the business

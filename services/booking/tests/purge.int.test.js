@@ -2,9 +2,18 @@
 // A5.7/A59 against real SQL Server: each purge removes only what is past retention, keeps
 // PENDING email and live tokens, and respects the RefreshToken self-FK (ReplacedById).
 const { randomBytes, randomUUID } = require('node:crypto');
-const { initDb, closeDb, withSystemContext, getSequelize, QueryTypes } = require('@cbp/db');
+const {
+  initDb,
+  closeDb,
+  withSystemContext,
+  withTransaction,
+  getModels,
+  getSequelize,
+  QueryTypes,
+} = require('@cbp/db');
 const { testEnv } = require('../../../scripts/integration/migrator');
 const { createTenant } = require('../../../scripts/integration/fixtures');
+const { coreSetup, GOLD_PAISE } = require('../../../packages/booking-core/tests/coreSetup');
 const { purge, PURGES } = require('../src/jobs/purge');
 
 const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() };
@@ -134,4 +143,140 @@ test('PaymentWebhookEvent: gone 90 days after it came, not a day before', async 
   expect((await purge(byName('purgeWebhookEvents'), { batchSize: 1 })).skipped).toBe(false);
   const left = await sql('SELECT Id FROM dbo.PaymentWebhookEvent WHERE Id IN (:ids)', { ids: [old, kept] });
   expect(left.map((r) => Number(r.Id))).toEqual([kept]);
+});
+
+describe('SeatHold: contact details of holds without a booking', () => {
+  let t;
+  let show;
+  let accountId;
+  let seat = 0;
+  const insert = (text, r = {}) => t.rows(text, r).then(([row]) => row && Number(row.id));
+
+  /** A hold with contact details; unless it is booked or still active, it ended this many days ago. */
+  async function hold({ status = 'EXPIRED', daysAgo = 31, booked = false } = {}) {
+    const guest = await t.guest();
+    const label = `${seat < 10 ? 'A' : 'B'}${(seat % 10) + 1}`;
+    seat += 1;
+    const { id } = await t.booking.hold(t.ctx, guest, { showId: show.id, seatIds: t.ids(label) });
+    const holdId = await insert(
+      `UPDATE dbo.SeatHold SET CustomerName = N'Asha', CustomerMobile = '9000000000', CustomerEmail = N'a@example.test'
+       OUTPUT INSERTED.Id AS id WHERE TenantId = :t AND PublicId = :id`,
+      { id },
+    );
+    if (booked) await t.booking.confirm(t.ctx, holdId);
+    else if (status !== 'ACTIVE') await t.booking.release(t.ctx, guest, id);
+    if (booked || status !== 'ACTIVE')
+      await t.rows(
+        `UPDATE dbo.SeatHold SET EndedAtUtc = DATEADD(DAY, :ago, SYSUTCDATETIME()), Status = CASE WHEN Status = 'RELEASED' THEN :status ELSE Status END
+          WHERE TenantId = :t AND Id = :holdId`,
+        { ago: -daysAgo, status, holdId },
+      );
+    return holdId;
+  }
+  const MONEY = {
+    GatewayPaymentId: null,
+    CapturedPaise: null,
+    CapturedCurrency: null,
+    CaptureSeenAtUtc: null,
+    Outcome: null,
+    OutcomeReason: null,
+    NextCheckAtUtc: null,
+  };
+  const soon = () => new Date(Date.now() + 60e3);
+  const seen = () => ({
+    GatewayPaymentId: randomUUID(),
+    CapturedPaise: GOLD_PAISE,
+    CapturedCurrency: 'INR',
+    CaptureSeenAtUtc: new Date(),
+  });
+  const pay = (holdId, extra) =>
+    withTransaction(t.ctx, () =>
+      getModels().Payment.create({
+        TenantId: t.A.id,
+        HoldId: holdId,
+        Provider: 'CASHFREE',
+        PaymentGatewayConfigId: accountId,
+        GatewayOrderId: randomUUID(),
+        Currency: 'INR',
+        AmountPaise: GOLD_PAISE,
+        OrderExpiresAtUtc: soon(),
+        ...MONEY,
+        ...extra,
+      }),
+    ).then((p) => Number(p.Id));
+  /** A hold whose money goes back; `refund` = the state of its refund, or null when none was made yet. */
+  async function refundedHold(refund) {
+    const holdId = await hold();
+    const paymentId = await pay(holdId, {
+      ...seen(),
+      Status: 'CAPTURED',
+      Outcome: 'REFUND_DUE',
+      OutcomeReason: 'SEATS_LOST',
+    });
+    if (refund)
+      await withTransaction(t.ctx, () =>
+        getModels().Refund.create({
+          TenantId: t.A.id,
+          PaymentId: paymentId,
+          PaymentOutcome: 'REFUND_DUE',
+          AmountPaise: GOLD_PAISE,
+          Status: refund,
+          Attempt: 1,
+          NextAttemptAtUtc: ['PENDING', 'SENT'].includes(refund) ? soon() : null,
+          CompletedAtUtc: ['SUCCEEDED', 'SETTLED_OUTSIDE'].includes(refund) ? new Date() : null,
+        }),
+      );
+    return holdId;
+  }
+
+  beforeAll(async () => {
+    t = await coreSetup();
+    show = await t.openShow();
+    accountId = await insert(
+      `INSERT INTO dbo.PaymentGatewayConfig (TenantId, Provider, Environment, MerchantId, SecretEncrypted)
+       OUTPUT INSERTED.Id AS id VALUES (:t, 'CASHFREE', 'SANDBOX', 'app', 'gcm2:x')`,
+    );
+  });
+
+  test('blanked after 30 days, unless it was booked or money is still open', async () => {
+    const job = byName('blankHoldContacts');
+    // A database used before may have old holds that are due by now: the count below is of this test's own.
+    await purge(job);
+    const blanked = {
+      expired: await hold(),
+      released: await hold({ status: 'RELEASED' }),
+      failedPayment: await hold(),
+      refunded: await refundedHold('SUCCEEDED'),
+      settledOutside: await refundedHold('SETTLED_OUTSIDE'),
+    };
+    await pay(blanked.failedPayment, { Status: 'FAILED' });
+    const kept = {
+      recent: await hold({ daysAgo: 29 }),
+      active: await hold({ status: 'ACTIVE' }),
+      booked: await hold({ booked: true }),
+      openPayment: await hold(),
+      unsettled: await hold(),
+      noRefundYet: await refundedHold(null),
+      failedRefund: await refundedHold('FAILED'),
+      refundOnItsWay: await refundedHold('SENT'),
+    };
+    await pay(kept.openPayment, { Status: 'PENDING', NextCheckAtUtc: soon() });
+    await pay(kept.unsettled, { ...seen(), Status: 'EXPIRED', NextCheckAtUtc: soon() });
+
+    // One at a time: the rows that must stay never stop the job from reaching the others.
+    expect(await purge(job, { batchSize: 1 })).toMatchObject({ blanked: 5, skipped: false });
+    const state = new Map(
+      (
+        await t.rows(
+          `SELECT Id, CONCAT(CustomerName, '|', CustomerMobile, '|', CustomerEmail) AS contact
+             FROM dbo.SeatHold WHERE TenantId = :t`,
+        )
+      ).map((r) => [Number(r.Id), r.contact]),
+    );
+    const of = (holds) => Object.fromEntries(Object.entries(holds).map(([k, id]) => [k, state.get(id)]));
+    const all = (holds, contact) => Object.fromEntries(Object.keys(holds).map((k) => [k, contact]));
+    expect(of(blanked)).toEqual(all(blanked, '||'));
+    expect(of(kept)).toEqual(all(kept, 'Asha|9000000000|a@example.test'));
+    expect(await purge(job)).toMatchObject({ blanked: 0, skipped: false });
+  });
 });
