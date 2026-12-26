@@ -67,6 +67,22 @@ describe('what they say', () => {
     expect(text).toContain('was cancelled');
   });
 
+  test.each(['BOOKING_CONFIRMED', 'BOOKING_CANCELLED'])(
+    '%s: with a voucher, what was really paid',
+    (kind) => {
+      const textFor = (discountPaise) =>
+        renderMessage(kind, { ...sampleOf(kind), ...company, totalPaise: '50000', discountPaise }).text;
+      expect(textFor('0')).toContain('Paid: ₹500.00');
+      expect(textFor('0')).not.toContain('Voucher');
+      expect(textFor('15000')).toContain('Ticket price: ₹500.00\nVoucher: -₹150.00\nPaid: ₹350.00');
+      expect(textFor('50000')).toContain('Voucher: -₹500.00\nPaid: ₹0.00');
+      // Money back only when some was paid.
+      const isCancelled = kind === 'BOOKING_CANCELLED';
+      expect(textFor('15000').includes('get your money back')).toBe(isCancelled);
+      expect(textFor('50000')).not.toContain('get your money back');
+    },
+  );
+
   test('everything is escaped, whoever typed it', () => {
     const bad = '<img src=x onerror="alert(1)">';
     for (const kind of KINDS) {

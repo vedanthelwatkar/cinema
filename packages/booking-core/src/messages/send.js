@@ -45,7 +45,7 @@ OUTPUT INSERTED.Id, INSERTED.TenantId, INSERTED.[To] AS Address, INSERTED.Templa
  WHERE o.NextAttemptAtUtc = d.NextAttemptAtUtc AND o.Status = 'PENDING'
 OPTION (LOOP JOIN, MAXDOP 1);`;
 
-const READ_BOOKING_SQL = `SELECT b.Id AS BookingId, b.Status AS BookingStatus, b.BookingCode, b.CustomerName, b.TotalPaise, b.SellerLegalName, b.SellerGstin,
+const READ_BOOKING_SQL = `SELECT b.Id AS BookingId, b.Status AS BookingStatus, b.BookingCode, b.CustomerName, b.TotalPaise, b.DiscountPaise, b.SellerLegalName, b.SellerGstin,
        t.SupportEmail, co.Name AS CompanyName, co.LogoPath, ISNULL(ci.DisplayName, ci.Name) AS Cinema, tz.TimeZoneCode AS TimeZone, sc.Name AS Screen,
        mv.Title, l.Name AS Language, f.Name AS Format, cr.Code AS CensorRating, sh.StartsAtUtc,
        CASE WHEN sh.EndsAtUtc <= SYSUTCDATETIME() THEN 1 ELSE 0 END AS IsOver,
@@ -131,6 +131,7 @@ const dataOf = (found, seats) => ({
   timeZone: found.TimeZone,
   seats: seats.map((s) => ({ label: s.SeatLabel, category: s.Category })),
   totalPaise: found.TotalPaise,
+  discountPaise: found.DiscountPaise,
   sellerLegalName: found.SellerLegalName,
   sellerGstin: found.SellerGstin,
   refundPaise: found.RefundPaise,

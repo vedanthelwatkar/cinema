@@ -49,6 +49,19 @@ const showLines = (d) => [
 ];
 const seatLine = (d) => ['Seats', d.seats.map((s) => `${s.label} (${s.category})`).join(', ')];
 
+/** What the voucher took off, and what the customer paid (D142: the total is the price before the discount). */
+const discountOf = (d) => Number(d.discountPaise ?? 0);
+const paidOf = (d) => Number(d.totalPaise) - discountOf(d);
+const paidLines = (d) => [
+  ...(discountOf(d)
+    ? [
+        ['Ticket price', moneyOf(d.totalPaise)],
+        ['Voucher', `-${moneyOf(d.discountPaise)}`],
+      ]
+    : []),
+  ['Paid', moneyOf(paidOf(d))],
+];
+
 /** What each kind says: subject, heading, paragraphs, and the lines of the table. */
 const KINDS = Object.freeze({
   [MESSAGE_KINDS.BOOKING_CONFIRMED]: (d) => ({
@@ -60,7 +73,7 @@ const KINDS = Object.freeze({
     lines: [
       ...showLines(d),
       seatLine(d),
-      ['Paid', moneyOf(d.totalPaise)],
+      ...paidLines(d),
       ['Sold by', [d.sellerLegalName, d.sellerGstin && `GSTIN ${d.sellerGstin}`].filter(Boolean).join(', ')],
     ],
     after: [],
@@ -71,8 +84,11 @@ const KINDS = Object.freeze({
     heading: 'Your booking was cancelled',
     before: ['We are sorry: this booking was cancelled, and its tickets are no longer valid.'],
     code: d.bookingCode,
-    lines: [...showLines(d), seatLine(d), ['Paid', moneyOf(d.totalPaise)]],
-    after: ["To get your money back, please go to the cinema's box office with this booking code."],
+    lines: [...showLines(d), seatLine(d), ...paidLines(d)],
+    // A voucher that covered everything: nothing was paid, so nothing is given back.
+    after: paidOf(d)
+      ? ["To get your money back, please go to the cinema's box office with this booking code."]
+      : [],
   }),
   [MESSAGE_KINDS.PAYMENT_RETURNED]: (d) => ({
     subject: `We are returning your payment for ${d.movie}`,
@@ -194,7 +210,7 @@ const textOf = (d, m) =>
  * @param {{ companyName: string, logoSrc?: string|null, supportEmail?: string|null, customerName?: string|null,
  *   bookingCode?: string|null, qrSrc?: string|null, movie: string, language: string, format: string, censorRating: string,
  *   cinema: string, screen: string, startsAtUtc: Date|string, timeZone: string, seats?: { label: string, category: string }[],
- *   totalPaise?: number, sellerLegalName?: string|null, sellerGstin?: string|null, refundPaise?: number }} data
+ *   totalPaise?: number, discountPaise?: number, sellerLegalName?: string|null, sellerGstin?: string|null, refundPaise?: number }} data
  *   logoSrc and qrSrc: a cid: of an attachment, or a data: address in the preview
  * @returns {{ subject: string, html: string, text: string }}
  */

@@ -34,12 +34,14 @@ beforeEach(() => transport.sendMail.mockClear());
 afterAll(() => closeDb());
 
 /** A hold of one gold seat by a visitor of the website, with an address, and a payment for it. */
-async function start({ buyer, onShow = show, email = `${randomUUID()}@example.test` } = {}) {
+async function start({ buyer, onShow = show, email = `${randomUUID()}@example.test`, code } = {}) {
   seat += 1;
-  const held = await t.booking.hold(t.ctx, buyer ?? (await t.guest()), {
+  const guest = buyer ?? (await t.guest());
+  const held = await t.booking.hold(t.ctx, guest, {
     showId: onShow.id,
     seatIds: t.ids(`A${seat}`),
   });
+  const discountPaise = code ? (await t.booking.applyVoucher(t.ctx, guest, held.id, code)).discountPaise : 0;
   await t.rows(
     "UPDATE dbo.SeatHold SET CustomerName = N'Asha', CustomerMobile = '+919800000001', CustomerEmail = :email WHERE TenantId = :t AND PublicId = :id",
     { email, id: held.id },
@@ -60,7 +62,8 @@ async function start({ buyer, onShow = show, email = `${randomUUID()}@example.te
       Status: 'PENDING',
       GatewayOrderId: orderId,
       Currency: 'INR',
-      AmountPaise: GOLD_PAISE,
+      AmountPaise: GOLD_PAISE - discountPaise,
+      DiscountPaise: discountPaise,
       OrderExpiresAtUtc: new Date(Date.now() + 900e3),
       NextCheckAtUtc: new Date(Date.now() + 180e3),
     }),
@@ -214,6 +217,52 @@ test('one company switching a kind off changes nothing for another', async () =>
   }
   expect(await emails(off)).toEqual([]);
   expect(sentTo(off)).toEqual([]);
+});
+
+test('with a voucher: what was really paid; a free ticket gets its email too, and no money back when cancelled', async () => {
+  const other = await t.openShow();
+  seat = 0;
+  const voucher = async (code, rule) =>
+    (
+      await t.call('post', '/vouchers', {
+        name: code,
+        codeType: 'SHARED',
+        code,
+        validFromUtc: new Date(Date.now() - 36e5).toISOString(),
+        validToUtc: new Date(Date.now() + 864e5).toISOString(),
+        ...rule,
+      })
+    ).code;
+  const some = await start({
+    onShow: other,
+    code: await voucher('MAIL-50', { discountType: 'FLAT', valuePaise: 5000 }),
+  });
+  await pay(some, GOLD_PAISE - 5000);
+
+  const guest = await t.guest();
+  const held = await t.booking.hold(t.ctx, guest, { showId: other.id, seatIds: t.ids('A2') });
+  const all = await voucher('MAIL-ALL', { discountType: 'PERCENT', percentBps: 10000, usesPerCode: 5 });
+  await t.booking.applyVoucher(t.ctx, guest, held.id, all);
+  const free = { email: `${randomUUID()}@example.test` };
+  await t.booking.startPayment(
+    t.ctx,
+    guest,
+    held.id,
+    { name: 'Asha', mobile: '9800000002', email: free.email },
+    { returnUrlOf: () => 'https://a.example.test', notifyUrlOf: () => null },
+  );
+  await jobs.queueEmails();
+  await jobs.sendEmails();
+  expect(sentTo(some)[0].text).toContain('Ticket price: ₹200.00\nVoucher: -₹50.00\nPaid: ₹150.00');
+  expect(sentTo(free)[0].text).toContain('Paid: ₹0.00');
+
+  transport.sendMail.mockClear();
+  await t.call('post', `/shows/${other.id}/cancel`, { rowVersion: other.rowVersion, cancelBookings: true });
+  await jobs.queueEmails();
+  await jobs.sendEmails();
+  expect(sentTo(some)[0].text).toContain('get your money back');
+  expect(sentTo(free)[0].subject).toContain('was cancelled');
+  expect(sentTo(free)[0].text).not.toContain('get your money back');
 });
 
 test('a cancelled show: told once, never confirmed afterwards; a show that is over gets nothing', async () => {
