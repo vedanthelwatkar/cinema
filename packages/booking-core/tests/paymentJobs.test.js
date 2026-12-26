@@ -98,6 +98,19 @@ describe('checking payments', () => {
     expect(query.rows.mock.calls[0][1]).toMatchObject({ leaseSeconds: 40, environment: 'SANDBOX' });
   });
 
+  test('second looks at settled payments: 15 a minute per account, the others wait a minute; open ones always', async () => {
+    gateway.fetchOrderStatus.mockResolvedValue({ status: 'CLOSED', captures: [] });
+    const many = (n, extra) => Array.from({ length: n }, () => ({ ...row, AccountPublicId: 'A', ...extra }));
+    due = [...many(20, { Status: 'CAPTURED' }), ...many(20, { Status: 'PENDING' })];
+    due.push(...many(1, { Status: 'CAPTURED', AccountPublicId: 'B' }));
+    gateway.fetchOrderStatus.mockClear();
+    expect(await jobs.reconcilePayments()).toEqual({ done: 41, failed: 0 });
+    expect(gateway.fetchOrderStatus).toHaveBeenCalledTimes(15 + 20 + 1);
+    expect(query.count.mock.calls.map(([, bind]) => bind)).toEqual(
+      Array(5).fill({ tenantId: 3, paymentId: 7, lease: 'L' }),
+    );
+  });
+
   test('a gateway that is away is counted, loud after five times; a settle that failed has counted itself', async () => {
     due = [row];
     gateway.fetchOrderStatus.mockRejectedValue(new ServiceBusyError('away', {}));

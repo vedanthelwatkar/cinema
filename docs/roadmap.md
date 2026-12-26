@@ -12,7 +12,7 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** the sandbox booking and review that close Week 6, then the missing screens and features (Week 7) and the partner API (Week 8). Holds, the seat map, confirm, payments and the webhook are built (D118–D137). Every channel sells at one price (Q33, D125); dynamic pricing
+- **Next:** the missing screens and features (Week 7) and the partner API (Week 8). Holds, the seat map, confirm, payments and the webhook are built (D118–D139). Every channel sells at one price (Q33, D125); dynamic pricing
   comes later and only changes how the price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
   Q36 timeline, Q38 show states (to be discussed),
@@ -31,7 +31,7 @@ that finishes early or waits for an answer moves the ones after it.
 | 3 | 18–24 Dec | Scope v2 alignment, whole-codebase review fixes | — | done |
 | 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
 | 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | done (24 Dec) |
-| 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | being built (since 25 Dec) |
+| 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | done (26 Dec) |
 | 7 | 15–21 Jan | Screens and features still missing (D138) | Q9, Q60 for the GST invoice | not started |
 | 8 | 22–28 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 9 | 29 Jan–4 Feb | Testing, hardening & handover | Q36 | not started |
@@ -149,7 +149,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
 - [ ] Vouchers (D129), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
-- [ ] **Milestone demo:** end-to-end booking with sandbox payment
+- [x] **Milestone:** end-to-end booking with sandbox payment, over the API (D139); the demo for the client follows with a website or the POS
 
 ## Screens and features still missing (Week 7, D138)
 Needed before the full test and before a customer website. The details of some stand above under "Booking engine"; tick
@@ -173,6 +173,7 @@ both places.
 - [ ] From the third outside review, before going live (platform admins, `/health/ready`, the rebate question and an outage at page load are done, D128): a blocked seat that disappears in a new layout without going back on sale; publishing a layout
   names the shows that keep the old one; opening a show compares age rating and length with the film; a seat rule whose label disappears is asked about; migrations compared at start, last success
   of each job; log files; how long holds are kept (Q39); Node 24 before the load test
+- [ ] On a server with a public address: Cashfree delivers its own webhook, and a payment that succeeds after its order's time (does Cashfree show it as paid before it sends the money back? Then a ticket could go out for it)
 - [ ] Load test (k6 or autocannon) against the agreed target: browse (the show list counts free seats live from `ShowSeat`), seat map, hold, confirm; record results
 - [ ] End-to-end test in a real browser (Playwright, with the Edge or Chrome already installed) against the running services, with a demo company:
   masters, screens and layouts, movies, schedule (add, price, open, block seats, copy, close, cancel), then holding, paying for and confirming a booking

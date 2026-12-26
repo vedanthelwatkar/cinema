@@ -109,6 +109,26 @@ test('senders whose bodies never come: customers are still answered, and they ar
   }
 });
 
+test('one address can’t take every place for receiving messages', async () => {
+  const to = make({ receiving: 2, receivingPerAddress: 1, bodyMs: 300 });
+  const server = to.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const socket = net.connect(server.address().port, '127.0.0.1');
+  socket.on('error', () => {});
+  socket.write(
+    `POST /api/booking/webhooks/cashfree/${id} HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n`,
+  );
+  const closed = new Promise((resolve) => socket.once('close', resolve));
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await send('{}', { to: server })).status).toBe(503);
+    expect((await send('{}', { to: server }).set('X-Forwarded-For', '203.0.113.7')).status).toBe(200);
+    await closed;
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('a broken address is limited like any other', async () => {
   const to = make({ flood: { limit: 1 } });
   const statuses = [];

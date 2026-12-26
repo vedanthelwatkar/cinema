@@ -202,8 +202,9 @@ describe('starting to pay', () => {
 
   test('refused by the gateway: the seats are free at once and the guest hears why; when it is away nothing ends', async () => {
     gateway.createOrder.mockRejectedValueOnce(new GatewayError('no'));
+    settle.mockResolvedValueOnce({ status: 'FAILED' });
     expect(await refused(start())).toEqual(['UNPROCESSABLE', 'PAYMENT_REFUSED']);
-    expect(settle.mock.calls).toEqual([[ctx, 7, { status: 'CLOSED', captures: [] }]]);
+    expect(settle.mock.calls).toEqual([[ctx, 7, { status: 'CLOSED', captures: [], neverMade: true }]]);
     settle.mockClear();
     gateway.createOrder.mockRejectedValueOnce(new ServiceBusyError('away', { reason: 'GATEWAY' }));
     expect(await refused(start())).toEqual(['SERVICE_BUSY', 'GATEWAY']);
@@ -247,7 +248,7 @@ describe('a payment that runs already', () => {
     steps = [];
     await start();
     expect(steps.slice(-4)).toEqual(['request', 'ask', 'createOrder', 'settle']);
-    expect(binds.request.busySeconds).toBe(15);
+    expect(binds.request.busySeconds).toBe(25);
     // It had arrived.
     gateway.fetchOrderStatus.mockResolvedValueOnce({ status: 'PENDING', captures: [] });
     steps = [];
@@ -267,8 +268,18 @@ describe('a payment that runs already', () => {
     settle.mockClear();
     settle.mockResolvedValueOnce({ status: 'EXPIRED' });
     expect(await refused(start())).toEqual(['HOLD_EXPIRED', undefined]);
-    expect(settle.mock.calls).toEqual([[ctx, 7, { status: 'CLOSED', captures: [] }]]);
+    expect(settle.mock.calls).toEqual([[ctx, 7, { status: 'CLOSED', captures: [], neverMade: true }]]);
     expect(gateway.createOrder).not.toHaveBeenCalled();
+  });
+
+  test('giving up while another request has just made the order: its payment goes on', async () => {
+    live({ Status: 'CREATED', OrderExpiresAtUtc: inMinutes(15) });
+    settle.mockResolvedValueOnce({ status: 'PENDING' });
+    expect(await start()).toEqual({ paymentId: 'PAY', bookingId: null });
+    live({ Status: 'CREATED' });
+    gateway.createOrder.mockRejectedValueOnce(new GatewayError('no', { status: 400 }));
+    settle.mockResolvedValueOnce({ status: 'PENDING' });
+    expect(await start()).toEqual({ paymentId: 'PAY', bookingId: null });
   });
 
   test('of another environment: never touched', async () => {
@@ -327,6 +338,19 @@ describe('how a payment stands', () => {
     later.mockRestore();
   });
 
+  test('one address gets half of an account’s questions; first ones aren’t held against it', async () => {
+    const one = createPayments({ gateways, secrets, env });
+    const ask = async (address, LastCheckedAtUtc, times) => {
+      Object.assign(answers.find, { AccountPublicId: 'crowded', LastCheckedAtUtc });
+      gateway.fetchOrderStatus.mockClear();
+      for (let i = 0; i < times; i += 1) await one.getPayment(ctx, seller, 'PAY', address);
+      return gateway.fetchOrderStatus.mock.calls.length;
+    };
+    expect(await ask('a', new Date(), 120)).toBe(100);
+    expect(await ask('b', new Date(), 20)).toBe(20);
+    expect(await ask('a', null, 5)).toBe(5);
+  });
+
   test('a gateway that does not answer changes nothing; one that answers nonsense is loud', async () => {
     gateway.fetchOrderStatus.mockRejectedValueOnce(new ServiceBusyError('away', {}));
     expect(await read()).toMatchObject({ state: 'WAITING', checkout: null, amountPaise: 100 });
@@ -350,7 +374,7 @@ test('payment times that no order would fit in stop the service at its start', (
     );
   expect(check(600, 1680)).not.toThrow();
   expect(check(599, 1680)).toThrow(/PAYMENT_SETTLE_SECONDS/);
-  // 900 for the shortest order, 30 for the call, twice 15 to ask for a lost order again.
-  expect(check(600, 1560)).not.toThrow();
-  expect(check(600, 1559)).toThrow(/PAYMENT_WINDOW_SECONDS/);
+  // 900 for the shortest order, 30 for the call, twice 25 to ask for a lost order again.
+  expect(check(600, 1580)).not.toThrow();
+  expect(check(600, 1579)).toThrow(/PAYMENT_WINDOW_SECONDS/);
 });

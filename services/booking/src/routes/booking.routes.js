@@ -181,7 +181,7 @@ const paymentsTable = (booking) =>
         summary:
           'How one of the guest’s own payments stands. Asks the gateway, at most every 3 seconds: ask again every 3 seconds until the state is BOOKED, REFUND_DUE or ENDED',
         response: 'Payment',
-        handler: (req) => booking.getPayment(req.ctx, req.params.paymentId),
+        handler: (req) => booking.getPayment(req.ctx, req.params.paymentId, addressKey(req)),
       },
     ],
   });

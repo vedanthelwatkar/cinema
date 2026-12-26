@@ -44,7 +44,7 @@ read from the database is text and is converted first.
 Measured in the sandbox with `npm run dev:cashfree-check` (order, payment, refund with our real code; keys from `services/booking/.env`, development only):
 - **The order id is our receipt**, so asking twice gives 409 and we read the first order. Its amount and currency are compared before it is used.
 - **An order lives at least 15 minutes** (400 below that), and an attempt begun in time may succeed for as long as the account's setting "TTL" says: 10 minutes at least. So `minOrderSeconds` = 900 and
-  `settleSeconds` = 600, and a hold lives 26 minutes once payment starts. **To set in every company's Cashfree dashboard:** TTL 10 minutes, no service fee and no offers (the amount would differ), no pre-authorisation.
+  `settleSeconds` = 600, and a hold lives 28 minutes once payment starts (D136). **To set in every company's Cashfree dashboard:** TTL 10 minutes, no service fee and no offers (the amount would differ), no pre-authorisation.
   A success after the TTL is sent back by Cashfree itself.
 - An order is CLOSED when it is paid or over **and** no attempt is open. A status word we don't know counts as open.
 - **Calls are limited per account and minute** (production: order status 400, payments of an order 100, refund status 30). So an order nobody paid costs one call, and refunds aren't asked for an ordinary payment (the only one, in time) of the last 5 minutes.
@@ -153,11 +153,13 @@ answer with a checkout in it could send somebody to pay for a hold that was rele
 - The gateway refuses the order (a name or an email it won't take) → the same, with 422 `PAYMENT_REFUSED`.
 - A start whose order was never made doesn't count towards the two per session and show.
 - An order that turns up after all is still found by the job.
+- Giving up closes only a payment that has no order. When another request made the order meanwhile, that payment goes on (D139).
 
-At boot: `PAYMENT_WINDOW_SECONDS − PAYMENT_SETTLE_SECONDS` must be at least the adapter's `minOrderSeconds`, 30 seconds for the call and twice the time a request may be making the order (`OUTBOUND_TIMEOUT_MS` + 5 s), or the service doesn't start.
+At boot: `PAYMENT_WINDOW_SECONDS − PAYMENT_SETTLE_SECONDS` must be at least the adapter's `minOrderSeconds`, 30 seconds for the call and twice the time a request may be making the order (twice `OUTBOUND_TIMEOUT_MS`, because it looks first, + 5 s), or the service doesn't start.
 
 **The gateway's limit** (400 questions a minute per account): waiting customers get at most 200 a minute per account and process, a payment that was never asked about up to 300; the rest is for new orders and the jobs.
-Over that the answer is what we have stored, without a checkout, and the page asks again. One guest may ask 60 times a minute.
+Over that the answer is what we have stored, without a checkout, and the page asks again. One guest may ask 60 times a minute, and the customers of one address together
+use at most 100 of the 200 (D139): one visitor with many sessions can't take them all, and a phone network with many customers behind one address still works. The first question of a payment isn't held against its address.
 
 ### One capture, one outcome: `settle(payment, facts)`
 Built: `packages/booking-core/src/settle.js` (D133), tests in `settle.int.test.js`. It has transactions of its own, so it is never called inside one.
@@ -219,7 +221,8 @@ Built (D137): `packages/booking-core/src/webhooks.js`, the route in `services/bo
 - Unknown order (also one of another account) → stored, marked processed, 200, logged at error level. The tenant is never guessed.
 - A message that says money was taken while the gateway's own answer doesn't show it yet stays open: the job asks again.
 - At most 50 messages of one account a minute ask the gateway in one process, so that customers and the other jobs aren't refused; the others wait for the job.
-- At most 50 messages are being received at once, and a body has 5 seconds to come. Senders who announce bodies and never send them can't take the places of customers.
+- At most 50 messages are being received at once, 25 from one address, and a body has 5 seconds to come. Senders who announce bodies and never send them can't take the places of customers.
+- Refused messages: 60 a minute per address and account; whatever isn't an account id counts as one account, and one address gets 600 over all of them (D139).
 - A refused message is logged with the company and the account when the account exists: a wrong key has to be found.
 - What the event says is only a reason to look: `settle` gets its facts from `fetchOrderStatus`.
 
@@ -233,6 +236,8 @@ Built: `packages/booking-core/src/paymentJobs.js` (D136).
   list of payments that need attention.
 - A payment is taken with a compare-and-set that moves `NextCheckAtUtc` forward by `OUTBOUND_TIMEOUT_MS` + 30 s **before** the call, so two workers never ask about the same one, and the gateway is called with no transaction open.
 - **Every CAPTURED gateway payment is asked twice more, whatever its outcome** (D123; booked or refund due): when its order ends and after 72 hours. A second capture on the same order can arrive late and its webhook can get lost.
+  These second looks come last, and at most 15 a minute per account and process are made; the others wait a minute, without counting as a failed try (D139). After a rush hundreds are due at once, and the gateway
+  answers only 30 questions a minute about refunds.
 - At most 10 payments at once and 4 per company, the orders nearest to their end first, and the next one is taken as soon as one is done: one slow gateway must not delay the check that saves another customer's late payment.
   A run takes rows for 25 seconds at most. There is no job lock: two services may both work, and the compare-and-set gives each payment to one of them.
 - Only payments of accounts of this installation's `PAYMENT_ENVIRONMENT`: a copy of the real database on a test server never touches real money.

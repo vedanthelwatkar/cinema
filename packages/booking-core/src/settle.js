@@ -38,11 +38,12 @@ const ORDER_FOUND_SQL = `UPDATE dbo.Payment SET Status = 'PENDING', GatewayOrder
  WHERE TenantId = $tenantId AND Id = $paymentId AND Status = 'CREATED';
 SELECT @@ROWCOUNT AS n;`;
 
-// An order the gateway doesn't know may still be on its way there, so it counts as closed only after 15 minutes.
+// An order the gateway doesn't know may still be on its way there, so it counts as closed only after 15 minutes. When we
+// give up making one, a payment that got its order meanwhile stays: somebody may be paying for it.
 const CLOSE_SQL = `UPDATE dbo.Payment
    SET Status = CASE WHEN $notFound = 1 OR OrderExpiresAtUtc <= SYSUTCDATETIME() THEN 'EXPIRED' ELSE 'FAILED' END, UpdatedAtUtc = SYSUTCDATETIME()
  WHERE TenantId = $tenantId AND Id = $paymentId AND CaptureSeenAtUtc IS NULL
-   AND ((Status = 'PENDING' AND $notFound = 0)
+   AND ((Status = 'PENDING' AND $notFound = 0 AND $neverMade = 0)
      OR (Status = 'CREATED' AND ($notFound = 0 OR CreatedAtUtc < DATEADD(MINUTE, -15, SYSUTCDATETIME()))));
 SELECT @@ROWCOUNT AS n;`;
 
@@ -110,7 +111,7 @@ async function read(ctx, at) {
 }
 
 /** The order has brought no money: still open, or over for good, which gives the seats back at once. */
-async function settleWithoutCapture(ctx, at, { status, gatewayOrderId = null }) {
+async function settleWithoutCapture(ctx, at, { status, gatewayOrderId = null, neverMade = false }) {
   if (status === 'PENDING') {
     if (gatewayOrderId) await inTransaction(ctx, () => count(ORDER_FOUND_SQL, { ...at, gatewayOrderId }));
     return;
@@ -125,7 +126,8 @@ async function settleWithoutCapture(ctx, at, { status, gatewayOrderId = null }) 
       await lockShow(ctx, payment.ShowId);
       await endHold({ tenantId: at.tenantId, showId: payment.ShowId, holdId: payment.HoldId });
       const notFound = status === 'NOT_FOUND' ? 1 : 0;
-      if ((await count(CLOSE_SQL, { ...at, notFound })) !== 1) throw new OvertakenError();
+      if ((await count(CLOSE_SQL, { ...at, notFound, neverMade: neverMade ? 1 : 0 })) !== 1)
+        throw new OvertakenError();
     }),
   );
 }
@@ -278,8 +280,9 @@ function reportLosses(payment, captures) {
 /**
  * @param {object} ctx
  * @param {number|string} paymentId internal id of the order's first payment
- * @param {{ status: 'NOT_FOUND'|'PENDING'|'CLOSED', gatewayOrderId?: string, captures: object[] }} facts what the
- *   gateway itself answered (fetchOrderStatus), never what a browser or a webhook says
+ * @param {{ status: 'NOT_FOUND'|'PENDING'|'CLOSED', gatewayOrderId?: string, captures: object[], neverMade?: boolean }} facts what the
+ *   gateway itself answered (fetchOrderStatus), never what a browser or a webhook says. With `neverMade`: we stop
+ *   trying to make the order
  * @returns {Promise<{ status: string, outcome: string|null, reason: string|null, bookingId: string|null }>}
  * @throws when it could not be finished: it has to be called again
  */

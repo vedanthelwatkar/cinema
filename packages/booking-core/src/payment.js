@@ -28,6 +28,9 @@ const CALL_SECONDS = 30;
 // orders and the jobs need theirs. A payment that was never asked about still gets its checkout above the first number.
 const QUESTIONS_PER_MINUTE = 200;
 const FIRST_QUESTIONS_PER_MINUTE = 300;
+// Of those, what the customers of one address may use, so that one visitor with many sessions can't take them all. Half
+// and not less: a phone network puts many customers behind one address.
+const QUESTIONS_PER_ADDRESS = 100;
 
 const PAYMENT_STATES = Object.freeze({
   WAITING: 'WAITING',
@@ -132,16 +135,19 @@ const showClosed = () => new ConflictError(CODES.SHOW_NOT_OPEN, 'This show can n
 /** 503 and not 409: a 4xx would be stored for the Idempotency-Key and answer every retry for a day. */
 const notNow = (message, reason, seconds) => new ServiceBusyError(message, { reason }, seconds);
 
-/** Counts the questions about each account in the last minute, in this process. */
+/** Counts the questions about each account in the last minute, in this process, and who asked them. */
 function createBudget() {
   const asked = new Map();
+  const recentOf = (account) => {
+    const recent = (asked.get(account) ?? []).filter(({ at }) => at > Date.now() - 60e3);
+    asked.set(account, recent);
+    return recent;
+  };
   return {
-    has(account, perMinute) {
-      const recent = (asked.get(account) ?? []).filter((at) => at > Date.now() - 60e3);
-      asked.set(account, recent);
-      return recent.length < perMinute;
-    },
-    use: (account) => asked.get(account).push(Date.now()),
+    has: (account, perMinute) => recentOf(account).length < perMinute,
+    hasFor: (account, address, perMinute) =>
+      recentOf(account).filter((q) => q.address === address).length < perMinute,
+    use: (account, address = null) => asked.get(account).push({ at: Date.now(), address }),
   };
 }
 
@@ -261,17 +267,24 @@ function createPayments({ gateways, secrets, env }) {
    * No order can be made any more, and nobody was ever sent to pay for one: the payment is closed and the seats are
    * free at once, or the guest would wait for them until the order's time is over. Should an order turn up after all,
    * the job still finds it.
+   * @returns {Promise<{ status: string }|null>} the payment when another request made its order meanwhile: it goes on
    */
-  const giveUp = (ctx, payment) => settle(ctx, payment.Id, { status: 'CLOSED', captures: [] });
+  async function giveUp(ctx, payment) {
+    const { status } = await settle(ctx, payment.Id, { status: 'CLOSED', captures: [], neverMade: true });
+    return status === PAYMENT_STATUS.PENDING || status === PAYMENT_STATUS.CAPTURED ? { status } : null;
+  }
 
+  /** @returns {Promise<{ gatewayOrderId: string }|{ status: string }>} the order, or what giveUp returns */
   async function createOrder(ctx, payment, order) {
     try {
-      return await gateways.of(payment.Provider).createOrder(order);
+      const { gatewayOrderId } = await gateways.of(payment.Provider).createOrder(order);
+      return { gatewayOrderId };
     } catch (err) {
       // Away or busy: the same payment is tried again.
       if (!(err instanceof GatewayError)) throw err;
       logger.error('the gateway refused to make an order', { paymentId: payment.Id, err });
-      await giveUp(ctx, payment);
+      const goesOn = await giveUp(ctx, payment);
+      if (goesOn) return goesOn;
       throw new UnprocessableError(
         CODES.UNPROCESSABLE,
         'The payment could not be started and your seats are free again. Check your name, mobile number and email, and choose the seats once more.',
@@ -292,12 +305,12 @@ function createPayments({ gateways, secrets, env }) {
       const left = payment.OrderExpiresAtUtc - Date.now();
       // Nor a new order for an account that was taken out of use meanwhile.
       if (!payment.IsActive || left < (gateway.minOrderSeconds + CALL_SECONDS) * 1000) {
-        const { status } = await giveUp(ctx, payment);
-        if (status !== PAYMENT_STATUS.CAPTURED) throw holdEnded();
-        return { status };
+        const goesOn = await giveUp(ctx, payment);
+        if (!goesOn) throw holdEnded();
+        return goesOn;
       }
     }
-    const { gatewayOrderId } = await createOrder(ctx, payment, {
+    const made = await createOrder(ctx, payment, {
       tenantConfig,
       amountPaise: Number(payment.AmountPaise),
       currency: payment.Currency,
@@ -307,8 +320,9 @@ function createPayments({ gateways, secrets, env }) {
       notifyUrl: notifyUrlOf(payment.Provider.toLowerCase(), payment.AccountPublicId.toLowerCase()),
       expiresAtUtc: payment.OrderExpiresAtUtc,
     });
+    if (!made.gatewayOrderId) return made;
     // In transactions of its own: the order's id is stored also when the customer has gone.
-    return settle(ctx, payment.Id, { status: 'PENDING', gatewayOrderId, captures: [] });
+    return settle(ctx, payment.Id, { status: 'PENDING', gatewayOrderId: made.gatewayOrderId, captures: [] });
   }
 
   /**
@@ -359,20 +373,22 @@ function createPayments({ gateways, secrets, env }) {
   /**
    * The seller's own payment. Asks the gateway while it isn't settled, at most every 3 seconds.
    * `checkout` is there only while paying makes sense, and only when the gateway was asked just now.
+   * @param {string|null} [address] where a customer asks from; null: not limited by address
    */
-  async function getPayment(ctx, seller, paymentPublicId) {
+  async function getPayment(ctx, seller, paymentPublicId, address = null) {
     let payment = await find(ctx, seller, paymentPublicId);
     let checkout = null;
     const open = [PAYMENT_STATES.WAITING, PAYMENT_STATES.PROCESSING].includes(stateOf(payment));
     if (open && payment.Environment === env.PAYMENT_ENVIRONMENT) {
       const at = { tenantId: ctx.tenantId, paymentId: payment.Id };
       const account = payment.AccountPublicId;
-      const mayAsk = budget.has(
-        account,
-        payment.LastCheckedAtUtc ? QUESTIONS_PER_MINUTE : FIRST_QUESTIONS_PER_MINUTE,
-      );
+      // The first question brings the checkout: it isn't held against the address.
+      const mayAsk = payment.LastCheckedAtUtc
+        ? budget.has(account, QUESTIONS_PER_MINUTE) &&
+          (address === null || budget.hasFor(account, address, QUESTIONS_PER_ADDRESS))
+        : budget.has(account, FIRST_QUESTIONS_PER_MINUTE);
       if (mayAsk && (await withDetachedTransaction(ctx, () => count(MAY_ASK_SQL, at))) === 1) {
-        budget.use(account);
+        budget.use(account, address);
         const facts = await askGateway(ctx, payment);
         payment = await find(ctx, seller, paymentPublicId);
         if (facts?.checkoutPayload && payment.IsPayable && stateOf(payment) === PAYMENT_STATES.WAITING)
@@ -393,8 +409,8 @@ function createPayments({ gateways, secrets, env }) {
   return { startPayment, getPayment };
 }
 
-/** How long a request may still be making the order: nobody else asks for it meanwhile. */
-const busySecondsOf = (env) => Math.ceil((env.OUTBOUND_TIMEOUT_MS ?? 0) / 1000) + 5;
+/** How long a request may still be making the order, asking for it first: nobody else does meanwhile. */
+const busySecondsOf = (env) => Math.ceil((2 * (env.OUTBOUND_TIMEOUT_MS ?? 0)) / 1000) + 5;
 
 /** The times must fit the gateway, or no payment could ever start: the service refuses to boot. */
 function assertPaymentTimes(env, gateways) {

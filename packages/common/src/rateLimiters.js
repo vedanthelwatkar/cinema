@@ -6,6 +6,7 @@ const { principalKeyOf } = require('./principalKey');
 const { RateLimitedError } = require('./errors');
 
 const MAX_KEYS = 50000;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
  * A44: express-rate-limit's MemoryStore keeps every key seen in a window, so a flood from many
@@ -189,7 +190,20 @@ const webhookRefusalLimiter = (opts = {}) =>
   limiter({
     windowMs: MIN,
     limit: 60,
-    keyGenerator: (req) => `${addressKey(req)}:${String(req.params.accountId).slice(0, 36).toLowerCase()}`,
+    // What can't be an account counts together, or every invented text would have a limit of its own.
+    keyGenerator: (req) => {
+      const account = String(req.params.accountId).toLowerCase();
+      return `${addressKey(req)}:${UUID.test(account) ? account : 'none'}`;
+    },
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode !== 401,
+    ...opts,
+  });
+/** 600 refused messages / minute per IP over all accounts: somebody who invents account addresses. */
+const webhookGuessLimiter = (opts = {}) =>
+  limiter({
+    windowMs: MIN,
+    limit: 600,
     skipSuccessfulRequests: true,
     requestWasSuccessful: (req, res) => res.statusCode !== 401,
     ...opts,
@@ -204,6 +218,7 @@ module.exports = {
   paymentLimiter,
   webhookFloodLimiter,
   webhookRefusalLimiter,
+  webhookGuessLimiter,
   browseLimiter,
   addressKey,
   globalLimiter,
