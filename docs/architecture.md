@@ -184,12 +184,12 @@ Gateway credentials are **per tenant, in the database, encrypted** — never env
   services keep the default.
 - **Shedding:** 503 `SERVICE_BUSY` with `Retry-After` and `details.reason` `IN_FLIGHT`,
   `DB_POOL`, `DEADLINE`, … (api-conventions.md); the client retries with the same `Idempotency-Key`.
-- Pool statistics for the Week 8 load test are read from the load-test harness (SQL Server DMVs),
+- Pool statistics for the Week 9 load test are read from the load-test harness (SQL Server DMVs),
   not exposed by the services.
 
 ## Deployment handover (client deploys)
 
-We deliver: build scripts, `docs/deploy.md` (written in week 8) covering
+We deliver: build scripts, `docs/deploy.md` (written in week 9) covering
 DB creation (before `create-logins.sql`, which doesn't create it), the DB logins,
 `ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON` (done by the first migration, which needs
 **no other connections to the database** while it runs; see docs/database.md → Database-level
@@ -201,7 +201,7 @@ and nothing from `UPLOAD_PRIVATE_ROOT`. The PDFs there are private (they are dow
 authenticated API routes); since D96 they are no longer under the served folder, so a proxy that serves
 all of `UPLOAD_ROOT` exposes none. An installation from before D96 must move
 `<UPLOAD_ROOT>/<tenant>/company-document` and `…/movie-certificate` to the same place under
-`UPLOAD_PRIVATE_ROOT`. The proxy samples (week 8) and `docs/deploy.md` state this as a required setting.
+`UPLOAD_PRIVATE_ROOT`. The proxy samples (week 9) and `docs/deploy.md` state this as a required setting.
 
 **Request bodies:** the proxy must buffer them, with a client body timeout. A request takes an
 in-flight slot before its body arrives, so without buffering slow senders hold slots;
@@ -226,7 +226,7 @@ Every service boots through `@cbp/common/http/bootService` (config → logger �
 database checks → listen → background jobs) and serves through `@cbp/common/http/startServer`:
 - `requestTimeout` = `HTTP_REQUEST_TIMEOUT_MS`; `headersTimeout` = the smaller of that and 60 s;
   `keepAliveTimeout` = 65 s, above the 60 s idle timeout of nginx / IIS ARR, so the proxy
-  closes idle connections first (no intermittent 502s). Proxy samples (week 8) keep their idle
+  closes idle connections first (no intermittent 502s). Proxy samples (week 9) keep their idle
   timeout under 65 s.
 - `SIGTERM` / `SIGINT`: stop accepting connections, let in-flight requests finish, close idle
   keep-alive sockets, wait for the background job that is running, close the DB pool, exit 0; after a 15 s grace period, exit 1. The

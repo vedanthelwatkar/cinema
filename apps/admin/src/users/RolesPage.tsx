@@ -1,5 +1,6 @@
 // Roles: system roles are read-only; custom roles are edited on a module × action grid. Cells the
-// signed-in user doesn't hold are greyed (the server refuses granting beyond your own rights).
+// signed-in user doesn't hold are greyed (the server refuses granting beyond your own rights). The box
+// in a column's heading sets the whole column, greyed cells excepted.
 // Delete is refused by the server while any user holds the role.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -27,7 +28,7 @@ import { useCanTenantWide } from '../auth/useCan';
 import { GuardedForm } from '../lib/GuardedForm';
 import { mayDiscard, useUnsaved } from '../lib/unsaved';
 import type { Grid } from './permissions';
-import { ACTIONS, holds, MODULES, toggle, withinMine } from './permissions';
+import { ACTIONS, holds, MODULES, toggle, toggleColumn, withinMine } from './permissions';
 import { useLastRealPage } from '../lib/listParams';
 import { validated } from '../lib/forms';
 
@@ -50,18 +51,33 @@ export function PermissionGrid({
       dataSource={MODULES.map((module) => ({ module }))}
       columns={[
         { key: 'module', title: 'Module', dataIndex: 'module' },
-        ...ACTIONS.map((action) => ({
-          key: action,
-          title: action.charAt(0).toUpperCase() + action.slice(1),
-          render: (_: unknown, r: { module: string }) => (
-            <Checkbox
-              aria-label={`${r.module} ${action}`}
-              checked={value[r.module]?.includes(action) ?? false}
-              disabled={disabled || !holds(mine, r.module, action)}
-              onChange={(e) => onChange(toggle(value, r.module, action, e.target.checked))}
-            />
-          ),
-        })),
+        ...ACTIONS.map((action) => {
+          const label = action.charAt(0).toUpperCase() + action.slice(1);
+          const mayGrant = MODULES.filter((m) => holds(mine, m, action));
+          const ticked = mayGrant.filter((m) => value[m]?.includes(action)).length;
+          return {
+            key: action,
+            title: (
+              <Checkbox
+                aria-label={`${label} for every module`}
+                checked={ticked > 0 && ticked === mayGrant.length}
+                indeterminate={ticked > 0 && ticked < mayGrant.length}
+                disabled={disabled || mayGrant.length === 0}
+                onChange={(e) => onChange(toggleColumn(value, mayGrant, action, e.target.checked))}
+              >
+                {label}
+              </Checkbox>
+            ),
+            render: (_: unknown, r: { module: string }) => (
+              <Checkbox
+                aria-label={`${r.module} ${action}`}
+                checked={value[r.module]?.includes(action) ?? false}
+                disabled={disabled || !holds(mine, r.module, action)}
+                onChange={(e) => onChange(toggle(value, r.module, action, e.target.checked))}
+              />
+            ),
+          };
+        }),
       ]}
     />
   );

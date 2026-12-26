@@ -145,7 +145,10 @@ test('B21: Sign out asks before unsaved edits are lost', async () => {
       </MemoryRouter>
     </AntApp>,
   );
-  const signOut = () => userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  const signOut = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Account of/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Sign out/ }));
+  };
   const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   await userEvent.click(screen.getByRole('button', { name: 'type' }));
   await signOut();

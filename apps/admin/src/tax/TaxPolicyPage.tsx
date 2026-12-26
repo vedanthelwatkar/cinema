@@ -283,7 +283,7 @@ export function TaxPolicyPage() {
           style={{ marginBottom: 16 }}
           title="This draft cannot be published yet"
           description={
-            <ul style={{ margin: 0 }}>
+            <ul style={{ paddingLeft: 18 }}>
               {problems.map((p, i) => (
                 <li key={i}>{describeProblem(p)}</li>
               ))}

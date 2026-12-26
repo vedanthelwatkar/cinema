@@ -53,8 +53,8 @@ If something doesn't start:
 
 - [ ] A wrong password is refused, and the message doesn't say whether the email exists.
 - [ ] Sign in as `admin@example.com`. The menu shows no "Platform" group.
-- [ ] Refresh the page: you stay signed in. Sign out: you are back at the sign-in page.
-- [ ] Change your password at the top right, sign out, and sign in with the new one.
+- [ ] Refresh the page: you stay signed in. Sign out (in the menu under your name, top right): you are back at the sign-in page.
+- [ ] Change your password in the same menu, sign out, and sign in with the new one.
 
 ## 3. Company and lists (Master Data → Masters)
 

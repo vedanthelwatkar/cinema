@@ -54,6 +54,11 @@ create a second payment: the server keeps one live payment per hold. The answer 
 
 Layout: left nav grouped as in the mockups — Dashboard, Movies, Shows, Ticketing,
 Tax Management, Master Data, Inventory/F&B, Partners, Users & Roles, Settings.
+The menu and the page scroll separately under a fixed top bar. A menu heading opens and closes its entries; the one of the
+current page opens by itself, and a heading with a single entry is a plain link. What is opened or
+chosen in the menu scrolls into view. The colours stand in one place, `src/layout/theme.ts`.
+Change password and Sign out are in the menu under the user's name, which opens on hover, click or Enter.
+Forms fill the width of their card or drawer: no `maxWidth` on a form or its fields.
 Menu items hidden by permission (cosmetic — server enforces). Inside a screen, `useCan(module, action)`
 hides what the user can't do (New, Save, Add, activate, release…) and shows forms read-only (D87).
 Staff limited to some cinemas (`GET /auth/me` → `tenantWide: false`, F10/D89) see fields marked
@@ -172,9 +177,10 @@ Screens (follow `docs/reference/mockups/` for layout and fields):
 - Users (`/users`): list with search / status / role filters in the URL; drawer with
   Details, Roles (assignable roles; held roles the caller can't change shown locked) and
   Cinemas tabs, activate/deactivate and a "Set password" dialog (not on your own record). New user
-  asks for a password. "Change password" for your own is in the header of every page (D95). Each part saves on its own and
+  asks for a password. "Change password" for your own is in the menu under your name (D95). Each part saves on its own and
   the answer resets only that part. Your own record is locked in the UI (the server refuses self changes). Roles (`/roles`): permission grid
   (module × read/create/edit/delete, D99); system roles read-only; cells the caller lacks are greyed.
+  The box in a column's heading ticks or clears the whole column, greyed cells excepted.
   The module list is type-checked against the generated request type.
 - Movies (built, `src/movies/`): `/movies` list (search, censor / film type filters),
   `/movies/:id` tabs — Details, Languages & formats, Cast & crew, Distributors & share,

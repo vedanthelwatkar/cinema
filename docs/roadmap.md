@@ -4,7 +4,7 @@ Tick boxes as work lands. Each item = route + validator + service + tests +
 OpenAPI + (where relevant) admin screen. Scope: [scope.md](scope.md) (v2, D73). Work runs as a topic
 queue with a daily review (D78); the sections below are in build order.
 
-## Where we are (2026-12-24)
+## Where we are (2026-12-26)
 
 - **On master:** the foundation, the back office (masters, company/brand, cinema, users & roles, screens,
   layouts and designer, seat blocks and rules, movies, tax engine), the audit fixes (#12–#18), all of the
@@ -12,7 +12,7 @@ queue with a daily review (D78); the sections below are in build order.
   migrations) run in CI.
 - **Scope v2 (15 Dec):** Phase 1 is the admin application and the booking engine/partner API. Tax and rebate
   run through the client's stored procedures (D75, D76).
-- **Next:** payment and confirm (Week 6); holds and the seat map are built (D118–D123). Every channel sells at one price (Q33, D125); dynamic pricing
+- **Next:** the sandbox booking and review that close Week 6, then the missing screens and features (Week 7) and the partner API (Week 8). Holds, the seat map, confirm, payments and the webhook are built (D118–D137). Every channel sells at one price (Q33, D125); dynamic pricing
   comes later and only changes how the price of a seat is found, not the engine (D114).
 - **Waiting on the client:** Q23 blocks and new layouts, Q49–Q57 tax rates and rules, Q32 rebate,
   Q36 timeline, Q38 show states (to be discussed),
@@ -32,8 +32,9 @@ that finishes early or waits for an answer moves the ones after it.
 | 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
 | 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | done (24 Dec) |
 | 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | being built (since 25 Dec) |
-| 7 | 15–21 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
-| 8 | 22–28 Jan | Hardening & handover | Q36 | not started |
+| 7 | 15–21 Jan | Screens and features still missing (D138) | Q9, Q60 for the GST invoice | not started |
+| 8 | 22–28 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
+| 9 | 29 Jan–4 Feb | Testing, hardening & handover | Q36 | not started |
 
 ## Built — foundation
 - [x] Monorepo: root `package.json` workspaces, ESLint (incl. no-template-SQL rule) + Prettier, Jest config, `.env.example` per service
@@ -129,7 +130,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Payment accounts in the back office: each company's Cashfree account, the key sealed (D135)
 - [x] Starting a payment, its state, and the jobs that check payments and send refunds; a refund only when a payment got no ticket (D107, D136)
 - [x] Webhook of the gateway (raw body), its events in the job, and the clean-up of events after 90 days (D137)
-- [ ] With the load tests (Week 8): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
+- [ ] With the load tests (Week 9): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
 - [ ] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference
 - [ ] Contact details of holds that never became a booking are blanked after 30 days (Q39)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
@@ -150,13 +151,25 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59)
 - [ ] **Milestone demo:** end-to-end booking with sandbox payment
 
+## Screens and features still missing (Week 7, D138)
+Needed before the full test and before a customer website. The details of some stand above under "Booking engine"; tick
+both places.
+- [ ] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention
+- [ ] Vouchers: engine and screen (D129)
+- [ ] Booking messages: templates, outbox job, on/off per company and kind (D129)
+- [ ] Settings screen: the company's settings
+- [ ] GST invoice; two GSTINs of one company in a state (D134)
+- [ ] Dashboard home: today's shows, seats sold, what needs attention
+- [ ] Contact details of unfinished holds blanked after 30 days (Q39)
+- [ ] Menu entries without a page are hidden until the page exists
+
 ## Partner API & documentation
 - [ ] Partner + key management (admin), signing middleware, IP allow-list, per-key limits, request log
 - [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (confirm offline payment, ticket, check-in, cancel a box office, website or app booking, D107)
 - [ ] BMS/District adapters if their docs are available (Q10)
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 
-## Hardening & handover
+## Testing, hardening & handover (Week 9)
 - [ ] From the third outside review, before going live (platform admins, `/health/ready`, the rebate question and an outage at page load are done, D128): a blocked seat that disappears in a new layout without going back on sale; publishing a layout
   names the shows that keep the old one; opening a show compares age rating and length with the film; a seat rule whose label disappears is asked about; migrations compared at start, last success
   of each job; log files; how long holds are kept (Q39); Node 24 before the load test

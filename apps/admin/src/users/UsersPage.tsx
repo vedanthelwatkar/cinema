@@ -217,7 +217,6 @@ function UserDrawer({
     <GuardedForm
       form={form}
       unsaved={unsaved.details}
-      style={{ maxWidth: 480 }}
       disabled={loading || busy || !canSave || (id !== 'new' && !user)}
     >
       <Form.Item name="name" label="Name" rules={[{ required: true, message: 'Name is required' }]}>

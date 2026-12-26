@@ -164,7 +164,7 @@ service sets `ctx.cinemaIds = null` itself: undefined means "no cinema", and the
 
 | Caller | Principal | Side and channel |
 | --- | --- | --- |
-| BookMyShow, District | partner key (Week 7) | ONLINE, the partner's own channel |
+| BookMyShow, District | partner key (Week 8) | ONLINE, the partner's own channel |
 | The client's POS | partner key of type POS | POS, the partner's own channel |
 | Our website and app | a **guest session**; a customer once sign-up exists (after Phase 1) | ONLINE, the company's `WEB` channel (`APP` when the app is built) |
 
@@ -303,7 +303,7 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
   payment runs (409 `PAYMENT_IN_PROGRESS`): its time has its own rule (below).
 - **How:** one transaction: the shared lock on the show, a visitor's buyer locks (above), the hold's row (`UPDLOCK`, so two requests are counted one after the other), then `SeatHold` and its `ShowSeat`
   rows get the same number of seconds. Fewer seats changed than the hold has → everything rolls back, 409 `HOLD_EXPIRED`.
-- **Route:** `POST /api/booking/holds/:holdId/extend` with an `Idempotency-Key`; a repeated request is answered again and not counted. Partners get theirs with the partner API (Week 7).
+- **Route:** `POST /api/booking/holds/:holdId/extend` with an `Idempotency-Key`; a repeated request is answered again and not counted. Partners get theirs with the partner API (Week 8).
 
 ### Release
 Asked for by its owner, or part of a new hold that replaces it. One transaction:
