@@ -178,7 +178,7 @@ function mountVouchers(app, { authenticate, tenantContext }) {
     async (req, res) => {
       const csv = await vouchers.codesFile(req.ctx, req.params.id);
       res.set({
-        'Content-Disposition': `attachment; filename="voucher-${req.params.id}-codes.csv"`,
+        'Content-Disposition': 'attachment; filename="voucher-codes.csv"',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, no-store',
       });

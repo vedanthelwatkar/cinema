@@ -198,7 +198,7 @@ test('generated codes: as many as asked for, all different, only in the download
   expect(made).toMatchObject({ code: null, codeCount: 500, usesPerCode: 1 });
   const { res, lines } = await codesOf(made.id);
   expect(res.headers['content-type']).toMatch(/^text\/csv/);
-  expect(res.headers['content-disposition']).toBe(`attachment; filename="voucher-${made.id}-codes.csv"`);
+  expect(res.headers['content-disposition']).toBe('attachment; filename="voucher-codes.csv"');
   expect(res.headers['cache-control']).toBe('private, no-store');
   expect(lines[0]).toBe('Code,Used');
   expect(new Set(lines.slice(1)).size).toBe(500);
