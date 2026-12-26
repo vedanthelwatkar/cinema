@@ -72,7 +72,7 @@ describe('navigation', () => {
   });
 
   test('an address without a page, also of a screen not built yet, is "Not found"', async () => {
-    for (const path of ['/vouchers', '/no/such/page']) {
+    for (const path of ['/inventory', '/no/such/page']) {
       const close = openAs(taxClerk, path);
       expect(await screen.findByText('Not found')).toBeInTheDocument();
       close();

@@ -24,6 +24,15 @@ let geo;
 let A;
 let B;
 const ids = {};
+const VOUCHER = {
+  name: 'Cross voucher',
+  codeType: 'GENERATED',
+  codeCount: 1,
+  discountType: 'FLAT',
+  valuePaise: 5000,
+  validFromUtc: '2027-01-01T00:00:00Z',
+  validToUtc: '2027-02-01T00:00:00Z',
+};
 const as = (auth, req) => req.set('Authorization', auth);
 
 async function post(path, body, auth = A.auth) {
@@ -106,6 +115,7 @@ beforeAll(async () => {
   ids['payment-accounts'] = (
     await post('/payment-accounts', { companyId: company.id, appId: 'APP', secretKey: 'cross-tenant' })
   ).id;
+  ids.vouchers = (await post('/vouchers', VOUCHER)).id;
   ids['masters/brands'] = (
     await post('/masters/brands', { companyId: company.id, code: 'B1', name: 'Brand' })
   ).id;
@@ -214,7 +224,7 @@ async function draftRowVersion() {
 async function bodyFor(method, specPath, url) {
   const p = specPath.replace(API, '');
   const parent = url.replace(
-    /\/(activate|deactivate|change-key|publish|copy|reset-password|release|open|take-off-sale|close|cancel|sales|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
+    /\/(activate|deactivate|change-key|publish|copy|reset-password|release|open|take-off-sale|close|cancel|sales|codes|unschedule|draft.*|roles|cinemas|seat-blocks.*)$/,
     '',
   );
   const rowVersion = async (u) => (await get(u)).body.rowVersion ?? null;
@@ -250,6 +260,7 @@ async function bodyFor(method, specPath, url) {
     return { rowVersion: await rowVersion(parent), newPassword: 'a passphrase for the matrix' };
   if (p.endsWith('/change-key')) return { rowVersion: await rowVersion(parent), secretKey: 'the-other-key' };
   if (p.endsWith('/sales')) return { rowVersion: await rowVersion(parent) };
+  if (p.endsWith('/codes')) return { rowVersion: await rowVersion(parent), codeCount: 1 };
   if (p.endsWith('/copy')) return { name: 'Copy' };
   if (p.endsWith('/roles') && p.startsWith('/users'))
     return { rowVersion: await rowVersion(parent), roleIds: [] };
@@ -343,6 +354,15 @@ test("shows: B gets 404 for A's schedule, and A's rows in a body of B's are unkn
     expect([res.status, (res.body.error.details || []).map((d) => d.path)]).toEqual([400, [path]]);
   }
   await post('/shows', own, B.auth);
+  // Nor can a voucher of B be limited to something of A.
+  for (const [key, id] of [
+    ['cinemaIds', ids.cinemas],
+    ['movieIds', ids.movies],
+    ['seatCategoryIds', ids['masters/seat-categories']],
+  ]) {
+    const res = await as(B.auth, request(app).post(`${API}/vouchers`)).send({ ...VOUCHER, [key]: [id] });
+    expect([res.status, (res.body.error.details || []).map((d) => d.path)]).toEqual([400, [`body.${key}.0`]]);
+  }
 });
 
 test('A61: a manager restricted to another cinema gets 404 for the layout, taking it back and the block releases', async () => {
@@ -468,6 +488,20 @@ describe('G11: every write is audited', () => {
       });
     await create('/payment-accounts', { companyId: null, appId: 'ALL', secretKey: 'for-all-of-them' });
     await act('change-key', { secretKey: 'a-new-key' });
+    await act('deactivate');
+    await act('activate');
+  });
+
+  test('voucher: add, change, more codes, stop and start', async () => {
+    const act = async (name) =>
+      write(
+        'post',
+        `/vouchers/{id}/${name}`,
+        await bodyFor('post', `${API}/vouchers/{id}/${name}`, urlFor(`/vouchers/{id}/${name}`)),
+      );
+    await create('/vouchers', { ...VOUCHER, name: 'Audit voucher' });
+    await put('/vouchers/{id}');
+    await act('codes');
     await act('deactivate');
     await act('activate');
   });

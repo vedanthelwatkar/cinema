@@ -5,6 +5,7 @@ const request = require('supertest');
 const {
   guestSessionLimiter,
   holdLimiter,
+  voucherLimiters,
   browseLimiter,
   webhookFloodLimiter,
   webhookRefusalLimiter,
@@ -34,6 +35,28 @@ test('holds are counted per guest, sessions and show lists per address', async (
   expect(await statuses(appWith(holdLimiter({ limit: 1 })), [1, 2, 1])).toEqual([200, 200, 429]);
   for (const make of [guestSessionLimiter, browseLimiter])
     expect(await statuses(appWith(make({ limit: 2 })), [1, 2, 3])).toEqual([200, 200, 429]);
+});
+
+test('voucher codes: only refused ones count, per guest and per address', async () => {
+  const app = express();
+  app.use((req, res, next) => {
+    req.ctx = { principalType: 'guest', guestSessionId: Number(req.get('x-guest')) };
+    next();
+  });
+  app.use(...voucherLimiters({ buyer: { limit: 2 }, address: { limit: 3 } }), (req, res) =>
+    res.status(Number(req.get('x-answer'))).json({}),
+  );
+  app.use(errorHandler());
+  const tries = async (guest, ...answers) => {
+    const out = [];
+    for (const a of answers)
+      out.push((await request(app).get('/').set('x-guest', String(guest)).set('x-answer', String(a))).status);
+    return out;
+  };
+  // Good codes, a hold that ended and a busy server cost nothing.
+  expect(await tries(1, 200, 409, 503, 200, 422, 422, 200)).toEqual([200, 409, 503, 200, 422, 422, 429]);
+  // Another visitor of the same address has the address's third try, and no more.
+  expect(await tries(2, 422, 422)).toEqual([422, 429]);
 });
 
 test('without options the documented limits apply', async () => {

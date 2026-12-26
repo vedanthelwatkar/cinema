@@ -34,6 +34,12 @@ function Details({ booking: b }: { booking: BookingDetail }) {
           ['Why cancelled', b.cancelReason],
         ] as [string, React.ReactNode][])
       : []),
+    ...(b.voucherCode
+      ? ([
+          ['Voucher', `${b.voucherCode}, ${formatMoney(b.discountPaise)} off`],
+          ['Paid', formatMoney(b.totalPaise - b.discountPaise)],
+        ] as [string, React.ReactNode][])
+      : []),
     ['Seller', [b.seller.legalName, b.seller.gstin].filter(Boolean).join(', GSTIN ')],
   ];
   // Parts of the price that no seat of this booking has would only be columns of zeros.
@@ -66,7 +72,7 @@ function Details({ booking: b }: { booking: BookingDetail }) {
                 },
               ]
             : []),
-          { title: 'Paid', align: 'right', render: (_, s) => formatMoney(s.payablePaise) },
+          { title: 'To pay', align: 'right', render: (_, s) => formatMoney(s.payablePaise) },
           ...parts.map(([k, title]) => ({
             title,
             align: 'right' as const,
@@ -81,7 +87,12 @@ function Details({ booking: b }: { booking: BookingDetail }) {
         pagination={false}
         scroll={{ x: 'max-content' }}
         dataSource={b.payments}
-        locale={{ emptyText: 'No payment through our gateway' }}
+        locale={{
+          emptyText:
+            b.discountPaise > 0 && b.discountPaise === b.totalPaise
+              ? 'Nothing to pay: the voucher covered the whole price'
+              : 'No payment through our gateway',
+        }}
         columns={[
           {
             title: 'Payment',

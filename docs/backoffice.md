@@ -556,7 +556,7 @@ worked out at the hold (tax-engine.md).
   the price and the extra together, any other show at the price alone, whatever extra is typed (D124, the client's answer to Q40). Tax is worked out on
   the sum. There are no price cards.
 - While the show is OPEN that price can be changed but not emptied or set to 0: every purchase would fail
-  (payments.md refuses a zero total without a voucher).
+  (a total of 0 is refused at the hold; only a voucher makes a ticket free).
 - Every change writes `PriceHistory` in the same transaction: old and new price, who, when, and whether
   it was typed or copied.
 - The drawer shows the tax parts from the `TaxProvider` (tax-engine.md); the server never prices
@@ -595,6 +595,7 @@ Built: `services/bookings.service.js`; the two decisions about a refund are in `
 - Staff of some cinemas see only what belongs to a show there. A booking or refund elsewhere is 404, in a list it is left out.
 - Mobile and email are whole for those with `edit` of the module (Bookings, or Refunds for the two lists about money) and shortened for those who only read, as in the masters (N9).
 - `LastError` is not in any answer: it is for the log.
+- `totalPaise` is the price of the seats, `discountPaise` what a voucher took off; the customer paid the difference. The details name the code (D142).
 - Cancelling a booking from this screen isn't built.
 
 ## Payment accounts
@@ -611,13 +612,19 @@ Built: `services/bookings.service.js`; the two decisions about a refund are in `
 - We don't ask Cashfree whether the keys work; a wrong key shows at the first payment.
 
 ## Vouchers
-- CRUD with rules: FLAT/PERCENT, max discount, min order, validity, total limit,
-  per-customer limit, scopes (cinema/movie/category/channel).
-- Bulk generation of unique codes (e.g. 500 single-use codes) as a CSV download.
-- Redemption is in booking-core: reserve at hold/payment time under
-  `sp_getapplock('voucher:{id}')` counting USED + live RESERVED, mark USED on confirm,
-  release on expiry/cancel.
-- Usage report endpoint (also exposed through reporting).
+Built: `services/vouchers.service.js` (D142). What a code does at the sale: booking-engine.md → Vouchers.
+- `/api/admin/vouchers` (module Vouchers): list (`q` = part of the name or a whole code, `isActive`), read, create, change, `/:id/activate`, `/:id/deactivate`.
+  Head office only for every write; staff of some cinemas read. With the `rowVersion`, audited.
+- The discount is a fixed amount (`FLAT`, `valuePaise`) or a percentage (`PERCENT`, `percentBps`, with an optional `maxDiscountPaise`). Optional: a lowest total
+  (`minOrderPaise`), `perCustomerLimit`, and lists of cinemas, films and seat categories (an empty list = all of them).
+- Codes: `SHARED` = one code for everybody, typed by head office, for `usesPerCode` bookings in total (empty = no limit; a code that takes off 100% needs a number). `GENERATED` = up to 5000 codes for one
+  booking each, made by the server; `POST /:id/codes` adds more. The kind and the code never change. A code is unique per company, in capitals.
+- Generated codes are only in the CSV of `GET /:id/codes/download` (`Vouchers:edit`, head office, audited each time, never kept by a browser): each code and whether it is used.
+- `GET /:id/usage`: the bookings made with it and the discounts' sum, without contact details; staff of some cinemas see those of their cinemas.
+- `usedCount` counts the whole company, also for staff of some cinemas: a number only, no amounts or bookings.
+- `PUT` needs every rule, empty ones as null or []: one left out would be taken off the voucher unnoticed.
+- A change counts for codes applied after it: a hold keeps the discount it was given. Switching a voucher off doesn't take it from a hold either.
+- Vouchers are never deleted: holds and bookings point at them.
 
 ## Email
 - `EmailTemplate` per tenant with safe placeholder rendering (escape everything;

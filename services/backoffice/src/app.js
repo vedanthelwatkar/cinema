@@ -15,6 +15,7 @@
 //   /api/admin/bookings            — search and details of bookings
 //   /api/admin/refunds             — refunds: failed ones are tried again or settled outside
 //   /api/admin/payments            — payments that need attention
+//   /api/admin/vouchers            — vouchers, their codes and where they were used
 //   /api/admin/tax                 — tax policies (versioned), show tax rules, simulator
 const { buildApp } = require('@cbp/common/http/buildApp');
 const { createTokenService, readAudienceKeys } = require('@cbp/common/auth/tokens');
@@ -38,6 +39,7 @@ const { mountTax } = require('./routes/tax.routes');
 const { mountPaymentAccounts } = require('./routes/paymentAccounts.routes');
 const { mountSettings } = require('./routes/settings.routes');
 const { mountBookings } = require('./routes/bookings.routes');
+const { mountVouchers } = require('./routes/vouchers.routes');
 const { mountAddress } = require('./routes/address.routes');
 const { createClientProcedures } = require('@cbp/db');
 const { configureFiles } = require('./files');
@@ -112,6 +114,7 @@ function createApp(env, deps = {}) {
       mountPaymentAccounts(app, { authenticate: auth, tenantContext: ctx, env });
       mountSettings(app, { authenticate: auth, tenantContext: ctx });
       mountBookings(app, { authenticate: auth, tenantContext: ctx, env });
+      mountVouchers(app, { authenticate: auth, tenantContext: ctx });
       mountAddress(app, { authenticate: auth, tenantContext: ctx });
       mountTax(app, { authenticate: auth, tenantContext: ctx, procedures });
     },

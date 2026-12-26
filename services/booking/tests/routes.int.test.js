@@ -311,13 +311,16 @@ describe('separate companies and separate guests', () => {
       'bookingCode',
       'cancelledAtUtc',
       'confirmedAtUtc',
+      'discountPaise',
       'id',
       'qr',
       'seats',
       'seller',
       'show',
       'status',
+      'toPayPaise',
       'totalPaise',
+      'voucherCode',
     ]);
     expect(res.body).toMatchObject({ id: publicId, status: 'CONFIRMED', totalPaise: GOLD_PAISE });
     expect(res.body.seats).toEqual(held.seats);

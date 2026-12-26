@@ -47,10 +47,10 @@ const ENDED_HOLD_SQL = `SELECT h.Status, b.Id AS BookingId, b.PublicId
 // The seller as it is now: the cinema's own GSTIN, else the company's in the cinema's state.
 // LOOP JOIN here and below is for the foreign keys too (claim.js).
 const INSERT_BOOKING_SQL = `INSERT INTO dbo.Booking (TenantId, BookingCode, ShowId, HoldId, SalesChannelId, Side, PartnerId, GuestSessionId,
-       CustomerName, CustomerMobile, CustomerEmail, SeatCount, TotalPaise, SellerLegalName, SellerGstin)
+       CustomerName, CustomerMobile, CustomerEmail, SeatCount, TotalPaise, DiscountPaise, SellerLegalName, SellerGstin)
 OUTPUT INSERTED.Id, INSERTED.PublicId
 SELECT h.TenantId, $code, h.ShowId, h.Id, h.SalesChannelId, h.Side, h.PartnerId, h.GuestSessionId,
-       h.CustomerName, h.CustomerMobile, h.CustomerEmail, h.SeatCount, h.TotalPaise, co.Name, ISNULL(ci.GstinOverride, g.Gstin)
+       h.CustomerName, h.CustomerMobile, h.CustomerEmail, h.SeatCount, h.TotalPaise, h.DiscountPaise, co.Name, ISNULL(ci.GstinOverride, g.Gstin)
   FROM dbo.SeatHold h
   JOIN dbo.Show sh ON sh.TenantId = h.TenantId AND sh.Id = h.ShowId
   JOIN dbo.Cinema ci ON ci.TenantId = sh.TenantId AND ci.Id = sh.CinemaId
@@ -80,6 +80,8 @@ OPTION (LOOP JOIN, MAXDOP 1);
 SELECT @@ROWCOUNT AS n;`;
 
 const isIndex = (err, name) => err instanceof UniqueConstraintError && err.parent?.message?.includes(name);
+/** Two bookings of a company got the same ten random characters: the transaction is run once more, with others. */
+const isCodeTaken = (err) => isIndex(err, 'UQ_Booking_TenantId_BookingCode');
 
 async function insertSeats(at) {
   try {
@@ -143,10 +145,9 @@ async function confirm(ctx, holdId, record) {
   try {
     return await withDeadlockRetry(work);
   } catch (err) {
-    // Two bookings of a company with the same ten random characters: once more, with others.
-    if (!isIndex(err, 'UQ_Booking_TenantId_BookingCode')) throw err;
+    if (!isCodeTaken(err)) throw err;
     return withDeadlockRetry(work);
   }
 }
 
-module.exports = { confirm, NoBookingError, OUTCOMES };
+module.exports = { confirm, isCodeTaken, NoBookingError, OUTCOMES };

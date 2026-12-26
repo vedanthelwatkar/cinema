@@ -8,6 +8,7 @@ const { release } = require('./release');
 const { extend } = require('./extend');
 const { getHold } = require('./holdView');
 const { confirm, NoBookingError, OUTCOMES } = require('./confirm');
+const { applyVoucher, removeVoucher } = require('./voucher');
 const { createGatewaySecrets } = require('@cbp/common/gatewaySecrets');
 const { settle } = require('./settle');
 const { createPayments, assertPaymentTimes, PAYMENT_STATES } = require('./payment');
@@ -36,6 +37,8 @@ function createBooking({ procedures, env, gateways = createGateways(env) }) {
     hold: createHold({ quote, claim }),
     release,
     extend,
+    applyVoucher,
+    removeVoucher,
     getHold,
     confirm,
     settle,

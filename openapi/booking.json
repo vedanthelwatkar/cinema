@@ -79,6 +79,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "discountPaise": {
+            "description": "what the voucher takes off; 0 without one",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -161,8 +165,16 @@
             ],
             "type": "string"
           },
-          "totalPaise": {
+          "toPayPaise": {
             "type": "integer"
+          },
+          "totalPaise": {
+            "description": "the seats, before a voucher",
+            "type": "integer"
+          },
+          "voucherCode": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -173,6 +185,9 @@
           "confirmedAtUtc",
           "cancelledAtUtc",
           "totalPaise",
+          "discountPaise",
+          "toPayPaise",
+          "voucherCode",
           "show",
           "seller",
           "seats"
@@ -326,6 +341,10 @@
       },
       "Hold": {
         "properties": {
+          "discountPaise": {
+            "description": "what the voucher takes off; 0 without one",
+            "type": "integer"
+          },
           "expiresAtUtc": {
             "format": "date-time",
             "type": "string"
@@ -352,8 +371,16 @@
             ],
             "type": "string"
           },
-          "totalPaise": {
+          "toPayPaise": {
             "type": "integer"
+          },
+          "totalPaise": {
+            "description": "the seats, before a voucher",
+            "type": "integer"
+          },
+          "voucherCode": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -362,6 +389,9 @@
           "status",
           "expiresAtUtc",
           "totalPaise",
+          "discountPaise",
+          "toPayPaise",
+          "voucherCode",
           "seats"
         ],
         "type": "object"
@@ -1182,13 +1212,164 @@
                 }
               }
             },
-            "description": "UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again"
+            "description": "UNPROCESSABLE (details.reason PAYMENT_REFUSED): the gateway takes no payment with these details; the seats are free again. VOUCHER_INVALID (details.reason CUSTOMER_LIMIT): this mobile number has used the voucher as often as allowed; remove it and send a new Idempotency-Key to go on"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
         },
-        "summary": "Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key (guest session)",
+        "summary": "Start paying for the held seats, or go on with the payment that runs; the seats stay held while it can be paid. Answers with the payment to ask for (GET /payments/{paymentId}), or with the booking when the seats are paid already or a voucher covers the whole price. 503 with details.reason PAYMENT_IN_PROGRESS, GATEWAY or NO_PAYMENT_ACCOUNT: try again with the same key (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      }
+    },
+    "/api/booking/holds/{holdId}/voucher": {
+      "delete": {
+        "operationId": "removeVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "HOLD_EXPIRED, CONFLICT (details.reason PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          }
+        },
+        "summary": "Take the voucher off the held seats again; the code can then be used for others (guest session)",
+        "tags": [
+          "Holds"
+        ]
+      },
+      "put": {
+        "operationId": "applyVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new UUID per action; the same one again returns the first answer",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "maxLength": 30,
+                    "pattern": "^[A-Z0-9-]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "HOLD_EXPIRED, CONFLICT (details.reason PAYMENT_IN_PROGRESS), IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "VOUCHER_INVALID (details.reason NOT_FOUND, EXPIRED, NOT_FOR_BOOKING, MIN_ORDER with details.minOrderPaise, or USED_UP)"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "Use a voucher code for the held seats, in place of the one before; the answer has the discount and what is left to pay. When nothing is left, POST …/payment answers with the booking at once. 503 with details.reason VOUCHER_IN_USE: try again (guest session)",
         "tags": [
           "Holds"
         ]

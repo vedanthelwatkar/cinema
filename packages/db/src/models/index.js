@@ -1096,6 +1096,9 @@ function defineModels(sequelize) {
       ExtensionCount: { type: TINYINT, allowNull: false, defaultValue: 0 },
       SeatCount: { type: SMALLINT, allowNull: false },
       TotalPaise: { type: BIGINT, allowNull: false },
+      VoucherId: { type: INTEGER },
+      VoucherCodeId: { type: INTEGER },
+      DiscountPaise: { type: BIGINT, allowNull: false, defaultValue: 0 },
       CustomerName: { type: STRING(150) },
       CustomerMobile: { type: STRING(20) },
       CustomerEmail: { type: STRING(254) },
@@ -1149,6 +1152,7 @@ function defineModels(sequelize) {
       Status: { type: STRING(10), allowNull: false, defaultValue: 'CONFIRMED' },
       SeatCount: { type: SMALLINT, allowNull: false },
       TotalPaise: { type: BIGINT, allowNull: false },
+      DiscountPaise: { type: BIGINT, allowNull: false, defaultValue: 0 },
       SellerLegalName: { type: STRING(150) },
       SellerGstin: { type: STRING(15) },
       ConfirmedAtUtc: { type: DATETIME2(), allowNull: false },
@@ -1256,6 +1260,49 @@ function defineModels(sequelize) {
     SettledOutsideBy: { type: INTEGER },
     ...timestamps,
   });
+
+  // ---- vouchers (migration 202612301200-vouchers, D142) ----------------------------------------
+  const Voucher = tenantTable('Voucher', {
+    Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+    TenantId: { type: INTEGER, allowNull: false },
+    Name: { type: STRING(150), allowNull: false },
+    CodeType: { type: STRING(10), allowNull: false },
+    DiscountType: { type: STRING(10), allowNull: false },
+    ValuePaise: { type: BIGINT },
+    PercentBps: { type: INTEGER },
+    MaxDiscountPaise: { type: BIGINT },
+    MinOrderPaise: { type: BIGINT },
+    ValidFromUtc: { type: DATETIME2(), allowNull: false },
+    ValidToUtc: { type: DATETIME2(), allowNull: false },
+    UsesPerCode: { type: INTEGER },
+    PerCustomerLimit: { type: INTEGER },
+    ...master,
+  });
+  const VoucherCode = tenantTable(
+    'VoucherCode',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      VoucherId: { type: INTEGER, allowNull: false },
+      Code: { type: STRING(30), allowNull: false },
+      CreatedAtUtc: timestamps.CreatedAtUtc,
+      CreatedBy: audited.CreatedBy,
+    },
+    { updatedAt: false },
+  );
+  // Exactly one of the three is set.
+  const VoucherScope = tenantTable(
+    'VoucherScope',
+    {
+      Id: { type: INTEGER, primaryKey: true, autoIncrement: true },
+      TenantId: { type: INTEGER, allowNull: false },
+      VoucherId: { type: INTEGER, allowNull: false },
+      CinemaId: { type: INTEGER },
+      MovieId: { type: INTEGER },
+      SeatCategoryId: { type: INTEGER },
+    },
+    { timestamps: false },
+  );
 
   // ---- cinema seat rules (migration 202612221100-seat-channel-house-rules, D83) --------------
   const SeatChannelRule = tenantTable('SeatChannelRule', {
@@ -1623,6 +1670,9 @@ function defineModels(sequelize) {
     Payment,
     PaymentWebhookEvent,
     Refund,
+    Voucher,
+    VoucherCode,
+    VoucherScope,
     Tenant,
     TenantDomain,
     TenantSetting,

@@ -42,6 +42,14 @@ function createBookingService({ booking, isProduction = false }) {
       const seller = await sellerOf(ctx);
       return withDeadlockRetry(() => answer(() => booking.extend(ctx, seller, holdId)));
     },
+    async applyVoucher(ctx, holdId, code, answer) {
+      const seller = await sellerOf(ctx);
+      return withDeadlockRetry(() => answer(() => booking.applyVoucher(ctx, seller, holdId, code)));
+    },
+    async removeVoucher(ctx, holdId, answer) {
+      const seller = await sellerOf(ctx);
+      return withDeadlockRetry(() => answer(() => booking.removeVoucher(ctx, seller, holdId)));
+    },
     getPayment: async (ctx, paymentId, address) =>
       booking.getPayment(ctx, await sellerOf(ctx), paymentId, address),
     /**

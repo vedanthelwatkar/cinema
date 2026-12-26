@@ -12,6 +12,7 @@ jest.mock('../src/showRules', () => ({ lockShow: jest.fn() }));
 jest.mock('../src/hoarding', () => ({ lockBuyer: jest.fn() }));
 jest.mock('../src/holdView', () => ({ findHold: jest.fn() }));
 jest.mock('../src/settle', () => ({ settle: jest.fn() }));
+jest.mock('../src/confirm', () => ({ ...jest.requireActual('../src/confirm'), confirm: jest.fn() }));
 
 const db = require('@cbp/db');
 const { logger } = require('@cbp/common/logger');
@@ -21,6 +22,7 @@ const { lockShow } = require('../src/showRules');
 const { lockBuyer } = require('../src/hoarding');
 const { findHold } = require('../src/holdView');
 const { settle } = require('../src/settle');
+const { confirm, NoBookingError } = require('../src/confirm');
 const { GatewayError } = require('../src/payments/gatewayError');
 const { createPayments, assertPaymentTimes } = require('../src/payment');
 
@@ -37,6 +39,9 @@ const STEPS = [
   ['request', 'SET OrderRequestedAtUtc'],
   ['find', 'AS IsPayable'],
   ['mayAsk', 'SET LastCheckedAtUtc'],
+  ['limit', 'SELECT PerCustomerLimit'],
+  ['lockUses', 'sp_getapplock'],
+  ['uses', 'CustomerMobile = $mobile AND Id <>'],
 ];
 const env = {
   OUTBOUND_TIMEOUT_MS: 10000,
@@ -209,6 +214,57 @@ describe('starting to pay', () => {
     gateway.createOrder.mockRejectedValueOnce(new ServiceBusyError('away', { reason: 'GATEWAY' }));
     expect(await refused(start())).toEqual(['SERVICE_BUSY', 'GATEWAY']);
     expect(settle).not.toHaveBeenCalled();
+  });
+
+  describe('with a voucher', () => {
+    beforeEach(() => {
+      Object.assign(answers.hold, {
+        VoucherId: 5,
+        TotalPaise: '300',
+        DiscountPaise: '100',
+        CustomerMobile: null,
+      });
+      Object.assign(answers, { limit: { PerCustomerLimit: 1 }, lockUses: 0, uses: 0, details: 1 });
+      confirm.mockResolvedValue({ publicId: 'B', created: true });
+    });
+
+    test('the mobile number is checked under its lock, before it is stored; unlimited needs no lock', async () => {
+      expect(await refused(start())).toBeNull();
+      expect(steps.slice(2, 8)).toEqual(['hold', 'live', 'limit', 'lockUses', 'uses', 'starts']);
+      expect(binds.uses).toMatchObject({ voucherId: 5, mobile: '9', holdId: 3 });
+      steps = [];
+      answers.limit = { PerCustomerLimit: null };
+      await start();
+      expect(steps).not.toContain('lockUses');
+    });
+
+    test('used too often with this number: refused, nothing is stored; too many at once: try again', async () => {
+      answers.uses = 1;
+      expect(await refused(start())).toEqual(['VOUCHER_INVALID', 'CUSTOMER_LIMIT']);
+      answers.lockUses = -1;
+      expect(await refused(start())).toEqual(['SERVICE_BUSY', 'VOUCHER_IN_USE']);
+      expect(steps).not.toContain('extendHold');
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    test('the number that was checked before is not checked again, nor one whose money is there', async () => {
+      answers.hold.CustomerMobile = '9';
+      await start();
+      answers.hold.CustomerMobile = '8';
+      answers.live = { ...answers.insert, Environment: 'SANDBOX', CaptureSeenAtUtc: new Date() };
+      await start();
+      expect(steps).not.toContain('limit');
+    });
+
+    test('for the whole price: the ticket at once, without account, payment or gateway', async () => {
+      answers.hold.DiscountPaise = '300';
+      answers.account = null;
+      expect(await start()).toEqual({ paymentId: null, bookingId: 'B' });
+      expect(steps).toEqual(['show', 'buyer', 'hold', 'live', 'limit', 'lockUses', 'uses', 'details']);
+      expect(confirm.mock.calls).toEqual([[ctx, 3]]);
+      confirm.mockRejectedValueOnce(new NoBookingError('SEATS_LOST'));
+      expect(await refused(start())).toEqual(['HOLD_EXPIRED', undefined]);
+    });
   });
 
   test('the number of starts is counted for guests, not for partners', async () => {

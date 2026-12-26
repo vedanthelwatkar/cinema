@@ -18,6 +18,8 @@ const { lockBuyer } = require('./hoarding');
 const { lockShow } = require('./showRules');
 const holds = require('./holdView');
 const { settle } = require('./settle');
+const { confirm, isCodeTaken } = require('./confirm');
+const { assertCustomerMayUse } = require('./voucher');
 const { GatewayError } = require('./payments/gatewayError');
 
 // Holds of one session for one show that may start a payment within an hour, those that became a booking aside.
@@ -41,7 +43,7 @@ const PAYMENT_STATES = Object.freeze({
 });
 
 // Locked, so that two starts of one hold come one after the other. IsWhole: all its seats still carry its id.
-const LOCK_HOLD_SQL = `SELECT h.Status, h.SeatCount,
+const LOCK_HOLD_SQL = `SELECT h.Status, h.SeatCount, h.TotalPaise, h.DiscountPaise, h.VoucherId, h.CustomerMobile,
        CASE WHEN h.Status = 'ACTIVE' AND h.ExpiresAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS IsRunning,
        CASE WHEN h.SeatCount = (SELECT COUNT(*) FROM dbo.SeatHoldSeat x
               JOIN dbo.ShowSeat ss ON ss.ShowId = h.ShowId AND ss.SeatId = x.SeatId AND ss.TenantId = x.TenantId AND ss.HoldId = h.Id AND ss.Status = 'HELD'
@@ -98,9 +100,9 @@ SELECT @@ROWCOUNT AS n;`;
 
 // The order ends before the hold does, and before the show does: money that comes at the last moment still gets its
 // ticket. No row when that leaves less than the gateway's shortest order. With a next check from the start.
-const INSERT_PAYMENT_SQL = `INSERT INTO dbo.Payment (TenantId, HoldId, Provider, PaymentGatewayConfigId, Currency, AmountPaise, OrderRequestedAtUtc, OrderExpiresAtUtc, NextCheckAtUtc)
+const INSERT_PAYMENT_SQL = `INSERT INTO dbo.Payment (TenantId, HoldId, Provider, PaymentGatewayConfigId, Currency, AmountPaise, DiscountPaise, OrderRequestedAtUtc, OrderExpiresAtUtc, NextCheckAtUtc)
 OUTPUT INSERTED.Id, INSERTED.PublicId, INSERTED.Currency, INSERTED.AmountPaise, INSERTED.OrderExpiresAtUtc
-SELECT h.TenantId, h.Id, $provider, $accountId, 'INR', h.TotalPaise, SYSUTCDATETIME(), x.EndsAtUtc, DATEADD(MINUTE, 3, SYSUTCDATETIME())
+SELECT h.TenantId, h.Id, $provider, $accountId, 'INR', h.TotalPaise - h.DiscountPaise, h.DiscountPaise, SYSUTCDATETIME(), x.EndsAtUtc, DATEADD(MINUTE, 3, SYSUTCDATETIME())
   FROM dbo.SeatHold h
   JOIN dbo.Show sh ON sh.TenantId = h.TenantId AND sh.Id = h.ShowId
  CROSS APPLY (SELECT DATEADD(SECOND, 0 - $settleSeconds, CASE WHEN sh.EndsAtUtc < h.ExpiresAtUtc THEN sh.EndsAtUtc ELSE h.ExpiresAtUtc END) AS EndsAtUtc) x
@@ -228,9 +230,17 @@ function createPayments({ gateways, secrets, env }) {
     const [live] = await rows(LIVE_PAYMENT_SQL, at);
     const { name, mobile, email = null } = customer;
     const details = { ...at, name, mobile, email };
+    // Another number than the one checked before; money that is there already keeps the number it was paid with.
+    if (hold.VoucherId && mobile !== hold.CustomerMobile && !live?.CaptureSeenAtUtc)
+      await assertCustomerMayUse(at, hold.VoucherId, mobile);
     if (live) {
       if (!live.CaptureSeenAtUtc) await count(NEW_DETAILS_SQL, details);
       return continueLive({ tenantId: at.tenantId }, live);
+    }
+    // The voucher pays for everything: no gateway, no payment row, the ticket at once.
+    if (hold.VoucherId && Number(hold.DiscountPaise) === Number(hold.TotalPaise)) {
+      await count(NEW_DETAILS_SQL, details);
+      return { bookingId: (await confirm(ctx, holdId)).publicId };
     }
 
     const { minOrderSeconds } = gateways.of('CASHFREE');
@@ -332,12 +342,16 @@ function createPayments({ gateways, secrets, env }) {
    * @param {{ returnUrlOf: (paymentId: string) => string,
    *   notifyUrlOf: (provider: string, accountId: string) => string|null }} urls the page the gateway sends the customer
    *   back to, and where it tells us about the payment; null: nowhere, the job finds out
-   * @returns {Promise<{ paymentId: string|null, bookingId: string|null }>} a booking when the hold is paid already
+   * @returns {Promise<{ paymentId: string|null, bookingId: string|null }>} a booking when the hold is paid already, or
+   *   when a voucher covers the whole price
    */
   async function startPayment(ctx, seller, holdPublicId, customer, urls) {
-    const ready = await withDeadlockRetry(() =>
-      withTransaction(ctx, () => prepare(ctx, seller, holdPublicId, customer)),
-    );
+    const work = () =>
+      withDeadlockRetry(() => withTransaction(ctx, () => prepare(ctx, seller, holdPublicId, customer)));
+    const ready = await work().catch((err) => {
+      if (!isCodeTaken(err)) throw err;
+      return work();
+    });
     if (ready.bookingId) return { paymentId: null, bookingId: ready.bookingId };
     if (ready.order) {
       const { status } = await placeOrder(ctx, ready, holdPublicId, customer, urls);

@@ -120,7 +120,7 @@ checked too (R16).
 
 Known exceptions to the conventions, kept on purpose (renaming would rebuild keys for no gain):
 - Time columns not named `*AtUtc`: `SeatBlock.FromUtc/ToUtc`, `User.FailedWindowStartUtc`,
-  `User.LockedUntilUtc` (all UTC, DATETIME2(3)).
+  `User.LockedUntilUtc`, `Voucher.ValidFromUtc/ValidToUtc` (all UTC, DATETIME2(3)).
 - `UQ_TaxPolicyComponent_TenantId_TaxPolicyId_Type_LanguageId` abbreviates `ComponentType`.
 - Indexes that don't start with `TenantId`, because the lookup happens before the tenant is
   known (D13): `UQ_User_Email`, `UQ_TenantDomain_Host`, the token-hash keys and token
@@ -324,7 +324,7 @@ state is a CHECK; money is BIGINT paise.
   rounding; `RoundingPaise` (signed) only says how much, and is **not** added again
 - `Payment` BIGINT (PublicId, HoldId, BookingId, Provider CASHFREE/PARTNER/OFFLINE, PaymentGatewayConfigId, GatewayOrderId, GatewayPaymentId, DuplicateOfId, PaymentModeId, Reference, Status
   CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, Currency, AmountPaise, DiscountPaise, CapturedPaise, CapturedCurrency, CaptureSeenAtUtc, Method, OrderRequestedAtUtc,
-  OrderExpiresAtUtc, NextCheckAtUtc, LastCheckedAtUtc, FailedTries, LastError; `202612301100-payments`). `AmountPaise` is what the customer pays; `DiscountPaise` was taken off before (vouchers, D129).
+  OrderExpiresAtUtc, NextCheckAtUtc, LastCheckedAtUtc, FailedTries, LastError; `202612301100-payments`). `AmountPaise` is what the customer pays; `DiscountPaise` was taken off before (vouchers, D142).
   Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; unique `(TenantId, HoldId, Id)` and `(TenantId, Id, Outcome)` for the keys of a duplicate and of `Refund`; unique `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique
   `(TenantId, Provider, GatewayOrderId) WHERE GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116);
   `(TenantId, CreatedAtUtc) WHERE NextCheckAtUtc IS NOT NULL AND FailedTries >= 5` for the payments that need attention (`IX_Payment_TenantId_Attention`, D141).
@@ -337,9 +337,11 @@ state is a CHECK; money is BIGINT paise.
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 
 ### Vouchers
-- `Voucher` (Code UQ per tenant, Type FLAT/PERCENT, ValuePaise / Percent, MaxDiscountPaise, MinOrderPaise, ValidFromUtc, ValidToUtc, TotalLimit, PerCustomerLimit, IsActive)
-- `VoucherScope` (VoucherId, CinemaId/MovieId/SeatCategoryId/SalesChannelId — NULL = any)
-- `VoucherRedemption` (VoucherId, BookingId, CustomerId, DiscountPaise, Status RESERVED/USED/RELEASED)
+Built in Week 7 (migration `202612301200-vouchers`, D142). There is no table of uses: `SeatHold` names the code.
+- `Voucher` INT (Name unique per tenant, CodeType SHARED/GENERATED, DiscountType FLAT/PERCENT, ValuePaise or PercentBps, MaxDiscountPaise, MinOrderPaise, ValidFromUtc, ValidToUtc, UsesPerCode (always 1 for GENERATED), PerCustomerLimit, IsActive)
+- `VoucherCode` INT (VoucherId, Code unique per tenant, binary collation, only A–Z, 0–9 and hyphens)
+- `VoucherScope` (VoucherId, and exactly one of CinemaId, MovieId, SeatCategoryId): no row of a kind = all of them
+- `SeatHold` has VoucherId, VoucherCodeId and DiscountPaise (all or none, CHECK); `(TenantId, VoucherCodeId)` and `(TenantId, VoucherId, CustomerMobile)` count the uses. `Booking` has DiscountPaise. `TotalPaise` stays the price before the discount on both
 
 ### Email
 - `EmailTemplate` (TenantId, Key BOOKING_CONFIRMED/…, Subject, BodyHtml)
@@ -370,6 +372,7 @@ state is a CHECK; money is BIGINT paise.
   The show tables have none for SeatCategoryId, SalesChannelId and the shared lists (language, formats, rating):
   those rows are never deleted, every query starts from the show, and `ShowSeat` would pay for one on every seat.
   The same for the partner, hold and booking tables (partner, channel, category, `PartnerCinema.CinemaId`): an index would cost a write on every hold, and for the gateway account, the first payment of a duplicate and the payment mode on the payment tables.
+  `VoucherScope` has none for its cinema, film and category: they are never deleted, and every read starts from the voucher. Its rows are replaced on each change, so it has no audit columns.
 - Add an index **with** the query that needs it, in the same PR, and note it here
   if it's a hot path.
 
@@ -460,6 +463,8 @@ addresses are filled by hand. The integration tests run the same script over a s
 
 ### Audit migrations that need a maintenance window
 
+- `202612301200-vouchers` (D142): stop the services first once there are many holds. Its new columns, checks and indexes lock `SeatHold` and
+  `Booking` while they read them.
 - `202612301040-booking-tables` (D113): stop the services first when many shows are open. Adding the two foreign keys to `ShowSeat` reads and
   locks the whole table. A seat that already names a hold or booking (none can, before this version) stops it with a message.
 - `202612291000-client-tax-procedure` (D104): no window needed. Afterwards the DBA loads the tax rates

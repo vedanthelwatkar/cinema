@@ -147,7 +147,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Booking messages (D129): confirmation and cancellation by email first (templates, the outbox and its job), WhatsApp and SMS when a provider account and approved templates exist; each company switches each kind on or off
 - [ ] Two GSTINs of one company in a state (D134)
 - [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
-- [ ] Vouchers (D129), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
+- [x] Vouchers (D129, D142), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
 - [x] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59, D141)
 - [x] **Milestone:** end-to-end booking with sandbox payment, over the API (D139); the demo for the client follows with a website or the POS
 
@@ -155,7 +155,8 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 Needed before the full test and before a customer website. The details of some stand above under "Booking engine"; tick
 both places.
 - [x] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention (D141)
-- [ ] Vouchers: engine and screen (D129)
+- [x] Vouchers: engine and screen (D129, D142)
+- [ ] Before vouchers go live: the accountant's answer about GST (Q62)
 - [ ] Booking messages: templates, outbox job, on/off per company and kind (D129)
 - [x] Settings screen: the company's settings (D140)
 - [ ] GST invoice; two GSTINs of one company in a state (D134)
@@ -165,7 +166,7 @@ both places.
 
 ## Partner API & documentation
 - [ ] Partner + key management (admin), signing middleware, IP allow-list, per-key limits, request log
-- [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (confirm offline payment, ticket, check-in, cancel a box office, website or app booking, D107)
+- [ ] Partner endpoints (generic v1) for BookMyShow / District / POS; POS-only endpoints (vouchers at the box office (D142), confirm offline payment, ticket, check-in, cancel a box office, website or app booking, D107)
 - [ ] BMS/District adapters if their docs are available (Q10)
 - [ ] Partner guide: final version once the endpoints are live (the draft with signing examples is published, D85)
 

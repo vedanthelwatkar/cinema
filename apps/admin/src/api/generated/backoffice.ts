@@ -256,12 +256,15 @@ export interface Booking {
   channel: string;
   confirmedAtUtc: string;
   customer: BookingCustomer;
+  /** What a voucher took off; the customer paid the rest */
+  discountPaise: number;
   id: string;
   /** @nullable */
   partner: string | null;
   seatCount: number;
   show: BookingShow;
   status: BookingStatus;
+  /** The seats, before a voucher */
   totalPaise: number;
 }
 
@@ -412,6 +415,8 @@ export interface BookingDetail {
   checkedInAtUtc: string | null;
   confirmedAtUtc: string;
   customer: BookingCustomer;
+  /** What a voucher took off; the customer paid the rest */
+  discountPaise: number;
   id: string;
   /** @nullable */
   partner: string | null;
@@ -423,7 +428,10 @@ export interface BookingDetail {
   seller: BookingDetailSeller;
   show: BookingShow;
   status: BookingDetailStatus;
+  /** The seats, before a voucher */
   totalPaise: number;
+  /** @nullable */
+  voucherCode: string | null;
 }
 
 export interface BookingPage {
@@ -7084,6 +7092,163 @@ export interface UserPage {
   total: number;
 }
 
+export type VoucherCodeType = typeof VoucherCodeType[keyof typeof VoucherCodeType];
+
+
+export const VoucherCodeType = {
+  SHARED: 'SHARED',
+  GENERATED: 'GENERATED',
+} as const;
+
+export type VoucherDiscountType = typeof VoucherDiscountType[keyof typeof VoucherDiscountType];
+
+
+export const VoucherDiscountType = {
+  FLAT: 'FLAT',
+  PERCENT: 'PERCENT',
+} as const;
+
+export interface Voucher {
+  /**
+     * the shared code; null for generated ones
+     * @nullable
+     */
+  code: string | null;
+  codeCount: number;
+  codeType: VoucherCodeType;
+  createdAtUtc: string;
+  discountType: VoucherDiscountType;
+  id: number;
+  isActive: boolean;
+  /** @nullable */
+  maxDiscountPaise: number | null;
+  /** @nullable */
+  minOrderPaise: number | null;
+  name: string;
+  /**
+     * per mobile number; null = no limit
+     * @nullable
+     */
+  perCustomerLimit: number | null;
+  /**
+     * 1000 = 10 %
+     * @nullable
+     */
+  percentBps: number | null;
+  rowVersion: string;
+  updatedAtUtc: string;
+  /** bookings made with it, in every cinema */
+  usedCount: number;
+  /**
+     * null = no limit
+     * @nullable
+     */
+  usesPerCode: number | null;
+  validFromUtc: string;
+  validToUtc: string;
+  /** @nullable */
+  valuePaise: number | null;
+}
+
+export type VoucherDetailCodeType = typeof VoucherDetailCodeType[keyof typeof VoucherDetailCodeType];
+
+
+export const VoucherDetailCodeType = {
+  SHARED: 'SHARED',
+  GENERATED: 'GENERATED',
+} as const;
+
+export type VoucherDetailDiscountType = typeof VoucherDetailDiscountType[keyof typeof VoucherDetailDiscountType];
+
+
+export const VoucherDetailDiscountType = {
+  FLAT: 'FLAT',
+  PERCENT: 'PERCENT',
+} as const;
+
+export interface VoucherDetail {
+  /** empty = every cinema */
+  cinemaIds: number[];
+  /**
+     * the shared code; null for generated ones
+     * @nullable
+     */
+  code: string | null;
+  codeCount: number;
+  codeType: VoucherDetailCodeType;
+  createdAtUtc: string;
+  discountType: VoucherDetailDiscountType;
+  id: number;
+  isActive: boolean;
+  /** @nullable */
+  maxDiscountPaise: number | null;
+  /** @nullable */
+  minOrderPaise: number | null;
+  /** empty = every movie */
+  movieIds: number[];
+  name: string;
+  /**
+     * per mobile number; null = no limit
+     * @nullable
+     */
+  perCustomerLimit: number | null;
+  /**
+     * 1000 = 10 %
+     * @nullable
+     */
+  percentBps: number | null;
+  rowVersion: string;
+  /** empty = every seat category */
+  seatCategoryIds: number[];
+  updatedAtUtc: string;
+  /** bookings made with it, in every cinema */
+  usedCount: number;
+  /**
+     * null = no limit
+     * @nullable
+     */
+  usesPerCode: number | null;
+  validFromUtc: string;
+  validToUtc: string;
+  /** @nullable */
+  valuePaise: number | null;
+}
+
+export interface VoucherPage {
+  items: Voucher[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export type VoucherUseStatus = typeof VoucherUseStatus[keyof typeof VoucherUseStatus];
+
+
+export const VoucherUseStatus = {
+  CONFIRMED: 'CONFIRMED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export interface VoucherUse {
+  bookingCode: string;
+  bookingId: string;
+  cinema: string;
+  code: string;
+  confirmedAtUtc: string;
+  discountPaise: number;
+  status: VoucherUseStatus;
+  timeZone: string;
+  totalPaise: number;
+}
+
+export interface VoucherUsagePage {
+  items: VoucherUse[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalDiscountPaise: number;
+}
+
 /**
  * Validation failed (VALIDATION_ERROR)
  */
@@ -11424,6 +11589,266 @@ export type ReplaceUserRolesBody = {
   rowVersion: string;
 };
 
+export type ListVouchersParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  sort?: ListVouchersSort;
+  /** @maxLength 150 */
+  q?: string;
+  isActive?: boolean;
+};
+
+export type ListVouchersSort = typeof ListVouchersSort[keyof typeof ListVouchersSort];
+
+
+export const ListVouchersSort = {
+  createdAt: 'createdAt',
+  '-createdAt': '-createdAt',
+  name: 'name',
+  '-name': '-name',
+  validTo: 'validTo',
+  '-validTo': '-validTo',
+  id: 'id',
+  '-id': '-id',
+} as const;
+
+export type CreateVoucherBodyCodeType = typeof CreateVoucherBodyCodeType[keyof typeof CreateVoucherBodyCodeType];
+
+
+export const CreateVoucherBodyCodeType = {
+  SHARED: 'SHARED',
+  GENERATED: 'GENERATED',
+} as const;
+
+export type CreateVoucherBodyDiscountType = typeof CreateVoucherBodyDiscountType[keyof typeof CreateVoucherBodyDiscountType];
+
+
+export const CreateVoucherBodyDiscountType = {
+  FLAT: 'FLAT',
+  PERCENT: 'PERCENT',
+} as const;
+
+export type CreateVoucherBody = {
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  cinemaIds?: number[];
+  /**
+     * @minLength 3
+     * @maxLength 30
+     * @nullable
+     * @pattern ^[A-Z0-9][A-Z0-9-]*$
+     */
+  code?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 5000
+     * @nullable
+     */
+  codeCount?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 10
+     * @nullable
+     * @pattern ^[A-Z0-9][A-Z0-9-]*$
+     */
+  codePrefix?: string | null;
+  codeType: CreateVoucherBodyCodeType;
+  discountType: CreateVoucherBodyDiscountType;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  maxDiscountPaise?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  minOrderPaise?: number | null;
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  movieIds?: number[];
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     * @nullable
+     */
+  perCustomerLimit?: number | null;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     * @nullable
+     */
+  percentBps?: number | null;
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  seatCategoryIds?: number[];
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     * @nullable
+     */
+  usesPerCode?: number | null;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  validFromUtc: string;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  validToUtc: string;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  valuePaise?: number | null;
+};
+
+export type UpdateVoucherBodyDiscountType = typeof UpdateVoucherBodyDiscountType[keyof typeof UpdateVoucherBodyDiscountType];
+
+
+export const UpdateVoucherBodyDiscountType = {
+  FLAT: 'FLAT',
+  PERCENT: 'PERCENT',
+} as const;
+
+export type UpdateVoucherBody = {
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  cinemaIds: number[];
+  discountType: UpdateVoucherBodyDiscountType;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  maxDiscountPaise: number | null;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  minOrderPaise: number | null;
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  movieIds: number[];
+  /**
+     * @minLength 1
+     * @maxLength 150
+     * @pattern ^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\u200C|\u200D)*$
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     * @nullable
+     */
+  perCustomerLimit: number | null;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     * @nullable
+     */
+  percentBps: number | null;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+  /**
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  seatCategoryIds: number[];
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     * @nullable
+     */
+  usesPerCode: number | null;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  validFromUtc: string;
+  /**
+     * @maxLength 40
+     * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$
+     */
+  validToUtc: string;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     * @nullable
+     */
+  valuePaise: number | null;
+};
+
+export type ActivateVoucherBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type AddVoucherCodesBody = {
+  /**
+     * @minimum 1
+     * @maximum 5000
+     */
+  codeCount: number;
+  /**
+     * @minLength 1
+     * @maxLength 10
+     * @nullable
+     * @pattern ^[A-Z0-9][A-Z0-9-]*$
+     */
+  codePrefix?: string | null;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type DeactivateVoucherBody = {
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
+};
+
+export type ListVoucherUsageParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+};
+
 export type GetHealth200Status = typeof GetHealth200Status[keyof typeof GetHealth200Status];
 
 
@@ -12486,7 +12911,7 @@ export const getListCinemasUrl = (params?: ListCinemasParams,) => {
 }
 
 /**
- * @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
+ * @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
  */
 export const listCinemas = async (params?: ListCinemasParams, options?: Parameters<typeof apiFetch>[1]): Promise<listCinemasResponse> => {
 
@@ -12532,7 +12957,7 @@ export type ListCinemasQueryResult = NonNullable<Awaited<ReturnType<typeof listC
 export type ListCinemasQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListCinemasParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -12543,7 +12968,7 @@ export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -12554,12 +12979,12 @@ export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useListCinemas<TData = Awaited<ReturnType<typeof listCinemas>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListCinemasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCinemas>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -12727,7 +13152,7 @@ export const getGetCinemaUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
+ * @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).
  */
 export const getCinema = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getCinemaResponse> => {
 
@@ -12773,7 +13198,7 @@ export type GetCinemaQueryResult = NonNullable<Awaited<ReturnType<typeof getCine
 export type GetCinemaQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -12784,7 +13209,7 @@ export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -12795,12 +13220,12 @@ export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TErr
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
+/** @summary Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas). */
 export function useGetCinema<TData = Awaited<ReturnType<typeof getCinema>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCinema>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26054,7 +26479,7 @@ export const getListSeatCategoriesUrl = (params?: ListSeatCategoriesParams,) => 
 }
 
 /**
- * @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read).
+ * @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read).
  */
 export const listSeatCategories = async (params?: ListSeatCategoriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listSeatCategoriesResponse> => {
 
@@ -26100,7 +26525,7 @@ export type ListSeatCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type ListSeatCategoriesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListSeatCategoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -26111,7 +26536,7 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -26122,12 +26547,12 @@ export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useListSeatCategories<TData = Awaited<ReturnType<typeof listSeatCategories>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListSeatCategoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSeatCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26295,7 +26720,7 @@ export const getGetSeatCategoryUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read).
+ * @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read).
  */
 export const getSeatCategory = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryResponse> => {
 
@@ -26341,7 +26766,7 @@ export type GetSeatCategoryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetSeatCategoryQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -26352,7 +26777,7 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -26363,12 +26788,12 @@ export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCate
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read). */
+/** @summary Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read). */
 export function useGetSeatCategory<TData = Awaited<ReturnType<typeof getSeatCategory>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -26882,7 +27307,7 @@ export const getGetSeatCategoryIconUrl = (id: number,) => {
 }
 
 /**
- * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404.
+ * @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404.
  */
 export const getSeatCategoryIcon = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getSeatCategoryIconResponse> => {
 
@@ -26928,7 +27353,7 @@ export type GetSeatCategoryIconQueryResult = NonNullable<Awaited<ReturnType<type
 export type GetSeatCategoryIconQueryError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -26939,7 +27364,7 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -26950,12 +27375,12 @@ export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404. */
+/** @summary The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404. */
 export function useGetSeatCategoryIcon<TData = Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError = void | BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSeatCategoryIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -27857,7 +28282,7 @@ export const getListMoviesUrl = (params?: ListMoviesParams,) => {
 }
 
 /**
- * @summary List Movies (Movies:read or Schedules:read or Tax:read).
+ * @summary List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read).
  */
 export const listMovies = async (params?: ListMoviesParams, options?: Parameters<typeof apiFetch>[1]): Promise<listMoviesResponse> => {
 
@@ -27903,7 +28328,7 @@ export type ListMoviesQueryResult = NonNullable<Awaited<ReturnType<typeof listMo
 export type ListMoviesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse
 
 
-/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params: undefined |  ListMoviesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -27914,7 +28339,7 @@ export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -27925,12 +28350,12 @@ export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TE
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List Movies (Movies:read or Schedules:read or Tax:read). */
+/** @summary List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useListMovies<TData = Awaited<ReturnType<typeof listMovies>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse>(
  params?: ListMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMovies>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -28098,7 +28523,7 @@ export const getGetMovieUrl = (id: number,) => {
 }
 
 /**
- * @summary Get one Movie (Movies:read or Schedules:read or Tax:read).
+ * @summary Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read).
  */
 export const getMovie = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getMovieResponse> => {
 
@@ -28144,7 +28569,7 @@ export type GetMovieQueryResult = NonNullable<Awaited<ReturnType<typeof getMovie
 export type GetMovieQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
 
 
-/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -28155,7 +28580,7 @@ export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -28166,12 +28591,12 @@ export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read). */
+/** @summary Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read). */
 export function useGetMovie<TData = Awaited<ReturnType<typeof getMovie>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovie>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
@@ -55722,6 +56147,1127 @@ export const useReplaceUserRoles = <TError = BadRequestResponse | Unauthenticate
       > => {
       return useMutation(getReplaceUserRolesMutationOptions(options), queryClient);
     }
+
+export type listVouchersResponse200 = {
+  data: VoucherPage
+  status: 200
+}
+
+export type listVouchersResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listVouchersResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listVouchersResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listVouchersResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listVouchersResponseSuccess = (listVouchersResponse200) & {
+  headers: Headers;
+};
+export type listVouchersResponseError = (listVouchersResponse400 | listVouchersResponse401 | listVouchersResponse403 | listVouchersResponse404) & {
+  headers: Headers;
+};
+
+export type listVouchersResponse = (listVouchersResponseSuccess | listVouchersResponseError)
+
+export const getListVouchersUrl = (params?: ListVouchersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/vouchers?${stringifiedParams}` : `/api/admin/vouchers`
+}
+
+/**
+ * @summary Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read)
+ */
+export const listVouchers = async (params?: ListVouchersParams, options?: Parameters<typeof apiFetch>[1]): Promise<listVouchersResponse> => {
+
+  return apiFetch<listVouchersResponse>(getListVouchersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListVouchersQueryKey = (params?: ListVouchersParams,) => {
+    return [
+    `/api/admin/vouchers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListVouchersQueryOptions = <TData = Awaited<ReturnType<typeof listVouchers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(params?: ListVouchersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListVouchersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listVouchers>>> = ({ signal }) => listVouchers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListVouchersQueryResult = NonNullable<Awaited<ReturnType<typeof listVouchers>>>
+export type ListVouchersQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read) */
+export function useListVouchers<TData = Awaited<ReturnType<typeof listVouchers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params: undefined |  ListVouchersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVouchers>>,
+          TError,
+          Awaited<ReturnType<typeof listVouchers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read) */
+export function useListVouchers<TData = Awaited<ReturnType<typeof listVouchers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListVouchersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVouchers>>,
+          TError,
+          Awaited<ReturnType<typeof listVouchers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read) */
+export function useListVouchers<TData = Awaited<ReturnType<typeof listVouchers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListVouchersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read) */
+export function useListVouchers<TData = Awaited<ReturnType<typeof listVouchers>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ params?: ListVouchersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVouchers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListVouchersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type createVoucherResponse201 = {
+  data: VoucherDetail
+  status: 201
+}
+
+export type createVoucherResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createVoucherResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type createVoucherResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createVoucherResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createVoucherResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type createVoucherResponseSuccess = (createVoucherResponse201) & {
+  headers: Headers;
+};
+export type createVoucherResponseError = (createVoucherResponse400 | createVoucherResponse401 | createVoucherResponse403 | createVoucherResponse404 | createVoucherResponse409) & {
+  headers: Headers;
+};
+
+export type createVoucherResponse = (createVoucherResponseSuccess | createVoucherResponseError)
+
+export const getCreateVoucherUrl = () => {
+
+
+
+
+  return `/api/admin/vouchers`
+}
+
+/**
+ * @summary A voucher with one shared code, or with generated codes that are good for one booking each; head office only (Vouchers:create)
+ */
+export const createVoucher = async (createVoucherBody: CreateVoucherBody, options?: Parameters<typeof apiFetch>[1]): Promise<createVoucherResponse> => {
+
+  return apiFetch<createVoucherResponse>(getCreateVoucherUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createVoucherBody)
+  }
+);}
+
+
+
+
+
+export const getCreateVoucherMutationKey = () => ['createVoucher'] as const;
+
+export const getCreateVoucherMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVoucher>>, TError,CreateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVoucher>>, TError,CreateVoucherMutationVariables, TContext> => {
+
+const mutationKey = getCreateVoucherMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVoucher>>, CreateVoucherMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createVoucher(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVoucherMutationResult = NonNullable<Awaited<ReturnType<typeof createVoucher>>>
+    export type CreateVoucherMutationBody = CreateVoucherBody
+    export type CreateVoucherMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type CreateVoucherMutationVariables = {data: CreateVoucherBody}
+
+    /** @summary A voucher with one shared code, or with generated codes that are good for one booking each; head office only (Vouchers:create) */
+export const useCreateVoucher = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVoucher>>, TError,CreateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createVoucher>>,
+        TError,
+        CreateVoucherMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVoucherMutationOptions(options), queryClient);
+    }
+
+export type getVoucherResponse200 = {
+  data: VoucherDetail
+  status: 200
+}
+
+export type getVoucherResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getVoucherResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getVoucherResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getVoucherResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getVoucherResponseSuccess = (getVoucherResponse200) & {
+  headers: Headers;
+};
+export type getVoucherResponseError = (getVoucherResponse400 | getVoucherResponse401 | getVoucherResponse403 | getVoucherResponse404) & {
+  headers: Headers;
+};
+
+export type getVoucherResponse = (getVoucherResponseSuccess | getVoucherResponseError)
+
+export const getGetVoucherUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}`
+}
+
+/**
+ * @summary One voucher with what it is limited to; generated codes are only in the download (Vouchers:read)
+ */
+export const getVoucher = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<getVoucherResponse> => {
+
+  return apiFetch<getVoucherResponse>(getGetVoucherUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVoucherQueryKey = (id: number,) => {
+    return [
+    `/api/admin/vouchers/${id}`
+    ] as const;
+    }
+
+
+export const getGetVoucherQueryOptions = <TData = Awaited<ReturnType<typeof getVoucher>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVoucherQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVoucher>>> = ({ signal }) => getVoucher(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVoucherQueryResult = NonNullable<Awaited<ReturnType<typeof getVoucher>>>
+export type GetVoucherQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary One voucher with what it is limited to; generated codes are only in the download (Vouchers:read) */
+export function useGetVoucher<TData = Awaited<ReturnType<typeof getVoucher>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVoucher>>,
+          TError,
+          Awaited<ReturnType<typeof getVoucher>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One voucher with what it is limited to; generated codes are only in the download (Vouchers:read) */
+export function useGetVoucher<TData = Awaited<ReturnType<typeof getVoucher>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVoucher>>,
+          TError,
+          Awaited<ReturnType<typeof getVoucher>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One voucher with what it is limited to; generated codes are only in the download (Vouchers:read) */
+export function useGetVoucher<TData = Awaited<ReturnType<typeof getVoucher>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One voucher with what it is limited to; generated codes are only in the download (Vouchers:read) */
+export function useGetVoucher<TData = Awaited<ReturnType<typeof getVoucher>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVoucher>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVoucherQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateVoucherResponse200 = {
+  data: VoucherDetail
+  status: 200
+}
+
+export type updateVoucherResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateVoucherResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateVoucherResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateVoucherResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateVoucherResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateVoucherResponseSuccess = (updateVoucherResponse200) & {
+  headers: Headers;
+};
+export type updateVoucherResponseError = (updateVoucherResponse400 | updateVoucherResponse401 | updateVoucherResponse403 | updateVoucherResponse404 | updateVoucherResponse409) & {
+  headers: Headers;
+};
+
+export type updateVoucherResponse = (updateVoucherResponseSuccess | updateVoucherResponseError)
+
+export const getUpdateVoucherUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}`
+}
+
+/**
+ * @summary Change the rules; seats held with the voucher already keep their discount; head office only (Vouchers:edit)
+ */
+export const updateVoucher = async (id: number,
+    updateVoucherBody: UpdateVoucherBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateVoucherResponse> => {
+
+  return apiFetch<updateVoucherResponse>(getUpdateVoucherUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateVoucherBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateVoucherMutationKey = () => ['updateVoucher'] as const;
+
+export const getUpdateVoucherMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVoucher>>, TError,UpdateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateVoucher>>, TError,UpdateVoucherMutationVariables, TContext> => {
+
+const mutationKey = getUpdateVoucherMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateVoucher>>, UpdateVoucherMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateVoucher(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateVoucherMutationResult = NonNullable<Awaited<ReturnType<typeof updateVoucher>>>
+    export type UpdateVoucherMutationBody = UpdateVoucherBody
+    export type UpdateVoucherMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateVoucherMutationVariables = {id: number;data: UpdateVoucherBody}
+
+    /** @summary Change the rules; seats held with the voucher already keep their discount; head office only (Vouchers:edit) */
+export const useUpdateVoucher = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVoucher>>, TError,UpdateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateVoucher>>,
+        TError,
+        UpdateVoucherMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateVoucherMutationOptions(options), queryClient);
+    }
+
+export type activateVoucherResponse200 = {
+  data: VoucherDetail
+  status: 200
+}
+
+export type activateVoucherResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type activateVoucherResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type activateVoucherResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type activateVoucherResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type activateVoucherResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type activateVoucherResponseSuccess = (activateVoucherResponse200) & {
+  headers: Headers;
+};
+export type activateVoucherResponseError = (activateVoucherResponse400 | activateVoucherResponse401 | activateVoucherResponse403 | activateVoucherResponse404 | activateVoucherResponse409) & {
+  headers: Headers;
+};
+
+export type activateVoucherResponse = (activateVoucherResponseSuccess | activateVoucherResponseError)
+
+export const getActivateVoucherUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}/activate`
+}
+
+/**
+ * @summary Accept the codes of this voucher; head office only (Vouchers:edit)
+ */
+export const activateVoucher = async (id: number,
+    activateVoucherBody: ActivateVoucherBody, options?: Parameters<typeof apiFetch>[1]): Promise<activateVoucherResponse> => {
+
+  return apiFetch<activateVoucherResponse>(getActivateVoucherUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(activateVoucherBody)
+  }
+);}
+
+
+
+
+
+export const getActivateVoucherMutationKey = () => ['activateVoucher'] as const;
+
+export const getActivateVoucherMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateVoucher>>, TError,ActivateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof activateVoucher>>, TError,ActivateVoucherMutationVariables, TContext> => {
+
+const mutationKey = getActivateVoucherMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateVoucher>>, ActivateVoucherMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  activateVoucher(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ActivateVoucherMutationResult = NonNullable<Awaited<ReturnType<typeof activateVoucher>>>
+    export type ActivateVoucherMutationBody = ActivateVoucherBody
+    export type ActivateVoucherMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type ActivateVoucherMutationVariables = {id: number;data: ActivateVoucherBody}
+
+    /** @summary Accept the codes of this voucher; head office only (Vouchers:edit) */
+export const useActivateVoucher = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateVoucher>>, TError,ActivateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof activateVoucher>>,
+        TError,
+        ActivateVoucherMutationVariables,
+        TContext
+      > => {
+      return useMutation(getActivateVoucherMutationOptions(options), queryClient);
+    }
+
+export type addVoucherCodesResponse200 = {
+  data: VoucherDetail
+  status: 200
+}
+
+export type addVoucherCodesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type addVoucherCodesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type addVoucherCodesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type addVoucherCodesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type addVoucherCodesResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type addVoucherCodesResponseSuccess = (addVoucherCodesResponse200) & {
+  headers: Headers;
+};
+export type addVoucherCodesResponseError = (addVoucherCodesResponse400 | addVoucherCodesResponse401 | addVoucherCodesResponse403 | addVoucherCodesResponse404 | addVoucherCodesResponse409) & {
+  headers: Headers;
+};
+
+export type addVoucherCodesResponse = (addVoucherCodesResponseSuccess | addVoucherCodesResponseError)
+
+export const getAddVoucherCodesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}/codes`
+}
+
+/**
+ * @summary Generate more codes, at most 5000 for one voucher; head office only (Vouchers:edit)
+ */
+export const addVoucherCodes = async (id: number,
+    addVoucherCodesBody: AddVoucherCodesBody, options?: Parameters<typeof apiFetch>[1]): Promise<addVoucherCodesResponse> => {
+
+  return apiFetch<addVoucherCodesResponse>(getAddVoucherCodesUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addVoucherCodesBody)
+  }
+);}
+
+
+
+
+
+export const getAddVoucherCodesMutationKey = () => ['addVoucherCodes'] as const;
+
+export const getAddVoucherCodesMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addVoucherCodes>>, TError,AddVoucherCodesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addVoucherCodes>>, TError,AddVoucherCodesMutationVariables, TContext> => {
+
+const mutationKey = getAddVoucherCodesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addVoucherCodes>>, AddVoucherCodesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addVoucherCodes(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddVoucherCodesMutationResult = NonNullable<Awaited<ReturnType<typeof addVoucherCodes>>>
+    export type AddVoucherCodesMutationBody = AddVoucherCodesBody
+    export type AddVoucherCodesMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type AddVoucherCodesMutationVariables = {id: number;data: AddVoucherCodesBody}
+
+    /** @summary Generate more codes, at most 5000 for one voucher; head office only (Vouchers:edit) */
+export const useAddVoucherCodes = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addVoucherCodes>>, TError,AddVoucherCodesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addVoucherCodes>>,
+        TError,
+        AddVoucherCodesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddVoucherCodesMutationOptions(options), queryClient);
+    }
+
+export type downloadVoucherCodesResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadVoucherCodesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type downloadVoucherCodesResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type downloadVoucherCodesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type downloadVoucherCodesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type downloadVoucherCodesResponseSuccess = (downloadVoucherCodesResponse200) & {
+  headers: Headers;
+};
+export type downloadVoucherCodesResponseError = (downloadVoucherCodesResponse400 | downloadVoucherCodesResponse401 | downloadVoucherCodesResponse403 | downloadVoucherCodesResponse404) & {
+  headers: Headers;
+};
+
+export type downloadVoucherCodesResponse = (downloadVoucherCodesResponseSuccess | downloadVoucherCodesResponseError)
+
+export const getDownloadVoucherCodesUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}/codes/download`
+}
+
+/**
+ * @summary Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit)
+ */
+export const downloadVoucherCodes = async (id: number, options?: Parameters<typeof apiFetch>[1]): Promise<downloadVoucherCodesResponse> => {
+
+  return apiFetch<downloadVoucherCodesResponse>(getDownloadVoucherCodesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadVoucherCodesQueryKey = (id: number,) => {
+    return [
+    `/api/admin/vouchers/${id}/codes/download`
+    ] as const;
+    }
+
+
+export const getDownloadVoucherCodesQueryOptions = <TData = Awaited<ReturnType<typeof downloadVoucherCodes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadVoucherCodesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadVoucherCodes>>> = ({ signal }) => downloadVoucherCodes(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadVoucherCodesQueryResult = NonNullable<Awaited<ReturnType<typeof downloadVoucherCodes>>>
+export type DownloadVoucherCodesQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit) */
+export function useDownloadVoucherCodes<TData = Awaited<ReturnType<typeof downloadVoucherCodes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadVoucherCodes>>,
+          TError,
+          Awaited<ReturnType<typeof downloadVoucherCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit) */
+export function useDownloadVoucherCodes<TData = Awaited<ReturnType<typeof downloadVoucherCodes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadVoucherCodes>>,
+          TError,
+          Awaited<ReturnType<typeof downloadVoucherCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit) */
+export function useDownloadVoucherCodes<TData = Awaited<ReturnType<typeof downloadVoucherCodes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit) */
+export function useDownloadVoucherCodes<TData = Awaited<ReturnType<typeof downloadVoucherCodes>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadVoucherCodes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadVoucherCodesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type deactivateVoucherResponse200 = {
+  data: VoucherDetail
+  status: 200
+}
+
+export type deactivateVoucherResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deactivateVoucherResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type deactivateVoucherResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deactivateVoucherResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deactivateVoucherResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type deactivateVoucherResponseSuccess = (deactivateVoucherResponse200) & {
+  headers: Headers;
+};
+export type deactivateVoucherResponseError = (deactivateVoucherResponse400 | deactivateVoucherResponse401 | deactivateVoucherResponse403 | deactivateVoucherResponse404 | deactivateVoucherResponse409) & {
+  headers: Headers;
+};
+
+export type deactivateVoucherResponse = (deactivateVoucherResponseSuccess | deactivateVoucherResponseError)
+
+export const getDeactivateVoucherUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/vouchers/${id}/deactivate`
+}
+
+/**
+ * @summary Accept its codes no more; seats held with it already keep their discount; head office only (Vouchers:edit)
+ */
+export const deactivateVoucher = async (id: number,
+    deactivateVoucherBody: DeactivateVoucherBody, options?: Parameters<typeof apiFetch>[1]): Promise<deactivateVoucherResponse> => {
+
+  return apiFetch<deactivateVoucherResponse>(getDeactivateVoucherUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deactivateVoucherBody)
+  }
+);}
+
+
+
+
+
+export const getDeactivateVoucherMutationKey = () => ['deactivateVoucher'] as const;
+
+export const getDeactivateVoucherMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateVoucher>>, TError,DeactivateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deactivateVoucher>>, TError,DeactivateVoucherMutationVariables, TContext> => {
+
+const mutationKey = getDeactivateVoucherMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deactivateVoucher>>, DeactivateVoucherMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deactivateVoucher(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeactivateVoucherMutationResult = NonNullable<Awaited<ReturnType<typeof deactivateVoucher>>>
+    export type DeactivateVoucherMutationBody = DeactivateVoucherBody
+    export type DeactivateVoucherMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type DeactivateVoucherMutationVariables = {id: number;data: DeactivateVoucherBody}
+
+    /** @summary Accept its codes no more; seats held with it already keep their discount; head office only (Vouchers:edit) */
+export const useDeactivateVoucher = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deactivateVoucher>>, TError,DeactivateVoucherMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deactivateVoucher>>,
+        TError,
+        DeactivateVoucherMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeactivateVoucherMutationOptions(options), queryClient);
+    }
+
+export type listVoucherUsageResponse200 = {
+  data: VoucherUsagePage
+  status: 200
+}
+
+export type listVoucherUsageResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listVoucherUsageResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type listVoucherUsageResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listVoucherUsageResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listVoucherUsageResponseSuccess = (listVoucherUsageResponse200) & {
+  headers: Headers;
+};
+export type listVoucherUsageResponseError = (listVoucherUsageResponse400 | listVoucherUsageResponse401 | listVoucherUsageResponse403 | listVoucherUsageResponse404) & {
+  headers: Headers;
+};
+
+export type listVoucherUsageResponse = (listVoucherUsageResponseSuccess | listVoucherUsageResponseError)
+
+export const getListVoucherUsageUrl = (id: number,
+    params?: ListVoucherUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/vouchers/${id}/usage?${stringifiedParams}` : `/api/admin/vouchers/${id}/usage`
+}
+
+/**
+ * @summary The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read)
+ */
+export const listVoucherUsage = async (id: number,
+    params?: ListVoucherUsageParams, options?: Parameters<typeof apiFetch>[1]): Promise<listVoucherUsageResponse> => {
+
+  return apiFetch<listVoucherUsageResponse>(getListVoucherUsageUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListVoucherUsageQueryKey = (id: number,
+    params?: ListVoucherUsageParams,) => {
+    return [
+    `/api/admin/vouchers/${id}/usage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListVoucherUsageQueryOptions = <TData = Awaited<ReturnType<typeof listVoucherUsage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    params?: ListVoucherUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListVoucherUsageQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listVoucherUsage>>> = ({ signal }) => listVoucherUsage(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListVoucherUsageQueryResult = NonNullable<Awaited<ReturnType<typeof listVoucherUsage>>>
+export type ListVoucherUsageQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read) */
+export function useListVoucherUsage<TData = Awaited<ReturnType<typeof listVoucherUsage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params: undefined |  ListVoucherUsageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVoucherUsage>>,
+          TError,
+          Awaited<ReturnType<typeof listVoucherUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read) */
+export function useListVoucherUsage<TData = Awaited<ReturnType<typeof listVoucherUsage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListVoucherUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVoucherUsage>>,
+          TError,
+          Awaited<ReturnType<typeof listVoucherUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read) */
+export function useListVoucherUsage<TData = Awaited<ReturnType<typeof listVoucherUsage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListVoucherUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read) */
+export function useListVoucherUsage<TData = Awaited<ReturnType<typeof listVoucherUsage>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    params?: ListVoucherUsageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVoucherUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListVoucherUsageQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type getHealthResponse200 = {
   data: GetHealth200

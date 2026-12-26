@@ -254,7 +254,8 @@ Race rules (D30):
   failure). `authorize.any([modules], action)` accepts any one of several modules, for reference data
   another module needs: seat categories are readable with `Masters:read`, `Screens:read` or `Schedules:read`, and sales channels with
   `Masters:read` or `Schedules:read` (a master's `readableWith`), so staff see seat maps in colour and can price a
-  show and choose its channels without reading company records (D87, D111).
+  show and choose its channels without reading company records (D87, D111). The lists a voucher can be limited to (cinemas, films, seat
+  categories) are readable with `Vouchers:read` too (D142).
   The action may be a list too: the list of assignable roles accepts `create` or `edit`.
 - System roles seeded per tenant: `tenant_admin` (all), `cinema_manager`,
   `box_office`, `inventory_manager`, `accountant`, `report_viewer`. Tenants can
@@ -264,7 +265,7 @@ Race rules (D30):
   changes their own roles, cinemas or status, or a role they hold; cinema-restricted
   callers manage only users inside their cinemas and never grant tenant-wide roles; the
   last active `tenant_admin` is protected with a lock. Roles, tax policies, film rebates, companies, brands, new
-  cinemas and the company's own lists (areas, territories, cinema types, seat categories with their icons, sales
+  cinemas and the company's own lists (areas, territories, cinema types, seat categories with their icons, vouchers, sales
   channels, the states of a film territory; D105) belong to every cinema, so changing them also needs a tenant-wide user: whatever a custom role
   grants, staff limited to some cinemas get 403. Films, distributors and people are the exception the client asked for: the right to films is enough (D124). A role edit re-checks "not a role
   you hold" after its compare-and-set with a locking read, and a user change holds the
@@ -347,6 +348,7 @@ row, not memory. The global limiter runs before the JSON body is parsed (A5.10);
 | Seats held at once, and for how long (D123) | booking-engine.md → Hoarding |
 | Seat hold per guest session | 20 / 10 min |
 | How a payment stands, per guest session | 60 / min |
+| Refused voucher codes (D142) | 10 / 10 min per guest session and 100 / hour per IP; only 422 answers count. In memory, so per process |
 | Gateway messages per IP (D137) | 3000 / min: those of every company come from the gateway's few addresses |
 | Refused gateway messages per IP and account | 60 / min; per account, so that one company's wrong key doesn't shut out the others |
 | Partner per key | `PartnerApiKey.RateLimitPerMin` (default 600) |

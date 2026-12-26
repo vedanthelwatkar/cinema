@@ -133,7 +133,8 @@ const booking = {
   bookingCode: text,
   status: oneOf(BOOKING_STATUS),
   seatCount: whole,
-  totalPaise: whole,
+  totalPaise: { ...whole, description: 'The seats, before a voucher' },
+  discountPaise: { ...whole, description: 'What a voucher took off; the customer paid the rest' },
   confirmedAtUtc: time,
   channel: text,
   partner: orNull(text),
@@ -197,6 +198,7 @@ const SCHEMAS = {
   }),
   BookingDetail: object({
     ...booking,
+    voucherCode: orNull(text),
     partnerRef: orNull(text),
     checkedInAtUtc: orNull(time),
     cancelledAtUtc: orNull(time),

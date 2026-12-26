@@ -406,6 +406,10 @@
           "customer": {
             "$ref": "#/components/schemas/BookingCustomer"
           },
+          "discountPaise": {
+            "description": "What a voucher took off; the customer paid the rest",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -427,6 +431,7 @@
             "type": "string"
           },
           "totalPaise": {
+            "description": "The seats, before a voucher",
             "type": "integer"
           }
         },
@@ -436,6 +441,7 @@
           "status",
           "seatCount",
           "totalPaise",
+          "discountPaise",
           "confirmedAtUtc",
           "channel",
           "partner",
@@ -495,6 +501,10 @@
           "customer": {
             "$ref": "#/components/schemas/BookingCustomer"
           },
+          "discountPaise": {
+            "description": "What a voucher took off; the customer paid the rest",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -549,7 +559,12 @@
             "type": "string"
           },
           "totalPaise": {
+            "description": "The seats, before a voucher",
             "type": "integer"
+          },
+          "voucherCode": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -558,11 +573,13 @@
           "status",
           "seatCount",
           "totalPaise",
+          "discountPaise",
           "confirmedAtUtc",
           "channel",
           "partner",
           "customer",
           "show",
+          "voucherCode",
           "partnerRef",
           "checkedInAtUtc",
           "cancelledAtUtc",
@@ -12219,6 +12236,348 @@
           "total"
         ],
         "type": "object"
+      },
+      "Voucher": {
+        "properties": {
+          "code": {
+            "description": "the shared code; null for generated ones",
+            "nullable": true,
+            "type": "string"
+          },
+          "codeCount": {
+            "type": "integer"
+          },
+          "codeType": {
+            "enum": [
+              "SHARED",
+              "GENERATED"
+            ],
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "discountType": {
+            "enum": [
+              "FLAT",
+              "PERCENT"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "maxDiscountPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "minOrderPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "perCustomerLimit": {
+            "description": "per mobile number; null = no limit",
+            "nullable": true,
+            "type": "integer"
+          },
+          "percentBps": {
+            "description": "1000 = 10 %",
+            "nullable": true,
+            "type": "integer"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usedCount": {
+            "description": "bookings made with it, in every cinema",
+            "type": "integer"
+          },
+          "usesPerCode": {
+            "description": "null = no limit",
+            "nullable": true,
+            "type": "integer"
+          },
+          "validFromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validToUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "valuePaise": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "codeType",
+          "code",
+          "codeCount",
+          "usedCount",
+          "discountType",
+          "valuePaise",
+          "percentBps",
+          "maxDiscountPaise",
+          "minOrderPaise",
+          "validFromUtc",
+          "validToUtc",
+          "usesPerCode",
+          "perCustomerLimit",
+          "isActive",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
+      "VoucherDetail": {
+        "properties": {
+          "cinemaIds": {
+            "description": "empty = every cinema",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "code": {
+            "description": "the shared code; null for generated ones",
+            "nullable": true,
+            "type": "string"
+          },
+          "codeCount": {
+            "type": "integer"
+          },
+          "codeType": {
+            "enum": [
+              "SHARED",
+              "GENERATED"
+            ],
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "discountType": {
+            "enum": [
+              "FLAT",
+              "PERCENT"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "maxDiscountPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "minOrderPaise": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "movieIds": {
+            "description": "empty = every movie",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "perCustomerLimit": {
+            "description": "per mobile number; null = no limit",
+            "nullable": true,
+            "type": "integer"
+          },
+          "percentBps": {
+            "description": "1000 = 10 %",
+            "nullable": true,
+            "type": "integer"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "seatCategoryIds": {
+            "description": "empty = every seat category",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "updatedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usedCount": {
+            "description": "bookings made with it, in every cinema",
+            "type": "integer"
+          },
+          "usesPerCode": {
+            "description": "null = no limit",
+            "nullable": true,
+            "type": "integer"
+          },
+          "validFromUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validToUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "valuePaise": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "codeType",
+          "code",
+          "codeCount",
+          "usedCount",
+          "discountType",
+          "valuePaise",
+          "percentBps",
+          "maxDiscountPaise",
+          "minOrderPaise",
+          "validFromUtc",
+          "validToUtc",
+          "usesPerCode",
+          "perCustomerLimit",
+          "isActive",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "rowVersion",
+          "cinemaIds",
+          "movieIds",
+          "seatCategoryIds"
+        ],
+        "type": "object"
+      },
+      "VoucherPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Voucher"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "VoucherUsagePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherUse"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalDiscountPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "totalDiscountPaise"
+        ],
+        "type": "object"
+      },
+      "VoucherUse": {
+        "properties": {
+          "bookingCode": {
+            "type": "string"
+          },
+          "bookingId": {
+            "type": "string"
+          },
+          "cinema": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "confirmedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "discountPaise": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "totalPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bookingId",
+          "bookingCode",
+          "status",
+          "code",
+          "cinema",
+          "totalPaise",
+          "discountPaise",
+          "confirmedAtUtc",
+          "timeZone"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -12773,7 +13132,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
+        "summary": "List Cinemas (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
         "tags": [
           "Cinemas"
         ]
@@ -12866,7 +13225,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
+        "summary": "Get one Cinema (Cinemas:read or Screens:read or Schedules:read or Movies:read or Tax:read or Users:read or Vouchers:read; without Cinemas:read the GSTIN, FSSAI, contact details and remarks are null; cinema-restricted staff see only their cinemas).",
         "tags": [
           "Cinemas"
         ]
@@ -19696,7 +20055,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read).",
+        "summary": "List SeatCategories (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read).",
         "tags": [
           "Masters"
         ]
@@ -19789,7 +20148,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read).",
+        "summary": "Get one SeatCategory (Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read).",
         "tags": [
           "Masters"
         ]
@@ -20106,7 +20465,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read; no icon or another tenant → 404.",
+        "summary": "The seat icon (WebP, 128×128, D80). ETag = iconSha256; If-None-Match → 304. Masters:read or Screens:read or Schedules:read or Cinemas:read or Vouchers:read; no icon or another tenant → 404.",
         "tags": [
           "Masters"
         ]
@@ -20698,7 +21057,7 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "summary": "List Movies (Movies:read or Schedules:read or Tax:read).",
+        "summary": "List Movies (Movies:read or Schedules:read or Tax:read or Vouchers:read).",
         "tags": [
           "Movies"
         ]
@@ -20791,7 +21150,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "summary": "Get one Movie (Movies:read or Schedules:read or Tax:read).",
+        "summary": "Get one Movie (Movies:read or Schedules:read or Tax:read or Vouchers:read).",
         "tags": [
           "Movies"
         ]
@@ -37663,6 +38022,863 @@
         "summary": "Replace the user's roles; not your own; only roles whose permissions you hold; never drops the last active tenant admin (Users:edit)",
         "tags": [
           "Users"
+        ]
+      }
+    },
+    "/api/admin/vouchers": {
+      "get": {
+        "operationId": "listVouchers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-createdAt",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "name",
+                "-name",
+                "validTo",
+                "-validTo",
+                "id",
+                "-id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isActive",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Vouchers, newest first; q finds part of the name or a whole code (Vouchers:read)",
+        "tags": [
+          "Vouchers"
+        ]
+      },
+      "post": {
+        "operationId": "createVoucher",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "code": {
+                    "default": null,
+                    "maxLength": 30,
+                    "minLength": 3,
+                    "nullable": true,
+                    "pattern": "^[A-Z0-9][A-Z0-9-]*$",
+                    "type": "string"
+                  },
+                  "codeCount": {
+                    "default": null,
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "codePrefix": {
+                    "default": null,
+                    "maxLength": 10,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Z0-9][A-Z0-9-]*$",
+                    "type": "string"
+                  },
+                  "codeType": {
+                    "enum": [
+                      "SHARED",
+                      "GENERATED"
+                    ],
+                    "type": "string"
+                  },
+                  "discountType": {
+                    "enum": [
+                      "FLAT",
+                      "PERCENT"
+                    ],
+                    "type": "string"
+                  },
+                  "maxDiscountPaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "minOrderPaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "movieIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                    "type": "string"
+                  },
+                  "perCustomerLimit": {
+                    "default": null,
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "percentBps": {
+                    "default": null,
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "seatCategoryIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "usesPerCode": {
+                    "default": null,
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "validFromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "validToUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "valuePaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "discountType",
+                  "validFromUtc",
+                  "validToUtc",
+                  "codeType"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "DUPLICATE (name, code)"
+          }
+        },
+        "summary": "A voucher with one shared code, or with generated codes that are good for one booking each; head office only (Vouchers:create)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}": {
+      "get": {
+        "operationId": "getVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "One voucher with what it is limited to; generated codes are only in the download (Vouchers:read)",
+        "tags": [
+          "Vouchers"
+        ]
+      },
+      "put": {
+        "operationId": "updateVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cinemaIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "discountType": {
+                    "enum": [
+                      "FLAT",
+                      "PERCENT"
+                    ],
+                    "type": "string"
+                  },
+                  "maxDiscountPaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "minOrderPaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "movieIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "name": {
+                    "maxLength": 150,
+                    "minLength": 1,
+                    "pattern": "^(?:[^\\p{Cc}\\p{Cf}\\p{Cs}]|\\u200C|\\u200D)*$",
+                    "type": "string"
+                  },
+                  "perCustomerLimit": {
+                    "default": null,
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "percentBps": {
+                    "default": null,
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  },
+                  "seatCategoryIds": {
+                    "default": [],
+                    "items": {
+                      "maximum": 2147483647,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "usesPerCode": {
+                    "default": null,
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "validFromUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "validToUtc": {
+                    "maxLength": 40,
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})$",
+                    "type": "string"
+                  },
+                  "valuePaise": {
+                    "default": null,
+                    "maximum": 10000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "name",
+                  "discountType",
+                  "valuePaise",
+                  "percentBps",
+                  "maxDiscountPaise",
+                  "minOrderPaise",
+                  "validFromUtc",
+                  "validToUtc",
+                  "usesPerCode",
+                  "perCustomerLimit",
+                  "cinemaIds",
+                  "movieIds",
+                  "seatCategoryIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, DUPLICATE (name)"
+          }
+        },
+        "summary": "Change the rules; seats held with the voucher already keep their discount; head office only (Vouchers:edit)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/activate": {
+      "post": {
+        "operationId": "activateVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Accept the codes of this voucher; head office only (Vouchers:edit)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/codes": {
+      "post": {
+        "operationId": "addVoucherCodes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "codeCount": {
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "codePrefix": {
+                    "default": null,
+                    "maxLength": 10,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Z0-9][A-Z0-9-]*$",
+                    "type": "string"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion",
+                  "codeCount"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE, CONFLICT (SHARED_CODE)"
+          }
+        },
+        "summary": "Generate more codes, at most 5000 for one voucher; head office only (Vouchers:edit)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/codes/download": {
+      "get": {
+        "operationId": "downloadVoucherCodes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The codes"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Every code of a voucher as a CSV file, never cached; audited; head office only (Vouchers:edit)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/deactivate": {
+      "post": {
+        "operationId": "deactivateVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Accept its codes no more; seats held with it already keep their discount; head office only (Vouchers:edit)",
+        "tags": [
+          "Vouchers"
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/usage": {
+      "get": {
+        "operationId": "listVoucherUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherUsagePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "The bookings made with a voucher, newest first, cancelled ones too; only of the caller’s cinemas (Vouchers:read)",
+        "tags": [
+          "Vouchers"
         ]
       }
     },

@@ -138,6 +138,6 @@ A `services/booking/.env` made before 2026-12-24 needs one more line to hold sea
 
 ## Not built yet
 
-The admin menu shows only screens that exist (D140). Dashboard, vouchers, bookings, inventory, purchasing, partners and tenants
+The admin menu shows only screens that exist (D140). Dashboard, inventory, purchasing, partners and tenants
 have none yet, and prices are set on each show. The customer booking app (<http://localhost:5173>) is an empty shell.
 Payment, the partner API, inventory and reports follow the [roadmap](roadmap.md).

@@ -91,6 +91,16 @@ beforeAll(async () => {
   for (const c of companies)
     await post('/payment-accounts', { companyId: c.id, appId: `APP-${c.id}`, secretKey: 'list-test' });
   for (const i of [1, 2])
+    await post('/vouchers', {
+      name: `Voucher ${i}`,
+      codeType: 'GENERATED',
+      codeCount: 2,
+      discountType: 'FLAT',
+      valuePaise: 5000,
+      validFromUtc: '2027-01-01T00:00:00Z',
+      validToUtc: '2027-02-01T00:00:00Z',
+    });
+  for (const i of [1, 2])
     await post('/masters/brands', { companyId: companies[0].id, code: `B${i}`, name: `Brand ${i}` });
   const cinemas = [];
   for (const i of [1, 2])
@@ -216,6 +226,7 @@ const GLOBAL = [
 const TENANT_LISTS = [
   ['/cinemas', () => '/cinemas'],
   ['/payment-accounts', () => '/payment-accounts'],
+  ['/vouchers', () => '/vouchers'],
   ['/screens', () => '/screens'],
   ['/screens/{id}/layouts', () => `/screens/${ids.screenId}/layouts`],
   ['/screens/{id}/seat-blocks', () => `/screens/${ids.screenId}/seat-blocks`],
@@ -250,6 +261,7 @@ const ELSEWHERE = {
   '/masters/areas': 'masters.int.test.js',
   '/address/pincodes/{pin}': 'address.int.test.js',
   '/bookings': 'bookings.int.test.js',
+  '/vouchers/{id}/usage': 'vouchers.int.test.js (needs a sale)',
   '/refunds': 'bookings.int.test.js',
   '/payments/needing-attention': 'bookings.int.test.js',
 };
