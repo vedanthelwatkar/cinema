@@ -249,6 +249,9 @@ const ELSEWHERE = {
   '/platform/tenants': 'backoffice.int.test.js',
   '/masters/areas': 'masters.int.test.js',
   '/address/pincodes/{pin}': 'address.int.test.js',
+  '/bookings': 'bookings.int.test.js',
+  '/refunds': 'bookings.int.test.js',
+  '/payments/needing-attention': 'bookings.int.test.js',
 };
 
 test.each(LISTS)('GET %s: pageSize=1 and pageSize=100 send the same statements', async (_, path, who) => {

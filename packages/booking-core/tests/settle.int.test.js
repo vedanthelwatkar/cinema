@@ -519,6 +519,8 @@ describe('something goes wrong', () => {
     mockBroken.at = [];
     expect(await settle(payment, facts)).toMatchObject({ outcome: 'BOOKED' });
     expect(await refunds(payment)).toHaveLength(1);
+    // It no longer needs anybody's attention.
+    expect(await row(payment)).toMatchObject({ FailedTries: 0, LastError: null });
   });
 
   test('the second capture can’t be stored: the ticket is made, and even after 72 hours it is asked again', async () => {

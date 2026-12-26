@@ -342,6 +342,8 @@ function createFakeDb(specs, opts = {}) {
       } = require('../../../packages/db/src/requestSignal');
       return { withRequestSignal, checkRequestSignal, withoutRequestSignal };
     })(),
+    // Truthy inside a transaction, as booking-core checks.
+    currentTransaction: () => als.getStore(),
     withTransaction: async (ctx, fn) => {
       txns.push(ctx.tenantId);
       return inTxn({ tenantId: ctx.tenantId, system: false }, fn);

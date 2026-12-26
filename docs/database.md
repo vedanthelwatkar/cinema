@@ -315,7 +315,7 @@ state is a CHECK; money is BIGINT paise.
 - `SeatHoldQuota` (HoldId, SalesChannelId, SeatCategoryId, Seats): the online places a hold took, given back once by whoever ends it (D97). PK (HoldId, SeatCategoryId); only for categories with a limit
 - `Booking` BIGINT (PublicId, BookingCode unique per tenant, ShowId, HoldId **unique**, SalesChannelId, Side, PartnerId / GuestSessionId, PartnerRef (unique per
   partner `WHERE PartnerRef IS NOT NULL`), CustomerName, CustomerMobile, CustomerEmail, Status CONFIRMED/CANCELLED, SeatCount, TotalPaise, SellerLegalName and SellerGstin (as they were at the sale, `202612301090-booking-seller`), ConfirmedAtUtc, CheckedInAtUtc, CancelledAtUtc,
-  CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`, and `(TenantId, HoldId, Id)` for `Payment`
+  CancelReason, CancelledBy). Index `(TenantId, ShowId, Status)`: "does this show have bookings?"; `(TenantId, CustomerMobile)` where it isn't NULL for the search (`202612301120-booking-search`, D141); unique `(TenantId, ShowId, Id)` for `ShowSeat` and `BookingSeat`, and `(TenantId, HoldId, Id)` for `Payment`
 - `BookingSeat` BIGINT (BookingId, ShowId, SeatId, SeatLabel, SeatCategoryId, **amounts**, Status CONFIRMED/CANCELLED); `UQ_BookingSeat_Show_Seat (ShowId, SeatId)
   WHERE Status = 'CONFIRMED'` is the last safety net against double booking; unique `(TenantId, BookingId, SeatId)`
 - **amounts**, the same columns on both seat tables: PricePaise, CgstPaise, SgstPaise, ServiceChargePaise, TmcPaise, CessPaise, LbetPaise, NetPaise,
@@ -326,12 +326,13 @@ state is a CHECK; money is BIGINT paise.
   CREATED/PENDING/FAILED/EXPIRED/CAPTURED, Outcome BOOKED/REFUND_DUE, OutcomeReason, Currency, AmountPaise, DiscountPaise, CapturedPaise, CapturedCurrency, CaptureSeenAtUtc, Method, OrderRequestedAtUtc,
   OrderExpiresAtUtc, NextCheckAtUtc, LastCheckedAtUtc, FailedTries, LastError; `202612301100-payments`). `AmountPaise` is what the customer pays; `DiscountPaise` was taken off before (vouchers, D129).
   Unique `(TenantId, HoldId) WHERE Status IN ('CREATED', 'PENDING')`: one live payment per hold; unique `(TenantId, HoldId, Id)` and `(TenantId, Id, Outcome)` for the keys of a duplicate and of `Refund`; unique `(TenantId, BookingId) WHERE BookingId IS NOT NULL`; unique
-  `(TenantId, Provider, GatewayOrderId) WHERE GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116).
+  `(TenantId, Provider, GatewayOrderId) WHERE GatewayOrderId IS NOT NULL AND DuplicateOfId IS NULL`; unique `(TenantId, Provider, GatewayPaymentId)` where it isn't NULL; `(NextCheckAtUtc)` where it isn't NULL (D116);
+  `(TenantId, CreatedAtUtc) WHERE NextCheckAtUtc IS NOT NULL AND FailedTries >= 5` for the payments that need attention (`IX_Payment_TenantId_Attention`, D141).
   The CHECKs: payments.md → Rules for the payment tables
 - `PaymentWebhookEvent` BIGINT (PaymentGatewayConfigId, Provider, EventId, EventType, GatewayOrderId, Receipt, ReceivedAtUtc, ProcessedAtUtc, NextTryAtUtc = when the job takes over, 20 seconds after it came, empty once it is processed or
   given up); unique `(TenantId, Provider, EventId)`; `(NextTryAtUtc)` where it isn't NULL; `(ReceivedAtUtc)` for the clean-up
 - `Refund` BIGINT (PublicId, PaymentId **unique**, PaymentOutcome (always REFUND_DUE, part of the foreign key, so a payment with a ticket can't get a refund), AmountPaise, Status PENDING/SENT/SUCCEEDED/FAILED/SETTLED_OUTSIDE, Attempt, GatewayRefundId, NextAttemptAtUtc, FailedTries, LastError, CompletedAtUtc, SettledOutsideRef,
-  SettledOutsideBy): only for a payment that got no ticket (D107); the reason stands on the payment. `(NextAttemptAtUtc)` where it isn't NULL
+  SettledOutsideBy): only for a payment that got no ticket (D107); the reason stands on the payment. `(NextAttemptAtUtc)` where it isn't NULL; `(TenantId, Status, CreatedAtUtc)` for the staff's list (D141)
 - `Customer` (Email unique per tenant, PasswordHash, Name, Mobile, Status), with sign-up; `SeatHold` and `Booking` then get a `CustomerId`
 - `IdempotencyKey` (TenantId, PrincipalKey, Scope, Key, RequestHash, Status IN_PROGRESS/DONE, ResponseCode, ResponseBody, ExpiresAtUtc) UQ (TenantId, PrincipalKey, Scope, Key); `IX_IdempotencyKey_ExpiresAtUtc` for the purge job (D14)
 

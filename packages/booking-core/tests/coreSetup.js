@@ -39,7 +39,7 @@ const SEATS = [
 ];
 
 async function coreSetup() {
-  const { app, tenants } = await setup(2, {}, { procedures: TAX });
+  const { app, tenants, login } = await setup(2, {}, { procedures: TAX });
   const [A, B] = tenants;
   const ctxOf = (t) => ({ tenantId: t.id, userId: t.adminId, cinemaIds: null, requestId: 'core-test' });
   const ctx = ctxOf(A);
@@ -148,6 +148,8 @@ async function coreSetup() {
   };
 
   return {
+    app,
+    login,
     booking: createBooking({ procedures: TAX, env: {} }),
     A,
     B,

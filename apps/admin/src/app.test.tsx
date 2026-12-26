@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('navigation', () => {
   const read: MePermissionsItem[] = ['read'];
-  const box = { isPlatformAdmin: false, permissions: { Dashboard: read, Bookings: read } };
+  const box = { isPlatformAdmin: false, permissions: { Dashboard: read } };
   const taxClerk = { isPlatformAdmin: false, permissions: { Tax: read, Users: read } };
 
   test('staff see only what they can read; platform admin sees only Platform', () => {

@@ -233,7 +233,7 @@ Built: `packages/booking-core/src/paymentJobs.js` (D136).
   at the last moment still finds its hold, which lives 2 minutes longer), then with growing gaps, until 72 h after they were created (`NextCheckAtUtc`,
   filtered index).
 - **A payment with `CaptureSeenAtUtc` never ages out.** It is tried until it is settled; from the fifth failure on every try is logged at error level, and staff see it in the
-  list of payments that need attention.
+  list of payments that need attention (`FailedTries` 5 or more and still to be checked, D141). Once it is settled, `FailedTries` and `LastError` start again from nothing and it leaves the list.
 - A payment is taken with a compare-and-set that moves `NextCheckAtUtc` forward by `OUTBOUND_TIMEOUT_MS` + 30 s **before** the call, so two workers never ask about the same one, and the gateway is called with no transaction open.
 - **Every CAPTURED gateway payment is asked twice more, whatever its outcome** (D123; booked or refund due): when its order ends and after 72 hours. A second capture on the same order can arrive late and its webhook can get lost.
   These second looks come last, and at most 15 a minute per account and process are made; the others wait a minute, without counting as a failed try (D139). After a rush hundreds are due at once, and the gateway
@@ -257,12 +257,15 @@ Built: `packages/booking-core/src/paymentJobs.js` (D136).
 | PENDING | the job sends it: `createRefund` with `refundRef` = `PublicId` and `Attempt` (`…-1`) |
 | SENT | the job asks `fetchRefundStatus` until it is final |
 | SUCCEEDED | done, final |
-| FAILED | logged at error level and listed for staff; "try again" (`Refunds:edit`, audited) puts it back to PENDING |
+| FAILED | the gateway has cancelled or rejected it; logged at error level and listed for staff; "try again" (`Refunds:edit`, audited) puts it back to PENDING |
 | SETTLED_OUTSIDE | final: the money went back another way (card closed, paid by hand, refunded in the dashboard). Staff say so with a reference (`Refunds:edit`, audited), **only from FAILED, with a compare-and-set**: a PENDING or SENT refund may be on its way, and the customer would be paid twice. Or `settle` found it |
 
 - The job (`sendRefunds`, every 1 min) takes both PENDING and SENT, so **a crash before or during sending loses nothing**. A row is taken with a compare-and-set
   on `NextAttemptAtUtc`, moved forward by more than `OUTBOUND_TIMEOUT_MS` so no second worker sends it meanwhile, and growing gaps follow a failure (1, 2, 4 … minutes, 6 hours at most).
-  Built with the job above and by the same rules: calls at once, no job lock, this environment only. The list for staff, "try again" and "settled outside" are not built yet (roadmap).
+  Built with the job above and by the same rules: calls at once, no job lock, this environment only.
+  One the gateway keeps refusing or not answering stays PENDING or SENT and is still tried; from the fifth failed try on staff see it in the list of refunds that need attention (D141). They can't decide about it: it may still go out, and the customer would be paid twice.
+- The two decisions of staff are in `staffRefunds.js` (D141; endpoints: backoffice.md → Bookings and refunds). Each names the attempt it was made for, so a second click or a second person changes nothing (409).
+  "Try again" is refused for an account of the other `PAYMENT_ENVIRONMENT`: the job here would never send it.
 - Staff restricted to cinemas see and retry only refunds of shows in their cinemas (refund → payment → hold → show), else 404.
 - A lost answer from the gateway is sent again with the same `refundRef`, which the gateway must treat as the same refund. An adapter whose gateway can't do
   that has to look the refund up by reference before it sends, and "already refunded" is never FAILED: the refund is looked up on the payment and its id stored (D128). "Try again" raises `Attempt`, and so uses a new reference, only after the gateway

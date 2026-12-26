@@ -6,6 +6,7 @@ import {
   GlobalOutlined,
   PercentageOutlined,
   SettingOutlined,
+  TagsOutlined,
   TeamOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -20,6 +21,7 @@ import { FRAME_LINE } from './theme';
 const ICONS: Record<string, ReactNode> = {
   movies: <VideoCameraOutlined />,
   shows: <CalendarOutlined />,
+  bookings: <TagsOutlined />,
   tax: <PercentageOutlined />,
   masters: <DatabaseOutlined />,
   users: <TeamOutlined />,

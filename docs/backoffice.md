@@ -585,6 +585,18 @@ worked out at the hold (tax-engine.md).
   and the admin sends the next part itself. Every show opened is its own transaction, so one refusal doesn't undo the others.
 - Show closing job: shows past start + 30 minutes and past the end of online booking, or over → CLOSED (D126). Show tax at closure comes after Phase 1.
 
+## Bookings and refunds
+Built: `services/bookings.service.js`; the two decisions about a refund are in `packages/booking-core/src/staffRefunds.js` (D141).
+- `GET /api/admin/bookings` (`Bookings:read`): by `mobile`, `bookingCode` or `showId`, one of them at least (400 without), and `status`. Newest first. A mobile number is ten digits, as it is stored.
+- `GET /api/admin/bookings/:id` (the booking's public id): seats with the price breakup, and every payment of its hold with its refund, money that came twice included.
+- `GET /api/admin/refunds?status=` (`Refunds:read`; without a status the ones that need attention: FAILED, or PENDING or SENT after five failed tries or more) and `GET /api/admin/payments/needing-attention` (`Refunds:read`): payments that failed five times or more and are still tried.
+- `POST /api/admin/refunds/:id/retry` `{ attempt }` and `/:id/settle-outside` `{ attempt, reference }` (`Refunds:edit`, `Idempotency-Key` required, audited as `REFUND_RETRIED` and `REFUND_SETTLED_OUTSIDE`).
+  Only from FAILED and only for the attempt the caller saw, else 409 with reason `REFUND_CHANGED`. An account of the other environment can't be tried again here (409, `OTHER_ENVIRONMENT`; `canRetry` false in the list), but can be settled outside.
+- Staff of some cinemas see only what belongs to a show there. A booking or refund elsewhere is 404, in a list it is left out.
+- Mobile and email are whole for those with `edit` of the module (Bookings, or Refunds for the two lists about money) and shortened for those who only read, as in the masters (N9).
+- `LastError` is not in any answer: it is for the log.
+- Cancelling a booking from this screen isn't built.
+
 ## Payment accounts
 `/api/admin/payment-accounts` (module Settings; D135): the Cashfree account of each company, or one for every company without its own (`companyId: null`, always said explicitly).
 - List (filters `companyId`, `isActive`), read, create `{ companyId, appId, secretKey }`, `/:id/change-key`, `/:id/activate`, `/:id/deactivate`.

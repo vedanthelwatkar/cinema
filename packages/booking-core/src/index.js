@@ -20,6 +20,7 @@ const { showLayout, showStatus } = require('./availability');
 const { listShows } = require('./showList');
 const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
 const { countBookings, endShowSales } = require('./cancelShow');
+const { retryRefund, settleRefundOutside } = require('./staffRefunds');
 
 /**
  * @param {{ procedures: { hasTax: boolean, taxBreakup: Function }, env: object, gateways?: object }} deps
@@ -62,4 +63,6 @@ module.exports = {
   endExpiredHolds,
   countBookings,
   endShowSales,
+  retryRefund,
+  settleRefundOutside,
 };
