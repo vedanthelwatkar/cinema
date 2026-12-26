@@ -389,7 +389,7 @@ Started by a verified payment (payments.md), or by a partner or the POS that too
 1. `UPDATE SeatHold SET Status = 'CONVERTED', EndedAtUtc = now WHERE TenantId AND Id AND Status = 'ACTIVE'`. No check on the time: a hold that ran out but whose
    seats nobody took can still become a booking.
 2. Insert `Booking` (CONFIRMED) and, after step 3, one `BookingSeat` per `SeatHoldSeat`, amounts copied. The seller's GSTIN and legal name are copied too (D123), so a reprint after staff change them still shows the right ones
-   (the cinema's own GSTIN, else the company's in the cinema's state, else none; `202612301090-booking-seller`). **No invoice number here:** a running number taken inside the confirm would make every sale of one GSTIN wait for one row. If we issue the invoice (Q60), a job gives out the numbers after the commit.
+   (the cinema's own GSTIN, else the company's active main one in the cinema's state, else none; `202612301090-booking-seller`). A company can have several GSTINs in a state; a unique index allows one active main one, so this insert never makes two rows (D144). **No invoice number here:** a running number taken inside the confirm would make every sale of one GSTIN wait for one row. If we issue the invoice (Q60), a job gives out the numbers after the commit.
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
    From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
 4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.

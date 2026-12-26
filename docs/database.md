@@ -221,7 +221,8 @@ upper-case), `Description`, the standard master columns, and `UQ_<T>_TenantId_Id
   them in step), `AllowedModules` JSON array of module codes, `IsSystem`): WEB, APP, BOXOFFICEPOS, BMS, DISTRICT seeded per
   tenant at creation (D35, D102). The client's credential columns (`Username`, `PasswordHash`, `LicenseKeyHash`, …) are in the
   table but not in the model until the partner API uses them
-- `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin)
+- `Company` (legal entity: Name, PAN, CIN, address), `CompanyGst` (CompanyId, StateId, Gstin, IsMain; several per state,
+  one active main one: filtered unique index `UQ_CompanyGst_TenantId_CompanyId_StateId_Main`, `202612301400-two-gstins`, D144)
 - `CompanyContact` (one primary per company, filtered unique index), `CompanyDocument` (DocumentType, FilePath, FileName, ExpiresOn)
 - `Brand` (CompanyId, Name, LogoPath, colours); `UQ_Brand_TenantId_CompanyId_Id` also serves lookups by (TenantId, CompanyId) (the separate index was dropped in `202612091100-review-cleanup`)
 
@@ -463,6 +464,9 @@ addresses are filled by hand. The integration tests run the same script over a s
 
 ### Audit migrations that need a maintenance window
 
+- `202612301400-two-gstins` (D144): stop backoffice and booking, migrate, then start the new version of both. The old backoffice
+  saves the GST tab without the main mark, and bookings of that company would then carry no GSTIN until the tab is saved again; the
+  old booking finds two sellers once a company has two GSTINs in a state, and its confirms fail; the new one needs the column.
 - `202612301300-booking-emails` (D143): at a quiet hour, or with the services stopped. It adds a column and an index to `Booking` and `Refund`
   and foreign keys to them, which wait for running sales and hold up new ones for that moment. Migrate before the new version starts: cancelling a show needs the column.
 - `202612301200-vouchers` (D142): stop the services first once there are many holds. Its new columns, checks and indexes lock `SeatHold` and

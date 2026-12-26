@@ -9,7 +9,7 @@
 // deleted after the commit; a failed delete only logs (orphans: D33).
 const fs = require('fs/promises');
 const { invalid, NotFoundError } = require('@cbp/common/errors');
-const { withTenant, getModels, Op, UniqueConstraintError } = require('@cbp/db');
+const { withTenant, getModels, Op, LOCK, UniqueConstraintError } = require('@cbp/db');
 const { MODULES, ACTIONS } = require('@cbp/common/constants');
 const { holds } = require('@cbp/common/auth/middleware');
 const { audit } = require('@cbp/common/audit');
@@ -21,12 +21,18 @@ const { duplicateError, rowVersionB64 } = require('../masters/createMasterServic
 const { maskEmail, maskTail } = require('./mask');
 const { assertCompanyTenantWide } = require('../masters/companyMasters');
 
+/** Cinemas named in a refusal; the rest are counted. */
+const MAX_NAMED = 5;
+
 const TABS = {
   gst: {
     model: 'CompanyGst',
     entity: 'CompanyGst',
-    attributes: ['Id', 'StateId', 'Gstin', 'RegistrationType', 'RegisteredOn', 'IsActive'],
-    order: [['StateId', 'ASC']],
+    attributes: ['Id', 'StateId', 'Gstin', 'RegistrationType', 'RegisteredOn', 'IsActive', 'IsMain'],
+    order: [
+      ['StateId', 'ASC'],
+      ['Id', 'ASC'],
+    ],
     toDto: (r) => ({
       id: r.Id,
       stateId: r.StateId,
@@ -34,6 +40,7 @@ const TABS = {
       registrationType: r.RegistrationType,
       registeredOn: r.RegisteredOn || null,
       isActive: Boolean(r.IsActive),
+      isMain: Boolean(r.IsMain),
     }),
     toRow: (i) => ({
       StateId: i.stateId,
@@ -41,8 +48,12 @@ const TABS = {
       RegistrationType: i.registrationType,
       RegisteredOn: i.registeredOn || null,
       IsActive: i.isActive !== false,
+      IsMain: Boolean(i.isMain),
     }),
-    unique: { UQ_CompanyGst_TenantId_Gstin: 'gstin', UQ_CompanyGst_TenantId_CompanyId_StateId: 'stateId' },
+    unique: {
+      UQ_CompanyGst_TenantId_Gstin: 'gstin',
+      UQ_CompanyGst_TenantId_CompanyId_StateId_Main: 'isMain',
+    },
   },
   contacts: {
     model: 'CompanyContact',
@@ -187,6 +198,59 @@ function createCompanyService(master, { roots }) {
     }
   }
 
+  /**
+   * D144: a state with active GSTINs has exactly one main one, the seller on its bookings. The only active one is
+   * main without being marked; an inactive one never is.
+   */
+  function withMain(items) {
+    const active = new Map();
+    items.forEach((i, n) => {
+      if (i.isActive !== false) active.set(i.stateId, [...(active.get(i.stateId) || []), n]);
+    });
+    const main = new Set();
+    const errors = [];
+    const refuse = (n, message, type) => errors.push({ path: `body.items.${n}.isMain`, message, type });
+    for (const rows of active.values()) {
+      const marked = rows.length === 1 ? rows : rows.filter((n) => items[n].isMain);
+      if (!marked.length)
+        refuse(rows[0], 'this state has several active GSTINs: mark one of them as main', 'any.required');
+      for (const n of marked.slice(1)) refuse(n, 'this state already has a main GSTIN', 'any.duplicate');
+      main.add(marked[0]);
+    }
+    if (errors.length) throw invalid(errors);
+    return items.map((i, n) => ({ ...i, isMain: main.has(n) }));
+  }
+
+  /**
+   * D144: a GSTIN that a cinema has chosen can't be removed or deactivated. Only GSTINs of this list count: one typed
+   * at a cinema and never listed here is left alone. After touch(): a cinema that chooses a GSTIN reads the company
+   * with LOCK.HOLD, so it has either committed, and is seen here, or waits and then finds the GSTIN gone.
+   */
+  async function assertNotChosen(ctx, companyId, items, before) {
+    const rowOf = new Map(items.map((i, n) => [i.gstin, n]));
+    const lost = before
+      .filter((b) => !rowOf.has(b.gstin) || (b.isActive && items[rowOf.get(b.gstin)].isActive === false))
+      .map((b) => b.gstin);
+    if (!lost.length) return;
+    const cinemas = await getModels().Cinema.findAll({
+      where: withTenant(ctx, { CompanyId: companyId, GstinOverride: { [Op.in]: lost } }),
+      attributes: ['Name', 'GstinOverride'],
+      order: [['Name', 'ASC']],
+      ...LOCK.COMMITTED,
+    });
+    const errors = lost.flatMap((gstin) => {
+      const names = cinemas.filter((c) => c.GstinOverride === gstin).map((c) => c.Name);
+      if (!names.length) return [];
+      const more = names.length - MAX_NAMED;
+      const who = names.slice(0, MAX_NAMED).join(', ') + (more > 0 ? ` and ${more} more` : '');
+      const n = rowOf.get(gstin);
+      return n === undefined
+        ? [{ path: 'body.items', message: `${gstin} can't be removed: chosen by ${who}`, type: 'any.locked' }]
+        : [{ path: `body.items.${n}.isActive`, message: `chosen by ${who}`, type: 'any.locked' }];
+    });
+    if (errors.length) throw invalid(errors);
+  }
+
   function checkContacts(items) {
     const primaries = items.map((i, n) => [i, n]).filter(([i]) => i.isPrimary);
     if (primaries.length > 1)
@@ -265,16 +329,19 @@ function createCompanyService(master, { roots }) {
     }
   }
 
-  async function replace(ctx, tab, companyId, { rowVersion, items }) {
+  async function replace(ctx, tab, companyId, { rowVersion, items: sent }) {
     const t = TABS[tab];
-    const probed = tab === 'documents' ? await probeDocuments(ctx, items) : null;
+    const probed = tab === 'documents' ? await probeDocuments(ctx, sent) : null;
     const result = await master.write(ctx, tab, async () => {
       const newRowVersion = await master.touch(ctx, companyId, rowVersion);
       assertCompanyTenantWide(ctx); // after touch: another tenant's company stays a 404
       const before = await load(ctx, tab, companyId);
+      let items = sent;
       if (tab === 'gst') {
         const company = await master.findById(ctx, companyId, ['Id', 'Pan']);
         await checkGst(ctx, companyId, company, items, before);
+        items = withMain(items);
+        await assertNotChosen(ctx, companyId, items, before);
       } else if (tab === 'contacts') {
         checkContacts(items);
       } else {

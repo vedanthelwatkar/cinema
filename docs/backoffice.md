@@ -147,11 +147,14 @@ Company and Brand (`masters/companyMasters.js`) use the same pattern at
 - Company tabs, each `GET` + `PUT { rowVersion, items[] }` on `/companies/:id/<tab>`.
   A PUT replaces the tab's rows in one transaction and compare-and-sets the company's
   RowVersion (same as film-territory states), so ids change on every save (D37):
-  - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`. The
+  - `gst` (≤ 40): `stateId`, `gstin`, `registrationType`, `registeredOn`, `isActive`, `isMain`. The
     GSTIN check digit must match and its state code be 01–38, 97 or 99 (never 00); its first
     two digits must equal the state's
-    `GstStateCode`; its PAN part must equal the company PAN. One per state per company; a
-    GSTIN is unique per tenant.
+    `GstStateCode`; its PAN part must equal the company PAN. A
+    GSTIN is unique per tenant. A company can have several in one state (D144). A state with active GSTINs has exactly
+    one main one, the seller on its bookings: none or two is a 400 on `isMain` of the row. The only active GSTIN of a
+    state becomes main by itself, and an inactive one never is. A GSTIN of this list that a cinema has chosen (active
+    cinema or not) can't be removed or deactivated: 400 `any.locked` naming the cinemas.
   - `contacts` (≤ 20): name, designation, email, phone, mobile, `isPrimary` (at most one).
   - `documents` (≤ 30): `documentType`, `filePath` (an uploaded `company-document` PDF of
     this tenant, not attached to another company), `fileName`, `expiresOn`. Files dropped
@@ -215,7 +218,10 @@ more (Company, Distributor). It lives in `services/backoffice/src/masters/`:
 - Company, brand, type, tier, area, region and territory must be active rows of the same
   tenant (400 on the field); the brand must belong to the chosen company.
 - GSTIN override: valid check digit, first two digits = the cinema state's GST code, and
-  the PAN part = the operating company's PAN.
+  the PAN part = the operating company's PAN. Empty means the company's main GSTIN in the cinema's state. A new choice
+  must be an active GSTIN of the company in that state (400 `ref.invalid`, D144); a value saved earlier stays valid
+  while company and state stay the same, also when it was never in the company's list. The admin offers the list
+  (`GstinSelect`).
 - Business hours (D102): `businessHoursId` picks a shared row; `businessDayStartHour` is read-only and is that row's
   hour, copied to the cinema. Left out on a new cinema: the active row that starts at the company's default hour
   (`BUSINESS_DAY_START_HOUR`), or 400 asking to choose when there is none.

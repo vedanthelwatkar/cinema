@@ -146,7 +146,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [ ] Order of the work (D123): a fake gateway for the tests → confirm without a gateway → payment tables (after Q60, Q9) → `settle` → payment start and jobs → webhook last → the real gateway (`secretBox` is ready, D128)
 - [x] Booking emails (D129, D143): confirmation, cancellation and returned payment; templates, the outbox and its jobs; each company switches each kind on or off
 - [ ] Booking messages by WhatsApp and SMS, when a provider account and approved templates exist (D129)
-- [ ] Two GSTINs of one company in a state (D134)
+- [x] Two GSTINs of one company in a state (D134, D144)
 - [ ] GST invoice made by this system, online and offline; its number is given after the booking is stored (D134)
 - [x] Vouchers (D129, D142), right after payments: create, make many at once, use one in a booking under a lock; the payment tables have a place for the discount from the start
 - [x] Search a ticket by mobile and show at the box office: a paid guest who loses the page has no message in Phase 1 (Q59, D141)
@@ -160,7 +160,8 @@ both places.
 - [ ] Before vouchers go live: the accountant's answer about GST (Q62)
 - [x] Booking emails: templates, queue and sender, on/off per company and kind, preview (D143); a real mail server is still to be named by the client
 - [x] Settings screen: the company's settings (D140)
-- [ ] GST invoice; two GSTINs of one company in a state (D134)
+- [x] Two GSTINs of one company in a state (D134, D144)
+- [ ] GST invoice (D134)
 - [ ] Dashboard home: today's shows, seats sold, what needs attention
 - [x] Contact details of unfinished holds blanked after 30 days (Q39, D140)
 - [x] Menu entries without a page are hidden until the page exists (D140)

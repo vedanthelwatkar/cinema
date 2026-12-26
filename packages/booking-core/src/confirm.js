@@ -44,7 +44,8 @@ const ENDED_HOLD_SQL = `SELECT h.Status, b.Id AS BookingId, b.PublicId
   LEFT JOIN dbo.Booking b ON b.TenantId = h.TenantId AND b.HoldId = h.Id
  WHERE h.TenantId = $tenantId AND h.Id = $holdId;`;
 
-// The seller as it is now: the cinema's own GSTIN, else the company's in the cinema's state.
+// The seller as it is now: the cinema's own GSTIN, else the company's main one in the cinema's state (D144). A unique
+// index allows one active main GSTIN per company and state, so the join finds one row at most.
 // LOOP JOIN here and below is for the foreign keys too (claim.js).
 const INSERT_BOOKING_SQL = `INSERT INTO dbo.Booking (TenantId, BookingCode, ShowId, HoldId, SalesChannelId, Side, PartnerId, GuestSessionId,
        CustomerName, CustomerMobile, CustomerEmail, SeatCount, TotalPaise, DiscountPaise, SellerLegalName, SellerGstin)
@@ -55,7 +56,7 @@ SELECT h.TenantId, $code, h.ShowId, h.Id, h.SalesChannelId, h.Side, h.PartnerId,
   JOIN dbo.Show sh ON sh.TenantId = h.TenantId AND sh.Id = h.ShowId
   JOIN dbo.Cinema ci ON ci.TenantId = sh.TenantId AND ci.Id = sh.CinemaId
   JOIN dbo.Company co ON co.TenantId = ci.TenantId AND co.Id = ci.CompanyId
-  LEFT JOIN dbo.CompanyGst g ON g.TenantId = ci.TenantId AND g.CompanyId = ci.CompanyId AND g.StateId = ci.StateId AND g.IsActive = 1
+  LEFT JOIN dbo.CompanyGst g ON g.TenantId = ci.TenantId AND g.CompanyId = ci.CompanyId AND g.StateId = ci.StateId AND g.IsMain = 1 AND g.IsActive = 1
  WHERE h.TenantId = $tenantId AND h.Id = $holdId
 OPTION (LOOP JOIN, MAXDOP 1);`;
 
