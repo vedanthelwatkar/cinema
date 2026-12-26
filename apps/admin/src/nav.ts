@@ -84,6 +84,7 @@ export const NAV: NavGroup[] = [
         path: '/settings/payment-accounts',
         modules: ['Settings'],
       },
+      { key: 'messages', label: 'Booking emails', path: '/settings/messages', modules: ['Settings'] },
       { key: 'settings', label: 'Settings', path: '/settings', modules: ['Settings'] },
     ],
   },

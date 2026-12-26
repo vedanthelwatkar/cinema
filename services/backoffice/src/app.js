@@ -12,6 +12,7 @@
 //   /api/admin/address             — PIN code lookup (shared address lists)
 //   /api/admin/payment-accounts    — the payment gateway account of each company
 //   /api/admin/settings            — the company's settings: hold time, seat limits, start of the day
+//   /api/admin/messages            — booking emails: which are sent, and a preview
 //   /api/admin/bookings            — search and details of bookings
 //   /api/admin/refunds             — refunds: failed ones are tried again or settled outside
 //   /api/admin/payments            — payments that need attention
@@ -38,6 +39,7 @@ const { mountShows } = require('./routes/shows.routes');
 const { mountTax } = require('./routes/tax.routes');
 const { mountPaymentAccounts } = require('./routes/paymentAccounts.routes');
 const { mountSettings } = require('./routes/settings.routes');
+const { mountMessages } = require('./routes/messages.routes');
 const { mountBookings } = require('./routes/bookings.routes');
 const { mountVouchers } = require('./routes/vouchers.routes');
 const { mountAddress } = require('./routes/address.routes');
@@ -113,6 +115,7 @@ function createApp(env, deps = {}) {
       mountShows(app, { authenticate: auth, tenantContext: ctx, procedures });
       mountPaymentAccounts(app, { authenticate: auth, tenantContext: ctx, env });
       mountSettings(app, { authenticate: auth, tenantContext: ctx });
+      mountMessages(app, { authenticate: auth, tenantContext: ctx, env });
       mountBookings(app, { authenticate: auth, tenantContext: ctx, env });
       mountVouchers(app, { authenticate: auth, tenantContext: ctx });
       mountAddress(app, { authenticate: auth, tenantContext: ctx });

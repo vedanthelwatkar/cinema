@@ -30,7 +30,19 @@ const ACTIONS = Object.freeze({ read: 'read', create: 'create', edit: 'edit', de
 const TENANT_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED' });
 const USER_STATUS = Object.freeze({ ACTIVE: 'ACTIVE', INACTIVE: 'INACTIVE' });
 const IDEMPOTENCY_STATUS = Object.freeze({ IN_PROGRESS: 'IN_PROGRESS', DONE: 'DONE' });
-const EMAIL_OUTBOX_STATUS = Object.freeze({ PENDING: 'PENDING', SENT: 'SENT', FAILED: 'FAILED' });
+const EMAIL_OUTBOX_STATUS = Object.freeze({
+  PENDING: 'PENDING',
+  SENT: 'SENT',
+  FAILED: 'FAILED',
+  /** Not sent on purpose: the show is over, the kind is switched off, the booking was cancelled meanwhile. */
+  SKIPPED: 'SKIPPED',
+});
+/** Emails to customers about their booking (D143): EmailOutbox.TemplateKey. */
+const MESSAGE_KINDS = Object.freeze({
+  BOOKING_CONFIRMED: 'BOOKING_CONFIRMED',
+  BOOKING_CANCELLED: 'BOOKING_CANCELLED',
+  PAYMENT_RETURNED: 'PAYMENT_RETURNED',
+});
 /** Master.State.StateType: the client's list. */
 const STATE_TYPES = Object.freeze({
   STATE: 'STATE',
@@ -383,6 +395,7 @@ module.exports = {
   USER_STATUS,
   IDEMPOTENCY_STATUS,
   EMAIL_OUTBOX_STATUS,
+  MESSAGE_KINDS,
   UOM_DIMENSIONS,
   STATE_TYPES,
   TIME_FORMATS,

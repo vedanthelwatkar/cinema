@@ -312,6 +312,23 @@ async function storedExists(roots, rel) {
   }
 }
 
+/**
+ * A stored image as PNG, no larger than `size`; for emails, because not every mail program shows WebP.
+ * @param {{ images: string }} roots
+ * @param {string} rel stored path; the caller checks whose it is
+ * @param {{ width: number, height: number }} size
+ */
+async function readImagePng(roots, rel, size) {
+  if (parseStoredPath(rel)?.ext !== 'webp') throw new NotFoundError();
+  const file = await fs.readFile(resolveStoredPath(roots, rel));
+  return encodeGate.run(() =>
+    sharp(file, { failOn: 'warning', limitInputPixels: MAX_INPUT_PIXELS })
+      .resize({ ...size, fit: 'inside', withoutEnlargement: true })
+      .png()
+      .toBuffer(),
+  );
+}
+
 async function deleteStored(roots, rel) {
   const abs = resolveStoredPath(roots, rel);
   if (!abs) return false;
@@ -341,6 +358,7 @@ module.exports = {
   deleteStored,
   deleteStoredVariants,
   storedExists,
+  readImagePng,
   filesOf,
   createGate,
   encodeGate,

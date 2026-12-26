@@ -22,6 +22,10 @@ const { listShows } = require('./showList');
 const { RELEASE_EXPIRED_HOLDS, endExpiredHolds } = require('./expiry');
 const { countBookings, endShowSales } = require('./cancelShow');
 const { retryRefund, settleRefundOutside } = require('./staffRefunds');
+const { createEmailJobs } = require('./messages/send');
+const { renderMessage, sampleOf } = require('./messages/templates');
+const { qrPng, logoPng } = require('./messages/images');
+const { settingKeyOf, SETTING_KEYS, isOn, valueOf } = require('./messages/switches');
 
 /**
  * @param {{ procedures: { hasTax: boolean, taxBreakup: Function }, env: object, gateways?: object }} deps
@@ -68,4 +72,6 @@ module.exports = {
   endShowSales,
   retryRefund,
   settleRefundOutside,
+  createEmailJobs,
+  messages: { renderMessage, sampleOf, qrPng, logoPng, settingKeyOf, SETTING_KEYS, isOn, valueOf },
 };

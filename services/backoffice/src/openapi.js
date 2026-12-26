@@ -20,6 +20,7 @@ const { cinemasOpenApi } = require('./routes/cinemas.routes');
 const { addressOpenApi } = require('./routes/address.routes');
 const { paymentAccountsOpenApi } = require('./routes/paymentAccounts.routes');
 const { settingsOpenApi } = require('./routes/settings.routes');
+const { messagesOpenApi } = require('./routes/messages.routes');
 const { bookingsOpenApi } = require('./routes/bookings.routes');
 const { vouchersOpenApi } = require('./routes/vouchers.routes');
 const { SCREEN } = require('./masters/screenMasters');
@@ -408,6 +409,9 @@ module.exports = function generatedOpenApi() {
   const settingsSpec = settingsOpenApi();
   Object.assign(paths, settingsSpec.paths);
   Object.assign(schemas, settingsSpec.schemas);
+  const messagesSpec = messagesOpenApi();
+  Object.assign(paths, messagesSpec.paths);
+  Object.assign(schemas, messagesSpec.schemas);
   const bookingsSpec = bookingsOpenApi();
   Object.assign(paths, bookingsSpec.paths);
   Object.assign(schemas, bookingsSpec.schemas);

@@ -658,6 +658,10 @@ function defineModels(sequelize) {
     NextAttemptAtUtc: { type: DATETIME2(), allowNull: false },
     LastError: { type: STRING(1000) },
     SentAtUtc: { type: DATETIME2() },
+    // Booking emails (D143): what it is about, and when it is too late to send it.
+    BookingId: { type: BIGINT },
+    RefundId: { type: BIGINT },
+    NotAfterUtc: { type: DATETIME2() },
     ...timestamps,
   });
   applyTenantGuard(EmailOutbox);
@@ -1160,6 +1164,7 @@ function defineModels(sequelize) {
       CancelledAtUtc: { type: DATETIME2() },
       CancelReason: { type: STRING(300) },
       CancelledBy: { type: STRING(40) },
+      EmailDueAtUtc: { type: DATETIME2() },
     },
     { timestamps: false },
   );
@@ -1258,6 +1263,7 @@ function defineModels(sequelize) {
     CompletedAtUtc: { type: DATETIME2() },
     SettledOutsideRef: { type: STRING(100) },
     SettledOutsideBy: { type: INTEGER },
+    EmailDueAtUtc: { type: DATETIME2() },
     ...timestamps,
   });
 

@@ -10,7 +10,7 @@ and drop anything the scope excludes.
 ## Tenant & users
 - `POST /platform/tenants` — create tenant (code, name, default time zone, support email,
   primary/secondary colours, up to 10 customer-app hosts) + first `tenant_admin` + seed system
-  roles and default settings (email templates are **not** seeded yet: Week 5, D28). Platform
+  roles and default settings (emails need no seed: their templates are code, D143). Platform
   admin only. Audited. `GET /platform/tenants` lists them and `GET /platform/tenants/:id` reads
   one with its domains and settings. The first admin's
   email, name and password are in the request, and they can sign in at once (D95).
@@ -626,12 +626,23 @@ Built: `services/vouchers.service.js` (D142). What a code does at the sale: book
 - A change counts for codes applied after it: a hold keeps the discount it was given. Switching a voucher off doesn't take it from a hold either.
 - Vouchers are never deleted: holds and bookings point at them.
 
-## Email
-- `EmailTemplate` per tenant with safe placeholder rendering (escape everything;
-  templates use a tiny `{{var}}` replacer, not a full template engine).
-- Sent via `EmailOutbox` + a background job (booking service), never inline in a request.
-- Templates: booking confirmed (with QR image + details), booking cancelled,
-  payment returned because no ticket could be issued, voucher issued, customer password reset. Staff get no emails (D95).
+## Booking emails
+Built (D143): `packages/booking-core/src/messages`, the jobs `queueEmails` and `sendEmails` of the booking service, and the screen Settings → Booking emails. Staff get no emails (D95).
+- **Three kinds:** `BOOKING_CONFIRMED` (seats, price, booking code and QR code), `BOOKING_CANCELLED` (the show was cancelled; the money is given back at the box office, D107), `PAYMENT_RETURNED` (money came in and no ticket could be given, or it came twice).
+- **Who gets one:** customers of our own website who gave an address. BookMyShow, District and the box office tell their buyers themselves.
+- **Never in the way of a sale:** a new booking, a cancelled one and a new refund only carry a mark, `EmailDueAtUtc`, which is a column default. A job turns it into a row of `EmailOutbox` within 15 seconds. Rows from before the migration have no mark, so old bookings get no email.
+- **Nothing about a show that is over.** Such an email isn't queued, and a queued one becomes `SKIPPED`, also while there is no mail server. So nothing old goes out on the day one is set up. The same rule means that money which comes in after the show and goes back is not announced by email; staff see it on the bookings screen. Nor is a cancellation, when a show is cancelled after its end: staff tell those customers.
+- **Asked again right before sending:** the show, the switch, and whether a confirmed booking has been cancelled since. The text is made from the booking at that moment; the queue holds only the address and which booking it is.
+- **Templates are code**, the same for every company, with every value escaped. The company's name is the sender's name, its logo (`Company.LogoPath` of the cinema's company) stands at the top as a PNG inside the email, and answers go to the tenant's support email. Without a logo, or when the file can't be read, the name stands there.
+- **Sending:** plain SMTP (nodemailer), no provider of ours. Each row is taken with a compare-and-set for 5 minutes, and no transaction is open while the mail server is asked. An address the server says doesn't exist (5.1.x, or 5.2.1 switched off) is `FAILED`, and so is an email whose size or content it refuses five times; anything else is tried again until the show is over. A mail server that is away, or that refuses us (login, sender, 5.7.x such as relaying), ends the run; it is left alone for 1, 2, 4 … 30 minutes, then one email tries it first. One email may take 2 minutes at most. If the service stops between sending and noting it, or the database is away for longer than a few tries, the email goes out twice, with the same Message-ID.
+- **Fair between companies:** at most 4 of the 10 at once belong to one company, so a cancelled day of shows doesn't hold up the others' tickets.
+- **A returned payment** is announced only when we send the money: not when the gateway had given all of it back itself, nor when staff settled the refund another way. While the refund has failed, the email waits.
+- **Test servers:** `SMTP_REDIRECT_TO` takes every email there (architecture.md), so a copy of the real database can't write to customers.
+- `GET /api/admin/messages` (`Settings:read`): the kinds and whether they are on. Without a row in `TenantSetting` (`EMAIL_<kind>`) a kind is on.
+- `PUT /api/admin/messages/:kind` `{ enabled }` (`Settings:edit`, head office only, audited). What was sold while a kind was off gets no email later.
+- `GET /api/admin/messages/:kind/preview?companyId=` (`Settings:read`): subject and HTML with made-up values and the name and logo of that company, or of the first one. Nothing is sent. The screen shows it in a frame without scripts.
+- Tests can't reach a mail server: with `NODE_ENV=test` the real transport refuses to open.
+- WhatsApp and SMS follow when a provider account and approved templates exist (D129).
 
 ## Uploads
 See tenancy-and-security.md → Uploads.

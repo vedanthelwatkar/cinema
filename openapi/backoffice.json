@@ -590,6 +590,56 @@
         ],
         "type": "object"
       },
+      "BookingMessage": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "BOOKING_CONFIRMED",
+              "BOOKING_CANCELLED",
+              "PAYMENT_RETURNED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "BookingMessageList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingMessage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BookingMessagePreview": {
+        "properties": {
+          "html": {
+            "description": "A whole HTML page; show it in a sandboxed frame",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "html"
+        ],
+        "type": "object"
+      },
       "BookingPage": {
         "properties": {
           "items": {
@@ -20940,6 +20990,164 @@
         "summary": "Deactivate Territory (Masters:edit).",
         "tags": [
           "Masters"
+        ]
+      }
+    },
+    "/api/admin/messages": {
+      "get": {
+        "operationId": "listMessages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingMessageList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "The kinds of booking email, and which of them are sent (Settings:read)",
+        "tags": [
+          "Messages"
+        ]
+      }
+    },
+    "/api/admin/messages/{kind}": {
+      "put": {
+        "operationId": "updateMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BOOKING_CONFIRMED",
+                "BOOKING_CANCELLED",
+                "PAYMENT_RETURNED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingMessage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "Switch a kind of booking email on or off; head office only (Settings:edit)",
+        "tags": [
+          "Messages"
+        ]
+      }
+    },
+    "/api/admin/messages/{kind}/preview": {
+      "get": {
+        "operationId": "previewMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BOOKING_CONFIRMED",
+                "BOOKING_CANCELLED",
+                "PAYMENT_RETURNED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "companyId",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingMessagePreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "What the email looks like, with made-up values and the logo of one company; nothing is sent (Settings:read)",
+        "tags": [
+          "Messages"
         ]
       }
     },

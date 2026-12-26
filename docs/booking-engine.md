@@ -393,7 +393,7 @@ Started by a verified payment (payments.md), or by a partner or the POS that too
 3. `UPDATE ShowSeat SET Status = 'BOOKED', BookingId = …, HoldId = NULL, HoldExpiresAtUtc = NULL WHERE TenantId AND ShowId AND HoldId AND Status = 'HELD'`.
    From the hold's `SeatHoldSeat` rows; the number of rows must equal the number of seats.
 4. `UPDATE Payment SET Status = 'CAPTURED', Outcome = 'BOOKED', BookingId = … WHERE Id AND Status <> 'CAPTURED'`: 1 row, or everything rolls back.
-5. The confirmation message goes in the outbox once messages are built (D108, D129).
+5. Nothing about the email: the new row carries a mark (`Booking.EmailDueAtUtc`, a column default), and a job queues the confirmation afterwards (backoffice.md → Booking emails, D143).
 
 The quota places stay used; the block state is not checked, because the hold was allowed.
 

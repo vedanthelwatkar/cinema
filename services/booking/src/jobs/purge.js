@@ -20,7 +20,7 @@ const MAX_BATCHES = 200;
 //    row still points at (ReplacedById) waits for that row: the self-FK must hold.
 //  - PasswordResetToken: 7 days after it expired. Staff no longer get links (D95), so this clears
 //    the old ones; the table waits for customer password resets.
-//  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
+//  - EmailOutbox: SENT, FAILED or SKIPPED rows 14 days after their last update. PENDING rows never: they
 //    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
 //  - GuestSession: an hour after it ran out, unless it owns a hold or a booking (D113).
 //  - SeatHold: never deleted. A hold that ended without a booking loses its contact details after 30 days (D140).
@@ -81,7 +81,7 @@ EXEC @r = sp_getapplock @Resource = 'job:purge:EmailOutbox', @LockMode = 'Exclus
 IF @r >= 0
 BEGIN
   DELETE TOP ($batch) FROM dbo.EmailOutbox
-  WHERE Status IN ('SENT', 'FAILED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
+  WHERE Status IN ('SENT', 'FAILED', 'SKIPPED') AND UpdatedAtUtc < DATEADD(DAY, -14, SYSUTCDATETIME());
   SET @n = @@ROWCOUNT;
 END
 SELECT @r AS locked, @n AS deleted;`,

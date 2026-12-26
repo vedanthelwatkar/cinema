@@ -272,3 +272,40 @@ describe('env', () => {
     );
   });
 });
+
+describe('the mail server (D143)', () => {
+  const smtp = (values) => loadEnv([parts.smtp, parts.logos], values);
+  const full = {
+    SMTP_HOST: 'mail.test',
+    SMTP_FROM: 'a@b.test',
+    SMTP_REDIRECT_TO: 't@b.test',
+    UPLOAD_ROOT: '/srv/cbp/uploads',
+  };
+
+  test('none is fine, also with the empty lines of the example file', () => {
+    expect(smtp({})).toMatchObject({ SMTP_PORT: 587 });
+    expect(
+      smtp({ SMTP_HOST: '', SMTP_PORT: '', SMTP_FROM: '', SMTP_PASSWORD: '', UPLOAD_ROOT: '' }),
+    ).toMatchObject({
+      SMTP_PORT: 587,
+    });
+  });
+
+  test('with a host the sender and the folder of logos are required, with a user the password', () => {
+    expect(smtp({ ...full, SMTP_FROM: 'Star Cinemas <a@b.test>' }).SMTP_FROM).toBe('Star Cinemas <a@b.test>');
+    for (const [wrong, name] of [
+      [{ SMTP_FROM: '' }, /SMTP_FROM/],
+      [{ SMTP_FROM: undefined }, /SMTP_FROM/],
+      [{ SMTP_FROM: 'nobody' }, /SMTP_FROM/],
+      [{ SMTP_FROM: 'A <a@b.test>\nBcc: c@d.test' }, /SMTP_FROM/],
+      [{ UPLOAD_ROOT: '' }, /UPLOAD_ROOT/],
+      [{ UPLOAD_ROOT: 'uploads' }, /UPLOAD_ROOT/],
+      [{ SMTP_REDIRECT_TO: '' }, /SMTP_REDIRECT_TO/],
+      [{ SMTP_REDIRECT_TO: undefined }, /SMTP_REDIRECT_TO/],
+      [{ SMTP_USER: 'u' }, /SMTP_PASSWORD/],
+      [{ SMTP_USER: 'u', SMTP_PASSWORD: '' }, /SMTP_PASSWORD/],
+    ])
+      expect(() => smtp({ ...full, ...wrong })).toThrow(name);
+    expect(smtp({ ...full, SMTP_USER: 'u', SMTP_PASSWORD: 'p' }).SMTP_USER).toBe('u');
+  });
+});

@@ -14,8 +14,10 @@ const END_HOLDS_SQL = `UPDATE dbo.SeatHold
  WHERE TenantId = $tenantId AND ShowId = $showId AND Status = 'ACTIVE';
 SELECT @@ROWCOUNT AS n;`;
 
+// EmailDueAtUtc: the customer is told by email (messages/queue.js). Whatever cancels a booking sets it.
 const CANCEL_BOOKINGS_SQL = `DECLARE @n INT;
-UPDATE dbo.Booking SET Status = 'CANCELLED', CancelledAtUtc = SYSUTCDATETIME(), CancelReason = $reason, CancelledBy = $by
+UPDATE dbo.Booking SET Status = 'CANCELLED', CancelledAtUtc = SYSUTCDATETIME(), CancelReason = $reason, CancelledBy = $by,
+       EmailDueAtUtc = SYSUTCDATETIME()
  WHERE TenantId = $tenantId AND ShowId = $showId AND Status = 'CONFIRMED';
 SET @n = @@ROWCOUNT;
 UPDATE dbo.BookingSeat SET Status = 'CANCELLED'

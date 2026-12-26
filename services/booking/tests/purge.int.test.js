@@ -95,7 +95,7 @@ test('PasswordResetToken: 7 days past expiry goes; recent stays', async () => {
   expect(left.map((r) => Number(r.Id))).toEqual([recent]);
 });
 
-test('EmailOutbox: old SENT and FAILED go; PENDING never, however old; recent SENT stays', async () => {
+test('EmailOutbox: old SENT, FAILED and SKIPPED go; PENDING never, however old; recent SENT stays', async () => {
   const insert = (status, days) =>
     sql(
       `INSERT INTO dbo.EmailOutbox (TenantId, [To], TemplateKey, PayloadJson, Status, UpdatedAtUtc, CreatedAtUtc)
@@ -104,11 +104,12 @@ test('EmailOutbox: old SENT and FAILED go; PENDING never, however old; recent SE
     ).then(([row]) => Number(row.id));
   const sent = await insert('SENT', -15);
   const failed = await insert('FAILED', -15);
+  const skipped = await insert('SKIPPED', -15);
   const pending = await insert('PENDING', -60);
   const recent = await insert('SENT', -1);
   await purge(byName('purgeEmailOutbox'));
   const left = await sql('SELECT Id FROM dbo.EmailOutbox WHERE Id IN (:ids) ORDER BY Id', {
-    ids: [sent, failed, pending, recent],
+    ids: [sent, failed, skipped, pending, recent],
   });
   expect(left.map((r) => Number(r.Id))).toEqual([pending, recent]);
 });

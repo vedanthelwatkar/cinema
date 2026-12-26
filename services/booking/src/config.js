@@ -21,6 +21,7 @@ function loadConfig(source) {
       parts.gateway,
       parts.payments,
       parts.smtp,
+      parts.logos,
     ],
     source || process.env,
     // A48: the customer and channel hot paths get a larger, warmer pool and more requests in
