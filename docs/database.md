@@ -185,7 +185,7 @@ Columns listed are the important ones, not exhaustive. Use the mockups in
 ### Platform & tenancy
 - `Tenant` (Code, Name, Status, LogoPath, PrimaryColor, SecondaryColor (`#RRGGBB`, rule under a binary collation since `202612091100-review-cleanup`), DefaultTimeZone, SupportEmail)
 - `TenantDomain` (TenantId, Host UNIQUE) — customer app resolves tenant by host
-- `TenantSetting` (TenantId, Key, Value) — hold TTL, cancellation window, etc.
+- `TenantSetting` (TenantId, Key, Value) — hold time, seats per booking, held seats per address, start of the business day; edited as one record (backoffice.md → Settings, D140)
 - `PaymentGatewayConfig` (PublicId (in the webhook address, unique everywhere), CompanyId NULL = every company (Q61), Provider, Environment SANDBOX/PRODUCTION, MerchantId, SecretEncrypted, SecretOldEncrypted (while it is being changed; Cashfree signs its webhooks with the same secret), IsActive; `202612301100-payments`); unique `(TenantId, CompanyId, Environment) WHERE IsActive = 1`; one with payments is deactivated, never changed to another merchant (payments.md → Credentials)
 
 ### Users & access
@@ -307,6 +307,7 @@ state is a CHECK; money is BIGINT paise.
 - `Partner` (Name, PartnerType BMS/DISTRICT/POS/OTHER, SalesChannelId, AllCinemas, MaxHoldExtensions `TINYINT` 0–20 default 1 (D124, `202612301060-client-answers`), IsActive) and `PartnerCinema` (PartnerId, CinemaId): made now because holds and bookings point at it; its keys come in Week 8
 - `SeatHold` BIGINT (ExtensionCount `TINYINT` = how often it was held longer (D124, `202612301060-client-answers`, which also moves `HOLD_TTL_SECONDS` from 480 to 600), PublicId, ShowId, SalesChannelId, Side, PartnerId / GuestSessionId (exactly one, CHECK), Status ACTIVE/CONVERTED/RELEASED/EXPIRED,
   ExpiresAtUtc, PaymentStartedAtUtc, SeatCount, TotalPaise, CustomerName, CustomerMobile, CustomerEmail, EndedAtUtc). Indexes: `(ExpiresAtUtc) WHERE Status = 'ACTIVE'` for the sweeper;
+  `(EndedAtUtc) WHERE CustomerMobile IS NOT NULL AND Status IN ('RELEASED', 'EXPIRED')` for blanking contact details (`IX_SeatHold_EndedAtUtc_Contact`, `202612301110-hold-contacts`, D140);
   `(TenantId, ShowId) WHERE Status = 'ACTIVE'` for cancelling a show; unique `(TenantId, ShowId, GuestSessionId) WHERE Status = 'ACTIVE' AND GuestSessionId IS NOT NULL`;
   `(TenantId, GuestSessionId, Status) WHERE GuestSessionId IS NOT NULL` for the seats a guest holds and for cleaning up old sessions; unique `(TenantId, ShowId, Id)` for the keys of
   `ShowSeat` and `Booking`
@@ -382,7 +383,7 @@ files with it. CI fails if they drift from the migrations.
   `IX_IdempotencyKey_ExpiresAtUtc`, `IX_RefreshToken_ExpiresAtUtc`, `IX_PasswordResetToken_ExpiresAtUtc`
   and filtered `IX_EmailOutbox_UpdatedAtUtc_Done` (purges, D62) and filtered
   `IX_EmailOutbox_NextAttemptAtUtc` (sender), filtered `IX_GuestSession_ExpiresAtUtc_NotKept` and `IX_Show_EndsAtUtc_NotPurged` (clean-up, D128) and filtered
-  `IX_SeatHold_ExpiresAtUtc_Active` (expired holds). IdempotencyKey's PK and ExpiresAtUtc index use
+  `IX_SeatHold_ExpiresAtUtc_Active` (expired holds) and `IX_SeatHold_EndedAtUtc_Contact` (contact details, D140). IdempotencyKey's PK and ExpiresAtUtc index use
   `OPTIMIZE_FOR_SEQUENTIAL_KEY = ON` (insert hot spot, A5.7).
   FK-support indexes on a **global** parent (`IX_Area_CityId`, `IX_Territory_StateId`,
   `IX_CompanyGst_StateId`, `IX_Company_*Id`, …) don't lead with TenantId either; they exist only

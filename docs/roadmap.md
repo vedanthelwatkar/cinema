@@ -32,7 +32,7 @@ that finishes early or waits for an answer moves the ones after it.
 | 4 | 25–31 Dec | Show creation & schedule | Q38 | done (24 Dec) |
 | 5 | 1–7 Jan 2027 | Booking engine: availability, holds, pricing | Q33 | done (24 Dec) |
 | 6 | 8–14 Jan | Booking engine: payment, confirm; milestone demo | Q2 | done (26 Dec) |
-| 7 | 15–21 Jan | Screens and features still missing (D138) | Q9, Q60 for the GST invoice | not started |
+| 7 | 15–21 Jan | Screens and features still missing (D138) | Q9, Q60 for the GST invoice | started 26 Dec (part 1: D140) |
 | 8 | 22–28 Jan | Partner API & documentation | Q10 for the BMS/District adapters | not started |
 | 9 | 29 Jan–4 Feb | Testing, hardening & handover | Q36 | not started |
 
@@ -132,7 +132,7 @@ Open findings of the first review (`docs/reviews/2026-12-22-review.md`) to settl
 - [x] Webhook of the gateway (raw body), its events in the job, and the clean-up of events after 90 days (D137)
 - [ ] With the load tests (Week 9): `IX_Payment_NextCheckAtUtc` and `IX_Refund_NextAttemptAtUtc` don't hold the account, which the jobs filter by; measure it with a backlog
 - [ ] Refunds for staff (`Refunds:edit`): the list of failed ones and of payments that need attention, "try again", "settled outside" with a reference
-- [ ] Contact details of holds that never became a booking are blanked after 30 days (Q39)
+- [x] Contact details of holds that never became a booking are blanked after 30 days, unless their money is still open (Q39, D140)
 - [x] Confirm, booking code + QR, the guest's ticket; tax breakup per booking line exactly as the procedure returned it (D131)
 - [x] Automatic refund when the seats are lost: stored as due by `settle` (D133), sent by its job (D136)
 - [x] Background jobs run inside the booking and back-office services, no separate worker programs (D127)
@@ -157,11 +157,11 @@ both places.
 - [ ] Bookings screen: search by mobile and show, a booking's details; for staff, failed refunds and payments that need attention
 - [ ] Vouchers: engine and screen (D129)
 - [ ] Booking messages: templates, outbox job, on/off per company and kind (D129)
-- [ ] Settings screen: the company's settings
+- [x] Settings screen: the company's settings (D140)
 - [ ] GST invoice; two GSTINs of one company in a state (D134)
 - [ ] Dashboard home: today's shows, seats sold, what needs attention
-- [ ] Contact details of unfinished holds blanked after 30 days (Q39)
-- [ ] Menu entries without a page are hidden until the page exists
+- [x] Contact details of unfinished holds blanked after 30 days (Q39, D140)
+- [x] Menu entries without a page are hidden until the page exists (D140)
 
 ## Partner API & documentation
 - [ ] Partner + key management (admin), signing middleware, IP allow-list, per-key limits, request log
@@ -192,7 +192,7 @@ Kept for when the client schedules them; no work in Phase 1.
 
 ### Customer website, branding
 - [ ] Tenant resolution by host; branding endpoint
-- [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`), TenantSetting edit
+- [ ] Tenant admin APIs (A6.7): TenantDomain add/remove, branding (logo + colours; enable the `tenant-logo` upload entity with `Settings:edit`); the settings are done (D140)
 - [ ] Customer sign-up/login/reset (email + password); the customer principal loader compares the token's `ver` with `Customer.TokenVersion` (TODO + `test.todo` in `@cbp/common/auth/principal`, A5.11)
 - [ ] Web app: home, movie, cinema, seat selection, review, pay, result, confirmation, my bookings (no cancelling, D107)
 - [ ] Admin: bookings search/detail/staff cancel

@@ -2453,6 +2453,18 @@ export interface CompanyPage {
   total: number;
 }
 
+export interface CompanySettings {
+  /** 0 to 23; the default of a new cinema, existing ones keep theirs */
+  businessDayStartHour: number;
+  /** How long seats are held for a customer who has not paid; counts from the next hold */
+  holdMinutes: number;
+  /** Seats that guests of one internet address may hold at once in one show */
+  maxHeldSeatsPerAddress: number;
+  /** Online only; the box office has no such limit */
+  maxSeatsPerBooking: number;
+  rowVersion: string;
+}
+
 export type CompanyUpdateCompanyType = typeof CompanyUpdateCompanyType[keyof typeof CompanyUpdateCompanyType];
 
 
@@ -9851,6 +9863,31 @@ export type ListSeatStatusHistoryParams = {
   pageSize?: number;
   /** @maxLength 200 */
   cursor?: string;
+};
+
+export type UpdateSettingsBody = {
+  /**
+     * @minimum 0
+     * @maximum 23
+     */
+  businessDayStartHour: number;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  holdMinutes: number;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  maxHeldSeatsPerAddress: number;
+  /**
+     * @minimum 1
+     * @maximum 50
+     */
+  maxSeatsPerBooking: number;
+  /** @pattern ^[A-Za-z0-9+/]{11}=$ */
+  rowVersion: string;
 };
 
 export type ListShowsParams = {
@@ -50022,6 +50059,252 @@ export function useListSeatStatusHistory<TData = Awaited<ReturnType<typeof listS
 
 
 
+
+export type getSettingsResponse200 = {
+  data: CompanySettings
+  status: 200
+}
+
+export type getSettingsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getSettingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type getSettingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getSettingsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getSettingsResponseSuccess = (getSettingsResponse200) & {
+  headers: Headers;
+};
+export type getSettingsResponseError = (getSettingsResponse400 | getSettingsResponse401 | getSettingsResponse403 | getSettingsResponse404) & {
+  headers: Headers;
+};
+
+export type getSettingsResponse = (getSettingsResponseSuccess | getSettingsResponseError)
+
+export const getGetSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/settings`
+}
+
+/**
+ * @summary The company's settings (Settings:read)
+ */
+export const getSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getSettingsResponse> => {
+
+  return apiFetch<getSettingsResponse>(getGetSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSettingsQueryKey = () => {
+    return [
+    `/api/admin/settings`
+    ] as const;
+    }
+
+
+export const getGetSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getSettings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettings>>> = ({ signal }) => getSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getSettings>>>
+export type GetSettingsQueryError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/** @summary The company's settings (Settings:read) */
+export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The company's settings (Settings:read) */
+export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The company's settings (Settings:read) */
+export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The company's settings (Settings:read) */
+export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type updateSettingsResponse200 = {
+  data: CompanySettings
+  status: 200
+}
+
+export type updateSettingsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateSettingsResponse401 = {
+  data: UnauthenticatedResponse
+  status: 401
+}
+
+export type updateSettingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateSettingsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateSettingsResponse409 = {
+  data: ErrorBody
+  status: 409
+}
+
+export type updateSettingsResponseSuccess = (updateSettingsResponse200) & {
+  headers: Headers;
+};
+export type updateSettingsResponseError = (updateSettingsResponse400 | updateSettingsResponse401 | updateSettingsResponse403 | updateSettingsResponse404 | updateSettingsResponse409) & {
+  headers: Headers;
+};
+
+export type updateSettingsResponse = (updateSettingsResponseSuccess | updateSettingsResponseError)
+
+export const getUpdateSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/settings`
+}
+
+/**
+ * @summary Save the company's settings; head office only (Settings:edit)
+ */
+export const updateSettings = async (updateSettingsBody: UpdateSettingsBody, options?: Parameters<typeof apiFetch>[1]): Promise<updateSettingsResponse> => {
+
+  return apiFetch<updateSettingsResponse>(getUpdateSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateSettingsBody)
+  }
+);}
+
+
+
+
+
+export const getUpdateSettingsMutationKey = () => ['updateSettings'] as const;
+
+export const getUpdateSettingsMutationOptions = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSettings>>, TError,UpdateSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSettings>>, TError,UpdateSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSettings>>, UpdateSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateSettings>>>
+    export type UpdateSettingsMutationBody = UpdateSettingsBody
+    export type UpdateSettingsMutationError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody
+    export type UpdateSettingsMutationVariables = {data: UpdateSettingsBody}
+
+    /** @summary Save the company's settings; head office only (Settings:edit) */
+export const useUpdateSettings = <TError = BadRequestResponse | UnauthenticatedResponse | ForbiddenResponse | NotFoundResponse | ErrorBody,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSettings>>, TError,UpdateSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateSettings>>,
+        TError,
+        UpdateSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSettingsMutationOptions(options), queryClient);
+    }
 
 export type listShowsResponse200 = {
   data: ShowPage

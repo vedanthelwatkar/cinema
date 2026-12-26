@@ -3641,6 +3641,37 @@
         ],
         "type": "object"
       },
+      "CompanySettings": {
+        "properties": {
+          "businessDayStartHour": {
+            "description": "0 to 23; the default of a new cinema, existing ones keep theirs",
+            "type": "integer"
+          },
+          "holdMinutes": {
+            "description": "How long seats are held for a customer who has not paid; counts from the next hold",
+            "type": "integer"
+          },
+          "maxHeldSeatsPerAddress": {
+            "description": "Seats that guests of one internet address may hold at once in one show",
+            "type": "integer"
+          },
+          "maxSeatsPerBooking": {
+            "description": "Online only; the box office has no such limit",
+            "type": "integer"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "holdMinutes",
+          "maxSeatsPerBooking",
+          "maxHeldSeatsPerAddress",
+          "businessDayStartHour",
+          "rowVersion"
+        ],
+        "type": "object"
+      },
       "CompanyUpdate": {
         "properties": {
           "businessGroup": {
@@ -32837,6 +32868,125 @@
         "summary": "Status history of one seat, newest first (keyset: pass nextCursor back as cursor) (Screens:read)",
         "tags": [
           "Screens"
+        ]
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "summary": "The company's settings (Settings:read)",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "operationId": "updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "businessDayStartHour": {
+                    "maximum": 23,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "holdMinutes": {
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxHeldSeatsPerAddress": {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxSeatsPerBooking": {
+                    "maximum": 50,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "rowVersion": {
+                    "pattern": "^[A-Za-z0-9+/]{11}=$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "holdMinutes",
+                  "maxSeatsPerBooking",
+                  "maxHeldSeatsPerAddress",
+                  "businessDayStartHour",
+                  "rowVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "STALE_WRITE"
+          }
+        },
+        "summary": "Save the company's settings; head office only (Settings:edit)",
+        "tags": [
+          "Settings"
         ]
       }
     },

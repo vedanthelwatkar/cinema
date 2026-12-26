@@ -5,8 +5,8 @@ import { Route, Routes } from 'react-router';
 import { useAuth } from './auth/store';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
-import { NAV } from './nav';
+import { HomePage } from './pages/HomePage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 /** Each screen is its own download, fetched when first opened. */
 const screen = <P,>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
@@ -42,23 +42,7 @@ const PaymentAccountsPage = screen(
   async () => (await import('./settings/PaymentAccountsPage')).PaymentAccountsPage,
 );
 
-/** Screens built so far; every other nav entry is still a placeholder. */
-const BUILT = new Set([
-  '/masters',
-  '/cinemas',
-  '/screens',
-  '/users',
-  '/roles',
-  '/movies',
-  '/movies/distributors',
-  '/movies/people',
-  '/schedules',
-  '/tax',
-  '/tax/show-tax',
-  '/tax/simulator',
-  '/platform/masters',
-  '/settings/payment-accounts',
-]);
+const SettingsPage = screen(async () => (await import('./settings/SettingsPage')).SettingsPage);
 
 export function App() {
   const status = useAuth((s) => s.status);
@@ -87,11 +71,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        {NAV.flatMap((g) => g.items)
-          .filter((i) => !BUILT.has(i.path))
-          .map((i) => (
-            <Route key={i.key} path={i.path} element={<PlaceholderPage title={i.label} />} />
-          ))}
+        <Route path="/" element={<HomePage />} />
         <Route path="/masters" element={<MastersPage />} />
         <Route path="/masters/companies/:id" element={<CompanyPage />} />
         <Route path="/masters/:key" element={<MastersPage />} />
@@ -111,9 +91,10 @@ export function App() {
         <Route path="/tax/show-tax" element={<ShowTaxRulesPage />} />
         <Route path="/tax/simulator" element={<TaxSimulatorPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/payment-accounts" element={<PaymentAccountsPage />} />
         <Route path="/roles" element={<RolesPage />} />
-        <Route path="*" element={<PlaceholderPage title="Not found" />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

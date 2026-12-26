@@ -16,7 +16,7 @@ const open = (path: string) => {
     me: {
       name: 'Asha',
       isPlatformAdmin: false,
-      permissions: { Dashboard: read, Movies: read, Tax: read },
+      permissions: { Schedules: read, Movies: read, Tax: read },
     } as never,
   });
   return render(
@@ -40,7 +40,7 @@ test('the heading of the page is open, closes on a click, and a heading with one
   const movies = heading('Movies');
   expect(movies).toHaveAttribute('aria-expanded', 'true');
   expect(heading('Tax Management')).toHaveAttribute('aria-expanded', 'false');
-  expect(heading('Dashboard')).not.toHaveAttribute('aria-expanded');
+  expect(heading('Schedules')).not.toHaveAttribute('aria-expanded');
   await userEvent.click(movies);
   await waitFor(() => expect(movies).toHaveAttribute('aria-expanded', 'false'));
   expect(screen.getByText('the people page')).toBeInTheDocument();

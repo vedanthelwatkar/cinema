@@ -64,7 +64,7 @@ Three details that are easy to lose (D97):
 
 Foreign keys are composite with `TenantId`, like everywhere else (D20). `HoldId` and `BookingId` get theirs with the booking tables, as
 `(TenantId, ShowId, HoldId)` and `(TenantId, ShowId, BookingId)`: a seat can only point at a hold or booking of its own show. Holds aren't deleted in
-Phase 1; a purge of old ones that never became a booking and never had a payment can come later (Q39).
+Phase 1; a purge of old ones that never became a booking and never had a payment can come later (Q39). Their contact details are blanked after 30 days (payments.md, D140).
 
 - **One moment of creation:** the rows are written when a show is **opened** (DRAFT → OPEN,
   backoffice.md → Scheduling), in that transaction, with a single `INSERT … SELECT` over the seats
@@ -274,6 +274,7 @@ The channel rule is the one opening a show uses (`@cbp/common/salesChannels`).
 - **The inserts into `SeatHoldSeat` and `SeatHoldQuota` need `OPTION (LOOP JOIN)`** (measured): without it SQL Server checked their foreign key by scanning
   `SeatHold`, waited for the uncommitted holds of every other buyer, and 15 buyers of one seat ended in 14 deadlocks. `BookingSeat` at confirm needs the same.
 - The refused seats in the 409 are read after the rollback, for the message only.
+- The company changes these settings in the back office (backoffice.md → Settings, D140); a new hold time counts from the next hold.
 - **How long a hold lasts** has one source: the partner key's own time, else the tenant setting `HOLD_TTL_SECONDS` (600, the client's answer to Q14; D124). The
   environment variable of that name is gone. Both are kept between 60 and 3600 seconds.
 - **One active hold per guest or customer and show**, by a unique index as well. Asking again replaces the first one, **except

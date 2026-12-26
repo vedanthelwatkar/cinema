@@ -19,6 +19,7 @@ const { screensOpenApi } = require('./routes/screens.routes');
 const { cinemasOpenApi } = require('./routes/cinemas.routes');
 const { addressOpenApi } = require('./routes/address.routes');
 const { paymentAccountsOpenApi } = require('./routes/paymentAccounts.routes');
+const { settingsOpenApi } = require('./routes/settings.routes');
 const { SCREEN } = require('./masters/screenMasters');
 
 const MASTERS_BASE = '/api/admin/masters';
@@ -402,6 +403,9 @@ module.exports = function generatedOpenApi() {
   const paymentAccountsSpec = paymentAccountsOpenApi();
   Object.assign(paths, paymentAccountsSpec.paths);
   Object.assign(schemas, paymentAccountsSpec.schemas);
+  const settingsSpec = settingsOpenApi();
+  Object.assign(paths, settingsSpec.paths);
+  Object.assign(schemas, settingsSpec.schemas);
   const taxSpec = taxOpenApi();
   Object.assign(paths, taxSpec.paths);
   Object.assign(schemas, taxSpec.schemas);

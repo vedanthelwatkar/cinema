@@ -1,15 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  AppstoreOutlined,
   CalendarOutlined,
-  DashboardOutlined,
   DatabaseOutlined,
   GlobalOutlined,
   PercentageOutlined,
   SettingOutlined,
-  ShopOutlined,
-  TagsOutlined,
   TeamOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -22,14 +18,10 @@ import { AccountMenu } from './AccountMenu';
 import { FRAME_LINE } from './theme';
 
 const ICONS: Record<string, ReactNode> = {
-  dashboard: <DashboardOutlined />,
   movies: <VideoCameraOutlined />,
   shows: <CalendarOutlined />,
-  ticketing: <TagsOutlined />,
   tax: <PercentageOutlined />,
   masters: <DatabaseOutlined />,
-  inventory: <ShopOutlined />,
-  partners: <AppstoreOutlined />,
   users: <TeamOutlined />,
   settings: <SettingOutlined />,
   platform: <GlobalOutlined />,
@@ -56,7 +48,7 @@ export function AppLayout() {
   // Highlight the nav entry whose path is the longest prefix of the URL (/masters/areas → /masters).
   const selected = useMemo(() => {
     const paths = groups.flatMap((g) => g.items.map((i) => i.path));
-    const hits = paths.filter((p) => pathname === p || (p !== '/' && pathname.startsWith(`${p}/`)));
+    const hits = paths.filter((p) => pathname === p || pathname.startsWith(`${p}/`));
     return hits.sort((a, b) => b.length - a.length)[0];
   }, [groups, pathname]);
 

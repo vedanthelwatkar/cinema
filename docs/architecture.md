@@ -89,6 +89,7 @@ even if the client scales out; the three that call the gateway take each row wit
 | `purgeEmailOutbox` | booking | daily | delete SENT/FAILED rows 14 days after their last update; PENDING never |
 | `purgeWebhookEvents` | booking | daily | delete the gateway's messages 90 days after they came (D137) |
 | `purgeGuestSessions` | booking | daily | delete guest sessions an hour after they ran out, if they own no hold and no booking (D113); the others are marked `IsKept` and never read again (D128) |
+| `blankHoldContacts` | booking | daily | blank name, mobile and email of holds that ended without a booking more than 30 days ago, unless money is still open: a live or unsettled payment, a refund not yet finished (D140) |
 
 No sale waits for a job: an expired hold frees its seats by itself, and a show that is over can't be sold.
 
@@ -97,9 +98,9 @@ How jobs are built (A5.7, A59, A73, D62):
   `src/jobs/*.js` with unit tests and integration tests. `@cbp/common/jobs` has what they share: the runner (each job on its
   interval, never overlapping itself in one process, each run logged as `job done` / `job failed`, a failed
   one tried again after 5 minutes at most) and the loop of batches. Stopping waits for the runs in progress, 15 s at most.
-- Purges delete `TOP (4000)` per batch (under SQL Server's ~5000-lock escalation point, so a batch
+- Purges change `TOP (4000)` rows per batch (under SQL Server's ~5000-lock escalation point, so a batch
   never takes a table lock on IdempotencyKey), one short `withSystemContext` transaction per batch, on an
-  index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email), at most 200 batches a
+  index range (`ExpiresAtUtc`; `UpdatedAtUtc` filtered to finished email; `EndedAtUtc` filtered to ended holds with contact details), at most 200 batches a
   run, so a backlog is worked off over several runs without long locks or log growth.
 - Every batch first takes `sp_getapplock` (`@LockOwner = 'Transaction'`, `@LockTimeout = 0`): if
   another instance holds the job, this one skips instead of queueing (A60).

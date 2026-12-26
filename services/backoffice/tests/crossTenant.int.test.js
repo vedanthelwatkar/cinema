@@ -467,6 +467,16 @@ describe('G11: every write is audited', () => {
     await act('activate');
   });
 
+  test('settings: each company saves its own', async () => {
+    const other = (await get('/settings', B.auth)).body;
+    const mine = (await get('/settings')).body;
+    // B's version of B's settings says nothing about A's: a save can only reach the caller's own.
+    const wrong = await as(A.auth, request(app).put(`${API}/settings`)).send(other);
+    expect([wrong.status, wrong.body.error.code]).toEqual([409, 'STALE_WRITE']);
+    await write('put', '/settings', { ...mine, holdMinutes: mine.holdMinutes + 1 }, { url: '/settings' });
+    expect((await get('/settings', B.auth)).body).toEqual(other);
+  });
+
   test('shows: edit, open, sell, close and cancel', async () => {
     const show = '/shows/{id}';
     const act = async (name) =>

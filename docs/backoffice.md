@@ -22,9 +22,15 @@ and drop anything the scope excludes.
     only in `POST /platform/tenants`.
   - Tenant branding API: logo upload (the `tenant-logo` upload entity stays disabled until
     then) and changing the colours (used by the `apps/web` theme).
-  - Tenant settings API (`TenantSetting`): hold TTL, max seats per booking,
-    business-day start hour default. The defaults are seeded
-    at tenant creation and read by the services; nothing edits them yet.
+- Settings (`GET` and `PUT /api/admin/settings`, module Settings, D140): `holdMinutes` (1–60), `maxSeatsPerBooking` (1–50, online only),
+  `maxHeldSeatsPerAddress` (1–1000) and `businessDayStartHour` (0–23, the default of a new cinema), rows of `TenantSetting` read and saved as one record.
+  - The defaults are seeded with the tenant; a missing row shows its default and is made by the first save. The ranges are `TENANT_SETTING_LIMITS`, and
+    `readTenantSetting` (`@cbp/common/tenantSettings`) reads a stored value the same way for the booking engine and for this screen.
+  - `rowVersion` is the highest `RowVersion` of the rows. A save locks the `Tenant` row first, so two saves at once give one winner and one 409 `STALE_WRITE`.
+  - `maxHeldSeatsPerAddress` below `maxSeatsPerBooking` is 400. Staff limited to some cinemas read only (403 on save). Audited as `SETTINGS_UPDATED`.
+  - A new `businessDayStartHour` needs active business hours that start then (master `CinemaBusinessHours`), else 400: a new cinema takes them as its default.
+    Business hours switched off later don't block the other settings. A save that changes nothing writes nothing, no audit row either.
+  - A stored hold time that isn't whole minutes is shown rounded and stays as it is until the minutes are changed.
 - Users (`/api/admin/users`, module Users, D41): paginated list (search name/email,
   filter status/role/cinema), get, create, update (name, email, mobile), activate /
   deactivate, set password, `PUT /:id/roles`, `PUT /:id/cinemas`,

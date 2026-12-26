@@ -23,6 +23,7 @@ const MAX_BATCHES = 200;
 //  - EmailOutbox: SENT or FAILED rows 14 days after their last update. PENDING rows never: they
 //    are still to be sent. Payloads can hold links, so they are not kept longer than needed.
 //  - GuestSession: an hour after it ran out, unless it owns a hold or a booking (D113).
+//  - SeatHold: never deleted. A hold that ended without a booking loses its contact details after 30 days (D140).
 //  - PaymentWebhookEvent: 90 days after it came. By then it is finished or given up, a day at most.
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -122,6 +123,30 @@ BEGIN
   OPTION (LOOP JOIN);
 END
 SELECT @r AS locked, @n AS checked;`,
+  },
+  {
+    // Kept while money is still open, because staff may have to call the customer: a payment on its way, one the
+    // gateway has taken that isn't settled, a refund that hasn't reached the customer.
+    name: 'blankHoldContacts',
+    counts: 'blanked',
+    sql: `
+DECLARE @r INT, @n INT = 0;
+EXEC @r = sp_getapplock @Resource = 'job:purge:SeatHoldContacts', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+IF @r >= 0
+BEGIN
+  UPDATE TOP ($batch) h SET CustomerName = NULL, CustomerMobile = NULL, CustomerEmail = NULL
+    FROM dbo.SeatHold h
+   WHERE h.Status IN ('RELEASED', 'EXPIRED') AND h.CustomerMobile IS NOT NULL
+     AND h.EndedAtUtc < DATEADD(DAY, -30, SYSUTCDATETIME())
+     AND NOT EXISTS (SELECT 1 FROM dbo.Payment p
+          WHERE p.TenantId = h.TenantId AND p.HoldId = h.Id
+            AND (p.Status IN ('CREATED', 'PENDING')
+              OR (p.CaptureSeenAtUtc IS NOT NULL AND p.Status <> 'CAPTURED')
+              OR (p.Outcome = 'REFUND_DUE' AND NOT EXISTS (SELECT 1 FROM dbo.Refund r
+                   WHERE r.TenantId = p.TenantId AND r.PaymentId = p.Id AND r.Status IN ('SUCCEEDED', 'SETTLED_OUTSIDE')))));
+  SET @n = @@ROWCOUNT;
+END
+SELECT @r AS locked, @n AS blanked;`,
   },
 ];
 

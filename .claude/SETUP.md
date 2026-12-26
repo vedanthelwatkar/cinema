@@ -68,8 +68,8 @@ The full checklist, screen by screen: [docs/local-setup.md](../docs/local-setup.
 ## 5. What you can't click yet
 
 - **Buying a ticket:** the back end does it (seat map, hold, payment, ticket), but the customer app has no screens yet.
-- In the admin menu, Dashboard, Pricing, Vouchers, Bookings, Inventory, Purchasing, Partners, Settings and Tenants say "This screen
-  arrives in a later milestone".
+- The admin menu shows only screens that exist: there is none yet for the dashboard, vouchers, bookings, inventory, purchasing, partners
+  and tenants.
 
 ## 6. If something goes wrong
 

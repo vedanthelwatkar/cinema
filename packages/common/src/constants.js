@@ -174,6 +174,13 @@ const TENANT_SETTING_DEFAULTS = Object.freeze({
   MAX_HELD_SEATS_PER_ADDRESS: '40',
   BUSINESS_DAY_START_HOUR: '6',
 });
+// What each may be: a typing mistake must not lock seats for a year. Read with readTenantSetting (tenantSettings.js).
+const TENANT_SETTING_LIMITS = Object.freeze({
+  HOLD_TTL_SECONDS: Object.freeze({ min: 60, max: 3600 }),
+  MAX_SEATS_PER_BOOKING: Object.freeze({ min: 1, max: 50 }),
+  MAX_HELD_SEATS_PER_ADDRESS: Object.freeze({ min: 1, max: 1000 }),
+  BUSINESS_DAY_START_HOUR: Object.freeze({ min: 0, max: 23 }),
+});
 
 const COMPANY_TYPES = Object.freeze({
   PRIVATE_LIMITED: 'PRIVATE_LIMITED',
@@ -387,5 +394,6 @@ module.exports = {
   TENANT_WIDE_ROLES,
   SYSTEM_ROLES,
   TENANT_SETTING_DEFAULTS,
+  TENANT_SETTING_LIMITS,
   UPLOAD_ENTITIES,
 };
